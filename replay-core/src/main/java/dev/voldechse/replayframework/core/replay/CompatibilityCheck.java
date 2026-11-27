@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.util.Objects;
 import java.util.Set;
 

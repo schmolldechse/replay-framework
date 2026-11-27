@@ -7,9 +7,9 @@ import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 
 import java.time.Duration;
 import java.util.ArrayList;

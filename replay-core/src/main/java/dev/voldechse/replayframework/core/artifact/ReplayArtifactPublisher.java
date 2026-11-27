@@ -2,11 +2,11 @@ package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactType;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;

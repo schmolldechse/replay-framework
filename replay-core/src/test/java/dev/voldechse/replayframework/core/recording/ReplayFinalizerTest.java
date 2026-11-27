@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.recording;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
@@ -27,11 +26,11 @@ import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.time.Clock;
@@ -174,7 +173,7 @@ final class ReplayFinalizerTest {
                 temporaryDirectory.resolve("recovery-storage"), Runnable::run);
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 Runnable::run,
                 temporaryDirectory.resolve("reader-work"));
@@ -302,14 +301,14 @@ final class ReplayFinalizerTest {
                     UUID.fromString("44444444-4444-4444-4444-444444444444"));
             ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
                     storage,
-                    new ReplayManifestCodec(new Gson()),
+                    new ReplayManifestCodec(),
                     new ArtifactIntegrityVerifier(),
                     Runnable::run,
                     temporaryDirectory.resolve("publisher-work"));
             ReplayFinalizer finalizer = new ReplayFinalizer(
                     repository,
                     publisher,
-                    new dev.voldechse.replayframework.format.ReplayIndexWriter(),
+                    new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
                     adapter,
                     leaseManager,
                     Runnable::run,

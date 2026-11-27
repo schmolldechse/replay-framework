@@ -2,11 +2,11 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayCheckpointWriter;
-import dev.voldechse.replayframework.format.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;

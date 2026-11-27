@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Objects;
 
 /**

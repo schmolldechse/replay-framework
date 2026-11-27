@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.format;
 
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;

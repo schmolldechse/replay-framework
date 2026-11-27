@@ -19,7 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.channel.ServerboundTap;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import io.netty.channel.Channel;
 import java.util.Objects;
 import java.util.Optional;

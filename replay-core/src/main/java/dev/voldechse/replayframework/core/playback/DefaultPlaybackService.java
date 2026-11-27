@@ -22,11 +22,10 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.CorruptReplaySegmentException;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
@@ -260,8 +259,7 @@ final class DefaultPlaybackService implements PlaybackService {
         if (cause instanceof UnsupportedReplayFormatException) {
             return Optional.of(ReplayFailureCode.UNSUPPORTED_FORMAT);
         }
-        if (cause instanceof CorruptReplayArtifactException
-                || cause instanceof CorruptReplaySegmentException) {
+        if (cause instanceof CorruptReplayArtifactException) {
             return Optional.of(ReplayFailureCode.CORRUPT_DATA);
         }
         if (cause instanceof IOException) {

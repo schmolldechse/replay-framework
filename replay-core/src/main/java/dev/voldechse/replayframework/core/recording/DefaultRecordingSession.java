@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;

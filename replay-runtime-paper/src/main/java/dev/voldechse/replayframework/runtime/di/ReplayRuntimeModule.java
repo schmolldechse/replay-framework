@@ -26,10 +26,10 @@ import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeModule;
 import dev.voldechse.replayframework.core.replay.DefaultReplayService;
 import dev.voldechse.replayframework.database.postgresql.PostgresModule;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.runtime.PaperObserverPlacementService;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import java.nio.file.Path;
@@ -123,8 +123,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
 
     @Provides
     @Singleton
-    ReplayManifestCodec provideManifestCodec(Gson centralGson) {
-        return new ReplayManifestCodec(centralGson);
+    ReplayManifestCodec provideManifestCodec() {
+        return new ReplayManifestCodec();
     }
 
     @Provides

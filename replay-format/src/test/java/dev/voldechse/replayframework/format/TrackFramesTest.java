@@ -1,11 +1,21 @@
 package dev.voldechse.replayframework.format;
 
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.GsonBuilder;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -121,7 +131,7 @@ class TrackFramesTest {
                 file(ReplayManifest.ArtifactType.SEGMENT, "tracks/1/segments/00000000.segment"),
                 file(ReplayManifest.ArtifactType.INDEX, "tracks/2/index.bin"),
                 file(ReplayManifest.ArtifactType.CHECKPOINT, "tracks/2/checkpoints/00000000.checkpoint")));
-        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        ReplayManifestCodec codec = new ReplayManifestCodec();
 
         ReplayManifest decoded = codec.decode(codec.encode(manifest));
 

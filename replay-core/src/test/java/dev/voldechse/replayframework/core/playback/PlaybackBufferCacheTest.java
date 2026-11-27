@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.playback;
 
-import com.google.gson.Gson;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
@@ -14,12 +13,12 @@ import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactType;
-import dev.voldechse.replayframework.format.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -793,7 +792,7 @@ class PlaybackBufferCacheTest {
             Executor executor) {
         return new ReplayArtifactReader(
                 storage,
-                new dev.voldechse.replayframework.format.ReplayManifestCodec(new Gson()),
+                new dev.voldechse.replayframework.format.manifest.ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 executor,
                 temporaryDirectory.resolve("reader-work"));

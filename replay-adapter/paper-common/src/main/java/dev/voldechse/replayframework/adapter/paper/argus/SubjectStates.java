@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

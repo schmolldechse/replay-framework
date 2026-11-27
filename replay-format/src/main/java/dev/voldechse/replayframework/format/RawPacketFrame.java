@@ -70,7 +70,7 @@ public record RawPacketFrame(
      * @return the key
      * @throws IllegalArgumentException when it is blank or too long
      */
-    static String requireWorldKey(String key) {
+    public static String requireWorldKey(String key) {
         Objects.requireNonNull(key, "world");
         if (key.isBlank()) {
             throw new IllegalArgumentException("world must not be blank");

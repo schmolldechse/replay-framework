@@ -1,13 +1,12 @@
 package dev.voldechse.replayframework.core.artifact;
 
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import com.google.gson.Gson;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactType;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -49,7 +48,7 @@ class ReplayArtifactFlowTest {
         Path segment = write(temporaryDirectory, "segment", "segment-bytes");
         Path checkpoint = write(temporaryDirectory, "checkpoint", "checkpoint-bytes");
         RecordingStorage storage = new RecordingStorage();
-        ReplayManifestCodec codec = new ReplayManifestCodec(new Gson());
+        ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
                 storage,
                 codec,
@@ -99,7 +98,7 @@ class ReplayArtifactFlowTest {
         storage.failureKey = "tracks/0/segments/00000000.segment";
         ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("publisher-work"));
@@ -126,7 +125,7 @@ class ReplayArtifactFlowTest {
     @Test
     void readerRejectsHashMismatchWithoutReplacingExistingTarget(@TempDir Path temporaryDirectory)
             throws IOException {
-        ReplayManifestCodec codec = new ReplayManifestCodec(new Gson());
+        ReplayManifestCodec codec = new ReplayManifestCodec();
         byte[] expectedBytes = "expected-index".getBytes();
         ReplayManifest manifest = manifestWithIndex(expectedBytes);
         RecordingStorage storage = new RecordingStorage();
@@ -158,7 +157,7 @@ class ReplayArtifactFlowTest {
         RecordingStorage storage = new RecordingStorage();
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("reader-work"));

@@ -1,14 +1,11 @@
 package dev.voldechse.replayframework.format.diagnostics;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.internal.AtomicFiles;
+import dev.voldechse.replayframework.format.internal.Json;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 
 /**
@@ -16,16 +13,25 @@ import java.util.Objects;
  *
  * <p>Unknown fields are ignored and absent values read as {@code null}, so
  * a file of a newer framework stays readable as far as this framework knows
- * its fields.</p>
+ * its fields. The schema number only tells a reader which fields to
+ * expect; it never makes a file unreadable.</p>
  */
 public final class RecordingDiagnosticsCodec {
 
-    private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
+    private static final String WHAT = "diagnostics";
 
-    /** Encodes the diagnostics as compact UTF-8 JSON. */
+    /** Creates a stateless codec. */
+    public RecordingDiagnosticsCodec() {
+    }
+
+    /**
+     * Encodes the diagnostics as compact UTF-8 JSON.
+     *
+     * @param diagnostics the diagnostics
+     * @return UTF-8 JSON
+     */
     public byte[] encode(RecordingDiagnostics diagnostics) {
-        Objects.requireNonNull(diagnostics, "diagnostics");
-        return gson.toJson(diagnostics).getBytes(StandardCharsets.UTF_8);
+        return Json.encode(Objects.requireNonNull(diagnostics, "diagnostics"));
     }
 
     /**
@@ -36,26 +42,27 @@ public final class RecordingDiagnosticsCodec {
      * @throws CorruptReplayArtifactException when the JSON is not valid diagnostics
      */
     public RecordingDiagnostics decode(byte[] json) throws CorruptReplayArtifactException {
-        Objects.requireNonNull(json, "json");
-        try {
-            RecordingDiagnostics diagnostics = gson.fromJson(
-                    new String(json, StandardCharsets.UTF_8), RecordingDiagnostics.class);
-            if (diagnostics == null) {
-                throw new CorruptReplayArtifactException("diagnostics are empty");
-            }
-            return diagnostics;
-        } catch (JsonParseException | IllegalArgumentException | NullPointerException exception) {
-            throw new CorruptReplayArtifactException("diagnostics are invalid", exception);
-        }
+        return Json.decode(Json.parse(json, WHAT), RecordingDiagnostics.class, WHAT);
     }
 
-    /** Writes the diagnostics to a new file. */
+    /**
+     * Writes the diagnostics to a new file atomically.
+     *
+     * @param target the file; must not exist
+     * @param diagnostics the diagnostics
+     * @throws IOException when the file cannot be written
+     */
     public void write(Path target, RecordingDiagnostics diagnostics) throws IOException {
-        Objects.requireNonNull(target, "target");
-        Files.write(target, encode(diagnostics), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        AtomicFiles.write(target, encode(diagnostics));
     }
 
-    /** Reads diagnostics from a file. */
+    /**
+     * Reads diagnostics from a file.
+     *
+     * @param source the file
+     * @return the diagnostics
+     * @throws IOException when the file cannot be read or is invalid
+     */
     public RecordingDiagnostics read(Path source) throws IOException {
         return decode(Files.readAllBytes(Objects.requireNonNull(source, "source")));
     }

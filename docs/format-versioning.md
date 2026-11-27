@@ -141,6 +141,48 @@ stores what the manifest says, so that listings can be judged and filtered
 without fetching manifests. Playback compares catalog and manifest for
 consistency.
 
+## Code layout
+
+`replay-format` has one package per artifact kind. Each package holds the
+model, the reader and the writer of its artifact:
+
+| Package | Contents |
+| --- | --- |
+| `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame`, `CompressionId` |
+| `format.track` | `TrackDescriptor`, `TrackKey`, `TrackKind`, `TrackSubject` |
+| `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
+| `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
+| `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
+| `format.index` | `ReplayIndex`, `SeekPoint`, `ReplayIndexReader`, `ReplayIndexWriter` |
+| `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
+| `format.internal` | shared encoding, not API and left out of the Javadoc |
+
+`format.internal` holds what the artifact packages share, once:
+
+- `Json`: JSON files are records that mirror the file layout, mapped by
+  Gson. The syntax is read strictly: valid UTF-8, one JSON object, no
+  duplicate keys, no trailing values, so every reader sees the same
+  document. The content is read tolerantly: unknown fields are ignored and
+  absent ones are `null`; the document decides which fields it requires.
+  Writing is deterministic: fields in record order, `null` left out.
+  A document record (`ManifestDocument`) keeps the JSON layout apart from
+  the model, so the model can change without changing the file, and the
+  other way round.
+- `Wire`: canonical unsigned VarInts and VarLongs, zigzag numbers and
+  strict UTF-8 strings. Readers reject truncated, overlong, non-canonical
+  and overflowing values.
+- `BinaryArtifact`: the start of every binary artifact, magic and format
+  version. The version is checked before anything else is read.
+- `FrameCodec` and `FrameBody`: the frame records and the compressed body
+  of segments and checkpoints.
+- `AtomicFiles`: every artifact is written to a temporary file, forced to
+  disk and moved to its target without replacing anything, so a reader
+  sees the complete file or none.
+
+Every reader fails with `CorruptReplayArtifactException`, or with its
+subclass `UnsupportedReplayFormatException` when a newer framework wrote
+the artifact.
+
 ## Rules for changes
 
 1. **Add, don't change.** New data is an optional feature. A feature becomes

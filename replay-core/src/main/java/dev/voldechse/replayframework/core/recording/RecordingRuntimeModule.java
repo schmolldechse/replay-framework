@@ -19,7 +19,7 @@ import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;

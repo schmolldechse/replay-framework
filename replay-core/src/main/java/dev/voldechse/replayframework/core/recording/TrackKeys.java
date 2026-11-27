@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.TrackRoute;
-import dev.voldechse.replayframework.format.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.Optional;
 import net.kyori.adventure.key.Key;
 

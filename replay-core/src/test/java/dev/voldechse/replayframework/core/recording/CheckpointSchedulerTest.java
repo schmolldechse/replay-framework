@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.adapter.TestContexts;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;

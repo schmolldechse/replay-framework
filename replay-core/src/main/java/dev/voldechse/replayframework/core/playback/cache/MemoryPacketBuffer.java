@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.playback.cache;
 
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 
 import java.time.Duration;
 import java.util.ArrayList;

@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.io.IOException;
 import java.io.InputStream;
