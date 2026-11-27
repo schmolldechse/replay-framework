@@ -14,7 +14,10 @@ import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
+import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
+import dev.voldechse.replayframework.runtime.PaperServerProbe;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
 import dev.voldechse.replayframework.core.playback.ObserverPlacementService;
@@ -95,6 +98,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 ReplayStorageBackend.valueOf(configuration.storage().backend().name()),
                 configuration.recording().workspaceRoot()));
         install(new PlaybackRuntimeModule());
+        OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
+                .setBinding().toInstance(new PaperServerProbe(plugin));
     }
 
     @Provides

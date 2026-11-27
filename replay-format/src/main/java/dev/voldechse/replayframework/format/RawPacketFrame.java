@@ -91,6 +91,11 @@ public record RawPacketFrame(
         return payload.clone();
     }
 
+    /** The payload length in bytes, without copying the payload. */
+    public int payloadLength() {
+        return payload.length;
+    }
+
     /** Whether a client in the given world applies this frame. */
     public boolean appliesTo(String viewedWorld) {
         Objects.requireNonNull(viewedWorld, "viewedWorld");

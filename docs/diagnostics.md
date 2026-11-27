@@ -1,6 +1,7 @@
 # Diagnostics
 
-> **Status: proposed, not implemented.** Specification for #17. It is
+> **Status: in progress.** Specification for #17, implemented phase by
+> phase (see [Order](#order)); sections that are implemented say so. It is
 > shaped by the playback stall of #16, whose analysis needed hand-written
 > tools, and it depends on the [format versioning](format-versioning.md)
 > rules introduced together with it.
@@ -39,11 +40,15 @@ reports and how.
 
 ## Recording diagnostics
 
+> Implemented in phase 1.
+
 The writer collects counters while it writes the segments and stores them as
 `diagnostics.json` at the root of the replay. The file belongs to the
-optional feature `diagnostics`: it is listed in the manifest with its digest
-and the feature name, playback never fetches it, and a reader that does not
-know the feature ignores it.
+optional feature `diagnostics`: it is listed in the manifest as a `FEATURE`
+file with its digest, playback never fetches it, and a reader that does not
+know the feature ignores it. `RecordingDiagnostics` and
+`RecordingDiagnosticsCodec` in `replay-format` define and read the file, so
+the offline tool needs nothing else.
 
 ### Content
 
@@ -51,72 +56,72 @@ know the feature ignores it.
 {
   "schema": 1,
   "environment": {
-    "framework": "0.2.0",
-    "adapterId": "paper-26.3",
-    "protocolVersion": 0,
-    "registryFingerprint": "…",
-    "minecraftVersion": "26.3",
-    "server": "Paper 26.3-263-894b2e1",
-    "java": "Eclipse Adoptium 26.0.2+10",
-    "os": "Linux amd64"
+    "framework": "0.2.0", "adapterId": "paper-26.3", "protocolVersion": 776,
+    "registryFingerprint": "…", "payloadVersion": 1, "minecraftVersion": "26.3",
+    "server": "Paper 26.3-263-894b2e1 (MC: 26.3)",
+    "java": "Eclipse Adoptium 26.0.2", "os": "Linux amd64"
   },
   "limits": {
-    "maxSegmentBytes": 0, "maxSegmentDuration": "PT30S", "maxSegmentFrames": null,
-    "maxQueueBytes": 0, "checkpointInterval": "PT10S",
-    "observer": { "maxEyesPerRegion": null, "maxCompanions": null, "maxViewDistance": 0 },
-    "capturePolicy": { "…": "…" }
+    "maxSegmentBytes": 16777216, "maxSegmentDurationNanos": 30000000000,
+    "maxQueueBytes": 67108864, "checkpointIntervalNanos": 10000000000
   },
-  "packets": [
-    { "id": 0, "name": "set_entity_motion", "disposition": "STATEFUL" }
-  ],
+  "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL" } ],
   "tracks": [
     {
-      "id": 1, "frames": 0, "payloadBytes": 0, "peakFramesPerTick": 0,
+      "id": 1, "kind": "WORLD", "label": "minecraft:overworld",
+      "frames": 0, "payloadBytes": 0, "peakFramesPerTick": 0, "checkpoints": 0,
       "segments": [
         { "ordinal": 0, "startNanos": 0, "endNanos": 0, "frames": 0,
           "payloadBytes": 0, "storedBytes": 0, "ticks": 0, "peakFramesPerTick": 0 }
       ],
-      "checkpoints": 0,
-      "topPackets": [ { "id": 0, "frames": 0, "bytes": 0 } ]
+      "topPackets": [ { "id": 99, "frames": 0, "bytes": 0 } ]
     }
   ],
   "health": {
-    "queuePeakBytes": 0,
-    "excluded": { "outOfScope": 0, "recipientCopyMerged": 0, "recipientStateSuppressed": 0 },
-    "captureFailures": [ { "atNanos": 0, "kind": "…", "message": "…" } ]
+    "queuePeakBytes": 0, "queueLimitBytes": 67108864,
+    "outOfScope": 0, "recipientCopiesMerged": 0
   },
   "timeline": [
-    { "startNanos": 0, "endNanos": 10000000000, "frames": 0, "bytes": 0,
-      "queuePeakBytes": 0, "mspt": { "min": 0, "median": 0, "p95": 0, "max": 0 },
+    { "startNanos": 0, "endNanos": 10000000000, "frames": 0, "payloadBytes": 0,
+      "ticks": 200, "msptMin": 0.4, "msptMedian": 1.2, "msptP95": 3.0, "msptMax": 12.7,
       "entities": 0, "chunks": 0, "players": 0 }
   ]
 }
 ```
 
+- **Absent values.** A limit that was not set, or a value that was not
+  measured, is left out of the file and reads as `null`.
 - **`packets`** is the complete clientbound play table of the adapter's
   registry. It is small and makes the offline tool independent of adapter
   JARs.
+- **`tracks`**: frames, payload bytes and the peak frames per server tick per
+  track and per segment, the stored size of every segment file, the number
+  of checkpoints, and the ten packet types with the most frames.
 - **`timeline`** uses fixed windows of 10 seconds of recording time instead
-  of segments, because each track rotates its segments independently.
-- **MSPT, entities, chunks and players** come from a port
-  `ServerLoadProbe` that the runtime implements with the Paper API. The core
-  knows no Paper. One sample per tick is kept in the open window; a window
-  keeps at most 200 samples.
-- **`excluded`** counts packets a session did not record and why. Packets
+  of segments, because each track rotates its segments independently. The
+  last window ends with the last frame.
+- **MSPT, entities, chunks and players** come from the port `ServerProbe`,
+  which the runtime implements as `PaperServerProbe`: tick durations from
+  `ServerTickEndEvent` for the last two minutes, entity, chunk and player
+  counts of the whole server sampled once per second. The core knows no
+  Paper; without a probe the load fields are absent.
+- **`health`** shows how close the capture queue came to its limit and what
+  the recording left out: packets outside its scope, and copies of one
+  packet sent to several players that were merged into one frame. Packets
   the capture policy filters out are dropped by the adapter before any
-  session sees them; they are not counted, the active policy is listed
-  under `limits` instead.
-- A queue overflow ends the recording with `QUEUE_OVERFLOW`. A failed
-  recording publishes no artifacts, so the same summary is written to the
-  log as a warning.
+  recording sees them and are not counted.
+- A queue overflow ends the recording with `QUEUE_OVERFLOW`, and a failed
+  recording publishes no artifacts, so it has no `diagnostics.json`.
+- **Best effort.** If the file cannot be written, the recording is published
+  without it and a warning is logged.
 - **Privacy:** no player names, UUIDs, chat, IP addresses or server
   configuration values. The schema above is the complete list.
 
 ### Cost
 
-Per frame: two array increments indexed by packet ID (frames, bytes) and a
-comparison of the server tick. Per segment and per window: one small object.
-No allocation per frame.
+Per frame: a few increments, two of them in arrays indexed by packet ID, and
+a comparison of the server tick. Per segment and per window: one small
+object. No allocation per frame.
 
 ## Playback diagnostics
 

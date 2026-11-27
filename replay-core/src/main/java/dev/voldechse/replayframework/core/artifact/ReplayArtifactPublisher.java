@@ -18,7 +18,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -138,7 +140,7 @@ public final class ReplayArtifactPublisher {
                         () -> {
                             Path snapshot = snapshot(spec, work);
                             return new PreparedArtifact(
-                                    describe(new ArtifactSpec(spec.type(), spec.path(), snapshot)),
+                                    describe(new ArtifactSpec(spec.type(), spec.path(), snapshot, spec.feature())),
                                     snapshot);
                         },
                         executor)
@@ -187,7 +189,7 @@ public final class ReplayArtifactPublisher {
 
     private ArtifactFile describe(ArtifactSpec spec) {
         try {
-            return integrityVerifier.describe(spec.type(), spec.path(), spec.source());
+            return integrityVerifier.describe(spec.type(), spec.path(), spec.source(), spec.feature());
         } catch (IOException exception) {
             throw new ArtifactPublicationException(
                 "could not describe replay artifact " + spec.path(), exception);
@@ -218,7 +220,11 @@ public final class ReplayArtifactPublisher {
             PublishRequest request,
             List<ArtifactFile> files) {
         return CompletableFuture.supplyAsync(() -> {
-            ReplayManifest manifest = ReplayManifest.of(
+            ReplayManifest manifest = new ReplayManifest(
+                    ReplayFormatVersions.Artifact.MANIFEST.current(),
+                    java.util.Set.of(),
+                    request.featureFiles().stream().map(FeatureFile::feature)
+                            .collect(java.util.stream.Collectors.toSet()),
                     request.replayId().toString(),
                     request.adapterId(),
                     request.protocolVersion(),
@@ -279,7 +285,27 @@ public final class ReplayArtifactPublisher {
             }
             specs.add(new ArtifactSpec(ArtifactType.INDEX, directory + "/index.bin", track.indexFile()));
         }
+        for (FeatureFile file : request.featureFiles()) {
+            specs.add(new ArtifactSpec(ArtifactType.FEATURE, file.path(), file.source(), Optional.of(file.feature())));
+        }
         return List.copyOf(specs);
+    }
+
+    /**
+     * One file of an optional feature.
+     *
+     * @param feature the feature
+     * @param path the file's path in the replay, outside the track directories
+     * @param source the local file
+     */
+    public record FeatureFile(String feature, String path, Path source) {
+
+        /** Validates and normalizes the file. */
+        public FeatureFile {
+            Objects.requireNonNull(feature, "feature");
+            Objects.requireNonNull(path, "path");
+            source = PublishRequest.normalizeSource(source, "source");
+        }
     }
 
     /**
@@ -318,6 +344,7 @@ public final class ReplayArtifactPublisher {
      * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
      * @param tracks the replay's tracks with their files; at least one
+     * @param featureFiles files of optional features, such as {@code diagnostics.json}
      */
     public record PublishRequest(
             ReplayId replayId,
@@ -326,7 +353,21 @@ public final class ReplayArtifactPublisher {
             String registryFingerprint,
             int payloadVersion,
             long durationNanos,
-            List<TrackFiles> tracks) {
+            List<TrackFiles> tracks,
+            List<FeatureFile> featureFiles) {
+
+        /** Creates a request without feature files. */
+        public PublishRequest(
+                ReplayId replayId,
+                String adapterId,
+                int protocolVersion,
+                String registryFingerprint,
+                int payloadVersion,
+                long durationNanos,
+                List<TrackFiles> tracks) {
+            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                    durationNanos, tracks, List.of());
+        }
 
         /** Validates and snapshots publication input. */
         public PublishRequest {
@@ -352,6 +393,7 @@ public final class ReplayArtifactPublisher {
             if (tracks.isEmpty()) {
                 throw new IllegalArgumentException("at least one track is required");
             }
+            featureFiles = List.copyOf(Objects.requireNonNull(featureFiles, "featureFiles"));
         }
 
         private static Path normalizeSource(Path source, String field) {
@@ -369,7 +411,10 @@ public final class ReplayArtifactPublisher {
         }
     }
 
-    private record ArtifactSpec(ArtifactType type, String path, Path source) {
+    private record ArtifactSpec(ArtifactType type, String path, Path source, Optional<String> feature) {
+        ArtifactSpec(ArtifactType type, String path, Path source) {
+            this(type, path, source, Optional.empty());
+        }
     }
 
     private record PreparedArtifact(ArtifactFile file, Path source) {

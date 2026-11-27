@@ -202,6 +202,7 @@ several tracks merge into one exact order by time, tick and sequence.
 
 ```text
 manifest.json
+diagnostics.json            optional feature "diagnostics", see diagnostics.md
 tracks/<track-id>/index.bin
 tracks/<track-id>/segments/<n>.segment
 tracks/<track-id>/checkpoints/<n>.checkpoint

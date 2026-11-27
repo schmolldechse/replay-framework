@@ -13,7 +13,9 @@ import java.util.Objects;
  */
 public final class UnsupportedReplayFormatException extends CorruptReplayArtifactException {
 
+    /** The kind of artifact that could not be read. */
     private final ReplayFormatVersions.Artifact artifact;
+    /** The version the artifact declares. */
     private final int version;
 
     /**

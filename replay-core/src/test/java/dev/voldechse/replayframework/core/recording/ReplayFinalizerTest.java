@@ -91,6 +91,14 @@ final class ReplayFinalizerTest {
                     RecordingStatus.AVAILABLE), fixture.repository.transitions);
             assertEquals(List.of(new SeekPoint(0L, 0, 0, 0L)),
                     new ReplayIndexReader().read(fixture.workspace.resolve("tracks/0/index.bin")).points());
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("diagnostics.json")).toCompletableFuture().join());
+            var diagnostics = new dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec()
+                    .read(fixture.workspace.resolve("diagnostics.json"));
+            assertEquals(1, diagnostics.schema());
+            assertEquals("paper-26.2-test", diagnostics.environment().adapterId());
+            assertEquals(0, diagnostics.tracks().getFirst().id());
         } finally {
             fixture.close();
         }

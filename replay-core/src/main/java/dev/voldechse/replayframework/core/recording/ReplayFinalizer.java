@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import dev.voldechse.replayframework.format.ReplayFeatures;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -334,7 +336,12 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                     descriptor.registryFingerprint(),
                     descriptor.payloadVersion(),
                     artifacts.durationNanos(),
-                    prepared.tracks());
+                    prepared.tracks(),
+                    artifacts.diagnosticsFile()
+                            .map(file -> new ReplayArtifactPublisher.FeatureFile(
+                                    ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, file))
+                            .stream()
+                            .toList());
         } catch (Throwable failure) {
             fail(session, result, ReplayFailureCode.CORRUPT_DATA,
                     "publisher request", failure);
