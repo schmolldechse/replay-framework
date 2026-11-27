@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.format;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -8,47 +9,60 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.Collections;
 import java.util.UUID;
 
 /**
  * Immutable replay commit metadata and its published artifact inventory.
  *
+ * <p>See {@code docs/format-versioning.md} for how the fields evolve.</p>
+ *
+ * @param format container format version of the manifest
+ * @param requiredFeatures features a reader must know to play the replay
+ * @param optionalFeatures features a reader may ignore
  * @param replayId canonical UUID string of the replay
  * @param adapterId adapter that produced the replay
  * @param protocolVersion Minecraft protocol version
  * @param registryFingerprint adapter registry fingerprint
- * @param formatRevision manifest format revision
+ * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
  * @param tracks the tracks of the replay, ordered by ID
- * @param files published replay artifacts; every file belongs to a track
+ * @param files published replay artifacts: the files of the tracks and of features
  */
 public record ReplayManifest(
+        int format,
+        Set<String> requiredFeatures,
+        Set<String> optionalFeatures,
         String replayId,
         String adapterId,
         int protocolVersion,
         String registryFingerprint,
-        int formatRevision,
+        int payloadVersion,
         long durationNanos,
         List<TrackDescriptor> tracks,
         List<ArtifactFile> files) {
 
-    /**
-     * Must equal the adapter format revision: recording, finalization and
-     * playback all compare the adapter descriptor revision with this value.
-     * Revision 5 stores a replay as tracks; see {@link TrackDescriptor}.
-     */
-    public static final int CURRENT_FORMAT_REVISION = 5;
-
     /** Validates and canonicalizes the replay manifest. */
     public ReplayManifest {
+        if (format < 1) {
+            throw new IllegalArgumentException("format must be positive");
+        }
+        requiredFeatures = features(requiredFeatures, "requiredFeatures");
+        optionalFeatures = features(optionalFeatures, "optionalFeatures");
+        for (String feature : requiredFeatures) {
+            if (optionalFeatures.contains(feature)) {
+                throw new IllegalArgumentException("feature is both required and optional: " + feature);
+            }
+        }
         replayId = canonicalUuid(replayId);
         adapterId = requireNonEmpty(adapterId, "adapterId");
         if (protocolVersion < 0) {
             throw new IllegalArgumentException("protocolVersion must not be negative");
         }
         registryFingerprint = requireNonEmpty(registryFingerprint, "registryFingerprint");
-        if (formatRevision != CURRENT_FORMAT_REVISION) {
-            throw new IllegalArgumentException("unsupported manifest format revision: " + formatRevision);
+        if (payloadVersion < 0) {
+            throw new IllegalArgumentException("payloadVersion must not be negative");
         }
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("durationNanos must not be negative");
@@ -63,6 +77,14 @@ public record ReplayManifest(
             Objects.requireNonNull(file, "files contains null");
             if (!paths.add(file.path())) {
                 throw new IllegalArgumentException("duplicate manifest artifact path: " + file.path());
+            }
+            if (file.feature().isPresent()) {
+                String feature = file.feature().get();
+                if (!requiredFeatures.contains(feature) && !optionalFeatures.contains(feature)) {
+                    throw new IllegalArgumentException(
+                            "artifact belongs to an undeclared feature: " + file.path());
+                }
+                continue;
             }
             if (!trackIds.contains(file.trackId())) {
                 throw new IllegalArgumentException("artifact belongs to no track: " + file.path());
@@ -81,6 +103,52 @@ public record ReplayManifest(
                 .toList();
     }
 
+    /**
+     * Creates a manifest of the current format without features.
+     *
+     * @param replayId canonical UUID string of the replay
+     * @param adapterId adapter that produced the replay
+     * @param protocolVersion Minecraft protocol version
+     * @param registryFingerprint adapter registry fingerprint
+     * @param payloadVersion how the adapter encoded checkpoints and packets
+     * @param durationNanos replay duration in nanoseconds
+     * @param tracks the tracks of the replay
+     * @param files the files of the tracks
+     * @return the manifest
+     */
+    public static ReplayManifest of(
+            String replayId,
+            String adapterId,
+            int protocolVersion,
+            String registryFingerprint,
+            int payloadVersion,
+            long durationNanos,
+            List<TrackDescriptor> tracks,
+            List<ArtifactFile> files) {
+        return new ReplayManifest(
+                ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), Set.of(),
+                replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                durationNanos, tracks, files);
+    }
+
+    /** Returns a copy with an additional optional feature and its files. */
+    public ReplayManifest withOptionalFeature(String feature, List<ArtifactFile> featureFiles) {
+        ReplayFeatures.requireName(feature);
+        Set<String> optional = new TreeSet<>(optionalFeatures);
+        optional.add(feature);
+        List<ArtifactFile> all = new ArrayList<>(files);
+        all.addAll(Objects.requireNonNull(featureFiles, "featureFiles"));
+        return new ReplayManifest(
+                format, requiredFeatures, optional, replayId, adapterId, protocolVersion,
+                registryFingerprint, payloadVersion, durationNanos, tracks, all);
+    }
+
+    /** Returns the files of one feature, ordered by path. */
+    public List<ArtifactFile> featureFiles(String feature) {
+        Objects.requireNonNull(feature, "feature");
+        return files.stream().filter(file -> file.feature().equals(Optional.of(feature))).toList();
+    }
+
     /** Returns the track with the given ID. */
     public Optional<TrackDescriptor> track(int id) {
         return tracks.stream().filter(track -> track.id() == id).findFirst();
@@ -89,7 +157,9 @@ public record ReplayManifest(
     /** Returns the files of one track, ordered by path. */
     public List<ArtifactFile> files(TrackDescriptor track) {
         Objects.requireNonNull(track, "track");
-        return files.stream().filter(file -> file.trackId() == track.id()).toList();
+        return files.stream()
+                .filter(file -> file.feature().isEmpty() && file.trackId() == track.id())
+                .toList();
     }
 
     private static List<TrackDescriptor> validateTracks(List<TrackDescriptor> tracks) {
@@ -115,7 +185,9 @@ public record ReplayManifest(
         /** Compressed packet segment. */
         SEGMENT,
         /** Compressed checkpoint packet bundle. */
-        CHECKPOINT
+        CHECKPOINT,
+        /** A file of a feature, outside the track directories. */
+        FEATURE
     }
 
     /**
@@ -125,12 +197,14 @@ public record ReplayManifest(
      * @param path canonical relative artifact path
      * @param sizeBytes exact stored byte size
      * @param sha256 lowercase SHA-256 digest of the stored bytes
+     * @param feature the feature the file belongs to; empty for the files of a track
      */
     public record ArtifactFile(
             ArtifactType type,
             String path,
             long sizeBytes,
-            String sha256) {
+            String sha256,
+            Optional<String> feature) {
 
         /** Validates artifact path and digest invariants. */
         public ArtifactFile {
@@ -143,20 +217,44 @@ public record ReplayManifest(
             if (!sha256.matches("[0-9a-f]{64}")) {
                 throw new IllegalArgumentException("sha256 must contain 64 lowercase hex characters");
             }
+            Objects.requireNonNull(feature, "feature");
+            feature.ifPresent(ReplayFeatures::requireName);
+            if ((type == ArtifactType.FEATURE) != feature.isPresent()) {
+                throw new IllegalArgumentException("exactly the FEATURE artifacts name a feature: " + path);
+            }
             validateTypePath(type, path);
         }
 
-        /** The ID of the track the file belongs to: {@code tracks/<id>/...}. */
+        /** Creates the file of a track. */
+        public ArtifactFile(ArtifactType type, String path, long sizeBytes, String sha256) {
+            this(type, path, sizeBytes, sha256, Optional.empty());
+        }
+
+        /** Creates a file of a feature. */
+        public static ArtifactFile ofFeature(String feature, String path, long sizeBytes, String sha256) {
+            return new ArtifactFile(ArtifactType.FEATURE, path, sizeBytes, sha256, Optional.of(feature));
+        }
+
+        /**
+         * The ID of the track the file belongs to: {@code tracks/<id>/...}.
+         *
+         * @throws IllegalStateException for the file of a feature
+         */
         public int trackId() {
+            if (feature.isPresent()) {
+                throw new IllegalStateException("a feature file belongs to no track: " + path);
+            }
             return trackIdOf(path);
         }
 
         /** The path of the file inside its track directory. */
         public String trackPath() {
+            trackId();
             return path.substring(path.indexOf('/', TRACKS.length()) + 1);
         }
 
         private static final String TRACKS = "tracks/";
+        private static final String MANIFEST = "manifest.json";
 
         private static int trackIdOf(String path) {
             int end = path.indexOf('/', TRACKS.length());
@@ -171,6 +269,13 @@ public record ReplayManifest(
         }
 
         private static void validateTypePath(ArtifactType type, String path) {
+            if (type == ArtifactType.FEATURE) {
+                if (path.startsWith(TRACKS) || path.equals(MANIFEST)) {
+                    throw new IllegalArgumentException(
+                            "a feature file must lie outside the track directories: " + path);
+                }
+                return;
+            }
             trackIdOf(path);
             String local = path.substring(path.indexOf('/', TRACKS.length()) + 1);
             boolean valid = switch (type) {
@@ -181,12 +286,22 @@ public record ReplayManifest(
                 case CHECKPOINT -> local.startsWith("checkpoints/") && local.endsWith(".checkpoint")
                         && local.length() > "checkpoints/.checkpoint".length()
                         && local.indexOf('/', "checkpoints/".length()) < 0;
+                case FEATURE -> throw new AssertionError("handled above");
             };
             if (!valid) {
                 throw new IllegalArgumentException(
                         "artifact path does not match its type: " + type + " / " + path);
             }
         }
+    }
+
+    private static Set<String> features(Set<String> features, String field) {
+        Objects.requireNonNull(features, field);
+        Set<String> sorted = new TreeSet<>();
+        for (String feature : features) {
+            sorted.add(ReplayFeatures.requireName(feature));
+        }
+        return Collections.unmodifiableSet(sorted);
     }
 
     private static String canonicalUuid(String value) {

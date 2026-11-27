@@ -33,21 +33,21 @@ class ReplayManifestCodecTest {
                 "tracks/0/checkpoints/00000000.checkpoint",
                 44L,
                 SHA);
-        ReplayManifest first = new ReplayManifest(
+        ReplayManifest first = ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000",
                 "paper-26.2",
                 775,
                 "registry-ä",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 30_000L,
                 List.of(TrackDescriptor.global(0)),
                 List.of(segment, checkpoint, index));
-        ReplayManifest second = new ReplayManifest(
+        ReplayManifest second = ReplayManifest.of(
                 first.replayId(),
                 first.adapterId(),
                 first.protocolVersion(),
                 first.registryFingerprint(),
-                first.formatRevision(),
+                first.payloadVersion(),
                 first.durationNanos(),
                 first.tracks(),
                 List.of(index, segment, checkpoint));
@@ -70,31 +70,31 @@ class ReplayManifestCodecTest {
     void invalidManifestValuesFailBeforeEncoding() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ReplayManifest(
-                        "not-a-uuid", "paper-26.2", 775, "registry", ReplayManifest.CURRENT_FORMAT_REVISION, 0L, List.of(), List.of()));
+                () -> ReplayManifest.of(
+                        "not-a-uuid", "paper-26.2", 775, "registry", 1, 0L, List.of(), List.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ReplayManifest(
+                () -> ReplayManifest.of(
                         "123e4567-e89b-12d3-a456-426614174000",
-                        "paper-26.2", 775, "registry", ReplayManifest.CURRENT_FORMAT_REVISION, 0L,
+                        "paper-26.2", 775, "registry", 1, 0L,
                         List.of(TrackDescriptor.global(0)),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX,
                                 "/tracks/0/index.bin", 1L, SHA))));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ReplayManifest(
+                () -> ReplayManifest.of(
                         "123e4567-e89b-12d3-a456-426614174000",
-                        "paper-26.2", 775, "registry", ReplayManifest.CURRENT_FORMAT_REVISION, 0L,
+                        "paper-26.2", 775, "registry", 1, 0L,
                         List.of(TrackDescriptor.global(0)),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX,
                                 "tracks/../index.bin", 1L, SHA))));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ReplayManifest(
+                () -> ReplayManifest.of(
                         "123e4567-e89b-12d3-a456-426614174000",
-                        "paper-26.2", 775, "registry", ReplayManifest.CURRENT_FORMAT_REVISION, 0L,
+                        "paper-26.2", 775, "registry", 1, 0L,
                         List.of(TrackDescriptor.global(0)),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX,
@@ -102,28 +102,90 @@ class ReplayManifestCodecTest {
     }
 
     @Test
-    void malformedJsonAndUnsupportedRevisionFailAsCorruptArtifact() throws Exception {
+    void canonicalJsonRoundTripsAndMissingFieldsFailAsCorruptArtifact() throws Exception {
         ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
-        String validJson = "{"
-                + "\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\","
-                + "\"adapterId\":\"paper-26.2\","
-                + "\"protocolVersion\":775,"
-                + "\"registryFingerprint\":\"registry\","
-                + "\"formatRevision\":5,"
-                + "\"durationNanos\":0,"
-                + "\"tracks\":[],"
-                + "\"files\":[]"
-                + "}";
 
-        assertEquals(validJson, new String(codec.encode(codec.decode(validJson.getBytes(StandardCharsets.UTF_8))), StandardCharsets.UTF_8));
+        assertEquals(VALID_JSON, new String(
+                codec.encode(codec.decode(bytes(VALID_JSON))), StandardCharsets.UTF_8));
         assertThrows(
                 CorruptReplayArtifactException.class,
-                () -> codec.decode(validJson.replace("\"formatRevision\":5", "\"formatRevision\":4")
-                        .getBytes(StandardCharsets.UTF_8)));
+                () -> codec.decode(bytes("{\"format\":1,"
+                        + "\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\"}")));
         assertThrows(
                 CorruptReplayArtifactException.class,
-                () -> codec.decode("{\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\"}"
-                        .getBytes(StandardCharsets.UTF_8)));
+                () -> codec.decode(bytes(VALID_JSON.replace("\"format\":1,", ""))));
+    }
+
+    @Test
+    void newerFormatIsUnsupportedEvenWhenItsFieldsAreUnknown() {
+        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        String newer = "{\"format\":2,\"tracks\":{\"layout\":\"changed\"},\"replayId\":42}";
+
+        UnsupportedReplayFormatException failure = assertThrows(
+                UnsupportedReplayFormatException.class, () -> codec.decode(bytes(newer)));
+        assertEquals(ReplayFormatVersions.Artifact.MANIFEST, failure.artifact());
+        assertEquals(2, failure.version());
+    }
+
+    @Test
+    void unknownFieldsAreIgnored() throws Exception {
+        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        String extended = VALID_JSON
+                .replace("\"durationNanos\":0,", "\"durationNanos\":0,\"addedLater\":{\"a\":[1,2]},")
+                .replace("\"label\":\"\"", "\"label\":\"\",\"color\":\"red\"");
+
+        assertEquals(codec.decode(bytes(VALID_JSON)), codec.decode(bytes(extended)));
+    }
+
+    @Test
+    void featureFilesRoundTripAndMustBeDeclared() throws Exception {
+        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        ReplayManifest base = codec.decode(bytes(VALID_JSON));
+        ReplayManifest.ArtifactFile diagnostics = ReplayManifest.ArtifactFile.ofFeature(
+                ReplayFeatures.DIAGNOSTICS, "diagnostics.json", 12L, SHA);
+
+        ReplayManifest withFeature = base.withOptionalFeature(
+                ReplayFeatures.DIAGNOSTICS, List.of(diagnostics));
+
+        assertEquals(withFeature, codec.decode(codec.encode(withFeature)));
+        assertEquals(List.of(diagnostics), withFeature.featureFiles(ReplayFeatures.DIAGNOSTICS));
+        assertEquals(1, withFeature.files(TrackDescriptor.global(0)).size());
+        assertThrows(IllegalArgumentException.class, () -> new ReplayManifest(
+                1, java.util.Set.of(), java.util.Set.of(), base.replayId(), base.adapterId(),
+                base.protocolVersion(), base.registryFingerprint(), base.payloadVersion(),
+                base.durationNanos(), base.tracks(),
+                List.of(base.files().get(0), diagnostics)));
+        assertThrows(IllegalArgumentException.class, () -> ReplayManifest.ArtifactFile.ofFeature(
+                ReplayFeatures.DIAGNOSTICS, "tracks/0/diagnostics.json", 12L, SHA));
+    }
+
+    @Test
+    void unknownRequiredFeaturesAreReported() throws Exception {
+        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        ReplayManifest manifest = codec.decode(bytes(VALID_JSON
+                .replace("\"requiredFeatures\":[]", "\"requiredFeatures\":[\"time-travel\"]")
+                .replace("\"optionalFeatures\":[]", "\"optionalFeatures\":[\"sparkles\"]")));
+
+        assertEquals(java.util.Set.of("time-travel"), ReplayFeatures.unknownRequired(manifest));
+    }
+
+    private static final String VALID_JSON = "{"
+            + "\"format\":1,"
+            + "\"requiredFeatures\":[],"
+            + "\"optionalFeatures\":[],"
+            + "\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\","
+            + "\"adapterId\":\"paper-26.2\","
+            + "\"protocolVersion\":775,"
+            + "\"registryFingerprint\":\"registry\","
+            + "\"payloadVersion\":1,"
+            + "\"durationNanos\":0,"
+            + "\"tracks\":[{\"id\":0,\"kind\":\"GLOBAL\",\"label\":\"\"}],"
+            + "\"files\":[{\"type\":\"INDEX\",\"path\":\"tracks/0/index.bin\",\"sizeBytes\":1,"
+            + "\"sha256\":\"" + SHA + "\"}]"
+            + "}";
+
+    private static byte[] bytes(String json) {
+        return json.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
@@ -134,7 +196,7 @@ class ReplayManifestCodecTest {
                 + "\"adapterId\":\"paper-26.2\","
                 + "\"protocolVersion\":775,"
                 + "\"registryFingerprint\":\"registry\","
-                + "\"formatRevision\":4,"
+                + "\"format\":1,"
                 + "\"durationNanos\":0,"
                 + "\"tracks\":[],"
                 + "\"files\":[]"

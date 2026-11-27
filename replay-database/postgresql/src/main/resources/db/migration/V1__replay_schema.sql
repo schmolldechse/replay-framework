@@ -6,7 +6,8 @@ CREATE TYPE replay_completion_reason AS ENUM
 
 CREATE TYPE replay_failure_code AS ENUM
   ('SERVER_CRASH', 'QUEUE_OVERFLOW', 'ADAPTER_ERROR', 'STORAGE_ERROR',
-   'DATABASE_ERROR', 'CORRUPT_DATA', 'INCOMPATIBLE_ADAPTER', 'INTERNAL_ERROR');
+   'DATABASE_ERROR', 'CORRUPT_DATA', 'INCOMPATIBLE_ADAPTER', 'UNSUPPORTED_FORMAT',
+   'INTERNAL_ERROR');
 
 CREATE TYPE replay_storage_backend AS ENUM ('LOCAL', 'S3', 'SFTP');
 
@@ -22,7 +23,8 @@ CREATE TABLE replay (
     failure_description TEXT,
     adapter_id TEXT NOT NULL CHECK (length(btrim(adapter_id)) > 0),
     protocol_version INTEGER NOT NULL CHECK (protocol_version >= 0),
-    format_revision INTEGER NOT NULL CHECK (format_revision >= 0),
+    format_version INTEGER NOT NULL CHECK (format_version >= 1),
+    payload_version INTEGER NOT NULL CHECK (payload_version >= 0),
     storage_backend replay_storage_backend NOT NULL,
     storage_key TEXT NOT NULL CHECK (length(btrim(storage_key)) > 0),
     duration_nanos BIGINT NOT NULL DEFAULT 0 CHECK (duration_nanos >= 0),

@@ -16,7 +16,7 @@ This document describes its boundaries and lists the policy of every packet.
 | Netty | 4.2.15, as shipped with Paper |
 | Protocol version | 776 |
 | Adapter ID | `paper-26.2` |
-| Adapter format revision | 5 |
+| Payload version | 1 (plays 1) |
 
 Version-bound NMS access stays inside
 `dev.voldechse.replayframework.adapter.paper.v26_2`.
@@ -25,7 +25,9 @@ The registry fingerprint is derived at runtime from the live protocol
 registry: phase, direction, ID, type name and codec of every packet. Capture
 and playback policy are not part of it, so a policy change never locks out
 existing replays; playback always applies the current policy. A replay is
-playable when its adapter ID, format revision and fingerprint match.
+playable when its adapter ID and protocol version match, its payload
+version lies in the range the adapter plays and the fingerprint matches;
+see [format versioning](../format-versioning.md).
 
 ## Packages
 

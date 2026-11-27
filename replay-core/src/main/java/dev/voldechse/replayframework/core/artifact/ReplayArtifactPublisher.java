@@ -218,12 +218,12 @@ public final class ReplayArtifactPublisher {
             PublishRequest request,
             List<ArtifactFile> files) {
         return CompletableFuture.supplyAsync(() -> {
-            ReplayManifest manifest = new ReplayManifest(
+            ReplayManifest manifest = ReplayManifest.of(
                     request.replayId().toString(),
                     request.adapterId(),
                     request.protocolVersion(),
                     request.registryFingerprint(),
-                    request.formatRevision(),
+                    request.payloadVersion(),
                     request.durationNanos(),
                     request.tracks().stream().map(TrackFiles::descriptor).toList(),
                     files);
@@ -315,7 +315,7 @@ public final class ReplayArtifactPublisher {
      * @param adapterId producing adapter identifier
      * @param protocolVersion Minecraft protocol version
      * @param registryFingerprint adapter registry fingerprint
-     * @param formatRevision manifest format revision
+     * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
      * @param tracks the replay's tracks with their files; at least one
      */
@@ -324,7 +324,7 @@ public final class ReplayArtifactPublisher {
             String adapterId,
             int protocolVersion,
             String registryFingerprint,
-            int formatRevision,
+            int payloadVersion,
             long durationNanos,
             List<TrackFiles> tracks) {
 
@@ -342,8 +342,8 @@ public final class ReplayArtifactPublisher {
             if (registryFingerprint.isEmpty()) {
                 throw new IllegalArgumentException("registryFingerprint must not be empty");
             }
-            if (formatRevision != ReplayManifest.CURRENT_FORMAT_REVISION) {
-                throw new IllegalArgumentException("unsupported manifest format revision: " + formatRevision);
+            if (payloadVersion < 0) {
+                throw new IllegalArgumentException("payloadVersion must not be negative");
             }
             if (durationNanos < 0L) {
                 throw new IllegalArgumentException("durationNanos must not be negative");

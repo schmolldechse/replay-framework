@@ -27,11 +27,11 @@ public record SegmentHeader(
         CompressionId compressionId,
         long uncompressedLength) {
 
-    /** Revision three is the neutral segment wire format. */
-    public static final int CURRENT_FORMAT_VERSION = 5;
+    /** The segment format version this framework writes. */
+    public static final int CURRENT_FORMAT_VERSION = ReplayFormatVersions.Artifact.SEGMENT.current();
 
     public SegmentHeader {
-        if (formatVersion != CURRENT_FORMAT_VERSION) {
+        if (!ReplayFormatVersions.Artifact.SEGMENT.readable(formatVersion)) {
             throw new IllegalArgumentException("Unsupported segment format version: " + formatVersion);
         }
         Objects.requireNonNull(adapterId, "adapterId");

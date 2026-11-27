@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayCheckpoint;
 import java.nio.file.Path;
 import java.time.Instant;
+import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -92,7 +93,8 @@ final class RecordingInitialization {
                 request.description(),
                 descriptor.adapterId(),
                 descriptor.protocolVersion(),
-                descriptor.adapterFormatRevision(),
+                ReplayFormatVersions.Artifact.MANIFEST.current(),
+                descriptor.payloadVersion(),
                 target.storageBackend(),
                 storageKey,
                 Instant.now(),

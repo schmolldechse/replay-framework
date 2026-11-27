@@ -51,7 +51,8 @@ public final class HibernateReplayRepository implements ReplayRepository {
             entity.setFailureDescription(null);
             entity.setAdapterId(command.adapterId());
             entity.setProtocolVersion(command.protocolVersion());
-            entity.setFormatRevision(command.formatRevision());
+            entity.setFormatVersion(command.formatVersion());
+            entity.setPayloadVersion(command.payloadVersion());
             entity.setStorageBackend(command.storageBackend());
             entity.setStorageKey(command.storageKey());
             entity.setDurationNanos(0L);
@@ -219,7 +220,8 @@ public final class HibernateReplayRepository implements ReplayRepository {
                 Optional.ofNullable(entity.getFailureDescription()),
                 entity.getAdapterId(),
                 entity.getProtocolVersion(),
-                entity.getFormatRevision(),
+                entity.getFormatVersion(),
+                entity.getPayloadVersion(),
                 entity.getStorageBackend(),
                 entity.getStorageKey(),
                 entity.getDurationNanos(),

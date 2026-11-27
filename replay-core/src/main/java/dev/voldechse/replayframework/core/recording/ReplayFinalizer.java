@@ -166,7 +166,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
         }
         if (!descriptor.adapterId().equals(row.adapterId())
                 || descriptor.protocolVersion() != row.protocolVersion()
-                || descriptor.adapterFormatRevision() != row.formatRevision()) {
+                || descriptor.payloadVersion() != row.payloadVersion()) {
             fail(session, result, ReplayFailureCode.INCOMPATIBLE_ADAPTER,
                     "adapter compatibility", new IllegalStateException("catalog adapter differs"));
             return;
@@ -332,7 +332,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                     descriptor.adapterId(),
                     descriptor.protocolVersion(),
                     descriptor.registryFingerprint(),
-                    descriptor.adapterFormatRevision(),
+                    descriptor.payloadVersion(),
                     artifacts.durationNanos(),
                     prepared.tracks());
         } catch (Throwable failure) {
@@ -490,7 +490,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                 || !descriptor.adapterId().equals(manifest.adapterId())
                 || descriptor.protocolVersion() != manifest.protocolVersion()
                 || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())
-                || descriptor.adapterFormatRevision() != manifest.formatRevision()
+                || descriptor.payloadVersion() != manifest.payloadVersion()
                 || artifacts.durationNanos() != manifest.durationNanos()) {
             throw new ArtifactValidationException("published manifest metadata does not match recording");
         }

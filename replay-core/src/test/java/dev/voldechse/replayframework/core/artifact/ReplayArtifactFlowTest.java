@@ -62,7 +62,7 @@ class ReplayArtifactFlowTest {
                         "paper-26.2",
                         0,
                         "sha256:registry",
-                        ReplayManifest.CURRENT_FORMAT_REVISION,
+                        1,
                         12L,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
 
@@ -111,7 +111,7 @@ class ReplayArtifactFlowTest {
                                 "paper-26.2",
                                 0,
                                 "sha256:registry",
-                                ReplayManifest.CURRENT_FORMAT_REVISION,
+                                1,
                                 12L,
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
 
@@ -171,12 +171,12 @@ class ReplayArtifactFlowTest {
     }
 
     private static ReplayManifest manifestWithIndex(byte[] bytes) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 REPLAY_ID.toString(),
                 "paper-26.2",
                 0,
                 "sha256:registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 0L,
                 List.of(TrackDescriptor.global(0)),
                 List.of(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", bytes.length, sha256(bytes))));

@@ -43,7 +43,8 @@ public interface ReplayRepository {
             String description,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
+            int formatVersion,
+            int payloadVersion,
             ReplayStorageBackend storageBackend,
             String storageKey,
             Instant createdAt,
@@ -58,8 +59,11 @@ public interface ReplayRepository {
             if (protocolVersion < 0) {
                 throw new IllegalArgumentException("protocolVersion must not be negative");
             }
-            if (formatRevision < 0) {
-                throw new IllegalArgumentException("formatRevision must not be negative");
+            if (formatVersion < 1) {
+                throw new IllegalArgumentException("formatVersion must be positive");
+            }
+            if (payloadVersion < 0) {
+                throw new IllegalArgumentException("payloadVersion must not be negative");
             }
             Objects.requireNonNull(storageBackend, "storageBackend");
             requireNonBlank(storageKey, "storageKey");
@@ -173,7 +177,8 @@ public interface ReplayRepository {
             Optional<String> failureDescription,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
+            int formatVersion,
+            int payloadVersion,
             ReplayStorageBackend storageBackend,
             String storageKey,
             long durationNanos,
@@ -198,7 +203,7 @@ public interface ReplayRepository {
             Objects.requireNonNull(failureCode, "failureCode");
             Objects.requireNonNull(failureDescription, "failureDescription");
             requireNonBlank(adapterId, "adapterId");
-            if (protocolVersion < 0 || formatRevision < 0) {
+            if (protocolVersion < 0 || formatVersion < 1 || payloadVersion < 0) {
                 throw new IllegalArgumentException("version values must not be negative");
             }
             Objects.requireNonNull(storageBackend, "storageBackend");

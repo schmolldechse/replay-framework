@@ -25,7 +25,8 @@ class ReplaySummaryTest {
                 "paper-26_2",
                 Duration.ofSeconds(125),
                 createdAt,
-                4096L);
+                4096L,
+                new ReplayCompatibility.Playable());
 
         assertEquals(replayId, summary.replayId());
         assertEquals("Arena finale", summary.title());
@@ -44,15 +45,15 @@ class ReplaySummaryTest {
 
         assertThrows(NullPointerException.class, () -> new ReplaySummary(
                 replayId, "Title", "Description", RecordingStatus.AVAILABLE,
-                "paper-26_2", null, createdAt, 1));
+                "paper-26_2", null, createdAt, 1, new ReplayCompatibility.Playable()));
         assertThrows(IllegalArgumentException.class, () -> new ReplaySummary(
                 replayId, " ", "Description", RecordingStatus.AVAILABLE,
-                "paper-26_2", Duration.ZERO, createdAt, 1));
+                "paper-26_2", Duration.ZERO, createdAt, 1, new ReplayCompatibility.Playable()));
         assertThrows(IllegalArgumentException.class, () -> new ReplaySummary(
                 replayId, "Title", "Description", RecordingStatus.AVAILABLE,
-                "paper-26_2", Duration.ofSeconds(-1), createdAt, 1));
+                "paper-26_2", Duration.ofSeconds(-1), createdAt, 1, new ReplayCompatibility.Playable()));
         assertThrows(IllegalArgumentException.class, () -> new ReplaySummary(
                 replayId, "Title", "Description", RecordingStatus.AVAILABLE,
-                "paper-26_2", Duration.ZERO, createdAt, -1));
+                "paper-26_2", Duration.ZERO, createdAt, -1, new ReplayCompatibility.Playable()));
     }
 }

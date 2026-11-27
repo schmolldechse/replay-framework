@@ -26,7 +26,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 
 /** Deterministic Gson codec for revision-three neutral replay manifests. */
@@ -151,6 +153,10 @@ public final class ReplayManifestCodec {
 
     private void writeManifest(JsonWriter writer, ReplayManifest manifest) throws IOException {
         writer.beginObject();
+        writer.name("format");
+        integerAdapter.write(writer, manifest.format());
+        writeFeatures(writer, "requiredFeatures", manifest.requiredFeatures());
+        writeFeatures(writer, "optionalFeatures", manifest.optionalFeatures());
         writer.name("replayId");
         stringAdapter.write(writer, manifest.replayId());
         writer.name("adapterId");
@@ -159,8 +165,8 @@ public final class ReplayManifestCodec {
         integerAdapter.write(writer, manifest.protocolVersion());
         writer.name("registryFingerprint");
         stringAdapter.write(writer, manifest.registryFingerprint());
-        writer.name("formatRevision");
-        integerAdapter.write(writer, manifest.formatRevision());
+        writer.name("payloadVersion");
+        integerAdapter.write(writer, manifest.payloadVersion());
         writer.name("durationNanos");
         longAdapter.write(writer, manifest.durationNanos());
         writer.name("tracks");
@@ -198,99 +204,152 @@ public final class ReplayManifestCodec {
             longAdapter.write(writer, file.sizeBytes());
             writer.name("sha256");
             stringAdapter.write(writer, file.sha256());
+            if (file.feature().isPresent()) {
+                writer.name("feature");
+                stringAdapter.write(writer, file.feature().get());
+            }
             writer.endObject();
         }
         writer.endArray();
         writer.endObject();
     }
 
+    /*
+     * Unknown fields are skipped: a newer framework may add optional data,
+     * and a field that changes how a replay must be read comes with a
+     * required feature or a new format version. The format version is
+     * checked before any other error is reported, because a newer format
+     * may lay out the known fields differently.
+     */
     private ReplayManifest readManifest(JsonReader reader)
             throws IOException, CorruptReplayArtifactException {
         reader.beginObject();
+        Integer format = null;
+        Set<String> requiredFeatures = null;
+        Set<String> optionalFeatures = null;
         String replayId = null;
         String adapterId = null;
         Integer protocolVersion = null;
         String registryFingerprint = null;
-        Integer formatRevision = null;
+        Integer payloadVersion = null;
         Long durationNanos = null;
         List<TrackDescriptor> tracks = null;
         List<ReplayManifest.ArtifactFile> files = null;
-        boolean tracksSeen = false;
-        boolean replayIdSeen = false;
-        boolean adapterIdSeen = false;
-        boolean protocolVersionSeen = false;
-        boolean registryFingerprintSeen = false;
-        boolean formatRevisionSeen = false;
-        boolean durationNanosSeen = false;
-        boolean filesSeen = false;
+        CorruptReplayArtifactException deferred = null;
+        Set<String> seen = new HashSet<>();
         while (reader.hasNext()) {
             String name = reader.nextName();
-            switch (name) {
-                case "replayId" -> {
-                    ensureNotSeen(replayIdSeen, name);
-                    replayIdSeen = true;
-                    replayId = requiredString(reader, name);
+            if (!seen.add(name)) {
+                throw corrupt("duplicate manifest field: " + name);
+            }
+            try {
+                switch (name) {
+                    case "format" -> format = requiredInteger(reader, name);
+                    case "requiredFeatures" -> requiredFeatures = readFeatures(reader, name);
+                    case "optionalFeatures" -> optionalFeatures = readFeatures(reader, name);
+                    case "replayId" -> replayId = requiredString(reader, name);
+                    case "adapterId" -> adapterId = requiredString(reader, name);
+                    case "protocolVersion" -> protocolVersion = requiredInteger(reader, name);
+                    case "registryFingerprint" -> registryFingerprint = requiredString(reader, name);
+                    case "payloadVersion" -> payloadVersion = requiredInteger(reader, name);
+                    case "durationNanos" -> durationNanos = requiredLong(reader, name);
+                    case "tracks" -> tracks = readTracks(reader);
+                    case "files" -> files = readFiles(reader);
+                    default -> reader.skipValue();
                 }
-                case "adapterId" -> {
-                    ensureNotSeen(adapterIdSeen, name);
-                    adapterIdSeen = true;
-                    adapterId = requiredString(reader, name);
+            } catch (CorruptReplayArtifactException invalid) {
+                // Reported once the format version is known; keep reading for it.
+                if (deferred == null) {
+                    deferred = invalid;
                 }
-                case "protocolVersion" -> {
-                    ensureNotSeen(protocolVersionSeen, name);
-                    protocolVersionSeen = true;
-                    protocolVersion = requiredInteger(reader, name);
+                if (!"format".equals(name) && format == null) {
+                    format = findFormat(reader);
                 }
-                case "registryFingerprint" -> {
-                    ensureNotSeen(registryFingerprintSeen, name);
-                    registryFingerprintSeen = true;
-                    registryFingerprint = requiredString(reader, name);
-                }
-                case "formatRevision" -> {
-                    ensureNotSeen(formatRevisionSeen, name);
-                    formatRevisionSeen = true;
-                    formatRevision = requiredInteger(reader, name);
-                }
-                case "durationNanos" -> {
-                    ensureNotSeen(durationNanosSeen, name);
-                    durationNanosSeen = true;
-                    durationNanos = requiredLong(reader, name);
-                }
-                case "tracks" -> {
-                    ensureNotSeen(tracksSeen, name);
-                    tracksSeen = true;
-                    tracks = readTracks(reader);
-                }
-                case "files" -> {
-                    ensureNotSeen(filesSeen, name);
-                    filesSeen = true;
-                    files = readFiles(reader);
-                }
-                default -> throw corrupt("unknown manifest field: " + name);
+                break;
             }
         }
-        reader.endObject();
-        if (formatRevisionSeen && formatRevision != ReplayManifest.CURRENT_FORMAT_REVISION) {
-            throw corrupt("unsupported manifest format revision (detected " + formatRevision + ")");
+        if (format == null) {
+            throw deferred != null ? deferred : corrupt("manifest has no format version");
         }
-        if (!replayIdSeen || !adapterIdSeen || !protocolVersionSeen
-                || !registryFingerprintSeen || !formatRevisionSeen
-                || !durationNanosSeen || !tracksSeen || !filesSeen) {
+        ReplayFormatVersions.Artifact.MANIFEST.requireReadable(format);
+        if (deferred != null) {
+            throw deferred;
+        }
+        reader.endObject();
+        if (requiredFeatures == null || optionalFeatures == null || replayId == null
+                || adapterId == null || protocolVersion == null || registryFingerprint == null
+                || payloadVersion == null || durationNanos == null || tracks == null || files == null) {
             throw corrupt("manifest is missing a required field");
         }
         try {
             return new ReplayManifest(
+                    format,
+                    requiredFeatures,
+                    optionalFeatures,
                     replayId,
                     adapterId,
                     protocolVersion,
                     registryFingerprint,
-                    formatRevision,
+                    payloadVersion,
                     durationNanos,
                     tracks,
                     files);
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw corrupt("manifest values are invalid", exception);
         }
+    }
+
+    /*
+     * After an invalid value, looks for the format version among the
+     * remaining top-level fields. The reader may stand inside the invalid
+     * value, so any failure here means the version cannot be found.
+     */
+    private Integer findFormat(JsonReader reader) {
+        try {
+            while (reader.peek() != JsonToken.END_DOCUMENT) {
+                if (reader.peek() == JsonToken.NAME && reader.nextName().equals("format")
+                        && reader.peek() == JsonToken.NUMBER) {
+                    return reader.nextInt();
+                }
+                if (reader.peek() == JsonToken.END_OBJECT) {
+                    reader.endObject();
+                } else if (reader.peek() == JsonToken.END_ARRAY) {
+                    reader.endArray();
+                } else {
+                    reader.skipValue();
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // The version stays unknown.
+        }
+        return null;
+    }
+
+    private void writeFeatures(JsonWriter writer, String name, Set<String> features)
+            throws IOException {
+        writer.name(name);
+        writer.beginArray();
+        for (String feature : features) {
+            stringAdapter.write(writer, feature);
+        }
+        writer.endArray();
+    }
+
+    private Set<String> readFeatures(JsonReader reader, String field)
+            throws IOException, CorruptReplayArtifactException {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            throw corrupt(field + " must be an array");
+        }
+        Set<String> features = new HashSet<>();
+        reader.beginArray();
+        while (reader.hasNext()) {
+            String feature = requiredString(reader, field);
+            if (!features.add(feature)) {
+                throw corrupt("duplicate feature in " + field + ": " + feature);
+            }
+        }
+        reader.endArray();
+        return features;
     }
 
     private List<TrackDescriptor> readTracks(JsonReader reader)
@@ -321,7 +380,7 @@ public final class ReplayManifestCodec {
                     case "subjectKind" -> subjectKind = requiredString(reader, name);
                     case "subjectId" -> subjectId = requiredString(reader, name);
                     case "label" -> label = requiredString(reader, name);
-                    default -> throw corrupt("unknown manifest track field: " + name);
+                    default -> reader.skipValue();
                 }
             }
             reader.endObject();
@@ -367,6 +426,8 @@ public final class ReplayManifestCodec {
             String path = null;
             Long sizeBytes = null;
             String sha256 = null;
+            String feature = null;
+            boolean featureSeen = false;
             boolean typeSeen = false;
             boolean pathSeen = false;
             boolean sizeBytesSeen = false;
@@ -394,7 +455,12 @@ public final class ReplayManifestCodec {
                         sha256Seen = true;
                         sha256 = requiredString(reader, name);
                     }
-                    default -> throw corrupt("unknown manifest artifact field: " + name);
+                    case "feature" -> {
+                        ensureNotSeen(featureSeen, name);
+                        featureSeen = true;
+                        feature = requiredString(reader, name);
+                    }
+                    default -> reader.skipValue();
                 }
             }
             reader.endObject();
@@ -403,7 +469,8 @@ public final class ReplayManifestCodec {
             }
             try {
                 files.add(new ReplayManifest.ArtifactFile(
-                        ReplayManifest.ArtifactType.valueOf(type), path, sizeBytes, sha256));
+                        ReplayManifest.ArtifactType.valueOf(type), path, sizeBytes, sha256,
+                        java.util.Optional.ofNullable(feature)));
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw corrupt("manifest artifact values are invalid", exception);
             }

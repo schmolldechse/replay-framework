@@ -162,9 +162,9 @@ class TrackFramesTest {
 
     private static ReplayManifest manifest(
             List<TrackDescriptor> tracks, List<ReplayManifest.ArtifactFile> files) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, "registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION, 1_000L, tracks, files);
+                1, 1_000L, tracks, files);
     }
 
     private static ReplayManifest.ArtifactFile file(ReplayManifest.ArtifactType type, String path) {

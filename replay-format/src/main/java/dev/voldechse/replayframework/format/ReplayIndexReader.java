@@ -15,7 +15,6 @@ import java.util.Objects;
 public final class ReplayIndexReader {
 
     private static final byte[] MAGIC = "RFI1".getBytes(StandardCharsets.US_ASCII);
-    private static final int FORMAT_VERSION = 3;
 
     /** Creates a stateless index reader. */
     public ReplayIndexReader() {
@@ -43,9 +42,7 @@ public final class ReplayIndexReader {
                 }
                 int formatVersion = ReplayFrameCodec.readUnsignedVarInt(
                         input, "index format version");
-                if (formatVersion != FORMAT_VERSION) {
-                    throw corrupt("unsupported index format version: " + formatVersion);
-                }
+                ReplayFormatVersions.Artifact.INDEX.requireReadable(formatVersion);
                 int entryCount = ReplayFrameCodec.readUnsignedVarInt(input, "index entry count");
                 long remainingBytes = fileSize - input.count();
                 long minimumEntryBytes;

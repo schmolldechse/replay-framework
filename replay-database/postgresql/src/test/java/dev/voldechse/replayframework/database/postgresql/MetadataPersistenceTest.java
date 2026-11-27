@@ -104,6 +104,7 @@ class MetadataPersistenceTest {
                 "paper-26_2",
                 774,
                 1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),

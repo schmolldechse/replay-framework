@@ -775,12 +775,12 @@ class PlaybackBufferCacheTest {
     private static ReplayArtifactReader.VerifiedReplay verifiedReplay(
             List<ArtifactFile> artifacts,
             Duration duration) {
-        ReplayManifest manifest = new ReplayManifest(
+        ReplayManifest manifest = ReplayManifest.of(
                 REPLAY_ID.toString(),
                 "paper-26.2",
                 0,
                 "fingerprint",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 duration.toNanos(),
                 List.of(GLOBAL),
                 withIndex(artifacts));

@@ -21,7 +21,6 @@ import java.util.Objects;
 public final class ReplayCheckpointReader {
 
     private static final byte[] MAGIC = "RFC1".getBytes(StandardCharsets.US_ASCII);
-    private static final int FORMAT_VERSION = 5;
 
     /** Creates a stateless checkpoint reader. */
     public ReplayCheckpointReader() {
@@ -46,9 +45,7 @@ public final class ReplayCheckpointReader {
                 readMagic(file);
                 int formatVersion = ReplayFrameCodec.readUnsignedVarInt(
                         file, "checkpoint format version");
-                if (formatVersion != FORMAT_VERSION) {
-                    throw corrupt("unsupported checkpoint format version: " + formatVersion);
-                }
+                ReplayFormatVersions.Artifact.CHECKPOINT.requireReadable(formatVersion);
                 int adapterLength = ReplayFrameCodec.readUnsignedVarInt(
                         file, "adapter id length");
                 if (adapterLength == 0 || adapterLength > 255) {

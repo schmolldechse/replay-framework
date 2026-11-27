@@ -18,7 +18,7 @@ import java.util.Objects;
 public final class ReplayIndexWriter {
 
     private static final byte[] MAGIC = "RFI1".getBytes(StandardCharsets.US_ASCII);
-    private static final int FORMAT_VERSION = 3;
+    private static final int FORMAT_VERSION = ReplayFormatVersions.Artifact.INDEX.current();
 
     /** Creates a stateless index writer. */
     public ReplayIndexWriter() {

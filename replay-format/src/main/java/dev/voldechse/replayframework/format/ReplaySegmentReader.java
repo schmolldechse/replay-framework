@@ -97,8 +97,9 @@ public final class ReplaySegmentReader {
         }
 
         int formatVersion = readUnsignedVarInt(input, "format version");
-        if (formatVersion != SegmentHeader.CURRENT_FORMAT_VERSION) {
-            throw corrupt("unsupported segment format version: " + formatVersion);
+        if (!ReplayFormatVersions.Artifact.SEGMENT.readable(formatVersion)) {
+            throw new UnsupportedReplayFormatException(
+                    ReplayFormatVersions.Artifact.SEGMENT, formatVersion);
         }
 
         int adapterLength = readUnsignedVarInt(input, "adapter id length");

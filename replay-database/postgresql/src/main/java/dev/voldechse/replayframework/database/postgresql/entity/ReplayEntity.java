@@ -66,8 +66,11 @@ public class ReplayEntity {
     @Column(name = "protocol_version", nullable = false)
     private int protocolVersion;
 
-    @Column(name = "format_revision", nullable = false)
-    private int formatRevision;
+    @Column(name = "format_version", nullable = false)
+    private int formatVersion;
+
+    @Column(name = "payload_version", nullable = false)
+    private int payloadVersion;
 
     /** Native PostgreSQL enum identifying the selected artifact backend. */
     @Enumerated(EnumType.STRING)
@@ -196,12 +199,20 @@ public class ReplayEntity {
         this.protocolVersion = protocolVersion;
     }
 
-    public int getFormatRevision() {
-        return formatRevision;
+    public int getFormatVersion() {
+        return formatVersion;
     }
 
-    public void setFormatRevision(int formatRevision) {
-        this.formatRevision = formatRevision;
+    public void setFormatVersion(int formatVersion) {
+        this.formatVersion = formatVersion;
+    }
+
+    public int getPayloadVersion() {
+        return payloadVersion;
+    }
+
+    public void setPayloadVersion(int payloadVersion) {
+        this.payloadVersion = payloadVersion;
     }
 
     public ReplayStorageBackend getStorageBackend() {

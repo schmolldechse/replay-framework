@@ -75,8 +75,8 @@ class TrackKeyTest {
             indexes.add(new ReplayManifest.ArtifactFile(
                     ReplayManifest.ArtifactType.INDEX, track.directory() + "/index.bin", 18L, "0".repeat(64)));
         }
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION, 0L, List.of(tracks), indexes);
+                1, 0L, List.of(tracks), indexes);
     }
 }

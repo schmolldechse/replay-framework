@@ -74,12 +74,12 @@ final class TrackOpenerSegmentRefsTest {
     }
 
     private static ReplayManifest manifest(long durationNanos, int segmentCount) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "11111111-1111-1111-1111-111111111111",
                 "paper-test",
                 1,
                 "test-registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 durationNanos,
                 List.of(TrackDescriptor.global(0)),
                 java.util.stream.Stream.concat(

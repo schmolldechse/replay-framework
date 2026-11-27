@@ -178,7 +178,8 @@ checkpoint and its following frames never overlap.
 
 ## Frame format
 
-Frames are written in format revision 5:
+Frames are written in segment and checkpoint format version 5 (see
+[format versioning](format-versioning.md)):
 
 | Field | Encoding |
 |---|---|
@@ -214,11 +215,14 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
 {
+  "format": 1,
+  "requiredFeatures": [],
+  "optionalFeatures": [],
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
   "adapterId": "paper-<version>",
   "protocolVersion": 776,
   "registryFingerprint": "d0fc878c...",
-  "formatRevision": 5,
+  "payloadVersion": 1,
   "durationNanos": 235472855100,
   "tracks": [
     { "id": 0, "kind": "GLOBAL" },
@@ -233,8 +237,10 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 }
 ```
 
-Track IDs are small integers assigned in order of creation. Recordings of
-earlier format revisions are not read.
+Track IDs are small integers assigned in order of creation. How the
+manifest, the binary files and the adapter payload are versioned, and which
+versions a framework reads, is described in
+[format versioning](format-versioning.md).
 
 ## Playback
 

@@ -20,7 +20,7 @@ import java.util.Objects;
 public final class ReplayCheckpointWriter {
 
     private static final byte[] MAGIC = "RFC1".getBytes(StandardCharsets.US_ASCII);
-    private static final int FORMAT_VERSION = 5;
+    private static final int FORMAT_VERSION = ReplayFormatVersions.Artifact.CHECKPOINT.current();
 
     private enum State {
         /** The writer has not published its checkpoint yet. */

@@ -133,6 +133,7 @@ class PostgresReplayQueryCompilerTest {
                 "paper-26_2",
                 774,
                 1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 "test/replay",
                 0,

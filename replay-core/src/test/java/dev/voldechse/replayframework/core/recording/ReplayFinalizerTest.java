@@ -367,7 +367,7 @@ final class ReplayFinalizerTest {
 
     private static ReplayAdapter adapter(PacketRegistry registry) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", 0, ReplayManifest.CURRENT_FORMAT_REVISION, registry.fingerprint());
+                "paper-26.2-test", 0, 1, registry.fingerprint());
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {
@@ -427,7 +427,7 @@ final class ReplayFinalizerTest {
                     Optional.empty(),
                     command.adapterId(),
                     command.protocolVersion(),
-                    command.formatRevision(),
+                    command.formatVersion(), command.payloadVersion(),
                     command.storageBackend(),
                     command.storageKey(),
                     0L,
@@ -468,7 +468,7 @@ final class ReplayFinalizerTest {
                     row.replayId(), row.title(), row.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), row.adapterId(),
-                    row.protocolVersion(), row.formatRevision(), row.storageBackend(), row.storageKey(),
+                    row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.storageBackend(), row.storageKey(),
                     metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
                     metrics.segmentCount(), metrics.checkpointCount(), row.createdAt(),
                     command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
@@ -508,7 +508,8 @@ final class ReplayFinalizerTest {
                 Optional.empty(),
                 "paper-26.2",
                 0,
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 replayId.toString(),
                 0L,
@@ -584,7 +585,7 @@ final class ReplayFinalizerTest {
                     current.replayId(), current.title(), current.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), current.adapterId(),
-                    current.protocolVersion(), current.formatRevision(), current.storageBackend(),
+                    current.protocolVersion(), current.formatVersion(), current.payloadVersion(), current.storageBackend(),
                     current.storageKey(), metrics.durationNanos(), metrics.totalBytes(),
                     metrics.packetCount(), metrics.segmentCount(), metrics.checkpointCount(),
                     current.createdAt(), current.startedAt(), command.completedAt(), current.metadata(),

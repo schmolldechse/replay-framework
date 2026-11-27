@@ -23,7 +23,8 @@ public final class Paper26_3ReplayAdapter extends AbstractReplayAdapter {
 
     private static final String ADAPTER_ID = "paper-26.3";
     private static final String MINECRAFT_VERSION = "26.3";
-    private static final int ADAPTER_FORMAT_REVISION = 5;
+    /** Raised when a change would make older replays of this adapter play wrongly. */
+    private static final int PAYLOAD_VERSION = 1;
 
     /**
      * Creates a verified adapter with its runtime ports injected.
@@ -67,7 +68,7 @@ public final class Paper26_3ReplayAdapter extends AbstractReplayAdapter {
         }
         PacketRegistry registry = Paper26_3PacketRegistry.fromSnapshot(snapshot);
         return new Components(new AdapterDescriptor(ADAPTER_ID, snapshot.protocolVersion(),
-                ADAPTER_FORMAT_REVISION, registry.fingerprint()), registry);
+                PAYLOAD_VERSION, registry.fingerprint()), registry);
     }
 
     private record Components(AdapterDescriptor descriptor, PacketRegistry registry) {}
