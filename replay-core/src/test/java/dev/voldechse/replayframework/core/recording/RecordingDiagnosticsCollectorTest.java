@@ -107,7 +107,24 @@ class RecordingDiagnosticsCollectorTest {
         assertNull(window.entities());
     }
 
+    @Test
+    void timelineCoversTheRecordingAfterItsLastFrame(@TempDir Path workspace) throws Exception {
+        RecordingDiagnosticsCollector collector = collector(ServerProbe.NONE, 35 * SECOND);
+
+        collector.write(workspace, List.of(artifacts(GLOBAL, List.of())));
+
+        List<RecordingDiagnostics.Window> windows =
+                new RecordingDiagnosticsCodec().read(workspace.resolve("diagnostics.json")).timeline();
+        assertEquals(4, windows.size());
+        assertEquals(30 * SECOND, windows.get(3).startNanos());
+        assertEquals(35 * SECOND, windows.get(3).endNanos());
+    }
+
     private static RecordingDiagnosticsCollector collector(ServerProbe probe) {
+        return collector(probe, 0L);
+    }
+
+    private static RecordingDiagnosticsCollector collector(ServerProbe probe, long sealedAfterNanos) {
         var registry = dev.voldechse.replayframework.adapter.PacketRegistry.of(List.of(
                 new dev.voldechse.replayframework.adapter.PacketDescriptor(
                         "set_entity_motion",
@@ -122,7 +139,8 @@ class RecordingDiagnosticsCollectorTest {
                 dev.voldechse.replayframework.api.recording.ReplayBudget.builder().maxSegmentBytes(1024).build(),
                 java.time.Duration.ofSeconds(30));
         return new RecordingDiagnosticsCollector(fixed, probe, START,
-                () -> new RecordingDiagnostics.Health(0L, null, 0L, 0L));
+                () -> new RecordingDiagnostics.Health(0L, null, 0L, 0L),
+                () -> START + sealedAfterNanos);
     }
 
     private static TrackWriter.TrackArtifacts artifacts(TrackDescriptor track, List<Path> segments) {

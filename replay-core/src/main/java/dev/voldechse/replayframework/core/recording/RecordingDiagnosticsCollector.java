@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -44,6 +45,7 @@ final class RecordingDiagnosticsCollector {
     private final ServerProbe probe;
     private final long recordingStartNanoTime;
     private final Supplier<RecordingDiagnostics.Health> health;
+    private final LongSupplier nanoClock;
     private final List<TrackState> tracks = new ArrayList<>();
     private final List<RecordingDiagnostics.Window> windows = new ArrayList<>();
     private long windowStart;
@@ -64,6 +66,22 @@ final class RecordingDiagnosticsCollector {
             ServerProbe probe,
             long recordingStartNanoTime,
             Supplier<RecordingDiagnostics.Health> health) {
+        this(fixed, probe, recordingStartNanoTime, health, System::nanoTime);
+    }
+
+    /**
+     * Creates a collector with its own clock.
+     *
+     * @param nanoClock the {@link System#nanoTime()} clock; it ends the
+     *         timeline when the recording is sealed
+     */
+    RecordingDiagnosticsCollector(
+            Fixed fixed,
+            ServerProbe probe,
+            long recordingStartNanoTime,
+            Supplier<RecordingDiagnostics.Health> health,
+            LongSupplier nanoClock) {
+        this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
         this.fixed = Objects.requireNonNull(fixed, "fixed");
         this.probe = Objects.requireNonNull(probe, "probe");
         this.recordingStartNanoTime = recordingStartNanoTime;
@@ -92,7 +110,13 @@ final class RecordingDiagnosticsCollector {
      */
     Optional<Path> write(Path workspace, List<TrackWriter.TrackArtifacts> artifacts) {
         try {
-            closeWindow(Math.max(windowStart + 1, lastElapsedNanos + 1));
+            // The timeline covers the whole recording, also the quiet time
+            // after the last frame: the server load matters most there.
+            long end = Math.max(lastElapsedNanos + 1, nanoClock.getAsLong() - recordingStartNanoTime);
+            while (end > windowStart + WINDOW_NANOS) {
+                closeWindow(windowStart + WINDOW_NANOS);
+            }
+            closeWindow(Math.max(windowStart + 1, end));
             Path target = workspace.resolve(RecordingDiagnostics.PATH);
             new RecordingDiagnosticsCodec().write(target, build(artifacts));
             return Optional.of(target);
