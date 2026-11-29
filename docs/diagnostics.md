@@ -227,6 +227,20 @@ the cause.
   segments a query waits for are never evicted; a prefetch that does not
   fit is dropped instead of pushing them out.
 
+The same scene played again with the fixes (seek to 30 s, then through the
+burst):
+
+| | Before | After |
+|---|---|---|
+| Stalls | 3, longest 53.8 s, ended only by a seek | 2, longest 1.05 s, the first load after the seek |
+| Reloads after eviction | 10 of 28 loads | 1 of 17, overworld, at the seek |
+| Insert of a dense segment | 0.25 to 0.8 s | 9 to 44 ms |
+| Frame query, median | 3.6 to 7.5 ms | 0.4 ms |
+| Frames sent | about 420,000 until a seek freed it | 2.5 million, the whole burst |
+
+Decoding a dense segment still takes 0.3 to 0.9 s on an I/O thread; the
+prefetch hides it while playing, so it only shows right after a seek.
+
 ## Replay analysis
 
 `replay-analysis` turns a stored replay into a report: what it holds, how
