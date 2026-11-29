@@ -149,6 +149,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-adapter:paper-common` | version-independent Paper parts: Argus, definition catalogs, recipient copies and state, and the shared capture, playback and checkpoint bridges |
 | `replay-adapter:paper-<version>` | one module per Minecraft version: its packet definitions, codecs, eye, world snapshots and the hooks the shared bridges call ([index](docs/adapters/README.md)) |
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |
+| `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
 | `replay-example-plugin` | a reference integration with commands, browser, hotbar, menus and viewer worlds |

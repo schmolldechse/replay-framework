@@ -15,9 +15,9 @@ reconstructed from Bukkit events.
 |---|---|---|
 | [Recording diagnostics](#recording-diagnostics) | `diagnostics.json` written with every replay | `replay-core`, `replay-format` |
 | [Playback diagnostics](#playback-diagnostics) | counters, rolling windows, stall monitor, JFR events per session | `replay-api`, `replay-core` |
-| [Offline tool](#offline-tool) | `replay-diagnostics` command line: inspect, verify, analyse, report | new module `replay-diagnostics` |
+| [Replay analysis](#replay-analysis) | report of a stored replay: contents, density, integrity | new module `replay-analysis` |
 | [Bundles](#bundles) | export and import of a replay with its catalog entry | `replay-core`, example plugin |
-| [Viewer](#viewer) | web page that shows reports as charts and tables; opened from a link in chat, from a file or from the offline tool | new module `replay-viewer` |
+| [Viewer](#viewer) | web page that shows reports as charts and tables; opened from a link in chat or from a file | new module `replay-viewer` |
 | [Styleguide](#styleguide) | design tokens, logo, chart palette shared by every surface | new module `replay-design` |
 
 ## Lessons from spark
@@ -48,7 +48,7 @@ optional feature `diagnostics`: it is listed in the manifest as a `FEATURE`
 file with its digest, playback never fetches it, and a reader that does not
 know the feature ignores it. `RecordingDiagnostics` and
 `RecordingDiagnosticsCodec` in `replay-format` define and read the file, so
-the offline tool needs nothing else.
+the replay analysis needs nothing else.
 
 ### Content
 
@@ -92,7 +92,7 @@ the offline tool needs nothing else.
 - **Absent values.** A limit that was not set, or a value that was not
   measured, is left out of the file and reads as `null`.
 - **`packets`** is the complete clientbound play table of the adapter's
-  registry. It is small and makes the offline tool independent of adapter
+  registry. It is small and makes the replay analysis independent of adapter
   JARs.
 - **`tracks`**: frames, payload bytes and the peak frames per server tick per
   track and per segment, the stored size of every segment file, the number
@@ -170,37 +170,41 @@ and thread data in JDK Mission Control.
 - On session close, a one-line summary is logged when
   `playback.diagnostics.log-on-close` is enabled.
 
-## Offline tool
+## Replay analysis
 
-`replay-diagnostics` is a command line program. It depends on
-`replay-format` and nothing that needs a server. It ships as one executable
-JAR: `java -jar replay-diagnostics.jar <command>`.
+`replay-analysis` turns a stored replay into a report: what it holds, how
+dense it is, whether it is intact. It is a Java library that depends on
+`replay-format` only, so the server runs it, and tests can too.
 
-**Input** is a replay directory in the layout of local storage
-(`manifest.json`, `tracks/…`), a [bundle](#bundles), or a
-`diagnostics.json` alone.
+*Implemented in phase 2.* `ReplayAnalyzer` reads a `ReplayDirectory` (the
+layout of local storage; a replay in remote storage is fetched into one
+first) and returns a `ReplayReport`, written as `report.json` by
+`ReplayReportCodec`:
 
-| Command | Output |
+| Part | Content |
 |---|---|
-| `inspect <replay>` | manifest, compatibility result and required adapter, tracks (kind, world or subject, segments, checkpoints, frames, stored and raw bytes), recording diagnostics |
-| `segments <replay> [--track N]` | per segment: time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
-| `histogram <replay> [--track N] [--segment K] [--top N]` | packet types by frames and bytes |
-| `density <replay> [--track N] [--bucket 1s]` | frames per time bucket, to find bursts |
-| `verify <replay>` | digests and sizes, every segment decoded, index monotonic, seek points inside their segments, checkpoint ordinals consistent across tracks; exit code `0` or `1` |
-| `report <replay> [-o report.html] [--json]` | everything above as `report.json`, or embedded in the [viewer](#viewer) as one HTML file |
-| `compare <report> <report>` | two reports side by side, for before and after a fix |
-| `open <replay or file>` | builds the report, serves the [viewer](#viewer) on `localhost` and opens the browser |
+| replay, requirements | identity, size, features; format readable, unknown required features, adapter, protocol and payload version it needs |
+| recording | the replay's `diagnostics.json`, when it has one |
+| per track | frames, payload, ticks, peak frames per tick, stored bytes |
+| per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
+| packets | packet types per track by frames and bytes, named from `diagnostics.json` |
+| density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |
+| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, seek points on frame boundaries, equal checkpoint counts across tracks; unlisted files as warnings |
 
-Every command prints tables and accepts `--json`. Packet names come from
-`diagnostics.json`; for a replay without it, `--packets <packets.json>`
-reads the vanilla data generator report, otherwise numeric IDs are shown.
+Every file is hashed and every artifact decoded exactly once, one segment in
+memory at a time. Damage never stops the analysis: an unreadable artifact
+becomes a finding, the rest is still measured. A 206 s test recording with
+2.5 million frames and 86 MiB takes about 3 s.
 
-**Command line parsing** uses Clikt, the Kotlin counterpart of picocli:
-usage help, typo suggestions, `--version`, consistent exit codes and shell
-completion, contained in the tool's JAR and never loaded by a server. A
-hand-written parser would cost about a day for the same commands and keep
-help texts in sync by hand. The module is written in Kotlin (see
-[Language](#language)).
+**No command line program.** The value is in the analysis, not in printing
+tables: the [viewer](#viewer) shows the report as charts, and
+`/replay report <id>` on the server builds it and sends the link, as spark
+does (phase 7). A program in another language (Rust, Go, TypeScript) would
+need a second implementation of every format version, which the
+[format rules](format-versioning.md#rules-for-changes) forbid; a Kotlin
+program could not share its code with the server, which loads no Kotlin
+runtime. Should an offline use appear (verification in CI), a small Java
+entry point on the same `ReplayAnalyzer` covers it.
 
 ## Bundles
 
@@ -274,8 +278,8 @@ adapter and is out of scope.
 ## Viewer
 
 A web page in the spirit of the spark viewer: it shows reports as charts and
-tables and runs entirely in the browser. It is opened from a link in chat,
-from a file, or by the offline tool.
+tables and runs entirely in the browser. It is opened from a link in chat
+or from a file.
 
 ### How spark does it
 
@@ -344,12 +348,12 @@ rather than only signed updates.
 
 | Report | Built by | Content |
 |---|---|---|
-| Replay report | `/replay report <id>`, `replay-diagnostics report` | `diagnostics.json`, segment table, histograms, density (downsampled), compatibility |
+| Replay report | `/replay report <id>` (`ReplayAnalyzer`) | `diagnostics.json`, segment table, histograms, density (downsampled), compatibility |
 | Session report | `/replay debug report` | the playback metrics of the sender's session with the window history, stall events, buffer residency over time |
 | Comparison | the viewer | two reports of either kind side by side |
 
 Every input has a JSON schema in
-`replay-diagnostics/src/main/resources/schema/`, versioned with the feature
+`replay-analysis/src/main/resources/schema/`, versioned with the feature
 rules of [format versioning](format-versioning.md); the viewer's TypeScript
 types are generated from it. Reports contain no player names, UUIDs, chat
 or server configuration values. A session report names the replay ID.
@@ -381,8 +385,8 @@ or server configuration values. A session report names the replay ID.
   setting `diagnostics.viewer-url`; without it, chat messages show the file
   path only.
 - The same build is also produced as one HTML file through
-  `vite-plugin-singlefile`, which `replay-diagnostics report -o report.html`
-  embeds with the data, for use without any hosted viewer.
+  `vite-plugin-singlefile`, which the runtime embeds with the data as
+  `report.html`, for use without any hosted viewer.
 - Module `replay-viewer/` with its own `package.json`. Gradle runs the Node
   build through the node-gradle plugin. The CI needs Node; local Java builds
   without the viewer remain possible.
@@ -433,20 +437,19 @@ correct forever.
 
 The web viewer comes first. The desktop program follows it as phase 8 and
 reuses what the viewer establishes: the report schemas, the views and the
-styleguide tokens. Until then, `replay-diagnostics open <file>` decodes on
-the JVM, serves the viewer on `localhost` and opens the browser, which
+styleguide tokens. Until then, the web viewer opens report files, which
 covers offline use without a second user interface.
 
 ## Language
 
-New modules are written in Kotlin. Existing modules stay in Java, and so
-does code that the server loads or that consumers of the API use:
+Code that the server loads or that consumers of the API use is Java,
+including the new `replay-analysis`. Kotlin is used where a program runs on
+its own and shares nothing with the server:
 
 | Module | Language | Reason |
 |---|---|---|
-| `replay-diagnostics` (offline tool) | Kotlin | new, runs on its own; Clikt for the command line |
 | desktop program | Kotlin | new, Compose Multiplatform |
-| counters, `ServerLoadProbe`, `ReportPublisher`, bundles in `replay-core`, `replay-api` | Java | existing modules, loaded by the server; consumers of the API write Java; a second runtime library could clash with other plugins |
+| `replay-analysis`, counters, `ServerLoadProbe`, `ReportPublisher`, bundles in `replay-core`, `replay-api` | Java | existing modules, loaded by the server; consumers of the API write Java; a second runtime library could clash with other plugins |
 | `replay-viewer` | TypeScript | runs in the browser |
 | `replay-design` | JSON tokens and generators | shared by viewer and desktop program |
 
@@ -462,12 +465,12 @@ recorded again in the new format, with `diagnostics.json`.
 |---|---|---|---|
 | 0 | This specification | `docs/17-diagnostics-spec` | epic |
 | 1 | [Format versioning](format-versioning.md) and recording diagnostics; reset of catalog and storage | `feat/17-format-versioning` | phase 0 |
-| 2 | Offline tool: `inspect`, `segments`, `histogram`, `density`, `verify`, `report --json` | `feat/17-diagnostics-cli` | phase 1 |
+| 2 | [Replay analysis](#replay-analysis): `ReplayAnalyzer`, `report.json` | `feat/17-replay-analysis` | phase 1 |
 | 3 | Bundles; the new reference recording of #16 is published as a bundle | `feat/17-replay-bundles` | phase 1 |
 | 4 | Playback metrics, stall monitor, flight recorder events | `feat/17-playback-metrics` | phase 1 |
 | 5 | Fixes of #16, measured with phases 2 and 4 | `fix/16-dense-playback` | phases 2 and 4 |
 | 6 | Styleguide: logo, tokens, palettes, styleguide page | `feat/17-design-system` | epic |
-| 7 | Viewer, report links (`file`, `bytebin`, `storage`), `report.html`, `compare`, `open` | `feat/17-diagnostics-viewer` | phases 2, 4 and 6 |
+| 7 | Viewer, `/replay report`, report links (`file`, `bytebin`, `storage`), `report.html`, comparison | `feat/17-diagnostics-viewer` | phases 2, 4 and 6 |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
 The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every
@@ -480,10 +483,11 @@ the epic branch; a phase whose base is still open is stacked on it.
 
 The reference recording of #16 (about 18,000 TNT ignitions from minute 16):
 
-- `density` shows the burst; `segments` reproduces the table of #16.
+- The report shows the burst in its density and reproduces the segment
+  table of #16.
 - The playback metrics show the stall in numbers: buffering episodes and
   their length, reloads after eviction, query time of `framesBetween`.
-- After the fixes of #16, `compare` and the metrics show the improvement on
-  the same recording.
+- After the fixes of #16, the viewer's comparison and the metrics show the
+  improvement on the same recording.
 - `/replay debug report` during the burst produces a link that opens the
   session report on another PC.
