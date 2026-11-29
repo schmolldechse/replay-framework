@@ -152,7 +152,13 @@ not part of `config.json`. It is set per recording through
     "minimumResumeBuffer": "PT3S",
     "memoryBudgetBytes": 134217728,
     "diskBudgetBytes": 2147483648,
-    "maxParallelFetches": 4
+    "maxParallelFetches": 4,
+    "diagnostics": {
+      "stallThreshold": "PT1S",
+      "slowLoadThreshold": "PT0.25S",
+      "reloadWindow": "PT5S",
+      "logOnClose": false
+    }
   }
 }
 ```
@@ -162,6 +168,12 @@ Cache limits should account for simultaneous viewers and remote-storage
 latency. The disk cache may improve repeated reads, while the memory budget
 controls decoded packet-buffer use. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
+
+`diagnostics` is optional; every value has the default shown. It sets the
+thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall,
+a segment load or a reload after eviction beyond its threshold is logged as
+a warning and raised as a `PlaybackDiagnostic` event. With `logOnClose`, a
+one-line summary of the session's measurements is logged when it closes.
 
 ## Shutdown
 

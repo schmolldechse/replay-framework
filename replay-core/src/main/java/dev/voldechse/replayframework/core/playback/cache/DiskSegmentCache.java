@@ -140,7 +140,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             if (current != null && current.path.equals(path)) {
                 current.leases++;
                 diagnostics.cacheHit();
-                return current.lease(() -> release(current));
+                return current.lease(() -> release(current), false);
             }
             if (segment.artifact().sizeBytes() > maxBytes) {
                 deleteIfSafe(path, segmentsRoot);
@@ -160,7 +160,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             currentBytes = addExact(currentBytes, created.sizeBytes);
             created.leases++;
             diagnostics.cacheHit();
-            return created.lease(() -> release(created));
+            return created.lease(() -> release(created), false);
         }
     }
 
@@ -320,7 +320,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
                 throw new IllegalStateException("replay segment cache is closed");
             }
             entry.leases++;
-            return entry.lease(() -> release(entry));
+            return entry.lease(() -> release(entry), true);
         }
     }
 
@@ -423,12 +423,13 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             this.persistent = persistent;
         }
 
-        private CacheEntryLease lease(Runnable release) {
+        private CacheEntryLease lease(Runnable release, boolean fetched) {
             return new CacheEntryLease(
                     path,
                     sha256,
                     sizeBytes,
                     persistent,
+                    fetched,
                     release);
         }
     }

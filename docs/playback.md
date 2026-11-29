@@ -339,7 +339,10 @@ keep concurrent viewers predictable.
 ## Observe and clean up
 
 `ReplayEventPublisher` emits playback status, speed, seek, buffer, and terminal
-events. Events may run off the Paper thread, so schedule Bukkit UI updates on
+events, and `PlaybackDiagnostic` when a session stalls or loads slowly.
+`PlaybackSession.metrics()` returns the session's measurements: buffering,
+segment loads and evictions, memory, frame queries and outbound queue (see
+[playback diagnostics](diagnostics.md#playback-diagnostics)). Events may run off the Paper thread, so schedule Bukkit UI updates on
 the server thread. Always close sessions when a viewer leaves the replay
 environment, disconnects, or your plugin disables; this releases the replay
 bridge, buffers, and cache leases deterministically.

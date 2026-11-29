@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -77,7 +78,16 @@ final class TrackOpener {
             ReplayArtifactReader.VerifiedReplay verified,
             TrackDescriptor track,
             PlaybackBufferOptions options) {
-        return prepare(verified, track).thenApply(prepared -> open(prepared, options));
+        return open(verified, track, options, PlaybackObserver.NONE);
+    }
+
+    /** Prepares and opens a track in one go, reporting to the session's measurements. */
+    CompletionStage<OpenedTrack> open(
+            ReplayArtifactReader.VerifiedReplay verified,
+            TrackDescriptor track,
+            PlaybackBufferOptions options,
+            PlaybackObserver observer) {
+        return prepare(verified, track).thenApply(prepared -> open(prepared, options, observer));
     }
 
     /** Fetches and checks a track's index, segments and checkpoints without opening anything. */
@@ -125,6 +135,11 @@ final class TrackOpener {
 
     /** Builds the buffer and checkpoint cache of a prepared track. */
     OpenedTrack open(PreparedTrack prepared, PlaybackBufferOptions options) {
+        return open(prepared, options, PlaybackObserver.NONE);
+    }
+
+    /** Builds the buffer and checkpoint cache of a prepared track, reporting to the session's measurements. */
+    OpenedTrack open(PreparedTrack prepared, PlaybackBufferOptions options, PlaybackObserver observer) {
         Objects.requireNonNull(options, "options");
         PlaybackBuffer buffer = new PlaybackBuffer(
                 prepared.verified(),
@@ -134,7 +149,8 @@ final class TrackOpener {
                 segmentCache,
                 segmentReader,
                 options,
-                ioExecutor);
+                ioExecutor,
+                observer);
         Map<SeekPoint, CompletionStage<List<RawPacketFrame>>> cache = new ConcurrentHashMap<>();
         MergedTrackData.Track data = MergedTrackData.Track.of(
                 PlaybackTimeline.adapt(buffer, point -> cachedCheckpoint(cache, prepared, point)),

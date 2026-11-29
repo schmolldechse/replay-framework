@@ -93,6 +93,16 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
         delegate.playbackBlockInteracted(sessionId, replayId, viewerId, interaction);
     }
 
+    void diagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            ReplayEventPublisher.PlaybackDiagnostic.Kind kind,
+            Duration duration,
+            String detail) {
+        delegate.playbackDiagnostic(sessionId, replayId, viewerId, kind, duration, detail);
+    }
+
     void completed(
             PlaybackSessionId sessionId,
             ReplayId replayId,

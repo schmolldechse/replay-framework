@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -434,6 +435,7 @@ class PlaybackBufferCacheTest {
     @Test
     void budgetEvictedSegmentIsReloadedBeforeFramesAreReturned(
             @TempDir Path temporaryDirectory) throws IOException {
+        ReportingObserver observer = new ReportingObserver();
         List<RawPacketFrame> firstFrames = List.of(
                 frame(0L, 1),
                 frame(1_000_000_000L, 2));
@@ -474,7 +476,8 @@ class PlaybackBufferCacheTest {
                         .memoryBudgetBytes(3L * (64L + 1L))
                         .diskBudgetBytes(1024L * 1024L)
                         .build(),
-                DIRECT_EXECUTOR);
+                DIRECT_EXECUTOR,
+                observer);
 
         buffer.ensureAvailable(
                         Duration.ofSeconds(1L),
@@ -494,7 +497,15 @@ class PlaybackBufferCacheTest {
                 .toCompletableFuture()
                 .join());
         assertEquals(2, storage.fetchCount.get());
+        // The budget holds one segment, so each load evicts the other one
+        // first; the measurements see the whole back and forth.
+        assertEquals(List.of(
+                        "load 0 fetched", "evict 0", "load 1 fetched",
+                        "evict 1", "load 0 cached", "evict 0", "load 1 cached"),
+                observer.reports);
+        assertEquals(1, buffer.residency().segments());
         buffer.close();
+        assertEquals(PlaybackObserver.Residency.EMPTY, buffer.residency());
         cache.close();
     }
 
@@ -882,6 +893,21 @@ class PlaybackBufferCacheTest {
         @Override
         public CompletionStage<Void> delete(ReplayId replayId) {
             return CompletableFuture.completedFuture(null);
+        }
+    }
+
+    /** Writes down what a buffer reports, in order. */
+    private static final class ReportingObserver implements PlaybackObserver {
+        private final List<String> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void segmentLoaded(SegmentLoad load) {
+            reports.add("load " + load.ordinal() + (load.fetched() ? " fetched" : " cached"));
+        }
+
+        @Override
+        public void segmentEvicted(int track, int ordinal) {
+            reports.add("evict " + ordinal);
         }
     }
 }

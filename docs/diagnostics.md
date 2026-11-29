@@ -125,50 +125,84 @@ object. No allocation per frame.
 
 ## Playback diagnostics
 
+*Implemented in phase 4.* `PlaybackMetricsRecorder` in
+`core.playback.metrics` measures one session. The playback path reports to
+it through `PlaybackObserver` (segment loads and evictions from
+`PlaybackBuffer`, frame queries and emission from `PacketScheduler`, status
+changes from the timeline); code without a session uses
+`PlaybackObserver.NONE`.
+
 ### Metrics
 
 `PlaybackSession.metrics()` returns a read-only `PlaybackMetrics` record,
 like `RecordingSession.metrics()` does for recordings. Counters run since
 the session opened; values marked *window* are also given over the last 10
-seconds and the last minute with min, median, 95th percentile and max.
+seconds and the last minute with count, min, median, 95th percentile and
+max.
 
 | Group | Values | #16 |
 |---|---|---|
-| Buffering | episodes, total time, longest episode, current episode since | the acceptance criterion |
-| Segments | loads (disk cache hit or fetched), decode time *window*, insert time *window*, evictions, **reloads after eviction** | cause 2: the prefetch evicts the segment being played |
-| Buffer | resident segments, resident frames, accounted bytes and budget | cause 3: accounting below real cost |
-| Scheduler | frames emitted *window*, frames per second, **query time of `framesBetween`** *window*, lag behind the clock | cause 1: linear scans under the lock |
-| Outbound | queue depth and peak, from a new `PlaybackBridge.outboundQueueDepth()` (default `0`) | point 5: outbound throughput |
-| GC | collections and pause time while the session was open | heap growth during the burst |
+| Buffering | episodes, **stalls** (episodes that interrupted playing, as opposed to seeks), total time, longest episode, the running episode | the acceptance criterion |
+| Segments | loads, of them fetched from storage, evictions, **reloads after eviction**; load, decode and insert time *window* | cause 2: the prefetch evicts the segment being played |
+| Buffer | resident segments, resident frames, accounted bytes and budget, over every buffer of the session | cause 3: accounting below real cost |
+| Scheduler | frames sent, frames per second over 10 s, **query time of the frames due** *window*, lag of the last frame sent behind the position | cause 1: linear scans under the lock |
+| Outbound | queue depth and peak, from `ViewerStream.outboundQueueDepth()` (default `0`; the Paper bridge reports its `ViewerOutboundQueue`) | point 5: outbound throughput |
+| GC | collections and collection time of the server while the session was open | heap growth during the burst |
 
-Timing is measured per segment and per query, never per frame. Counters are
-updated by the thread that owns them.
+Timing is measured per segment and per query, never per frame. A window
+keeps the samples of the last minute in a ring of 65,536; a distribution is
+computed only when `metrics()` is called.
 
 ### Stall monitor
 
 Like spark's `tickmonitor`, the stall monitor reports single events above a
-threshold, once per event, to the log and as a framework event:
+threshold, once per event, as a warning in the log and as the framework
+event `PlaybackDiagnostic` (`STALL`, `SLOW_SEGMENT_LOAD`,
+`RELOAD_AFTER_EVICTION`):
 
-- a buffering episode longer than `stallThreshold` (default 1 s), with the
-  segments loading at that moment and the buffer state;
+- a stall longer than `stallThreshold` (default 1 s), with the buffer
+  state: resident segments and frames, bytes, loads and evictions so far;
 - a segment load slower than `slowLoadThreshold` (default 250 ms), with
-  frames, bytes, decode and insert time;
-- a reload of a segment evicted less than 5 seconds earlier.
+  frames, bytes, and the time to find or fetch, decode and insert it;
+- a reload of a segment evicted less than `reloadWindow` (default 5 s)
+  earlier.
+
+The thresholds are set in `config.json` under `playback.diagnostics`
+(see [configuration](configuration.md#playback-resources)).
 
 ### Flight recorder events
 
-The same events are emitted as JDK Flight Recorder events
-(`dev.voldechse.replay.SegmentLoad`, `…Buffering`, `…Decode`, `…Eviction`).
-They cost nothing while no recording runs and can be inspected next to GC
-and thread data in JDK Mission Control.
+Every load, eviction and buffering episode is also a JDK Flight Recorder
+event in the category *Replay Framework*: `dev.voldechse.replay.SegmentLoad`
+(with cache, decode and insert time), `…Buffering`, `…Eviction`, and
+`…FrameQuery` for queries of 5 ms or more. They cost nothing while no
+recording runs and can be inspected next to GC and thread data in JDK
+Mission Control.
 
 ### Access
 
 - `/replay debug` in the example plugin shows the metrics of the viewer's
-  own session; `/replay debug dump` writes them with the window history to
-  `plugins/ReplayExample/diagnostics/<session>.json` for the viewer.
+  own session; `/replay debug dump` writes them with the snapshot to
+  `plugins/ReplayExample/diagnostics/<session>.json` (permission
+  `replay.command.debug`).
 - On session close, a one-line summary is logged when
-  `playback.diagnostics.log-on-close` is enabled.
+  `playback.diagnostics.logOnClose` is enabled.
+
+### What the code already shows for #16
+
+Reading the playback path for the measurements made three costs visible
+that the metrics now put numbers on:
+
+- `MemoryPacketBuffer.framesBetween` walks every resident frame under the
+  buffer's lock instead of the requested range, and the scheduler asks
+  again after every 1,024 frames it sends. With 960,000 frames in memory the
+  cost grows with the square of the burst (query time).
+- A disk-cache hit verifies the SHA-256 of the whole segment file before
+  every load (load time minus decode and insert).
+- The Paper bridge sends at most 128 operations per event-loop turn with a
+  pause of 1 ms between turns, about 128,000 packets per second; the burst
+  of the test recording peaks at 8,117 frames per tick, about 162,000 per
+  second (outbound depth).
 
 ## Replay analysis
 

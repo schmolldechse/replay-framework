@@ -94,6 +94,13 @@ public final class ViewerOutboundQueue {
         return result;
     }
 
+    /** Returns how many operations wait to run. */
+    public int size() {
+        synchronized (lock) {
+            return operations.size();
+        }
+    }
+
     /** Drops every queued operation; waiting callers fail with the reason. */
     public void clear(Throwable reason) {
         ArrayDeque<CompletableFuture<Void>> waiters;

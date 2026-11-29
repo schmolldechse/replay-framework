@@ -2,10 +2,6 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
-import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
-import dev.voldechse.replayframework.core.replay.IncompatibleReplayException;
-import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -17,11 +13,16 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
+import dev.voldechse.replayframework.core.replay.IncompatibleReplayException;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -63,6 +64,26 @@ final class DefaultPlaybackService implements PlaybackService {
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService) {
+        this(replayRepository, artifactReader, adapter, sharedSegmentCache, indexReader, checkpointReader,
+                segmentReader, ioExecutor, commandExecutor, coordinator, eventDispatcher, diagnostics,
+                observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS);
+    }
+
+    DefaultPlaybackService(
+            ReplayRepository replayRepository,
+            ReplayArtifactReader artifactReader,
+            ReplayAdapter adapter,
+            SegmentCache sharedSegmentCache,
+            ReplayIndexReader indexReader,
+            ReplayCheckpointReader checkpointReader,
+            ReplaySegmentReader segmentReader,
+            Executor ioExecutor,
+            Executor commandExecutor,
+            PlaybackCoordinator coordinator,
+            PlaybackEventDispatcher eventDispatcher,
+            ReplayDiagnostics diagnostics,
+            ObserverPlacementService observerPlacementService,
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
@@ -78,7 +99,8 @@ final class DefaultPlaybackService implements PlaybackService {
                 coordinator,
                 eventDispatcher,
                 diagnostics,
-                observerPlacementService);
+                observerPlacementService,
+                diagnosticsSettings);
     }
 
     @Override

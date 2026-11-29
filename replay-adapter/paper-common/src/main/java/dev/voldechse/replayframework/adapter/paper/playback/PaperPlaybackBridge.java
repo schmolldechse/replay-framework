@@ -186,6 +186,11 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
+    public int outboundQueueDepth() {
+        return queue.size();
+    }
+
+    @Override
     public void discardQueuedReplayPackets() {
         requireUsable("discardQueuedReplayPackets");
         queue.clear(new CancellationException("playback outbound queue was superseded by a seek"));

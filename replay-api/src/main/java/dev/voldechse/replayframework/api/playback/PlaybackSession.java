@@ -39,6 +39,14 @@ public interface PlaybackSession {
     PlaybackSnapshot snapshot();
 
     /**
+     * Returns the measurements of this session: buffering, segment loads,
+     * memory, frame queries and emission.
+     *
+     * @return current measurements
+     */
+    PlaybackMetrics metrics();
+
+    /**
      * Requests playback. The call is non-blocking and thread-safe.
      */
     void play();
