@@ -212,6 +212,11 @@ final class PacketScheduler {
         }
         long positionNanos = clock.positionNanos(nowNanos);
         Duration position = Duration.ofNanos(positionNanos);
+        if (!clock.playing() && !minimumResumeSatisfied.get()) {
+            // While buffering the position stands still, so the refresh by
+            // position would never ask again: ask until enough is loaded.
+            nextPrefetchPositionNanos = Long.MIN_VALUE;
+        }
         requestPrefetch(position);
         if (stopped) {
             return;
@@ -254,7 +259,7 @@ final class PacketScheduler {
                         wake();
                         return;
                     }
-                    if (minimumResumeSatisfied.get()) {
+                    if (resumeSatisfied(position)) {
                         signalBufferReady();
                     }
                 }
@@ -269,6 +274,26 @@ final class PacketScheduler {
             }
             wake();
         });
+    }
+
+    /**
+     * Whether enough is loaded ahead to resume. The last prefetch result may
+     * be older than the loads that completed since, so the buffer is asked
+     * directly when that result said no.
+     */
+    private boolean resumeSatisfied(Duration position) {
+        if (minimumResumeSatisfied.get()) {
+            return true;
+        }
+        try {
+            boolean satisfied = data.progress(position).minimumResumeSatisfied();
+            if (satisfied) {
+                minimumResumeSatisfied.set(true);
+            }
+            return satisfied;
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     void invalidatePrefetch() {
