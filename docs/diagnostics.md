@@ -455,19 +455,21 @@ recorded again in the new format, with `diagnostics.json`.
 
 | Phase | Content | Branch | Based on |
 |---|---|---|---|
-| 1 | [Format versioning](format-versioning.md) and recording diagnostics; reset of catalog and storage | `feat/17-format-versioning` | `docs/17-diagnostics-spec` |
+| 0 | This specification | `docs/17-diagnostics-spec` | epic |
+| 1 | [Format versioning](format-versioning.md) and recording diagnostics; reset of catalog and storage | `feat/17-format-versioning` | phase 0 |
 | 2 | Offline tool: `inspect`, `segments`, `histogram`, `density`, `verify`, `report --json` | `feat/17-diagnostics-cli` | phase 1 |
 | 3 | Bundles; the new reference recording of #16 is published as a bundle | `feat/17-replay-bundles` | phase 1 |
 | 4 | Playback metrics, stall monitor, flight recorder events | `feat/17-playback-metrics` | phase 1 |
 | 5 | Fixes of #16, measured with phases 2 and 4 | `fix/16-dense-playback` | phases 2 and 4 |
-| 6 | Styleguide: logo, tokens, palettes, styleguide page | `feat/17-design-system` | `master` |
+| 6 | Styleguide: logo, tokens, palettes, styleguide page | `feat/17-design-system` | epic |
 | 7 | Viewer, report links (`file`, `bytebin`, `storage`), `report.html`, `compare`, `open` | `feat/17-diagnostics-viewer` | phases 2, 4 and 6 |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
-Each phase is its own branch and pull request, named and stacked as
-described in [CONTRIBUTING](../CONTRIBUTING.md). A phase whose base is
-merged starts from `master`; a phase whose base is still open is stacked on
-it.
+The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every
+phase is its own branch and pull request into `epic/17-diagnostics`, and
+`master` receives the epic as a whole once every phase is merged and the
+acceptance criteria below hold. A phase whose base is merged starts from
+the epic branch; a phase whose base is still open is stacked on it.
 
 ## Acceptance
 
