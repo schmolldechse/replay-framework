@@ -203,7 +203,7 @@ class PlaybackBufferCacheTest {
         RawPacketFrame first = frame(0L, 1);
         RawPacketFrame middle = frame(1L, 2);
         RawPacketFrame last = frame(2L, 3);
-        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (64L + 1L));
+        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L));
         buffer.retain(Duration.ofNanos(1L), Duration.ZERO, Duration.ofNanos(1L));
 
         buffer.addAll(List.of(first, middle, last));
@@ -211,7 +211,7 @@ class PlaybackBufferCacheTest {
         assertEquals(List.of(middle, last), buffer.framesBetween(
                 Duration.ZERO,
                 Duration.ofNanos(3L)));
-        assertEquals(2L * (64L + 1L), buffer.accountedBytes());
+        assertEquals(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L), buffer.accountedBytes());
         byte[] originalPayload = middle.payload();
         originalPayload[0] = 99;
         assertEquals(2, middle.payload()[0]);
@@ -228,7 +228,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferEvictsCompleteLocatedSegments() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(3L * frameBytes);
         buffer.addSegment(
                 0,
@@ -248,7 +248,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferRejectsSegmentLargerThanBudget() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(frameBytes);
 
         assertThrows(
@@ -473,7 +473,7 @@ class PlaybackBufferCacheTest {
                         .preloadAhead(Duration.ofSeconds(2L))
                         .retainBehind(Duration.ofSeconds(1L))
                         .minimumResumeBuffer(Duration.ofMillis(500L))
-                        .memoryBudgetBytes(3L * (64L + 1L))
+                        .memoryBudgetBytes(3L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L))
                         .diskBudgetBytes(1024L * 1024L)
                         .build(),
                 DIRECT_EXECUTOR,

@@ -2,31 +2,49 @@ package dev.voldechse.replayframework.core.playback.cache;
 
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.SeekPoint;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicLong;
 
-/** Thread-safe session-local buffer for decoded immutable packet frames. */
+/**
+ * Thread-safe session-local buffer for decoded immutable packet frames.
+ *
+ * <p>A decoded segment is kept as it came from the reader: its ordered
+ * frames, their times for binary search and their body offsets. Adding or
+ * dropping a segment touches one entry, and a query reads only the frames
+ * of its time range. Frames without a segment are kept in a small ordered
+ * map.</p>
+ *
+ * <p>The budget counts each frame's payload plus {@link #FRAME_OVERHEAD_BYTES}
+ * for the objects that hold it, so the accounted bytes follow the heap the
+ * frames really take.</p>
+ */
 public final class MemoryPacketBuffer {
 
-    private static final long FRAME_ACCOUNTING_BYTES = 64L;
+    /**
+     * Heap per frame besides its payload: the frame object, the payload
+     * array's header, the list slot and the time and offset entries.
+     */
+    public static final long FRAME_OVERHEAD_BYTES = 96L;
+
+    private static final Comparator<RawPacketFrame> FRAME_ORDER = Comparator
+            .comparingLong(RawPacketFrame::elapsedNanos)
+            .thenComparingLong(RawPacketFrame::serverTick)
+            .thenComparingInt(RawPacketFrame::sequence);
 
     private final long maxBytes;
     private final Object lock = new Object();
-    private final TreeMap<FrameKey, BufferedFrame> frames = new TreeMap<>(FrameKey.ORDER);
-    private final Set<Integer> residentSegments = new HashSet<>();
-    private final AtomicLong nextTieBreaker = new AtomicLong();
+    private final TreeMap<Integer, Segment> segments = new TreeMap<>();
+    private final TreeMap<LooseKey, RawPacketFrame> loose = new TreeMap<>(LooseKey.ORDER);
+    private long nextTieBreaker;
     private long accountedBytes;
+    private long frameCount;
     private long positionNanos;
 
     /** Creates an empty buffer with a positive logical memory budget. */
@@ -39,82 +57,56 @@ public final class MemoryPacketBuffer {
 
     /** Adds a batch atomically and evicts the farthest frames when necessary. */
     public void addAll(Collection<RawPacketFrame> newFrames) {
-        addBuffered(newFrames.stream()
-                .map(frame -> new BufferedFrame(frame, -1, -1L))
-                .toList());
+        Objects.requireNonNull(newFrames, "newFrames");
+        List<RawPacketFrame> frames = List.copyOf(newFrames);
+        for (RawPacketFrame frame : frames) {
+            long frameBytes = accountedBytes(frame);
+            if (frameBytes > maxBytes) {
+                throw new MemoryBufferCapacityException("decoded frame", maxBytes, frameBytes);
+            }
+        }
+        synchronized (lock) {
+            for (RawPacketFrame frame : frames) {
+                loose.put(new LooseKey(frame, nextTieBreaker++), frame);
+                accountedBytes = addExact(accountedBytes, accountedBytes(frame));
+                frameCount++;
+            }
+            evictToBudgetLocked(-1);
+        }
     }
 
     /**
-     * Adds one complete decoded segment together with its exact body locations.
+     * Adds the decoded frames of one segment, replacing an earlier copy of
+     * it, and evicts the farthest other segments when necessary.
+     *
+     * @param segmentOrdinal the segment
+     * @param newFrames its frames in order
+     * @param frameOffsets the body offset of each frame
      */
-    public void addSegment(
-            int segmentOrdinal,
-            List<RawPacketFrame> newFrames,
-            List<Long> frameOffsets) {
+    public void addSegment(int segmentOrdinal, List<RawPacketFrame> newFrames, List<Long> frameOffsets) {
         if (segmentOrdinal < 0) {
             throw new IllegalArgumentException("segmentOrdinal must not be negative");
         }
         Objects.requireNonNull(newFrames, "newFrames");
         Objects.requireNonNull(frameOffsets, "frameOffsets");
         if (newFrames.size() != frameOffsets.size()) {
-            throw new IllegalArgumentException(
-                    "frameOffsets must contain one entry per frame");
+            throw new IllegalArgumentException("frameOffsets must contain one entry per frame");
         }
-        List<BufferedFrame> located = new ArrayList<>(newFrames.size());
-        for (int index = 0; index < newFrames.size(); index++) {
-            located.add(new BufferedFrame(
-                    newFrames.get(index), segmentOrdinal, frameOffsets.get(index)));
+        Segment segment = Segment.of(newFrames, frameOffsets);
+        if (segment.bytes > maxBytes) {
+            throw new MemoryBufferCapacityException("decoded segment", maxBytes, segment.bytes);
         }
-        long segmentBytes = accountedBytes(located);
-        if (segmentBytes > maxBytes) {
-            throw new MemoryBufferCapacityException(
-                    "decoded segment", maxBytes, segmentBytes);
-        }
-
         synchronized (lock) {
             removeSegmentLocked(segmentOrdinal);
-            addBufferedLocked(located);
-            residentSegments.add(segmentOrdinal);
+            segments.put(segmentOrdinal, segment);
+            accountedBytes = addExact(accountedBytes, segment.bytes);
+            frameCount += segment.frames.size();
             evictToBudgetLocked(segmentOrdinal);
         }
     }
 
-    private void addBuffered(Collection<BufferedFrame> newFrames) {
-        Objects.requireNonNull(newFrames, "newFrames");
-        List<BufferedFrame> immutableInput = List.copyOf(newFrames);
-        for (BufferedFrame buffered : immutableInput) {
-            long frameBytes = accountedBytes(buffered.frame());
-            if (frameBytes > maxBytes) {
-                throw new MemoryBufferCapacityException(
-                        "decoded frame", maxBytes, frameBytes);
-            }
-        }
-
-        synchronized (lock) {
-            addBufferedLocked(immutableInput);
-            evictToBudgetLocked(-1);
-        }
-    }
-
-    private void addBufferedLocked(Collection<BufferedFrame> newFrames) {
-        long batchBytes = accountedBytes(newFrames);
-        long resultingBytes = addExact(accountedBytes, batchBytes);
-        for (BufferedFrame buffered : newFrames) {
-            RawPacketFrame frame = buffered.frame();
-            FrameKey key = new FrameKey(
-                    frame.elapsedNanos(),
-                    frame.serverTick(),
-                    frame.sequence(),
-                    nextTieBreaker.getAndIncrement());
-            frames.put(key, buffered);
-        }
-        accountedBytes = resultingBytes;
-    }
-
     /** Returns an immutable, ordered half-open frame interval. */
-    public List<RawPacketFrame> framesBetween(
-            Duration startInclusive,
-            Duration endExclusive) {
+    public List<RawPacketFrame> framesBetween(Duration startInclusive, Duration endExclusive) {
         long startNanos = toNanos(startInclusive, "startInclusive");
         long endNanos = toNanos(endExclusive, "endExclusive");
         if (startNanos < 0L || endNanos < startNanos) {
@@ -122,11 +114,15 @@ public final class MemoryPacketBuffer {
         }
         synchronized (lock) {
             List<RawPacketFrame> result = new ArrayList<>();
-            for (var entry : frames.entrySet()) {
-                long elapsedNanos = entry.getKey().elapsedNanos();
-                if (elapsedNanos >= startNanos && elapsedNanos < endNanos) {
-                    result.add(entry.getValue().frame());
+            for (Segment segment : segments.values()) {
+                if (segment.endNanos() < startNanos || segment.startNanos() >= endNanos) {
+                    continue;
                 }
+                result.addAll(segment.between(startNanos, endNanos));
+            }
+            if (!loose.isEmpty()) {
+                result = merge(result, List.copyOf(loose.subMap(
+                        LooseKey.lowest(startNanos), true, LooseKey.lowest(endNanos), false).values()));
             }
             return List.copyOf(result);
         }
@@ -136,9 +132,7 @@ public final class MemoryPacketBuffer {
      * Returns frames at or after an exclusive checkpoint body offset and
      * before the requested end time.
      */
-    public List<RawPacketFrame> framesAfter(
-            SeekPoint checkpoint,
-            Duration endExclusive) {
+    public List<RawPacketFrame> framesAfter(SeekPoint checkpoint, Duration endExclusive) {
         Objects.requireNonNull(checkpoint, "checkpoint");
         long endNanos = toNanos(endExclusive, "endExclusive");
         if (endNanos < checkpoint.elapsedNanos()) {
@@ -146,19 +140,11 @@ public final class MemoryPacketBuffer {
         }
         synchronized (lock) {
             List<RawPacketFrame> result = new ArrayList<>();
-            for (var entry : frames.entrySet()) {
-                BufferedFrame buffered = entry.getValue();
-                RawPacketFrame frame = buffered.frame();
-                if (frame.elapsedNanos() >= endNanos
-                        || buffered.segmentOrdinal() < checkpoint.segmentOrdinal()) {
-                    continue;
-                }
-                if (buffered.segmentOrdinal() == checkpoint.segmentOrdinal()
-                        && buffered.frameOffset() < checkpoint.frameOffset()) {
-                    continue;
-                }
-                result.add(frame);
+            for (var entry : segments.tailMap(checkpoint.segmentOrdinal(), true).entrySet()) {
+                long fromOffset = entry.getKey() == checkpoint.segmentOrdinal() ? checkpoint.frameOffset() : 0L;
+                result.addAll(entry.getValue().after(fromOffset, endNanos));
             }
+            result.sort(FRAME_ORDER);
             return List.copyOf(result);
         }
     }
@@ -183,8 +169,7 @@ public final class MemoryPacketBuffer {
         Set<Integer> retained = Set.copyOf(retainedSegmentOrdinals);
         for (int ordinal : retained) {
             if (ordinal < 0) {
-                throw new IllegalArgumentException(
-                        "retained segment ordinal must not be negative");
+                throw new IllegalArgumentException("retained segment ordinal must not be negative");
             }
         }
         return retain(position, behind, ahead, retained);
@@ -201,73 +186,68 @@ public final class MemoryPacketBuffer {
         if (positionValue < 0L || behindValue < 0L || aheadValue < 0L) {
             throw new IllegalArgumentException("retention values must not be negative");
         }
-        long lowerBound = positionValue > behindValue
-                ? positionValue - behindValue
-                : 0L;
+        long lowerBound = positionValue > behindValue ? positionValue - behindValue : 0L;
         long upperBound = saturatingAdd(positionValue, aheadValue);
 
         synchronized (lock) {
             positionNanos = positionValue;
-            Set<Integer> retained = retainedSegmentOrdinals;
-            if (retained == null) {
-                retained = new HashSet<>();
-                for (var entry : frames.entrySet()) {
-                    BufferedFrame buffered = entry.getValue();
-                    long elapsedNanos = entry.getKey().elapsedNanos();
-                    if (buffered.segmentOrdinal() >= 0
-                            && elapsedNanos >= lowerBound
-                            && elapsedNanos <= upperBound) {
-                        retained.add(buffered.segmentOrdinal());
-                    }
-                }
-            }
-            for (int ordinal : List.copyOf(residentSegments)) {
-                if (!retained.contains(ordinal)) {
+            for (int ordinal : List.copyOf(segments.keySet())) {
+                Segment segment = segments.get(ordinal);
+                boolean keep = retainedSegmentOrdinals == null
+                        ? segment.endNanos() >= lowerBound && segment.startNanos() <= upperBound
+                        : retainedSegmentOrdinals.contains(ordinal);
+                if (!keep) {
                     removeSegmentLocked(ordinal);
                 }
             }
-            frames.entrySet().removeIf(entry -> {
-                if (entry.getValue().segmentOrdinal() >= 0) {
+            loose.entrySet().removeIf(entry -> {
+                long elapsedNanos = entry.getValue().elapsedNanos();
+                if (elapsedNanos >= lowerBound && elapsedNanos <= upperBound) {
                     return false;
                 }
-                long elapsedNanos = entry.getKey().elapsedNanos();
-                if (elapsedNanos < lowerBound || elapsedNanos > upperBound) {
-                    accountedBytes = subtractExact(
-                            accountedBytes,
-                            accountedBytes(entry.getValue().frame()));
-                    return true;
-                }
-                return false;
+                accountedBytes = subtractExact(accountedBytes, accountedBytes(entry.getValue()));
+                frameCount--;
+                return true;
             });
             evictToBudgetLocked(-1);
-            return Set.copyOf(residentSegments);
+            return Set.copyOf(segments.keySet());
         }
     }
 
     /** Returns the ordinals whose complete decoded frames remain resident. */
     public Set<Integer> residentSegmentOrdinals() {
         synchronized (lock) {
-            return Set.copyOf(residentSegments);
+            return Set.copyOf(segments.keySet());
         }
     }
 
     /** Returns the current immutable time window and logical byte usage. */
     public BufferWindow window() {
         synchronized (lock) {
-            if (frames.isEmpty()) {
+            long earliest = Long.MAX_VALUE;
+            long latest = Long.MIN_VALUE;
+            for (Segment segment : segments.values()) {
+                if (!segment.frames.isEmpty()) {
+                    earliest = Math.min(earliest, segment.startNanos());
+                    latest = Math.max(latest, segment.endNanos());
+                }
+            }
+            if (!loose.isEmpty()) {
+                earliest = Math.min(earliest, loose.firstKey().elapsedNanos());
+                latest = Math.max(latest, loose.lastKey().elapsedNanos());
+            }
+            if (earliest == Long.MAX_VALUE) {
                 return new BufferWindow(Optional.empty(), Optional.empty(), accountedBytes);
             }
             return new BufferWindow(
-                    Optional.of(Duration.ofNanos(frames.firstKey().elapsedNanos())),
-                    Optional.of(Duration.ofNanos(frames.lastKey().elapsedNanos())),
-                    accountedBytes);
+                    Optional.of(Duration.ofNanos(earliest)), Optional.of(Duration.ofNanos(latest)), accountedBytes);
         }
     }
 
     /** Returns the number of frames currently held. */
     public int frameCount() {
         synchronized (lock) {
-            return frames.size();
+            return (int) Math.min(Integer.MAX_VALUE, frameCount);
         }
     }
 
@@ -286,77 +266,87 @@ public final class MemoryPacketBuffer {
     /** Removes all frames and resets the logical byte counter. */
     public void clear() {
         synchronized (lock) {
-            frames.clear();
-            residentSegments.clear();
+            segments.clear();
+            loose.clear();
             accountedBytes = 0L;
+            frameCount = 0L;
         }
     }
 
+    /**
+     * Drops the farthest segments (or loose frames) from the position until
+     * the budget holds. The segment just added is never dropped here.
+     */
     private void evictToBudgetLocked(int protectedSegmentOrdinal) {
-        while (accountedBytes > maxBytes && !frames.isEmpty()) {
-            FrameKey victim = frames.entrySet().stream()
-                    .filter(entry -> protectedSegmentOrdinal < 0
-                            || entry.getValue().segmentOrdinal()
-                            != protectedSegmentOrdinal)
-                    .map(Map.Entry::getKey)
-                    .max(this::compareEvictionPriority)
-                    .orElseThrow(() -> new MemoryBufferCapacityException(
-                            "decoded segment", maxBytes, accountedBytes));
-            BufferedFrame buffered = frames.get(victim);
-            if (buffered.segmentOrdinal() >= 0) {
-                removeSegmentLocked(buffered.segmentOrdinal());
+        while (accountedBytes > maxBytes) {
+            Integer victimSegment = null;
+            long victimDistance = -1L;
+            boolean victimBehind = false;
+            for (var entry : segments.entrySet()) {
+                if (entry.getKey() == protectedSegmentOrdinal || entry.getValue().frames.isEmpty()) {
+                    continue;
+                }
+                Segment segment = entry.getValue();
+                long startDistance = distance(segment.startNanos(), positionNanos);
+                long endDistance = distance(segment.endNanos(), positionNanos);
+                long farthest = Math.max(startDistance, endDistance);
+                boolean behind = (startDistance >= endDistance ? segment.startNanos() : segment.endNanos())
+                        < positionNanos;
+                if (farthest > victimDistance || (farthest == victimDistance && behind && !victimBehind)) {
+                    victimSegment = entry.getKey();
+                    victimDistance = farthest;
+                    victimBehind = behind;
+                }
+            }
+            LooseKey victimFrame = null;
+            if (!loose.isEmpty()) {
+                LooseKey first = loose.firstKey();
+                LooseKey last = loose.lastKey();
+                victimFrame = distance(first.elapsedNanos(), positionNanos)
+                        >= distance(last.elapsedNanos(), positionNanos) ? first : last;
+                long frameDistance = distance(victimFrame.elapsedNanos(), positionNanos);
+                if (victimSegment != null && frameDistance <= victimDistance) {
+                    victimFrame = null;
+                }
+            }
+            if (victimFrame != null) {
+                RawPacketFrame removed = loose.remove(victimFrame);
+                accountedBytes = subtractExact(accountedBytes, accountedBytes(removed));
+                frameCount--;
+            } else if (victimSegment != null) {
+                removeSegmentLocked(victimSegment);
             } else {
-                removeFrameLocked(victim);
+                throw new MemoryBufferCapacityException("decoded segment", maxBytes, accountedBytes);
             }
         }
     }
 
     private void removeSegmentLocked(int segmentOrdinal) {
-        frames.entrySet().removeIf(entry -> {
-            if (entry.getValue().segmentOrdinal() != segmentOrdinal) {
-                return false;
-            }
-            accountedBytes = subtractExact(
-                    accountedBytes, accountedBytes(entry.getValue().frame()));
-            return true;
-        });
-        residentSegments.remove(segmentOrdinal);
-    }
-
-    private void removeFrameLocked(FrameKey key) {
-        BufferedFrame removed = frames.remove(key);
+        Segment removed = segments.remove(segmentOrdinal);
         if (removed != null) {
-            accountedBytes = subtractExact(
-                    accountedBytes, accountedBytes(removed.frame()));
+            accountedBytes = subtractExact(accountedBytes, removed.bytes);
+            frameCount -= removed.frames.size();
         }
     }
 
-    private int compareEvictionPriority(FrameKey left, FrameKey right) {
-        long leftDistance = distance(left.elapsedNanos(), positionNanos);
-        long rightDistance = distance(right.elapsedNanos(), positionNanos);
-        int result = Long.compare(leftDistance, rightDistance);
-        if (result != 0) {
-            return result;
+    private static List<RawPacketFrame> merge(List<RawPacketFrame> left, List<RawPacketFrame> right) {
+        List<RawPacketFrame> merged = new ArrayList<>(left.size() + right.size());
+        int leftIndex = 0;
+        int rightIndex = 0;
+        while (leftIndex < left.size() && rightIndex < right.size()) {
+            if (FRAME_ORDER.compare(right.get(rightIndex), left.get(leftIndex)) < 0) {
+                merged.add(right.get(rightIndex++));
+            } else {
+                merged.add(left.get(leftIndex++));
+            }
         }
-        boolean leftBehind = left.elapsedNanos() < positionNanos;
-        boolean rightBehind = right.elapsedNanos() < positionNanos;
-        if (leftBehind != rightBehind) {
-            return leftBehind ? 1 : -1;
-        }
-        return FrameKey.ORDER.compare(left, right);
+        merged.addAll(left.subList(leftIndex, left.size()));
+        merged.addAll(right.subList(rightIndex, right.size()));
+        return merged;
     }
 
     private static long accountedBytes(RawPacketFrame frame) {
-        Objects.requireNonNull(frame, "frame");
-        return addExact(FRAME_ACCOUNTING_BYTES, frame.payload().length);
-    }
-
-    private static long accountedBytes(Collection<BufferedFrame> frames) {
-        long total = 0L;
-        for (BufferedFrame buffered : frames) {
-            total = addExact(total, accountedBytes(buffered.frame()));
-        }
-        return total;
+        return addExact(FRAME_OVERHEAD_BYTES, Objects.requireNonNull(frame, "frame").payloadLength());
     }
 
     private static long toNanos(Duration value, String name) {
@@ -377,10 +367,7 @@ public final class MemoryPacketBuffer {
     }
 
     private static long distance(long left, long right) {
-        if (left >= right) {
-            return left - right;
-        }
-        return right - left;
+        return left >= right ? left - right : right - left;
     }
 
     private static long addExact(long left, long right) {
@@ -438,36 +425,93 @@ public final class MemoryPacketBuffer {
         }
     }
 
-    private record FrameKey(
-            long elapsedNanos,
-            long serverTick,
-            int sequence,
-            long tieBreaker) {
+    /**
+     * The frames of one decoded segment, ordered as the reader returned
+     * them, with their times for binary search and their body offsets.
+     */
+    private static final class Segment {
+        private final List<RawPacketFrame> frames;
+        private final long[] times;
+        private final long[] offsets;
+        private final long bytes;
 
-        private static final Comparator<FrameKey> ORDER = Comparator
-                .comparingLong(FrameKey::elapsedNanos)
-                .thenComparingLong(FrameKey::serverTick)
-                .thenComparingInt(FrameKey::sequence)
-                .thenComparingLong(FrameKey::tieBreaker);
+        private Segment(List<RawPacketFrame> frames, long[] times, long[] offsets, long bytes) {
+            this.frames = frames;
+            this.times = times;
+            this.offsets = offsets;
+            this.bytes = bytes;
+        }
 
-        private FrameKey {
-            if (elapsedNanos < 0L || serverTick < 0L || sequence < 0 || tieBreaker < 0L) {
-                throw new IllegalArgumentException("frame key values must not be negative");
+        static Segment of(List<RawPacketFrame> frames, List<Long> frameOffsets) {
+            List<RawPacketFrame> ordered = List.copyOf(frames);
+            long[] times = new long[ordered.size()];
+            long[] offsets = new long[ordered.size()];
+            long bytes = 0L;
+            for (int index = 0; index < ordered.size(); index++) {
+                RawPacketFrame frame = ordered.get(index);
+                if (index > 0 && FRAME_ORDER.compare(frame, ordered.get(index - 1)) < 0) {
+                    throw new IllegalArgumentException("segment frames must be ordered");
+                }
+                times[index] = frame.elapsedNanos();
+                offsets[index] = Objects.requireNonNull(frameOffsets.get(index), "frameOffsets contains null");
+                bytes = addExact(bytes, accountedBytes(frame));
             }
+            return new Segment(ordered, times, offsets, bytes);
+        }
+
+        long startNanos() {
+            return times.length == 0 ? Long.MAX_VALUE : times[0];
+        }
+
+        long endNanos() {
+            return times.length == 0 ? Long.MIN_VALUE : times[times.length - 1];
+        }
+
+        List<RawPacketFrame> between(long startNanos, long endNanos) {
+            return frames.subList(firstAtOrAfter(startNanos), firstAtOrAfter(endNanos));
+        }
+
+        List<RawPacketFrame> after(long fromOffset, long endNanos) {
+            int from = 0;
+            while (from < offsets.length && offsets[from] < fromOffset) {
+                from++;
+            }
+            int to = firstAtOrAfter(endNanos);
+            return from >= to ? List.of() : frames.subList(from, to);
+        }
+
+        /** The index of the first frame at or after the time. */
+        private int firstAtOrAfter(long nanos) {
+            int low = 0;
+            int high = times.length;
+            while (low < high) {
+                int middle = (low + high) >>> 1;
+                if (times[middle] < nanos) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            return low;
         }
     }
 
-    private record BufferedFrame(
-            RawPacketFrame frame,
-            int segmentOrdinal,
-            long frameOffset) {
+    /** Orders frames without a segment; the tie breaker keeps equal frames apart. */
+    private record LooseKey(long elapsedNanos, long serverTick, int sequence, long tieBreaker) {
 
-        private BufferedFrame {
-            Objects.requireNonNull(frame, "frame");
-            if ((segmentOrdinal < 0) != (frameOffset < 0L)) {
-                throw new IllegalArgumentException(
-                        "segment ordinal and frame offset must either both be known or unknown");
-            }
+        private static final Comparator<LooseKey> ORDER = Comparator
+                .comparingLong(LooseKey::elapsedNanos)
+                .thenComparingLong(LooseKey::serverTick)
+                .thenComparingInt(LooseKey::sequence)
+                .thenComparingLong(LooseKey::tieBreaker);
+
+        LooseKey(RawPacketFrame frame, long tieBreaker) {
+            this(frame.elapsedNanos(), frame.serverTick(), frame.sequence(), tieBreaker);
+        }
+
+        /** A key before every frame at the time. */
+        static LooseKey lowest(long elapsedNanos) {
+            return new LooseKey(elapsedNanos, Long.MIN_VALUE, Integer.MIN_VALUE, Long.MIN_VALUE);
         }
     }
 }
