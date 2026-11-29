@@ -9,8 +9,9 @@ import java.util.Arrays;
  * seconds and the last minute.
  *
  * <p>A ring of {@value #CAPACITY} samples; when more arrive within a
- * minute, the oldest drop out first, so the windows stay correct for the
- * recent past. Adding is constant time; a distribution is computed only
+ * minute, the oldest drop out first, so a window then holds the latest
+ * {@value #CAPACITY} samples. That keeps the distribution of the recent
+ * past, but not a count: rates use {@link SecondCounter}. Adding is constant time; a distribution is computed only
  * when asked for. Thread-safe.</p>
  */
 final class RollingWindow {
@@ -35,19 +36,6 @@ final class RollingWindow {
     /** Measurements since the window was created. */
     synchronized long total() {
         return total;
-    }
-
-    /** Sum of the values within the span before now. */
-    synchronized long sum(long nowNanos, long spanNanos) {
-        long sum = 0L;
-        for (long index = written - 1; index >= 0 && index >= written - CAPACITY; index--) {
-            int slot = (int) (index & (CAPACITY - 1));
-            if (times[slot] < nowNanos - spanNanos) {
-                break;
-            }
-            sum += values[slot];
-        }
-        return sum;
     }
 
     /** Distribution of the values within the span before now. */

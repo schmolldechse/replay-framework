@@ -126,9 +126,11 @@ public record PlaybackMetrics(
     }
 
     /**
-     * Distribution of the measurements in one window.
+     * Distribution of the measurements in one window. A window holds at most
+     * the latest 65,536 measurements; when more arrive, the count stops there
+     * and the distribution is that of the latest ones.
      *
-     * @param count measurements
+     * @param count measurements, at most 65,536
      * @param min shortest
      * @param median median
      * @param p95 95th percentile

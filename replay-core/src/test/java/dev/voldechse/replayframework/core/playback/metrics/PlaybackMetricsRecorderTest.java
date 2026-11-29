@@ -72,12 +72,13 @@ class PlaybackMetricsRecorderTest {
             recorder.framesQueried(query * MS / 10, 1024);
             recorder.framesEmitted(1024, 3 * MS);
         }
+        now += 1_000 * MS;
 
         PlaybackMetrics metrics = recorder.metrics();
 
         assertEquals(new PlaybackMetrics.Buffer(3, 1_500, 96_000, 256_000), metrics.buffer());
         assertEquals(102_400, metrics.scheduler().framesEmitted());
-        assertEquals(10_240.0, metrics.scheduler().framesPerSecond(), 0.001);
+        assertEquals(10_240.0, metrics.scheduler().framesPerSecond(), 0.001, "102,400 frames in 10 s");
         assertEquals(Duration.ofMillis(3), metrics.scheduler().lag());
         PlaybackMetrics.Window query = metrics.scheduler().query().lastTenSeconds();
         assertEquals(100, query.count());
@@ -85,6 +86,18 @@ class PlaybackMetricsRecorderTest {
         assertEquals(Duration.ofNanos(9_500_000L), query.p95());
         assertEquals(new PlaybackMetrics.Outbound(7, 7), metrics.outbound());
         assertTrue(recorder.summary().contains("0 stalls"), recorder.summary());
+    }
+
+    @Test
+    void framesPerSecondStaysRightWhenMoreEmissionsArriveThanTheWindowsHold() {
+        // #16 test run: 2.5 million frames in 100 s were shown as 7,000/s,
+        // because a window of samples held only the latest 65,536 emissions.
+        for (int emission = 0; emission < 200_000; emission++) {
+            recorder.framesEmitted(5, 0L);
+        }
+        now += 1_000 * MS;
+
+        assertEquals(100_000.0, recorder.metrics().scheduler().framesPerSecond(), 0.001);
     }
 
     private static PlaybackObserver.SegmentLoad load(int ordinal, long decodeNanos) {

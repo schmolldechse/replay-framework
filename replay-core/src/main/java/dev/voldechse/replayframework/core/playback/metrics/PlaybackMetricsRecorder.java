@@ -72,7 +72,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private final RollingWindow decodeTimes = new RollingWindow();
     private final RollingWindow insertTimes = new RollingWindow();
     private final RollingWindow queryTimes = new RollingWindow();
-    private final RollingWindow emissions = new RollingWindow();
+    private final SecondCounter emissions = new SecondCounter();
     private final AtomicLong framesEmitted = new AtomicLong();
     private final AtomicLong lagNanos = new AtomicLong();
     private final AtomicInteger outboundPeak = new AtomicInteger();
@@ -256,7 +256,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
                         residency.segments(), residency.frames(), residency.accountedBytes(), residency.budgetBytes()),
                 new PlaybackMetrics.Scheduler(
                         framesEmitted.get(),
-                        emissions.sum(now, RollingWindow.TEN_SECONDS) / 10.0,
+                        emissions.perSecond(now, 10),
                         queryTimes.timing(now),
                         Duration.ofNanos(lagNanos.get())),
                 new PlaybackMetrics.Outbound(depth, Math.max(depth, outboundPeak.get())),
