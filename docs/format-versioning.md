@@ -81,7 +81,7 @@ lists are empty.
   in `requiredFeatures` or `optionalFeatures`. Because the type is the same
   for every feature, a reader parses the files of features it does not know.
   Playback fetches only the files of the tracks it plays;
-  `replay-diagnostics verify` verifies every file listed.
+  the [replay analysis](diagnostics.md#replay-analysis) verifies every file listed.
 
 ```json
 { "type": "FEATURE", "feature": "diagnostics", "path": "diagnostics.json", "sizeBytes": 18234, "sha256": "…" }
@@ -116,8 +116,8 @@ manifest with the adapter. Its result is the API type `ReplayCompatibility`:
   be read raises `UnsupportedReplayFormatException` (kind and version) when
   it is read; playback reports it as `UNSUPPORTED_FORMAT`. The same
   exception reports a manifest of a newer container version.
-- `replay-diagnostics inspect` prints the result for the replay and lists the
-  adapter it needs.
+- The replay report names the adapter, protocol and payload version a replay
+  needs, and whether its format and features can be read.
 
 ## Adapter
 
@@ -192,7 +192,7 @@ the artifact.
 3. **Never remove a reader.** Code that reads a released version stays. It
    may be isolated (one reader class per version) but not deleted.
 4. **No in-place upgrade.** Stored replays are pinned by digests. A future
-   `replay-diagnostics migrate` writes a new replay and keeps the original.
+   migration tool writes a new replay and keeps the original.
 5. **Every change is listed** in the feature registry or the version history
    below, with the release that first reads and first writes it.
 
