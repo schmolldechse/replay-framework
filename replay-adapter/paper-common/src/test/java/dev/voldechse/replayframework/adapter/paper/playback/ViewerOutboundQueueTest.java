@@ -42,8 +42,11 @@ class ViewerOutboundQueueTest {
         }
         queue.enqueue(operations);
 
+        assertEquals(ViewerOutboundQueue.MAX_OPERATIONS_PER_TURN + 5, queue.size());
+
         channel.runPendingTasks();
         assertEquals(ViewerOutboundQueue.MAX_OPERATIONS_PER_TURN, ran.size());
+        assertEquals(5, queue.size(), "the rest waits for the next turn");
 
         channel.advanceTimeBy(ViewerOutboundQueue.BATCH_DELAY_MILLIS, TimeUnit.MILLISECONDS);
         channel.runScheduledPendingTasks();

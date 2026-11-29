@@ -380,6 +380,11 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
+            public dev.voldechse.replayframework.api.playback.PlaybackMetrics metrics() {
+                throw new UnsupportedOperationException("not measured in this test");
+            }
+
+            @Override
             public void play() {
             }
 

@@ -5,20 +5,24 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackDiagnostic;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
+import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackKind;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -47,11 +51,14 @@ import org.bukkit.World;
  */
 final class SessionAssembly {
 
+    private static final System.Logger LOGGER = System.getLogger(SessionAssembly.class.getName());
+
     private final Services services;
     private final PlaybackSessionId sessionId;
     private final UUID viewerId;
     private final PlaybackRequest request;
     private final PlaybackTimeline.Listener listener;
+    private final PlaybackMetricsRecorder metrics;
 
     private volatile List<PlaybackBuffer> buffers = List.of();
     private volatile PlaybackBridge bridge;
@@ -69,7 +76,51 @@ final class SessionAssembly {
         this.sessionId = Objects.requireNonNull(sessionId, "sessionId");
         this.viewerId = Objects.requireNonNull(viewerId, "viewerId");
         this.request = Objects.requireNonNull(request, "request");
-        this.listener = Objects.requireNonNull(listener, "listener");
+        this.metrics = new PlaybackMetricsRecorder(
+                sessionId.value().toString(), services.diagnosticsSettings(), System::nanoTime, this::alert);
+        this.listener = measured(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Reports what crossed a threshold to the log and as a framework event. */
+    private void alert(PlaybackDiagnostic.Kind kind, Duration duration, String detail) {
+        LOGGER.log(System.Logger.Level.WARNING, "playback {0} of replay {1}: {2} after {3} ms; {4}",
+                sessionId.value(), request.replayId().value(), kind, duration.toMillis(), detail);
+        services.eventDispatcher().diagnostic(sessionId, request.replayId(), viewerId, kind, duration, detail);
+    }
+
+    /** Lets the measurements see every status change, and logs the summary on close. */
+    private PlaybackTimeline.Listener measured(PlaybackTimeline.Listener delegate) {
+        boolean logOnClose = services.diagnosticsSettings().logOnClose();
+        return new PlaybackTimeline.Listener() {
+            @Override
+            public void onStatusChanged(PlaybackStatus previous, PlaybackStatus current, PlaybackSnapshot snapshot) {
+                metrics.statusChanged(previous, current);
+                delegate.onStatusChanged(previous, current, snapshot);
+            }
+
+            @Override
+            public void onSpeedChanged(PlaybackSpeed previous, PlaybackSpeed current, PlaybackSnapshot snapshot) {
+                delegate.onSpeedChanged(previous, current, snapshot);
+            }
+
+            @Override
+            public void onSeeked(Duration requestedPosition, PlaybackSnapshot snapshot) {
+                delegate.onSeeked(requestedPosition, snapshot);
+            }
+
+            @Override
+            public void onBufferChanged(PlaybackSnapshot snapshot) {
+                delegate.onBufferChanged(snapshot);
+            }
+
+            @Override
+            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+                if (logOnClose) {
+                    LOGGER.log(System.Logger.Level.INFO, metrics.summary());
+                }
+                delegate.onCompleted(snapshot, failure);
+            }
+        };
     }
 
     /** Builds and registers the session for a verified replay. */
@@ -131,7 +182,7 @@ final class SessionAssembly {
         Map<String, MergedTrackData.Track> worlds = new LinkedHashMap<>();
         List<PlaybackBuffer> opened = new ArrayList<>(prepared.size());
         for (TrackOpener.PreparedTrack track : prepared) {
-            TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions());
+            TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), metrics);
             opened.add(open.buffer());
             if (isGlobal(track)) {
                 global = open.data();
@@ -149,6 +200,8 @@ final class SessionAssembly {
                 services.adapter().openPlayback(
                         request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
                 "adapter.openPlayback result");
+        PlaybackBridge opened = bridge;
+        metrics.outbound(opened::outboundQueueDepth);
     }
 
     private void buildTimeline(ReplayManifest manifest, ReplayIndex reference) {
@@ -160,7 +213,8 @@ final class SessionAssembly {
                 request.bufferOptions(),
                 services.commandExecutor(),
                 System::nanoTime,
-                listener);
+                listener,
+                metrics);
         bridge.setFailureHandler(built::failFromBridge);
         timeline = built;
     }
@@ -172,7 +226,7 @@ final class SessionAssembly {
                 reference,
                 verified.manifest().durationNanos(),
                 bridge,
-                track -> services.opener().open(verified, track, request.bufferOptions())
+                track -> services.opener().open(verified, track, request.bufferOptions(), metrics)
                         .thenApply(TrackOpener.OpenedTrack::data));
         states = wired;
         PlaybackEventDispatcher events = services.eventDispatcher();
@@ -261,7 +315,8 @@ final class SessionAssembly {
                 timeline,
                 services.coordinator(),
                 states,
-                scene);
+                scene,
+                metrics);
         services.coordinator().register(session);
         services.diagnostics().playbackStarted(session);
         return session;
@@ -296,6 +351,7 @@ final class SessionAssembly {
      * @param eventDispatcher reports the viewer's interactions
      * @param diagnostics records the started session
      * @param observerPlacement places the viewer
+     * @param diagnosticsSettings thresholds of the stall monitor
      */
     record Services(
             ReplayAdapter adapter,
@@ -304,8 +360,10 @@ final class SessionAssembly {
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
-            ObserverPlacementService observerPlacement) {
+            ObserverPlacementService observerPlacement,
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         Services {
+            Objects.requireNonNull(diagnosticsSettings, "diagnosticsSettings");
             Objects.requireNonNull(adapter, "adapter");
             Objects.requireNonNull(opener, "opener");
             Objects.requireNonNull(commandExecutor, "commandExecutor");

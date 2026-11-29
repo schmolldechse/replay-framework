@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.runtime.PaperServerProbe;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
@@ -100,6 +101,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         install(new PlaybackRuntimeModule());
         OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
                 .setBinding().toInstance(new PaperServerProbe(plugin));
+        OptionalBinder.newOptionalBinder(binder(), PlaybackDiagnosticsSettings.class)
+                .setBinding().toInstance(configuration.playback().diagnostics());
     }
 
     @Provides

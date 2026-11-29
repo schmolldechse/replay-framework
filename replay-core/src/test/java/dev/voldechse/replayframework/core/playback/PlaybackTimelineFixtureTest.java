@@ -255,6 +255,38 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void schedulerReportsQueriesAndEmissionToTheMeasurements() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        clock.play(nowNanos.get());
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(frame(0L, 1, 1), frame(500_000_000L, 1, 2), frame(3_000_000_000L, 3, 1)));
+        List<String> reports = new java.util.ArrayList<>();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                data,
+                new RecordingBridge(),
+                new NoopSchedulerListener(),
+                Duration.ofSeconds(30L),
+                new dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver() {
+                    @Override
+                    public void framesQueried(long nanos, int frames) {
+                        reports.add("query " + frames);
+                    }
+
+                    @Override
+                    public void framesEmitted(int count, long lagNanos) {
+                        reports.add("sent " + count + " lag " + lagNanos);
+                    }
+                });
+
+        scheduler.runOnce(2_000_000_000L);
+
+        assertEquals(List.of("query 2", "sent 2 lag 1500000000"), reports);
+    }
+
+    @Test
     void schedulerDoesNotSendFramesBeforeTheirRangeLoads() {
         AtomicLong nowNanos = new AtomicLong();
         PlaybackClock clock = new PlaybackClock(

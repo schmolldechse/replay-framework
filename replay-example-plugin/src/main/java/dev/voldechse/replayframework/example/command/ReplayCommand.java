@@ -7,6 +7,7 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.example.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayDeleteCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayInfoCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayListCommand;
@@ -45,6 +46,7 @@ public final class ReplayCommand implements AutoCloseable {
     public static final String RECORD_START_PERMISSION = "replay.command.record.start";
     public static final String RECORD_STOP_PERMISSION = "replay.command.record.stop";
     public static final String CONTROL_PERMISSION = "replay.command.control";
+    public static final String DEBUG_PERMISSION = "replay.command.debug";
     public static final String DELETE_PERMISSION = "replay.command.delete";
     public static final String METADATA_READ_PERMISSION = "replay.command.metadata.read";
     public static final String METADATA_WRITE_PERMISSION = "replay.command.metadata.write";
@@ -65,6 +67,7 @@ public final class ReplayCommand implements AutoCloseable {
     private final Supplier<Context> contextSupplier;
     private final ReplayRecordingCommands recordingCommands;
     private final ReplayDeleteCommand deleteCommand;
+    private final ReplayDebugCommand debugCommand;
 
     private final ReplayListCommand listCommand;
     private final ReplayInfoCommand infoCommand;
@@ -98,6 +101,7 @@ public final class ReplayCommand implements AutoCloseable {
                 plugin, contextSupplier, suggestions, browserSupplier);
         this.metadataCommands = new ReplayMetadataCommands(plugin, contextSupplier, suggestions);
         this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, suggestions);
+        this.debugCommand = new ReplayDebugCommand(plugin, contextSupplier);
     }
 
     /** Builds a fresh literal node for Paper's reloadable command registrar. */
@@ -109,6 +113,7 @@ public final class ReplayCommand implements AutoCloseable {
         playbackCommands.buildNodes().forEach(root::then);
         root.then(metadataCommands.build());
         root.then(deleteCommand.build());
+        root.then(debugCommand.build());
         return root.build();
     }
 

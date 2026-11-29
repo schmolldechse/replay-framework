@@ -139,6 +139,16 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
                 sessionId, replayId, viewerId, snapshot, Instant.now()));
     }
 
+    public void playbackDiagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackDiagnostic.Kind kind,
+            Duration duration,
+            String detail) {
+        publish(new PlaybackDiagnostic(sessionId, replayId, viewerId, kind, duration, detail, Instant.now()));
+    }
+
     public void playbackCompleted(
             PlaybackSessionId sessionId,
             ReplayId replayId,

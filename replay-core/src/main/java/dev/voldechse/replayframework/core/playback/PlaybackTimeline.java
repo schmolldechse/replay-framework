@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -144,6 +145,19 @@ final class PlaybackTimeline implements AutoCloseable {
             Executor commandExecutor,
             LongSupplier nowNanos,
             Listener listener) {
+        this(duration, index, data, bridge, options, commandExecutor, nowNanos, listener, PlaybackObserver.NONE);
+    }
+
+    PlaybackTimeline(
+            Duration duration,
+            ReplayIndex index,
+            PlaybackData data,
+            PlaybackBridge bridge,
+            PlaybackBufferOptions options,
+            Executor commandExecutor,
+            LongSupplier nowNanos,
+            Listener listener,
+            PlaybackObserver observer) {
         this.durationNanos = toNanos(duration, "duration");
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("duration must not be negative");
@@ -167,7 +181,8 @@ final class PlaybackTimeline implements AutoCloseable {
                 data,
                 bridge,
                 new SchedulerListener(),
-                options.preloadAhead());
+                options.preloadAhead(),
+                observer);
     }
 
     static PlaybackData adapt(

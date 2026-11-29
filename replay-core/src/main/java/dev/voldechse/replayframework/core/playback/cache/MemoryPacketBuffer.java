@@ -264,6 +264,18 @@ public final class MemoryPacketBuffer {
         }
     }
 
+    /** Returns the number of frames currently held. */
+    public int frameCount() {
+        synchronized (lock) {
+            return frames.size();
+        }
+    }
+
+    /** Returns the logical memory budget. */
+    public long maxBytes() {
+        return maxBytes;
+    }
+
     /** Returns the logical decoded payload and record bytes currently held. */
     public long accountedBytes() {
         synchronized (lock) {

@@ -11,6 +11,7 @@ public final class CacheEntryLease implements AutoCloseable {
     private final String sha256;
     private final long sizeBytes;
     private final boolean cached;
+    private final boolean fetched;
     private final Runnable release;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -19,6 +20,7 @@ public final class CacheEntryLease implements AutoCloseable {
             String sha256,
             long sizeBytes,
             boolean cached,
+            boolean fetched,
             Runnable release) {
         this.path = Objects.requireNonNull(path, "path").toAbsolutePath().normalize();
         this.sha256 = Objects.requireNonNull(sha256, "sha256");
@@ -27,6 +29,7 @@ public final class CacheEntryLease implements AutoCloseable {
         }
         this.sizeBytes = sizeBytes;
         this.cached = cached;
+        this.fetched = fetched;
         this.release = Objects.requireNonNull(release, "release");
     }
 
@@ -48,6 +51,11 @@ public final class CacheEntryLease implements AutoCloseable {
     /** Returns whether the path is retained in the shared persistent cache. */
     public boolean cached() {
         return cached;
+    }
+
+    /** Returns whether this lease had to fetch the segment from storage. */
+    public boolean fetched() {
+        return fetched;
     }
 
     /** Releases the lease once; repeated calls are no-ops. */

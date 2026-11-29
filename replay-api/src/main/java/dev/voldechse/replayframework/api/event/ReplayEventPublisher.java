@@ -44,7 +44,8 @@ public interface ReplayEventPublisher {
                     RecordingCompleted,
                     PlaybackCompleted,
                     PlaybackEntityInteracted,
-                    PlaybackBlockInteracted {
+                    PlaybackBlockInteracted,
+                    PlaybackDiagnostic {
         /**
          * Returns the event creation instant.
          *
@@ -212,6 +213,50 @@ public interface ReplayEventPublisher {
             Objects.requireNonNull(viewerId, "viewerId");
             Objects.requireNonNull(snapshot, "snapshot");
             Objects.requireNonNull(occurredAt, "occurredAt");
+        }
+    }
+
+    /**
+     * A playback session crossed a diagnostic threshold: a stall, a slow
+     * segment load or a segment loaded again shortly after it was evicted.
+     * Raised once per occurrence, for monitoring and for finding the cause
+     * of slow playback.
+     *
+     * @param sessionId playback session identifier
+     * @param replayId replay identifier
+     * @param viewerId viewer UUID
+     * @param kind what happened
+     * @param duration how long it took
+     * @param detail what the session was doing, for people
+     * @param occurredAt event timestamp
+     */
+    record PlaybackDiagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            Kind kind,
+            Duration duration,
+            String detail,
+            Instant occurredAt) implements ReplayEvent {
+        /** Validates the event. */
+        public PlaybackDiagnostic {
+            Objects.requireNonNull(sessionId, "sessionId");
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(viewerId, "viewerId");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(duration, "duration");
+            Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
+
+        /** What crossed a threshold. */
+        public enum Kind {
+            /** Playing waited for data longer than the stall threshold. */
+            STALL,
+            /** A segment took longer than the slow-load threshold to reach memory. */
+            SLOW_SEGMENT_LOAD,
+            /** A segment was loaded again less than five seconds after it was evicted. */
+            RELOAD_AFTER_EVICTION
         }
     }
 

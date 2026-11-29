@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.runtime.config;
 
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -409,6 +410,7 @@ public final class ReplayRuntimeConfiguration {
         private final long memoryBudgetBytes;
         private final long diskBudgetBytes;
         private final int maxParallelFetches;
+        private final PlaybackDiagnosticsSettings diagnostics;
 
         public PlaybackSettings(
                 Path workDirectory,
@@ -420,6 +422,22 @@ public final class ReplayRuntimeConfiguration {
                 long memoryBudgetBytes,
                 long diskBudgetBytes,
                 int maxParallelFetches) {
+            this(workDirectory, cacheRoot, cacheMaxBytes, preloadAhead, retainBehind, minimumResumeBuffer,
+                    memoryBudgetBytes, diskBudgetBytes, maxParallelFetches, PlaybackDiagnosticsSettings.DEFAULTS);
+        }
+
+        public PlaybackSettings(
+                Path workDirectory,
+                Path cacheRoot,
+                long cacheMaxBytes,
+                Duration preloadAhead,
+                Duration retainBehind,
+                Duration minimumResumeBuffer,
+                long memoryBudgetBytes,
+                long diskBudgetBytes,
+                int maxParallelFetches,
+                PlaybackDiagnosticsSettings diagnostics) {
+            this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
             this.workDirectory = absolute(workDirectory, "workDirectory");
             this.cacheRoot = absolute(cacheRoot, "cacheRoot");
             this.cacheMaxBytes = positive(cacheMaxBytes, "cacheMaxBytes");
@@ -444,6 +462,7 @@ public final class ReplayRuntimeConfiguration {
         public long memoryBudgetBytes() { return memoryBudgetBytes; }
         public long diskBudgetBytes() { return diskBudgetBytes; }
         public int maxParallelFetches() { return maxParallelFetches; }
+        public PlaybackDiagnosticsSettings diagnostics() { return diagnostics; }
 
         @Override
         public String toString() {

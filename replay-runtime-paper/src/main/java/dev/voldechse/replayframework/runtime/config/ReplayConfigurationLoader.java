@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -207,7 +208,8 @@ public final class ReplayConfigurationLoader {
             Path root) {
         rejectUnknown(object, Set.of(
                 "workDirectory", "cacheRoot", "cacheMaxBytes", "preloadAhead", "retainBehind",
-                "minimumResumeBuffer", "memoryBudgetBytes", "diskBudgetBytes", "maxParallelFetches"),
+                "minimumResumeBuffer", "memoryBudgetBytes", "diskBudgetBytes", "maxParallelFetches",
+                "diagnostics"),
                 "playback");
         Path work = resolveRelativePath(string(object, "workDirectory", "playback"), root,
                 "playback.workDirectory");
@@ -225,7 +227,20 @@ public final class ReplayConfigurationLoader {
                 duration(object, "minimumResumeBuffer", "playback"),
                 longValue(object, "memoryBudgetBytes", "playback"),
                 longValue(object, "diskBudgetBytes", "playback"),
-                integer(object, "maxParallelFetches", "playback"));
+                integer(object, "maxParallelFetches", "playback"),
+                parsePlaybackDiagnostics(optionalObject(object, "diagnostics", "playback").orElseGet(JsonObject::new)));
+    }
+
+    /** The stall monitor's thresholds; every value is optional. */
+    private PlaybackDiagnosticsSettings parsePlaybackDiagnostics(JsonObject object) {
+        String path = "playback.diagnostics";
+        rejectUnknown(object, Set.of("stallThreshold", "slowLoadThreshold", "reloadWindow", "logOnClose"), path);
+        PlaybackDiagnosticsSettings defaults = PlaybackDiagnosticsSettings.DEFAULTS;
+        return new PlaybackDiagnosticsSettings(
+                durationOrDefault(object, "stallThreshold", defaults.stallThreshold(), path),
+                durationOrDefault(object, "slowLoadThreshold", defaults.slowLoadThreshold(), path),
+                durationOrDefault(object, "reloadWindow", defaults.reloadWindow(), path),
+                booleanOrDefault(object, "logOnClose", defaults.logOnClose(), path));
     }
 
     private ReplayRuntimeConfiguration.ShutdownSettings parseShutdown(JsonObject root) {
@@ -331,6 +346,12 @@ public final class ReplayConfigurationLoader {
         playback.addProperty("memoryBudgetBytes", 134217728L);
         playback.addProperty("diskBudgetBytes", 2147483648L);
         playback.addProperty("maxParallelFetches", 4);
+        JsonObject diagnostics = new JsonObject();
+        diagnostics.addProperty("stallThreshold", "PT1S");
+        diagnostics.addProperty("slowLoadThreshold", "PT0.25S");
+        diagnostics.addProperty("reloadWindow", "PT5S");
+        diagnostics.addProperty("logOnClose", false);
+        playback.add("diagnostics", diagnostics);
         root.add("playback", playback);
 
         JsonObject shutdown = new JsonObject();
