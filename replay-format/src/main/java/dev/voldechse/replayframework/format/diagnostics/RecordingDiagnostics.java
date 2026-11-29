@@ -165,11 +165,11 @@ public record RecordingDiagnostics(
     /**
      * Frames and bytes of one packet type.
      *
-     * @param id packet ID
+     * @param packetId packet ID, as in {@link PacketType#id()}
      * @param frames frames of this type
-     * @param bytes payload bytes of this type
+     * @param payloadBytes payload bytes of this type
      */
-    public record PacketCount(int id, long frames, long bytes) {
+    public record PacketCount(int packetId, long frames, long payloadBytes) {
     }
 
     /**

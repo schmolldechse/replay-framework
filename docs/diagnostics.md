@@ -74,7 +74,7 @@ the offline tool needs nothing else.
         { "ordinal": 0, "startNanos": 0, "endNanos": 0, "frames": 0,
           "payloadBytes": 0, "storedBytes": 0, "ticks": 0, "peakFramesPerTick": 0 }
       ],
-      "topPackets": [ { "id": 99, "frames": 0, "bytes": 0 } ]
+      "topPackets": [ { "packetId": 99, "frames": 0, "payloadBytes": 0 } ]
     }
   ],
   "health": {

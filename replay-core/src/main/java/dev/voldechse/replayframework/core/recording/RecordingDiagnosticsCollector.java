@@ -349,7 +349,7 @@ final class RecordingDiagnosticsCollector {
                 }
             }
             counts.sort(Comparator.comparingLong(RecordingDiagnostics.PacketCount::frames).reversed()
-                    .thenComparingInt(RecordingDiagnostics.PacketCount::id));
+                    .thenComparingInt(RecordingDiagnostics.PacketCount::packetId));
             return counts.size() > TOP_PACKETS ? counts.subList(0, TOP_PACKETS) : counts;
         }
     }
