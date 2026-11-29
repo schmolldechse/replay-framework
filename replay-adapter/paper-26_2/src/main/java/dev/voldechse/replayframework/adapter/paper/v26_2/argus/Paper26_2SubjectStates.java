@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

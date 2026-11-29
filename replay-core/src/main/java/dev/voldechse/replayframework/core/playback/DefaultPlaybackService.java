@@ -2,6 +2,10 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
+import dev.voldechse.replayframework.core.replay.IncompatibleReplayException;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -18,11 +22,10 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.CorruptReplaySegmentException;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
@@ -153,7 +156,8 @@ final class DefaultPlaybackService implements PlaybackService {
         if (!row.replayId().equals(ReplayId.parse(manifest.replayId()))
                 || !row.adapterId().equals(manifest.adapterId())
                 || row.protocolVersion() != manifest.protocolVersion()
-                || row.formatRevision() != manifest.formatRevision()
+                || row.formatVersion() != manifest.format()
+                || row.payloadVersion() != manifest.payloadVersion()
                 || row.durationNanos() != manifest.durationNanos()) {
             throw corrupt("catalog and replay manifest are inconsistent");
         }
@@ -162,12 +166,9 @@ final class DefaultPlaybackService implements PlaybackService {
     private void validateAdapter(ReplayManifest manifest) {
         adapter.verifyDescriptorAndRegistry();
         AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-        if (!descriptor.adapterId().equals(manifest.adapterId())
-                || descriptor.protocolVersion() != manifest.protocolVersion()
-                || descriptor.adapterFormatRevision() != manifest.formatRevision()
-                || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())) {
-            throw new IncompatibleAdapterException(
-                    "active adapter is incompatible with replay " + manifest.replayId());
+        ReplayCompatibility compatibility = CompatibilityCheck.of(manifest, descriptor);
+        if (!compatibility.playable()) {
+            throw new IncompatibleReplayException(manifest.replayId(), compatibility);
         }
     }
 
@@ -247,11 +248,18 @@ final class DefaultPlaybackService implements PlaybackService {
             return Optional.empty();
         }
         Throwable cause = unwrap(failure);
+        if (cause instanceof IncompatibleReplayException incompatible) {
+            return Optional.of(incompatible.adapterRelated()
+                    ? ReplayFailureCode.INCOMPATIBLE_ADAPTER
+                    : ReplayFailureCode.UNSUPPORTED_FORMAT);
+        }
         if (cause instanceof IncompatibleAdapterException) {
             return Optional.of(ReplayFailureCode.INCOMPATIBLE_ADAPTER);
         }
-        if (cause instanceof CorruptReplayArtifactException
-                || cause instanceof CorruptReplaySegmentException) {
+        if (cause instanceof UnsupportedReplayFormatException) {
+            return Optional.of(ReplayFailureCode.UNSUPPORTED_FORMAT);
+        }
+        if (cause instanceof CorruptReplayArtifactException) {
             return Optional.of(ReplayFailureCode.CORRUPT_DATA);
         }
         if (cause instanceof IOException) {

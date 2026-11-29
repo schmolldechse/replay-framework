@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.playback.cache;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

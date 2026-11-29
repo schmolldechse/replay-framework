@@ -9,11 +9,11 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.ReplayIndexWriter;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackKind;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.TrackKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import dev.voldechse.replayframework.format.ReplayFeatures;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -166,7 +168,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
         }
         if (!descriptor.adapterId().equals(row.adapterId())
                 || descriptor.protocolVersion() != row.protocolVersion()
-                || descriptor.adapterFormatRevision() != row.formatRevision()) {
+                || descriptor.payloadVersion() != row.payloadVersion()) {
             fail(session, result, ReplayFailureCode.INCOMPATIBLE_ADAPTER,
                     "adapter compatibility", new IllegalStateException("catalog adapter differs"));
             return;
@@ -332,9 +334,14 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                     descriptor.adapterId(),
                     descriptor.protocolVersion(),
                     descriptor.registryFingerprint(),
-                    descriptor.adapterFormatRevision(),
+                    descriptor.payloadVersion(),
                     artifacts.durationNanos(),
-                    prepared.tracks());
+                    prepared.tracks(),
+                    artifacts.diagnosticsFile()
+                            .map(file -> new ReplayArtifactPublisher.FeatureFile(
+                                    ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, file))
+                            .stream()
+                            .toList());
         } catch (Throwable failure) {
             fail(session, result, ReplayFailureCode.CORRUPT_DATA,
                     "publisher request", failure);
@@ -490,7 +497,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                 || !descriptor.adapterId().equals(manifest.adapterId())
                 || descriptor.protocolVersion() != manifest.protocolVersion()
                 || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())
-                || descriptor.adapterFormatRevision() != manifest.formatRevision()
+                || descriptor.payloadVersion() != manifest.payloadVersion()
                 || artifacts.durationNanos() != manifest.durationNanos()) {
             throw new ArtifactValidationException("published manifest metadata does not match recording");
         }

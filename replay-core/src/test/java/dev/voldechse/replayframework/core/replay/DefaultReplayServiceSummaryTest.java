@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import java.nio.file.Path;
 import java.time.Instant;
+import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -21,6 +22,7 @@ import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultReplayServiceSummaryTest {
 
@@ -39,6 +41,7 @@ class DefaultReplayServiceSummaryTest {
                 "paper-26_2",
                 782,
                 1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 "replays/" + replayId,
                 2_500_000_000L,
@@ -54,7 +57,8 @@ class DefaultReplayServiceSummaryTest {
                 1);
         StubRepository repository = new StubRepository(new ReplayPage<>(List.of(row), Optional.of("next")));
 
-        ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage())
+        ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage(),
+                () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)))
                 .querySummaries(ReplayQuery.builder().status(RecordingStatus.AVAILABLE).build())
                 .toCompletableFuture()
                 .join()
@@ -67,6 +71,7 @@ class DefaultReplayServiceSummaryTest {
         assertEquals(java.time.Duration.ofNanos(2_500_000_000L), summary.duration());
         assertEquals(createdAt, summary.createdAt());
         assertEquals(4096L, summary.totalBytes());
+        assertTrue(summary.compatibility().playable());
         assertEquals(Optional.of("next"), repository.lastPage.nextCursor());
     }
 

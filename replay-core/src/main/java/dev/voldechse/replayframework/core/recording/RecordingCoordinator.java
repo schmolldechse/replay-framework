@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Instant;
 import java.nio.file.Path;
@@ -68,6 +69,23 @@ public final class RecordingCoordinator {
             Executor initializationExecutor,
             Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
             ReplayDiagnostics diagnostics) {
+        this(adapter, captureRouter, replayRepository, scopeResolver, recordingTarget,
+                finalizationHandler, leaseManager, initializationExecutor, eventSink, diagnostics,
+                ServerProbe.NONE);
+    }
+
+    RecordingCoordinator(
+            ReplayAdapter adapter,
+            CaptureRouter captureRouter,
+            ReplayRepository replayRepository,
+            ScopeResolver scopeResolver,
+            RecordingTarget recordingTarget,
+            FinalizationHandler finalizationHandler,
+            RecordingLeaseManager leaseManager,
+            Executor initializationExecutor,
+            Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
+            ReplayDiagnostics diagnostics,
+            ServerProbe serverProbe) {
         this.captureRouter = Objects.requireNonNull(captureRouter, "captureRouter");
         this.finalizationHandler = Objects.requireNonNull(finalizationHandler, "finalizationHandler");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
@@ -83,7 +101,8 @@ public final class RecordingCoordinator {
                 leaseManager,
                 initializationExecutor,
                 failures,
-                sceneWatches);
+                sceneWatches,
+                serverProbe);
     }
 
     /** Starts one isolated recording without blocking the caller. */

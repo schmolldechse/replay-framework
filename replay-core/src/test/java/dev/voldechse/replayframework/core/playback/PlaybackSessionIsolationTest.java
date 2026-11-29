@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
 
-import com.google.gson.Gson;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
@@ -26,9 +25,9 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -486,7 +485,7 @@ final class PlaybackSessionIsolationTest {
         };
         ReplayArtifactReader artifactReader = new ReplayArtifactReader(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 Runnable::run,
                 temporaryDirectory.resolve("artifact-work"));
@@ -501,9 +500,9 @@ final class PlaybackSessionIsolationTest {
                 artifactReader,
                 adapter,
                 segmentCache,
-                new dev.voldechse.replayframework.format.ReplayIndexReader(),
-                new dev.voldechse.replayframework.format.ReplayCheckpointReader(),
-                new dev.voldechse.replayframework.format.ReplaySegmentReader(),
+                new dev.voldechse.replayframework.format.index.ReplayIndexReader(),
+                new dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader(),
+                new dev.voldechse.replayframework.format.segment.ReplaySegmentReader(),
                 Runnable::run,
                 Runnable::run,
                 new PlaybackCoordinator(),

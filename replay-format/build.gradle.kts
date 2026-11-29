@@ -12,3 +12,8 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// The internal package is shared between the artifact packages but is not API.
+tasks.javadoc {
+    exclude("**/internal/**")
+}

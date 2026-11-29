@@ -165,7 +165,7 @@ final class Paper26_3PacketRegistryTest {
 
         assertEquals("paper-26.3", adapter.descriptor().adapterId());
         assertEquals(snapshot.protocolVersion(), adapter.descriptor().protocolVersion());
-        assertEquals(5, adapter.descriptor().adapterFormatRevision());
+        assertEquals(1, adapter.descriptor().payloadVersion());
         assertEquals(registry.fingerprint(), adapter.descriptor().registryFingerprint());
         assertEquals(registry.fingerprint(), adapter.packetRegistry().fingerprint());
         adapter.verifyDescriptorAndRegistry();

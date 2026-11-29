@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.recording;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
@@ -27,11 +26,11 @@ import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.time.Clock;
@@ -91,6 +90,14 @@ final class ReplayFinalizerTest {
                     RecordingStatus.AVAILABLE), fixture.repository.transitions);
             assertEquals(List.of(new SeekPoint(0L, 0, 0, 0L)),
                     new ReplayIndexReader().read(fixture.workspace.resolve("tracks/0/index.bin")).points());
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("diagnostics.json")).toCompletableFuture().join());
+            var diagnostics = new dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec()
+                    .read(fixture.workspace.resolve("diagnostics.json"));
+            assertEquals(1, diagnostics.schema());
+            assertEquals("paper-26.2-test", diagnostics.environment().adapterId());
+            assertEquals(0, diagnostics.tracks().getFirst().id());
         } finally {
             fixture.close();
         }
@@ -166,7 +173,7 @@ final class ReplayFinalizerTest {
                 temporaryDirectory.resolve("recovery-storage"), Runnable::run);
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 Runnable::run,
                 temporaryDirectory.resolve("reader-work"));
@@ -294,14 +301,14 @@ final class ReplayFinalizerTest {
                     UUID.fromString("44444444-4444-4444-4444-444444444444"));
             ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
                     storage,
-                    new ReplayManifestCodec(new Gson()),
+                    new ReplayManifestCodec(),
                     new ArtifactIntegrityVerifier(),
                     Runnable::run,
                     temporaryDirectory.resolve("publisher-work"));
             ReplayFinalizer finalizer = new ReplayFinalizer(
                     repository,
                     publisher,
-                    new dev.voldechse.replayframework.format.ReplayIndexWriter(),
+                    new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
                     adapter,
                     leaseManager,
                     Runnable::run,
@@ -367,7 +374,7 @@ final class ReplayFinalizerTest {
 
     private static ReplayAdapter adapter(PacketRegistry registry) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", 0, ReplayManifest.CURRENT_FORMAT_REVISION, registry.fingerprint());
+                "paper-26.2-test", 0, 1, registry.fingerprint());
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {
@@ -427,7 +434,7 @@ final class ReplayFinalizerTest {
                     Optional.empty(),
                     command.adapterId(),
                     command.protocolVersion(),
-                    command.formatRevision(),
+                    command.formatVersion(), command.payloadVersion(),
                     command.storageBackend(),
                     command.storageKey(),
                     0L,
@@ -468,7 +475,7 @@ final class ReplayFinalizerTest {
                     row.replayId(), row.title(), row.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), row.adapterId(),
-                    row.protocolVersion(), row.formatRevision(), row.storageBackend(), row.storageKey(),
+                    row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.storageBackend(), row.storageKey(),
                     metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
                     metrics.segmentCount(), metrics.checkpointCount(), row.createdAt(),
                     command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
@@ -508,7 +515,8 @@ final class ReplayFinalizerTest {
                 Optional.empty(),
                 "paper-26.2",
                 0,
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 replayId.toString(),
                 0L,
@@ -584,7 +592,7 @@ final class ReplayFinalizerTest {
                     current.replayId(), current.title(), current.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), current.adapterId(),
-                    current.protocolVersion(), current.formatRevision(), current.storageBackend(),
+                    current.protocolVersion(), current.formatVersion(), current.payloadVersion(), current.storageBackend(),
                     current.storageKey(), metrics.durationNanos(), metrics.totalBytes(),
                     metrics.packetCount(), metrics.segmentCount(), metrics.checkpointCount(),
                     current.createdAt(), current.startedAt(), command.completedAt(), current.metadata(),

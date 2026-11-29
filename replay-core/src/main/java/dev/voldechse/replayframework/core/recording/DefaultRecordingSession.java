@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -143,13 +143,37 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     @Override
     public boolean accepts(CapturedPacket packet) {
         Objects.requireNonNull(packet, "packet");
-        return status.get() == RecordingStatus.RECORDING
-                && !queue.closed()
-                && ownsObservation(packet)
-                && resolvedScope.accepts(packet)
-                // Last: only copies this recording accepts count as seen.
-                && recipientCopies.record(packet);
+        if (status.get() != RecordingStatus.RECORDING
+                || queue.closed()
+                || !ownsObservation(packet)) {
+            return false;
+        }
+        if (!resolvedScope.accepts(packet)) {
+            outOfScope.increment();
+            return false;
+        }
+        // Last: only copies this recording accepts count as seen.
+        if (!recipientCopies.record(packet)) {
+            recipientCopiesMerged.increment();
+            return false;
+        }
+        return true;
     }
+
+    /** Packets outside the recording's scope, for diagnostics. */
+    long outOfScope() {
+        return outOfScope.sum();
+    }
+
+    /** Recipient copies merged into one frame, for diagnostics. */
+    long recipientCopiesMerged() {
+        return recipientCopiesMerged.sum();
+    }
+
+    private final java.util.concurrent.atomic.LongAdder outOfScope =
+            new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder recipientCopiesMerged =
+            new java.util.concurrent.atomic.LongAdder();
 
     /** Names the scene observation whose packets belong to this recording. */
     void observation(java.util.UUID observationId) {

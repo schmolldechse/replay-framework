@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;

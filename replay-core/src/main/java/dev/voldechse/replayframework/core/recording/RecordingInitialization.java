@@ -12,10 +12,14 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.nio.file.Path;
 import java.time.Instant;
+import dev.voldechse.replayframework.format.ReplayFormatVersions;
+import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -92,7 +96,8 @@ final class RecordingInitialization {
                 request.description(),
                 descriptor.adapterId(),
                 descriptor.protocolVersion(),
-                descriptor.adapterFormatRevision(),
+                ReplayFormatVersions.Artifact.MANIFEST.current(),
+                descriptor.payloadVersion(),
                 target.storageBackend(),
                 storageKey,
                 Instant.now(),
@@ -296,6 +301,25 @@ final class RecordingInitialization {
         }
     }
 
+    private RecordingDiagnosticsCollector diagnosticsCollector(
+            DefaultRecordingSession session, ReplayAdapter adapter) {
+        RecordingDiagnosticsCollector.Fixed fixed = RecordingDiagnosticsCollector.Fixed.of(
+                adapter.descriptor(),
+                adapter.packetRegistry(),
+                request.budget(),
+                request.options().checkpointInterval());
+        SessionPacketQueue queue = session.queue();
+        return new RecordingDiagnosticsCollector(
+                fixed,
+                services.serverProbe(),
+                session.recordingStartCaptureTimeNanos(),
+                () -> new RecordingDiagnostics.Health(
+                        queue.peakBytes(),
+                        queue.maxBytes(),
+                        session.outOfScope(),
+                        session.recipientCopiesMerged()));
+    }
+
     /** Attaches and starts the session's writer, with its checkpoint schedule. */
     private void startWriter(DefaultRecordingSession session) {
         ReplayAdapter adapter = services.adapter();
@@ -322,7 +346,8 @@ final class RecordingInitialization {
                 scheduler,
                 session::requestBudgetStop,
                 (code, cause) -> coordinator.onAppenderFailure(session, code, cause),
-                artifacts -> coordinator.onAppenderSealed(session, artifacts));
+                artifacts -> coordinator.onAppenderSealed(session, artifacts),
+                Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();
     }
@@ -362,8 +387,10 @@ final class RecordingInitialization {
             RecordingLeaseManager leaseManager,
             Executor executor,
             RecordingFailures failures,
-            SceneWatches sceneWatches) {
+            SceneWatches sceneWatches,
+            ServerProbe serverProbe) {
         Services {
+            Objects.requireNonNull(serverProbe, "serverProbe");
             Objects.requireNonNull(adapter, "adapter");
             Objects.requireNonNull(replayRepository, "replayRepository");
             Objects.requireNonNull(scopeResolver, "scopeResolver");

@@ -1,9 +1,8 @@
 # Format versioning
 
-> **Status: proposed, not implemented.** This document specifies how the
-> replay format evolves. It replaces the single `formatRevision` that the
-> manifest, the adapter descriptor and the catalog share today. Introduced
-> together with the [diagnostics](diagnostics.md) work (#17).
+> Introduced with the [diagnostics](diagnostics.md) work (#17). It
+> replaced the single `formatRevision` that the manifest, the adapter
+> descriptor and the catalog shared before.
 
 A replay is written once and never changed. The format around it must still
 evolve: new optional data such as `diagnostics.json`, new binary layouts,
@@ -77,50 +76,56 @@ lists are empty.
   fields inside objects it knows, unless they belong to a required feature it
   does not know, in which case it already refused the replay. A writer only
   writes a field that a feature or the container version defines.
-- **Files** gain an optional `feature` attribute. Files of an unknown
-  optional feature are not fetched and not verified by playback;
+- **Files of a feature** have the type `FEATURE` and name their feature.
+  They lie outside the track directories, and their feature must be listed
+  in `requiredFeatures` or `optionalFeatures`. Because the type is the same
+  for every feature, a reader parses the files of features it does not know.
+  Playback fetches only the files of the tracks it plays;
   `replay-diagnostics verify` verifies every file listed.
 
 ```json
-{ "type": "DIAGNOSTICS", "path": "diagnostics.json", "sizeBytes": 18234, "sha256": "…", "feature": "diagnostics" }
+{ "type": "FEATURE", "feature": "diagnostics", "path": "diagnostics.json", "sizeBytes": 18234, "sha256": "…" }
 ```
 
-Today every file must belong to a track (`tracks/<id>/…`). Files of a
-feature may live outside the track directories.
+`ReplayFormatVersions` in `replay-format` holds the written and the oldest
+readable version of every artifact kind. `ReplayFeatures` lists the
+features this framework knows.
 
 ## Compatibility check
 
-One component, `ReplayCompatibility` in `replay-format`, decides whether a
-replay can be played and is the only place that compares versions. It
-returns one of:
+`CompatibilityCheck` in `replay-core` decides whether a replay can be
+played with the active adapter and is the only place that compares the
+manifest with the adapter. Its result is the API type `ReplayCompatibility`:
 
-| Result | Meaning |
-|---|---|
-| `PLAYABLE` | the format is supported and the active adapter matches |
-| `UNSUPPORTED_FORMAT(version)` | the container version is newer than this framework |
-| `UNKNOWN_REQUIRED_FEATURE(names)` | the replay requires features this framework does not know |
-| `UNSUPPORTED_ARTIFACT(kind, version)` | an artifact uses a binary version this framework cannot read |
-| `ADAPTER_MISSING(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server |
-| `ADAPTER_MISMATCH(reason)` | the adapter is present but its registry fingerprint or payload version range does not match |
+| Result | Meaning | Failure code |
+|---|---|---|
+| `Playable` | the format is supported and the active adapter matches | |
+| `UnsupportedFormat(version, newestSupported)` | the container version is newer than this framework | `UNSUPPORTED_FORMAT` |
+| `UnknownRequiredFeatures(features)` | the replay requires features this framework does not know | `UNSUPPORTED_FORMAT` |
+| `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
+| `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
 
-- Playback runs the check before it opens a session and reports the result in
-  the failure instead of a generic `IncompatibleAdapterException`.
-- `ReplayService` exposes the result per replay, so a replay browser can show
-  why a replay cannot be played before a viewer tries.
+- **Playback** runs the check when it opens a replay and fails with an
+  `IncompatibleReplayException` that carries the result.
+- **Listings.** `ReplaySummary.compatibility()` gives the result for every
+  replay of a catalog query, judged from the catalog alone: format version,
+  adapter, protocol and payload version. Features and the registry
+  fingerprint are only in the manifest and are checked when the replay is
+  opened.
+- **Artifacts.** A segment, index or checkpoint whose binary version cannot
+  be read raises `UnsupportedReplayFormatException` (kind and version) when
+  it is read; playback reports it as `UNSUPPORTED_FORMAT`. The same
+  exception reports a manifest of a newer container version.
 - `replay-diagnostics inspect` prints the result for the replay and lists the
   adapter it needs.
 
-This replaces the exact equality checks in `ReplayManifest`,
-`ReplayManifestCodec`, `SegmentHeader`, `ReplayIndexReader`,
-`ReplayCheckpointReader`, `ReplayArtifactPublisher`, `ReplayFinalizer` and
-`DefaultPlaybackService`.
-
 ## Adapter
 
-`AdapterDescriptor.adapterFormatRevision` is replaced by
+`AdapterDescriptor` carries
 
 - `payloadVersion`: the version this adapter writes, and
-- `playablePayloadVersions`: the inclusive range it plays.
+- `oldestPlayablePayloadVersion`: with `payloadVersion`, the inclusive range
+  it plays (`playsPayload(version)`).
 
 The container version no longer appears in the adapter. An adapter change
 that only adds packet definitions or fixes playback keeps the payload
@@ -130,10 +135,53 @@ the adapter exists.
 
 ## Catalog
 
-The catalog column `format_revision` becomes `format_version`, and a column
-`payload_version` is added. The catalog does not decide compatibility; it
-stores what the manifest says so that listings can be filtered. The
-playback check compares catalog and manifest for consistency as today.
+The catalog stores `format_version` and `payload_version` next to the
+adapter ID and the protocol version. It does not decide compatibility; it
+stores what the manifest says, so that listings can be judged and filtered
+without fetching manifests. Playback compares catalog and manifest for
+consistency.
+
+## Code layout
+
+`replay-format` has one package per artifact kind. Each package holds the
+model, the reader and the writer of its artifact:
+
+| Package | Contents |
+| --- | --- |
+| `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame`, `CompressionId` |
+| `format.track` | `TrackDescriptor`, `TrackKey`, `TrackKind`, `TrackSubject` |
+| `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
+| `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
+| `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
+| `format.index` | `ReplayIndex`, `SeekPoint`, `ReplayIndexReader`, `ReplayIndexWriter` |
+| `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
+| `format.internal` | shared encoding, not API and left out of the Javadoc |
+
+`format.internal` holds what the artifact packages share, once:
+
+- `Json`: JSON files are records that mirror the file layout, mapped by
+  Gson. The syntax is read strictly: valid UTF-8, one JSON object, no
+  duplicate keys, no trailing values, so every reader sees the same
+  document. The content is read tolerantly: unknown fields are ignored and
+  absent ones are `null`; the document decides which fields it requires.
+  Writing is deterministic: fields in record order, `null` left out.
+  A document record (`ManifestDocument`) keeps the JSON layout apart from
+  the model, so the model can change without changing the file, and the
+  other way round.
+- `Wire`: canonical unsigned VarInts and VarLongs, zigzag numbers and
+  strict UTF-8 strings. Readers reject truncated, overlong, non-canonical
+  and overflowing values.
+- `BinaryArtifact`: the start of every binary artifact, magic and format
+  version. The version is checked before anything else is read.
+- `FrameCodec` and `FrameBody`: the frame records and the compressed body
+  of segments and checkpoints.
+- `AtomicFiles`: every artifact is written to a temporary file, forced to
+  disk and moved to its target without replacing anything, so a reader
+  sees the complete file or none.
+
+Every reader fails with `CorruptReplayArtifactException`, or with its
+subclass `UnsupportedReplayFormatException` when a newer framework wrote
+the artifact.
 
 ## Rules for changes
 

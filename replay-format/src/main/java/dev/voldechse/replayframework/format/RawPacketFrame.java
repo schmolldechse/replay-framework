@@ -70,7 +70,7 @@ public record RawPacketFrame(
      * @return the key
      * @throws IllegalArgumentException when it is blank or too long
      */
-    static String requireWorldKey(String key) {
+    public static String requireWorldKey(String key) {
         Objects.requireNonNull(key, "world");
         if (key.isBlank()) {
             throw new IllegalArgumentException("world must not be blank");
@@ -89,6 +89,11 @@ public record RawPacketFrame(
     @Override
     public byte[] payload() {
         return payload.clone();
+    }
+
+    /** The payload length in bytes, without copying the payload. */
+    public int payloadLength() {
+        return payload.length;
     }
 
     /** Whether a client in the given world applies this frame. */

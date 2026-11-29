@@ -26,6 +26,7 @@ class RepositoryPortValidationTest {
                         "paper-26_2",
                         1,
                         1,
+                        1,
                         ReplayStorageBackend.LOCAL,
                         "replays/id",
                         Instant.now(),

@@ -8,7 +8,7 @@ import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -41,6 +41,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private final Consumer<ReplayCompletionReason> budgetStop;
     private final BiConsumer<ReplayFailureCode, Throwable> failure;
     private final Consumer<RecordingArtifacts> completion;
+    private final Optional<RecordingDiagnosticsCollector> diagnostics;
     private final AtomicBoolean loopStarted = new AtomicBoolean();
     private final AtomicBoolean failureReported = new AtomicBoolean();
     private final AtomicBoolean completionReported = new AtomicBoolean();
@@ -65,6 +66,23 @@ final class RecordingSegmentAppender implements AutoCloseable {
             Consumer<ReplayCompletionReason> budgetStop,
             BiConsumer<ReplayFailureCode, Throwable> failure,
             Consumer<RecordingArtifacts> completion) {
+        this(workspace, adapterId, recordingStartCaptureTimeNanos, queue, initialCheckpoint, budget,
+                checkpointScheduler, budgetStop, failure, completion, Optional.empty());
+    }
+
+    RecordingSegmentAppender(
+            Path workspace,
+            String adapterId,
+            long recordingStartCaptureTimeNanos,
+            SessionPacketQueue queue,
+            ReplayCheckpoint initialCheckpoint,
+            ReplayBudget budget,
+            CheckpointScheduler checkpointScheduler,
+            Consumer<ReplayCompletionReason> budgetStop,
+            BiConsumer<ReplayFailureCode, Throwable> failure,
+            Consumer<RecordingArtifacts> completion,
+            Optional<RecordingDiagnosticsCollector> diagnostics) {
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.workspace = requireWorkspace(workspace);
         this.recordingStartCaptureTimeNanos = recordingStartCaptureTimeNanos;
         this.queue = Objects.requireNonNull(queue, "queue");
@@ -186,6 +204,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
         } catch (IllegalArgumentException formatFailure) {
             throw new CorruptWriterException(formatFailure);
         }
+        if (diagnostics.isPresent()) {
+            diagnostics.get().frame(track.descriptor(), frame, opened);
+        }
         if (opened) {
             segmentCount++;
             notifyBudgetStop(budgetTracker.afterSegmentOpened(segmentCount).completionReason());
@@ -290,8 +311,10 @@ final class RecordingSegmentAppender implements AutoCloseable {
             return;
         }
         tracks.finishAll();
+        Optional<Path> diagnosticsFile = diagnostics.flatMap(
+                collector -> collector.write(workspace, tracks.artifacts()));
         state = State.SEALED;
-        sealedArtifacts = snapshotArtifacts(budgetTracker.completionReason());
+        sealedArtifacts = snapshotArtifacts(budgetTracker.completionReason(), diagnosticsFile);
         if (completionReported.compareAndSet(false, true)) {
             try {
                 completion.accept(sealedArtifacts);
@@ -302,7 +325,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
         }
     }
 
-    private RecordingArtifacts snapshotArtifacts(Optional<ReplayCompletionReason> reason) {
+    private RecordingArtifacts snapshotArtifacts(
+            Optional<ReplayCompletionReason> reason, Optional<Path> diagnosticsFile) {
         RecordingBudgetTracker.BudgetSnapshot snapshot = budgetTracker.snapshot();
         return new RecordingArtifacts(
                 workspace,
@@ -312,7 +336,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 snapshot.packetCount(),
                 segmentCount,
                 tracks.barrierCount(),
-                reason);
+                reason,
+                diagnosticsFile);
     }
 
     private void notifyBudgetStop(Optional<ReplayCompletionReason> reason) {
@@ -388,6 +413,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
      * @param segmentCount segments over all tracks
      * @param checkpointCount checkpoint barriers; every track has one checkpoint per barrier
      * @param completionReason why the recording ended, when a budget ended it
+     * @param diagnosticsFile {@code diagnostics.json} in the workspace, when it was written
      */
     record RecordingArtifacts(
             Path workspace,
@@ -397,9 +423,11 @@ final class RecordingSegmentAppender implements AutoCloseable {
             long packetCount,
             long segmentCount,
             long checkpointCount,
-            Optional<ReplayCompletionReason> completionReason) {
+            Optional<ReplayCompletionReason> completionReason,
+            Optional<Path> diagnosticsFile) {
         RecordingArtifacts {
             Objects.requireNonNull(workspace, "workspace");
+            Objects.requireNonNull(diagnosticsFile, "diagnosticsFile");
             tracks = List.copyOf(Objects.requireNonNull(tracks, "tracks"));
             completionReason = Objects.requireNonNull(completionReason, "completionReason");
             if (durationNanos < 0L || payloadBytes < 0L || packetCount < 0L

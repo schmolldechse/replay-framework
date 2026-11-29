@@ -35,6 +35,7 @@ final class SessionPacketQueue {
     private final long maxBytes;
     private final ConcurrentLinkedQueue<Entry> entries = new ConcurrentLinkedQueue<>();
     private final AtomicLong queuedBytes = new AtomicLong();
+    private final AtomicLong peakBytes = new AtomicLong();
     private final AtomicInteger producersInFlight = new AtomicInteger();
     private final AtomicReference<State> state = new AtomicReference<>(State.OPEN);
     private final Semaphore signal = new Semaphore(0);
@@ -69,6 +70,16 @@ final class SessionPacketQueue {
             // publishing its already-reserved entry.
             signal.release();
         }
+    }
+
+    /** Returns the byte limit of the queue. */
+    long maxBytes() {
+        return maxBytes;
+    }
+
+    /** Returns the most payload bytes that were reserved at once. */
+    long peakBytes() {
+        return peakBytes.get();
     }
 
     /** Returns the current reserved payload-byte count. */
@@ -140,6 +151,7 @@ final class SessionPacketQueue {
                 throw new QueueOverflowException(maxBytes, bytes);
             }
             if (queuedBytes.compareAndSet(current, next)) {
+                peakBytes.accumulateAndGet(next, Math::max);
                 return;
             }
         }
