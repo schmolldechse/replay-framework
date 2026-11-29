@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param preloadAhead desired forward prefetch window
  * @param retainBehind desired backward retention window
  * @param minimumResumeBuffer data required before automatic resume
- * @param memoryBudgetBytes maximum decoded in-memory buffer size
+ * @param memoryBudgetBytes maximum decoded in-memory buffer size of the whole session, shared by its tracks
  * @param diskBudgetBytes maximum shared disk-cache size allocated to this session
  * @param maxParallelFetches maximum concurrent segment fetches
  */
@@ -24,7 +24,7 @@ public record PlaybackBufferOptions(
     private static final Duration DEFAULT_PRELOAD_AHEAD = Duration.ofSeconds(30);
     private static final Duration DEFAULT_RETAIN_BEHIND = Duration.ofSeconds(30);
     private static final Duration DEFAULT_MINIMUM_RESUME_BUFFER = Duration.ofSeconds(3);
-    private static final long DEFAULT_MEMORY_BUDGET_BYTES = 128L * 1024L * 1024L;
+    private static final long DEFAULT_MEMORY_BUDGET_BYTES = 512L * 1024L * 1024L;
     private static final long DEFAULT_DISK_BUDGET_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final int DEFAULT_MAX_PARALLEL_FETCHES = 4;
 

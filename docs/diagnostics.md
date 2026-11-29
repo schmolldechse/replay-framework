@@ -204,6 +204,29 @@ that the metrics now put numbers on:
   of the test recording peaks at 8,117 frames per tick, about 162,000 per
   second (outbound depth).
 
+The in-game test of that recording measured them: a 53.8 s stall with
+25.6 s buffered ahead that only a seek ended, 10 of 28 segment loads were
+reloads 1 to 2 s after an eviction (each 0.6 to 1.8 s, of which 0.25 to
+0.8 s inserting into the buffer), and frame queries of 3.6 to 7.5 ms that
+grew with the frames in memory. The SHA-256 on cache hits (4 to 10 ms), GC
+(405 ms in total) and the outbound queue (peak 18,084, drained) were not
+the cause.
+
+### Fixes of #16 (phase 5)
+
+- **Resume:** while buffering, the scheduler asks the buffer itself whether
+  enough is loaded ahead, and asks for availability again on every turn,
+  instead of waiting for a prefetch that the standing position never
+  requests.
+- **Segment storage:** a decoded segment is kept whole, with its times for
+  a binary search; adding or dropping it touches one entry and a query
+  reads only its time range. Frames are accounted with 96 bytes of
+  overhead instead of 64.
+- **Budget and eviction:** the memory budget belongs to the session and is
+  shared by its tracks (default 512 MiB). The segment at the position and
+  segments a query waits for are never evicted; a prefetch that does not
+  fit is dropped instead of pushing them out.
+
 ## Replay analysis
 
 `replay-analysis` turns a stored replay into a report: what it holds, how

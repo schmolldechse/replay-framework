@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
+import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
@@ -59,6 +60,8 @@ final class SessionAssembly {
     private final PlaybackRequest request;
     private final PlaybackTimeline.Listener listener;
     private final PlaybackMetricsRecorder metrics;
+    /** The session's measurements and memory budget, shared by the buffers of all its tracks. */
+    private final PlaybackBuffer.Shared shared;
 
     private volatile List<PlaybackBuffer> buffers = List.of();
     private volatile PlaybackBridge bridge;
@@ -78,6 +81,7 @@ final class SessionAssembly {
         this.request = Objects.requireNonNull(request, "request");
         this.metrics = new PlaybackMetricsRecorder(
                 sessionId.value().toString(), services.diagnosticsSettings(), System::nanoTime, this::alert);
+        this.shared = new PlaybackBuffer.Shared(metrics, new MemoryBudget(request.bufferOptions().memoryBudgetBytes()));
         this.listener = measured(Objects.requireNonNull(listener, "listener"));
     }
 
@@ -182,7 +186,7 @@ final class SessionAssembly {
         Map<String, MergedTrackData.Track> worlds = new LinkedHashMap<>();
         List<PlaybackBuffer> opened = new ArrayList<>(prepared.size());
         for (TrackOpener.PreparedTrack track : prepared) {
-            TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), metrics);
+            TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), shared);
             opened.add(open.buffer());
             if (isGlobal(track)) {
                 global = open.data();
@@ -226,7 +230,7 @@ final class SessionAssembly {
                 reference,
                 verified.manifest().durationNanos(),
                 bridge,
-                track -> services.opener().open(verified, track, request.bufferOptions(), metrics)
+                track -> services.opener().open(verified, track, request.bufferOptions(), shared)
                         .thenApply(TrackOpener.OpenedTrack::data));
         states = wired;
         PlaybackEventDispatcher events = services.eventDispatcher();

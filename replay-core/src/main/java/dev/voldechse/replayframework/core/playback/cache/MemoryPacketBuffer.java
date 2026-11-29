@@ -38,7 +38,7 @@ public final class MemoryPacketBuffer {
             .thenComparingLong(RawPacketFrame::serverTick)
             .thenComparingInt(RawPacketFrame::sequence);
 
-    private final long maxBytes;
+    private final MemoryBudget budget;
     private final Object lock = new Object();
     private final TreeMap<Integer, Segment> segments = new TreeMap<>();
     private final TreeMap<LooseKey, RawPacketFrame> loose = new TreeMap<>(LooseKey.ORDER);
@@ -47,12 +47,18 @@ public final class MemoryPacketBuffer {
     private long frameCount;
     private long positionNanos;
 
-    /** Creates an empty buffer with a positive logical memory budget. */
+    /** Creates an empty buffer with a positive logical memory budget of its own. */
     public MemoryPacketBuffer(long maxBytes) {
-        if (maxBytes <= 0L) {
-            throw new IllegalArgumentException("maxBytes must be positive");
-        }
-        this.maxBytes = maxBytes;
+        this(new MemoryBudget(maxBytes));
+    }
+
+    /**
+     * Creates an empty buffer that shares a budget with other buffers.
+     *
+     * @param budget the memory of the session the buffer belongs to
+     */
+    public MemoryPacketBuffer(MemoryBudget budget) {
+        this.budget = Objects.requireNonNull(budget, "budget");
     }
 
     /** Adds a batch atomically and evicts the farthest frames when necessary. */
@@ -61,17 +67,17 @@ public final class MemoryPacketBuffer {
         List<RawPacketFrame> frames = List.copyOf(newFrames);
         for (RawPacketFrame frame : frames) {
             long frameBytes = accountedBytes(frame);
-            if (frameBytes > maxBytes) {
-                throw new MemoryBufferCapacityException("decoded frame", maxBytes, frameBytes);
+            if (frameBytes > budget.limitBytes()) {
+                throw new MemoryBufferCapacityException("decoded frame", budget.limitBytes(), frameBytes);
             }
         }
         synchronized (lock) {
             for (RawPacketFrame frame : frames) {
                 loose.put(new LooseKey(frame, nextTieBreaker++), frame);
-                accountedBytes = addExact(accountedBytes, accountedBytes(frame));
+                accountLocked(accountedBytes(frame));
                 frameCount++;
             }
-            evictToBudgetLocked(-1);
+            evictToBudgetLocked(Set.of());
         }
     }
 
@@ -84,6 +90,25 @@ public final class MemoryPacketBuffer {
      * @param frameOffsets the body offset of each frame
      */
     public void addSegment(int segmentOrdinal, List<RawPacketFrame> newFrames, List<Long> frameOffsets) {
+        addSegment(segmentOrdinal, newFrames, frameOffsets, Set.of(segmentOrdinal));
+    }
+
+    /**
+     * Adds the decoded frames of one segment, replacing an earlier copy of
+     * it, and evicts the segments farthest from the position until the
+     * budget holds. Pinned segments are never evicted; the new segment is
+     * evicted like any other when it is not pinned and lies farthest, so a
+     * prefetch never pushes out what is played.
+     *
+     * @param segmentOrdinal the segment
+     * @param newFrames its frames in order
+     * @param frameOffsets the body offset of each frame
+     * @param pinned segments that must stay, such as the one played or one a query waits for
+     * @return whether the new segment stayed
+     */
+    public boolean addSegment(
+            int segmentOrdinal, List<RawPacketFrame> newFrames, List<Long> frameOffsets, Set<Integer> pinned) {
+        Objects.requireNonNull(pinned, "pinned");
         if (segmentOrdinal < 0) {
             throw new IllegalArgumentException("segmentOrdinal must not be negative");
         }
@@ -93,15 +118,16 @@ public final class MemoryPacketBuffer {
             throw new IllegalArgumentException("frameOffsets must contain one entry per frame");
         }
         Segment segment = Segment.of(newFrames, frameOffsets);
-        if (segment.bytes > maxBytes) {
-            throw new MemoryBufferCapacityException("decoded segment", maxBytes, segment.bytes);
+        if (segment.bytes > budget.limitBytes()) {
+            throw new MemoryBufferCapacityException("decoded segment", budget.limitBytes(), segment.bytes);
         }
         synchronized (lock) {
             removeSegmentLocked(segmentOrdinal);
             segments.put(segmentOrdinal, segment);
-            accountedBytes = addExact(accountedBytes, segment.bytes);
+            accountLocked(segment.bytes);
             frameCount += segment.frames.size();
-            evictToBudgetLocked(segmentOrdinal);
+            evictToBudgetLocked(pinned);
+            return segments.containsKey(segmentOrdinal);
         }
     }
 
@@ -151,7 +177,7 @@ public final class MemoryPacketBuffer {
 
     /** Retains only the requested window and then enforces the memory budget. */
     public void retain(Duration position, Duration behind, Duration ahead) {
-        retain(position, behind, ahead, null);
+        retain(position, behind, ahead, null, Set.of());
     }
 
     /**
@@ -165,21 +191,38 @@ public final class MemoryPacketBuffer {
             Duration behind,
             Duration ahead,
             Collection<Integer> retainedSegmentOrdinals) {
+        return retainSegments(position, behind, ahead, retainedSegmentOrdinals, Set.of());
+    }
+
+    /**
+     * Retains complete located segments selected by their owner, and keeps
+     * the pinned ones when the budget has to be enforced.
+     *
+     * @return immutable ordinals of all complete segments that remain resident
+     */
+    public Set<Integer> retainSegments(
+            Duration position,
+            Duration behind,
+            Duration ahead,
+            Collection<Integer> retainedSegmentOrdinals,
+            Set<Integer> pinned) {
         Objects.requireNonNull(retainedSegmentOrdinals, "retainedSegmentOrdinals");
+        Objects.requireNonNull(pinned, "pinned");
         Set<Integer> retained = Set.copyOf(retainedSegmentOrdinals);
         for (int ordinal : retained) {
             if (ordinal < 0) {
                 throw new IllegalArgumentException("retained segment ordinal must not be negative");
             }
         }
-        return retain(position, behind, ahead, retained);
+        return retain(position, behind, ahead, retained, pinned);
     }
 
     private Set<Integer> retain(
             Duration position,
             Duration behind,
             Duration ahead,
-            Set<Integer> retainedSegmentOrdinals) {
+            Set<Integer> retainedSegmentOrdinals,
+            Set<Integer> pinned) {
         long positionValue = toNanos(position, "position");
         long behindValue = toNanos(behind, "behind");
         long aheadValue = toNanos(ahead, "ahead");
@@ -205,11 +248,11 @@ public final class MemoryPacketBuffer {
                 if (elapsedNanos >= lowerBound && elapsedNanos <= upperBound) {
                     return false;
                 }
-                accountedBytes = subtractExact(accountedBytes, accountedBytes(entry.getValue()));
+                releaseLocked(accountedBytes(entry.getValue()));
                 frameCount--;
                 return true;
             });
-            evictToBudgetLocked(-1);
+            evictToBudgetLocked(pinned);
             return Set.copyOf(segments.keySet());
         }
     }
@@ -251,9 +294,9 @@ public final class MemoryPacketBuffer {
         }
     }
 
-    /** Returns the logical memory budget. */
+    /** Returns the logical memory budget, shared with the other buffers of the session. */
     public long maxBytes() {
-        return maxBytes;
+        return budget.limitBytes();
     }
 
     /** Returns the logical decoded payload and record bytes currently held. */
@@ -268,22 +311,24 @@ public final class MemoryPacketBuffer {
         synchronized (lock) {
             segments.clear();
             loose.clear();
+            budget.release(accountedBytes);
             accountedBytes = 0L;
             frameCount = 0L;
         }
     }
 
     /**
-     * Drops the farthest segments (or loose frames) from the position until
-     * the budget holds. The segment just added is never dropped here.
+     * Drops the segments (or loose frames) farthest from the position until
+     * the budget holds. Pinned segments stay; when only they are left, the
+     * budget is exceeded rather than playback broken.
      */
-    private void evictToBudgetLocked(int protectedSegmentOrdinal) {
-        while (accountedBytes > maxBytes) {
+    private void evictToBudgetLocked(Set<Integer> pinned) {
+        while (budget.exceeded()) {
             Integer victimSegment = null;
             long victimDistance = -1L;
             boolean victimBehind = false;
             for (var entry : segments.entrySet()) {
-                if (entry.getKey() == protectedSegmentOrdinal || entry.getValue().frames.isEmpty()) {
+                if (pinned.contains(entry.getKey()) || entry.getValue().frames.isEmpty()) {
                     continue;
                 }
                 Segment segment = entry.getValue();
@@ -311,20 +356,30 @@ public final class MemoryPacketBuffer {
             }
             if (victimFrame != null) {
                 RawPacketFrame removed = loose.remove(victimFrame);
-                accountedBytes = subtractExact(accountedBytes, accountedBytes(removed));
+                releaseLocked(accountedBytes(removed));
                 frameCount--;
             } else if (victimSegment != null) {
                 removeSegmentLocked(victimSegment);
             } else {
-                throw new MemoryBufferCapacityException("decoded segment", maxBytes, accountedBytes);
+                return;
             }
         }
+    }
+
+    private void accountLocked(long bytes) {
+        accountedBytes = addExact(accountedBytes, bytes);
+        budget.add(bytes);
+    }
+
+    private void releaseLocked(long bytes) {
+        accountedBytes = subtractExact(accountedBytes, bytes);
+        budget.release(bytes);
     }
 
     private void removeSegmentLocked(int segmentOrdinal) {
         Segment removed = segments.remove(segmentOrdinal);
         if (removed != null) {
-            accountedBytes = subtractExact(accountedBytes, removed.bytes);
+            releaseLocked(removed.bytes);
             frameCount -= removed.frames.size();
         }
     }
