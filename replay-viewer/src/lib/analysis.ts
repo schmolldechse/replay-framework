@@ -1,0 +1,148 @@
+// Derived views of a replay report: totals per track kind, the stacked
+// timeline, bursts, segment outliers and packet histograms. Pure functions,
+// so the tests run them on the fixtures.
+import type { ReplayReport, SegmentReport, TrackKind, TrackReport } from "./model";
+
+/** Track kinds in palette order; the order is part of the color assignment. */
+export const KINDS: readonly TrackKind[] = ["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"];
+
+export const kindColor = (kind: TrackKind) => `var(--track-${kind.toLowerCase().replace("_", "-")})`;
+
+export function trackName(track: TrackReport): string {
+  if (track.kind === "GLOBAL") return "Global";
+  return track.label || track.world || `${track.kind} ${track.id}`;
+}
+
+export interface KindTotal {
+  kind: TrackKind;
+  tracks: number;
+  frames: number;
+  payloadBytes: number;
+  storedBytes: number;
+}
+
+export function kindTotals(report: ReplayReport): KindTotal[] {
+  return KINDS.map((kind) => {
+    const tracks = report.tracks.filter((track) => track.kind === kind);
+    return {
+      kind,
+      tracks: tracks.length,
+      frames: sum(tracks, (track) => track.frames),
+      payloadBytes: sum(tracks, (track) => track.payloadBytes),
+      storedBytes: sum(tracks, (track) => track.storedBytes),
+    };
+  });
+}
+
+export type TimelineMetric = "frames" | "payloadBytes";
+
+export type TimelineRow = { seconds: number; total: number } & Record<TrackKind, number>;
+
+/** One row per bucket from recording time zero, each track kind summed. */
+export function timeline(report: ReplayReport, metric: TimelineMetric): TimelineRow[] {
+  const width = report.bucketNanos;
+  const length = Math.max(0, ...report.tracks.flatMap((track) =>
+    track.density.map((bucket) => Math.floor(bucket.startNanos / width) + 1)));
+  const rows: TimelineRow[] = Array.from({ length }, (_, index) => ({
+    seconds: (index * width) / 1e9, total: 0, GLOBAL: 0, WORLD: 0, STATE: 0, BLOCK_STATE: 0,
+  }));
+  for (const track of report.tracks) {
+    for (const bucket of track.density) {
+      const row = rows[Math.floor(bucket.startNanos / width)];
+      if (!row) continue;
+      row[track.kind] += bucket[metric];
+      row.total += bucket[metric];
+    }
+  }
+  return rows;
+}
+
+export interface Burst {
+  fromSeconds: number;
+  toSeconds: number;
+  peak: number;
+}
+
+/**
+ * Runs of buckets far above the usual load: at least `factor` times the
+ * median of the non-empty buckets. Adjacent runs closer than `gap` buckets
+ * merge.
+ */
+export function bursts(rows: TimelineRow[], factor = 4, gap = 3): Burst[] {
+  const busy = rows.map((row) => row.total).filter((value) => value > 0).sort((a, b) => a - b);
+  if (busy.length < 4) return [];
+  const median = busy[Math.floor(busy.length / 2)] ?? 0;
+  const threshold = Math.max(median * factor, 1);
+  const step = rows.length > 1 ? (rows[1]?.seconds ?? 0) - (rows[0]?.seconds ?? 0) : 1;
+  const found: Burst[] = [];
+  for (const row of rows) {
+    if (row.total < threshold) continue;
+    const last = found.at(-1);
+    if (last && row.seconds - last.toSeconds <= gap * step) {
+      last.toSeconds = row.seconds + step;
+      last.peak = Math.max(last.peak, row.total);
+    } else {
+      found.push({ fromSeconds: row.seconds, toSeconds: row.seconds + step, peak: row.total });
+    }
+  }
+  return found;
+}
+
+/** A segment that takes long to decode, the cost a seek pays. */
+export const SLOW_DECODE_MICROS = 250_000;
+/** A segment whose busiest tick holds this many frames or more. */
+export const DENSE_FRAMES_PER_TICK = 1_000;
+
+export interface SegmentRow extends SegmentReport {
+  key: string;
+  track: string;
+  kind: TrackKind;
+  durationNanos: number;
+  slow: boolean;
+  dense: boolean;
+}
+
+export function segmentRows(report: ReplayReport): SegmentRow[] {
+  return report.tracks.flatMap((track) => track.segments.map((segment) => ({
+    ...segment,
+    key: `${track.id}:${segment.ordinal}`,
+    track: trackName(track),
+    kind: track.kind,
+    durationNanos: segment.endNanos - segment.startNanos,
+    slow: (segment.decodeMicros ?? 0) >= SLOW_DECODE_MICROS,
+    dense: segment.peakFramesPerTick >= DENSE_FRAMES_PER_TICK,
+  })));
+}
+
+export interface PacketRow {
+  name: string;
+  frames: number;
+  payloadBytes: number;
+}
+
+/** Packet types of the given tracks, merged by name, largest first. */
+export function packets(tracks: TrackReport[], by: keyof Omit<PacketRow, "name">): PacketRow[] {
+  const merged = new Map<string, PacketRow>();
+  for (const track of tracks) {
+    for (const packet of track.packets) {
+      const row = merged.get(packet.name) ?? { name: packet.name, frames: 0, payloadBytes: 0 };
+      row.frames += packet.frames;
+      row.payloadBytes += packet.payloadBytes;
+      merged.set(packet.name, row);
+    }
+  }
+  return [...merged.values()].sort((a, b) => b[by] - a[by]);
+}
+
+export function totals(report: ReplayReport) {
+  return {
+    frames: sum(report.tracks, (track) => track.frames),
+    payloadBytes: sum(report.tracks, (track) => track.payloadBytes),
+    segments: sum(report.tracks, (track) => track.segments.length),
+    peakFramesPerTick: Math.max(0, ...report.tracks.map((track) => track.peakFramesPerTick)),
+  };
+}
+
+function sum<T>(items: T[], value: (item: T) => number): number {
+  return items.reduce((total, item) => total + value(item), 0);
+}
