@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,10 @@ final class TrackLabels {
         int unnamed = 0;
         for (TrackDescriptor track : tracks) {
             String label = RecordingDiagnostics.trackLabel(track);
-            if (label.equals(RecordingDiagnostics.UNNAMED_ENTITY)) {
+            boolean entity = track.subject()
+                    .map(subject -> subject.kind() == TrackSubject.Kind.ENTITY)
+                    .orElse(false);
+            if (entity && label.equals(RecordingDiagnostics.UNNAMED_ENTITY)) {
                 label = label + " " + ++unnamed;
             }
             labels.put(track.id(), label);
