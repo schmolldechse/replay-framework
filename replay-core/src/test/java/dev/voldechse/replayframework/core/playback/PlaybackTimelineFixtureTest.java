@@ -287,6 +287,31 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void bufferingEndsOnceTheBufferHoldsEnoughEvenAfterAnOlderPrefetchSaidNo() {
+        // #16: the last prefetch result said "not enough ahead", the loads
+        // completed afterwards, and the position stands still while
+        // buffering, so no new prefetch was asked for and playback hung.
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(frame(0L, 1, 1)),
+                CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
+                        Duration.ZERO, Duration.ofMillis(500L), false)));
+        java.util.concurrent.atomic.AtomicInteger ready = new java.util.concurrent.atomic.AtomicInteger();
+        PacketScheduler scheduler = new PacketScheduler(clock, data, new RecordingBridge(), new NoopSchedulerListener() {
+            @Override
+            public void onBufferReady() {
+                ready.incrementAndGet();
+            }
+        });
+
+        scheduler.runOnce(1_000_000_000L);
+
+        assertEquals(1, ready.get(), "the buffer reports enough ahead, so playing resumes");
+    }
+
+    @Test
     void schedulerDoesNotSendFramesBeforeTheirRangeLoads() {
         AtomicLong nowNanos = new AtomicLong();
         PlaybackClock clock = new PlaybackClock(
@@ -530,7 +555,7 @@ final class PlaybackTimelineFixtureTest {
         }
     }
 
-    private static final class NoopSchedulerListener implements PacketScheduler.Listener {
+    private static class NoopSchedulerListener implements PacketScheduler.Listener {
         @Override
         public void onBuffering() {
         }

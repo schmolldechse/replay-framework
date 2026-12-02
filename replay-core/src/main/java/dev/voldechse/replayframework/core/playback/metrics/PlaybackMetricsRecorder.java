@@ -291,7 +291,8 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
             segments += residency.segments();
             frames += residency.frames();
             accounted += residency.accountedBytes();
-            budget += residency.budgetBytes();
+            // The buffers of a session share one budget.
+            budget = Math.max(budget, residency.budgetBytes());
         }
         return new Residency(segments, frames, accounted, budget);
     }

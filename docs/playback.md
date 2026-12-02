@@ -113,10 +113,19 @@ keep replay packets confined to the intended viewer.
 Decoded segments are atomic memory-residency units. If any frame from a segment
 is registered as loaded, the complete segment remains available until the
 retention window or memory budget evicts that segment as a whole. This prevents
-prefetch retention from creating silent gaps inside a loaded segment. The
-memory budget must be large enough for at least one decoded recording segment,
-including per-frame accounting overhead; an undersized budget fails explicitly
-instead of retaining a partial segment.
+prefetch retention from creating silent gaps inside a loaded segment.
+
+The memory budget belongs to the whole session; the buffers of all its tracks
+share it, so a dense world track can use what quiet tracks leave free. A frame
+is accounted with its payload plus 96 bytes for the objects that hold it, so a
+dense segment of a million frames takes about 100 MiB. Eviction drops the
+segments farthest from the position first, but never the segment at the
+position (up to the minimum resume buffer ahead) or one a query waits for. A
+prefetched segment that does not fit is dropped instead of pushing those out,
+and loaded again once memory is freed; pinned segments may exceed the budget
+rather than break playback. The budget must be large enough for at least one
+decoded recording segment; an undersized budget fails explicitly instead of
+retaining a partial segment.
 
 Chat reaches the viewer as the public saw it. Public player chat is replayed
 as unsigned disguised chat with its original decoration, because signatures
@@ -324,7 +333,7 @@ PlaybackBufferOptions buffer = PlaybackBufferOptions.builder()
         .preloadAhead(Duration.ofSeconds(45))
         .retainBehind(Duration.ofSeconds(20))
         .minimumResumeBuffer(Duration.ofSeconds(3))
-        .memoryBudgetBytes(128L * 1024 * 1024)
+        .memoryBudgetBytes(512L * 1024 * 1024)
         .diskBudgetBytes(2L * 1024 * 1024 * 1024)
         .maxParallelFetches(4)
         .build();

@@ -76,7 +76,7 @@ class PlaybackMetricsRecorderTest {
 
         PlaybackMetrics metrics = recorder.metrics();
 
-        assertEquals(new PlaybackMetrics.Buffer(3, 1_500, 96_000, 256_000), metrics.buffer());
+        assertEquals(new PlaybackMetrics.Buffer(3, 1_500, 96_000, 128_000), metrics.buffer(), "one shared budget");
         assertEquals(102_400, metrics.scheduler().framesEmitted());
         assertEquals(10_240.0, metrics.scheduler().framesPerSecond(), 0.001, "102,400 frames in 10 s");
         assertEquals(Duration.ofMillis(3), metrics.scheduler().lag());

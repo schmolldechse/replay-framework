@@ -150,7 +150,7 @@ not part of `config.json`. It is set per recording through
     "preloadAhead": "PT30S",
     "retainBehind": "PT30S",
     "minimumResumeBuffer": "PT3S",
-    "memoryBudgetBytes": 134217728,
+    "memoryBudgetBytes": 536870912,
     "diskBudgetBytes": 2147483648,
     "maxParallelFetches": 4,
     "diagnostics": {
@@ -166,7 +166,10 @@ not part of `config.json`. It is set per recording through
 These settings set the defaults for session-local `PlaybackBufferOptions`.
 Cache limits should account for simultaneous viewers and remote-storage
 latency. The disk cache may improve repeated reads, while the memory budget
-controls decoded packet-buffer use. Set `maxParallelFetches` conservatively for
+limits the decoded frames of one playback session, shared by all its tracks.
+Size it for the densest part of your replays: a segment with a million frames
+takes about 100 MiB, and smooth playback through a burst holds the current and
+the next segment. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
 
 `diagnostics` is optional; every value has the default shown. It sets the

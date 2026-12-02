@@ -343,7 +343,7 @@ public final class ReplayConfigurationLoader {
         playback.addProperty("preloadAhead", "PT30S");
         playback.addProperty("retainBehind", "PT30S");
         playback.addProperty("minimumResumeBuffer", "PT3S");
-        playback.addProperty("memoryBudgetBytes", 134217728L);
+        playback.addProperty("memoryBudgetBytes", 536870912L);
         playback.addProperty("diskBudgetBytes", 2147483648L);
         playback.addProperty("maxParallelFetches", 4);
         JsonObject diagnostics = new JsonObject();

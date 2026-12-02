@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
@@ -203,7 +204,7 @@ class PlaybackBufferCacheTest {
         RawPacketFrame first = frame(0L, 1);
         RawPacketFrame middle = frame(1L, 2);
         RawPacketFrame last = frame(2L, 3);
-        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (64L + 1L));
+        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L));
         buffer.retain(Duration.ofNanos(1L), Duration.ZERO, Duration.ofNanos(1L));
 
         buffer.addAll(List.of(first, middle, last));
@@ -211,7 +212,7 @@ class PlaybackBufferCacheTest {
         assertEquals(List.of(middle, last), buffer.framesBetween(
                 Duration.ZERO,
                 Duration.ofNanos(3L)));
-        assertEquals(2L * (64L + 1L), buffer.accountedBytes());
+        assertEquals(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L), buffer.accountedBytes());
         byte[] originalPayload = middle.payload();
         originalPayload[0] = 99;
         assertEquals(2, middle.payload()[0]);
@@ -228,7 +229,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferEvictsCompleteLocatedSegments() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(3L * frameBytes);
         buffer.addSegment(
                 0,
@@ -248,7 +249,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferRejectsSegmentLargerThanBudget() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(frameBytes);
 
         assertThrows(
@@ -473,11 +474,12 @@ class PlaybackBufferCacheTest {
                         .preloadAhead(Duration.ofSeconds(2L))
                         .retainBehind(Duration.ofSeconds(1L))
                         .minimumResumeBuffer(Duration.ofMillis(500L))
-                        .memoryBudgetBytes(3L * (64L + 1L))
+                        .memoryBudgetBytes(3L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L))
                         .diskBudgetBytes(1024L * 1024L)
                         .build(),
                 DIRECT_EXECUTOR,
-                observer);
+                new PlaybackBuffer.Shared(observer,
+                        new MemoryBudget(3L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L))));
 
         buffer.ensureAvailable(
                         Duration.ofSeconds(1L),
@@ -497,13 +499,11 @@ class PlaybackBufferCacheTest {
                 .toCompletableFuture()
                 .join());
         assertEquals(2, storage.fetchCount.get());
-        // The budget holds one segment, so each load evicts the other one
-        // first; the measurements see the whole back and forth.
-        assertEquals(List.of(
-                        "load 0 fetched", "evict 0", "load 1 fetched",
-                        "evict 1", "load 0 cached", "evict 0", "load 1 cached"),
-                observer.reports);
-        assertEquals(1, buffer.residency().segments());
+        // #16: the budget holds one segment. The prefetched segment 1 does
+        // not push out segment 0, which is played; it is dropped and loaded
+        // again only when a query needs it, and then both stay.
+        assertEquals(List.of("load 0 fetched", "load 1 fetched", "load 1 cached"), observer.reports);
+        assertEquals(2, buffer.residency().segments());
         buffer.close();
         assertEquals(PlaybackObserver.Residency.EMPTY, buffer.residency());
         cache.close();
