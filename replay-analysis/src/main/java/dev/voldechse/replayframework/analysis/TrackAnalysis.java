@@ -34,6 +34,7 @@ final class TrackAnalysis {
 
     private final ReplayDirectory replay;
     private final TrackDescriptor track;
+    private final String label;
     private final PacketNames names;
     private final long bucketNanos;
     private final ReplayAnalyzer.Findings findings;
@@ -48,12 +49,14 @@ final class TrackAnalysis {
     TrackAnalysis(
             ReplayDirectory replay,
             TrackDescriptor track,
+            String label,
             PacketNames names,
             long bucketNanos,
             ReplayAnalyzer.Findings findings,
             Totals totals) {
         this.replay = replay;
         this.track = track;
+        this.label = label;
         this.names = names;
         this.bucketNanos = bucketNanos;
         this.findings = findings;
@@ -110,9 +113,9 @@ final class TrackAnalysis {
         return new ReplayReport.TrackReport(
                 track.id(),
                 track.kind().name(),
-                track.label(),
+                label,
                 track.world().orElse(null),
-                track.subject().map(subject -> subject.kind() + " " + subject.id()).orElse(null),
+                track.subject().map(subject -> subject.kind().name()).orElse(null),
                 checkpointRefs.size(),
                 replay.manifest().files(track).stream().mapToLong(ReplayManifest.ArtifactFile::sizeBytes).sum(),
                 frames,

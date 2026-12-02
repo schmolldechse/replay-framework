@@ -5,7 +5,9 @@ import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -57,7 +59,7 @@ public final class ReplayAnalyzer {
     public ReplayReport analyze(ReplayDirectory replay) throws IOException {
         Objects.requireNonNull(replay, "replay");
         ReplayManifest manifest = replay.manifest();
-        Findings findings = new Findings();
+        Findings findings = new Findings(replay.root());
         Integrity.checkFiles(replay, findings);
 
         Optional<RecordingDiagnostics> diagnostics = Optional.empty();
@@ -67,12 +69,14 @@ public final class ReplayAnalyzer {
             findings.error(RecordingDiagnostics.PATH, "cannot be read: " + exception.getMessage());
         }
         PacketNames names = PacketNames.of(diagnostics);
+        TrackLabels labels = TrackLabels.of(manifest.tracks());
 
         List<ReplayReport.TrackReport> tracks = new ArrayList<>();
         Map<Integer, Integer> checkpointCounts = new LinkedHashMap<>();
         TrackAnalysis.Totals totals = new TrackAnalysis.Totals();
         for (TrackDescriptor track : manifest.tracks()) {
-            TrackAnalysis analysis = new TrackAnalysis(replay, track, names, bucketNanos, findings, totals);
+            TrackAnalysis analysis = new TrackAnalysis(
+                    replay, track, labels.label(track.id()), names, bucketNanos, findings, totals);
             tracks.add(analysis.run());
             checkpointCounts.put(track.id(), replay.checkpoints(track).size());
         }
@@ -98,7 +102,7 @@ public final class ReplayAnalyzer {
                         manifest.protocolVersion(),
                         manifest.payloadVersion(),
                         manifest.registryFingerprint()),
-                diagnostics.orElse(null),
+                diagnostics.map(labels::apply).orElse(null),
                 bucketNanos,
                 tracks,
                 new ReplayReport.Verification(
@@ -109,13 +113,28 @@ public final class ReplayAnalyzer {
     /** Collects the findings of the integrity check. */
     static final class Findings {
         private final List<ReplayReport.Finding> findings = new ArrayList<>();
+        private final String root;
+
+        Findings(Path root) {
+            this.root = root.toString();
+        }
 
         void error(String path, String message) {
-            findings.add(new ReplayReport.Finding(ReplayReport.Severity.ERROR, path, message));
+            add(ReplayReport.Severity.ERROR, path, message);
         }
 
         void warning(String path, String message) {
-            findings.add(new ReplayReport.Finding(ReplayReport.Severity.WARNING, path, message));
+            add(ReplayReport.Severity.WARNING, path, message);
+        }
+
+        /**
+         * File system errors name the absolute path, which tells where the
+         * server runs and often who runs it; the report keeps the part
+         * inside the replay.
+         */
+        private void add(ReplayReport.Severity severity, String path, String message) {
+            String relative = message.replace(root + File.separator, "").replace(root, ".");
+            findings.add(new ReplayReport.Finding(severity, path, relative));
         }
 
         List<ReplayReport.Finding> list() {

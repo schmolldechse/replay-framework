@@ -31,7 +31,7 @@ reports and how.
 | TPS over 5 s, 10 s, 1 min, 5 min, 15 min; tick duration as min / median / 95th percentile / max over 10 s and 1 min | playback counters as rolling windows with the same statistics, not only totals |
 | `WindowStatistics` per time window in a profile: ticks, CPU, TPS, MSPT median and max, players, entities, chunks | the `timeline` of `diagnostics.json` |
 | `tickmonitor` and `gcmonitor` report single outliers above a threshold instead of logging continuously | the playback [stall monitor](#stall-monitor) |
-| a profile file carries its context: platform, system, JVM arguments, entity counts per world, game rules, server configs with secrets removed | `diagnostics.json` carries environment and limits, documented field by field, with no player data |
+| a profile file carries its context: platform, system, JVM arguments, entity counts per world, game rules, server configs with secrets removed | `diagnostics.json` carries environment and limits, documented field by field, with player and world names as the only free text ([privacy](#privacy-of-diagnostics)) |
 | a command uploads the data to bytebin and answers with a link in chat; one click opens the viewer in the browser of the player's PC | the same flow through a configurable [report publisher](#report-links); the report is encrypted and the key travels only in the link, so the store never sees plaintext |
 | upload failure falls back to a local file that the viewer opens by drag and drop | the same fallback, and `file` is the default publisher |
 | `activity.json` logs who ran what | export and import are logged in an audit log |
@@ -114,8 +114,27 @@ the replay analysis needs nothing else.
   recording publishes no artifacts, so it has no `diagnostics.json`.
 - **Best effort.** If the file cannot be written, the recording is published
   without it and a warning is logged.
-- **Privacy:** no player names, UUIDs, chat, IP addresses or server
-  configuration values. The schema above is the complete list.
+- **Privacy:** see [below](#privacy-of-diagnostics). The schema above is the
+  complete list.
+
+### Privacy of diagnostics
+
+`diagnostics.json` and the reports built from it hold only what a finding is
+looked up by. They are not anonymous: whoever shares one shares the names in
+it.
+
+| Data | In diagnostics and reports |
+|---|---|
+| player names | kept, as the label of the player's state track |
+| world keys | kept, as the label of a world track |
+| entity types | kept, as the label of an entity's state track |
+| custom names of entities | never: text a player wrote. The label is `Entity`, in a report numbered `Entity 1`, `Entity 2` to keep the tracks apart; the numbers mean nothing outside that report |
+| UUIDs of players and entities | never |
+| paths on the server | never: findings name files relative to the replay |
+| chat, inventories, IP addresses, server configuration values | never |
+
+An entity whose custom name reads like a vanilla type (`minecraft:…`) keeps
+it. A report also names the replay's ID.
 
 ### Cost
 
@@ -219,7 +238,7 @@ first) and returns a `ReplayReport`, written as `report.json` by
 |---|---|
 | replay, requirements | identity, size, features; format readable, unknown required features, adapter, protocol and payload version it needs |
 | recording | the replay's `diagnostics.json`, when it has one |
-| per track | frames, payload, ticks, peak frames per tick, stored bytes |
+| per track | kind, label, world and kind of subject ([privacy](#privacy-of-diagnostics)); frames, payload, ticks, peak frames per tick, stored bytes |
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
 | packets | packet types per track by frames and bytes, named from `diagnostics.json` |
 | density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |
@@ -389,8 +408,9 @@ rather than only signed updates.
 Every input has a JSON schema in
 `replay-analysis/src/main/resources/schema/`, versioned with the feature
 rules of [format versioning](format-versioning.md); the viewer's TypeScript
-types are generated from it. Reports contain no player names, UUIDs, chat
-or server configuration values. A session report names the replay ID.
+types are generated from it. What a report may contain is listed under
+[privacy of diagnostics](#privacy-of-diagnostics). A session report names the
+replay ID.
 
 ### Views
 

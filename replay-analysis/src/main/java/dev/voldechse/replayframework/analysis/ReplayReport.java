@@ -84,9 +84,10 @@ public record ReplayReport(
      *
      * @param id track ID
      * @param kind track kind
-     * @param label label of the track
+     * @param label label of the track; a player's name for a player's state track,
+     *              the entity type or a number for an entity's
      * @param world world of a world track; {@code null} otherwise
-     * @param subject kind and UUID of a state track's subject; {@code null} otherwise
+     * @param subjectKind {@code PLAYER} or {@code ENTITY} for a state track; {@code null} otherwise
      * @param checkpoints checkpoint files
      * @param storedBytes stored bytes of all its files
      * @param frames frames
@@ -102,7 +103,7 @@ public record ReplayReport(
             String kind,
             String label,
             String world,
-            String subject,
+            String subjectKind,
             int checkpoints,
             long storedBytes,
             long frames,

@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,6 +54,19 @@ class RecordingDiagnosticsCollectorTest {
         assertEquals(new RecordingDiagnostics.PacketCount(20, 3L, 150L), world.topPackets().getFirst());
         assertEquals(1, diagnostics.packets().size());
         assertEquals("set_entity_motion", diagnostics.packets().getFirst().name());
+    }
+
+    @Test
+    void keepsPlayerNamesButNoEntityNames() throws Exception {
+        TrackDescriptor player = TrackDescriptor.state(1, TrackSubject.player(UUID.randomUUID()), "Steve");
+        TrackDescriptor piglin = TrackDescriptor.state(2, TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin");
+        TrackDescriptor named = TrackDescriptor.state(3, TrackSubject.entity(UUID.randomUUID()), "Bank of Steve");
+
+        RecordingDiagnostics diagnostics = collector(ServerProbe.NONE).build(List.of(
+                artifacts(player, List.of()), artifacts(piglin, List.of()), artifacts(named, List.of())));
+
+        assertEquals(List.of("Steve", "minecraft:piglin", "Entity"),
+                diagnostics.tracks().stream().map(RecordingDiagnostics.TrackStatistics::label).toList());
     }
 
     @Test
