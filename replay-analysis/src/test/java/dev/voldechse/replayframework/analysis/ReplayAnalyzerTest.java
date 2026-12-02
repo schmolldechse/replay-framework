@@ -6,6 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.UUID;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -112,5 +118,61 @@ class ReplayAnalyzerTest {
         ReplayReportCodec codec = new ReplayReportCodec();
 
         assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    private static final UUID PLAYER_ID = UUID.fromString("20fe3b8d-3ad6-4ff6-9daf-90c682fbaedd");
+    private static final UUID PIGLIN_ID = UUID.fromString("4b18d5e9-df60-4459-8384-71a463e59d1f");
+    private static final UUID NAMED_ID = UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65");
+    private static final UUID SECOND_NAMED_ID = UUID.fromString("c7d964c6-ea9c-46ae-89bd-07adcba86e4d");
+    private static final List<TrackDescriptor> SUBJECTS = List.of(
+            TrackDescriptor.world(1, "myserver:arena"),
+            TrackDescriptor.state(2, TrackSubject.player(PLAYER_ID), "Steve"),
+            TrackDescriptor.state(3, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin"),
+            TrackDescriptor.state(4, TrackSubject.entity(NAMED_ID), "Steve's mule"),
+            TrackDescriptor.state(5, TrackSubject.entity(SECOND_NAMED_ID), "Bank of Steve"));
+
+    @Test
+    void keepsPlayerAndWorldNamesButNoUuidsOrEntityNames() throws Exception {
+        TestReplay.write(root, SUBJECTS);
+
+        ReplayReport report = analyze();
+        String json = new String(new ReplayReportCodec().encode(report), StandardCharsets.UTF_8);
+
+        assertEquals(List.of("", "myserver:arena", "Steve", "minecraft:piglin", "Entity 1", "Entity 2"),
+                report.tracks().stream().map(ReplayReport.TrackReport::label).toList());
+        assertEquals(Arrays.asList(null, null, "PLAYER", "ENTITY", "ENTITY", "ENTITY"),
+                report.tracks().stream().map(ReplayReport.TrackReport::subjectKind).toList());
+        assertEquals("myserver:arena", report.tracks().get(1).world());
+        for (UUID id : List.of(PLAYER_ID, PIGLIN_ID, NAMED_ID, SECOND_NAMED_ID)) {
+            assertFalse(json.contains(id.toString()), json);
+        }
+        assertFalse(json.contains("mule"), json);
+        assertFalse(json.contains("Bank of"), json);
+    }
+
+    @Test
+    void embeddedRecordingDiagnosticsUseTheSameLabels() throws Exception {
+        TestReplay.write(root, SUBJECTS);
+        TestReplay.addDiagnostics(root, SUBJECTS);
+
+        ReplayReport report = analyze();
+        String json = new String(new ReplayReportCodec().encode(report), StandardCharsets.UTF_8);
+
+        assertEquals(List.of("myserver:arena", "Steve", "minecraft:piglin", "Entity 1", "Entity 2"),
+                report.recording().tracks().stream().map(RecordingDiagnostics.TrackStatistics::label).toList());
+        assertFalse(json.contains("mule"), json);
+    }
+
+    @Test
+    void findingsDoNotNameTheDirectoryOfTheReplay() throws Exception {
+        TestReplay.write(root);
+        Files.delete(root.resolve("tracks/0/segments/00000001.segment"));
+
+        List<ReplayReport.Finding> findings = analyze().verification().findings();
+
+        assertTrue(findings.size() > 1, findings.toString());
+        for (ReplayReport.Finding finding : findings) {
+            assertFalse(finding.message().contains(root.getFileName().toString()), finding.message());
+        }
     }
 }
