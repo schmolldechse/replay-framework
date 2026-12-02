@@ -184,7 +184,10 @@ one-line summary of the session's measurements is logged when it closes.
 "diagnostics": {
   "publisher": "FILE",
   "viewerUrl": "",
-  "bytebinUrl": ""
+  "bytebinUrl": "",
+  "inspector": {
+    "enabled": false
+  }
 }
 ```
 
@@ -196,6 +199,7 @@ The section and every value in it are optional. It decides where
 | `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
 | `viewerUrl` | Address of the [viewer](../replay-viewer/README.md). Shown with report files; required for `BYTEBIN`, whose chat link opens it. |
 | `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`. The viewer has its own setting for the address browsers use. |
+| `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. |
 
 Addresses are `http` or `https`, without credentials, query or fragment.
 Report files are never deleted by the framework.

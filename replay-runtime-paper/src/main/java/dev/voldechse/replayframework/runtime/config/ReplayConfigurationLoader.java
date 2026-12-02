@@ -247,7 +247,7 @@ public final class ReplayConfigurationLoader {
     /** Publishing of diagnostics reports; the section and every value in it are optional. */
     private ReplayRuntimeConfiguration.DiagnosticsSettings parseDiagnostics(JsonObject object) {
         String path = "diagnostics";
-        rejectUnknown(object, Set.of("publisher", "viewerUrl", "bytebinUrl"), path);
+        rejectUnknown(object, Set.of("publisher", "viewerUrl", "bytebinUrl", "inspector"), path);
         ReplayRuntimeConfiguration.ReportPublisherType publisher;
         try {
             publisher = ReplayRuntimeConfiguration.ReportPublisherType.valueOf(
@@ -257,10 +257,13 @@ public final class ReplayConfigurationLoader {
         }
         String viewer = stringOrDefault(object, "viewerUrl", "", path);
         String bytebin = stringOrDefault(object, "bytebinUrl", "", path);
+        JsonObject inspector = optionalObject(object, "inspector", path).orElseGet(JsonObject::new);
+        rejectUnknown(inspector, Set.of("enabled"), path + ".inspector");
         return new ReplayRuntimeConfiguration.DiagnosticsSettings(
                 publisher,
                 viewer.isEmpty() ? Optional.empty() : Optional.of(parseUri(viewer, path + ".viewerUrl")),
-                bytebin.isEmpty() ? Optional.empty() : Optional.of(parseUri(bytebin, path + ".bytebinUrl")));
+                bytebin.isEmpty() ? Optional.empty() : Optional.of(parseUri(bytebin, path + ".bytebinUrl")),
+                booleanOrDefault(inspector, "enabled", false, path + ".inspector"));
     }
 
     private ReplayRuntimeConfiguration.ShutdownSettings parseShutdown(JsonObject root) {
@@ -382,6 +385,9 @@ public final class ReplayConfigurationLoader {
         reports.addProperty("publisher", "FILE");
         reports.addProperty("viewerUrl", "");
         reports.addProperty("bytebinUrl", "");
+        JsonObject inspector = new JsonObject();
+        inspector.addProperty("enabled", false);
+        reports.add("inspector", inspector);
         root.add("diagnostics", reports);
         return root;
     }

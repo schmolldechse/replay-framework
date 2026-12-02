@@ -2,17 +2,20 @@ package dev.voldechse.replayframework.core.report;
 
 import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
+import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
+import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
-/** Public diagnostics facade over the report builder, the session codec and the publisher. */
+/** Public diagnostics facade over reports, their publisher and packet inspection. */
 public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsService, AutoCloseable {
 
     private final ReplayReportBuilder replays;
     private final SessionReportCodec sessions;
     private final ReportPublisher publisher;
+    private final DefaultPacketInspectionService inspection;
 
     /**
      * Creates the service.
@@ -20,12 +23,17 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param replays builds replay reports
      * @param sessions captures sessions
      * @param publisher publishes reports
+     * @param inspection opens replays for packet inspection
      */
     public DefaultReplayDiagnosticsService(
-            ReplayReportBuilder replays, SessionReportCodec sessions, ReportPublisher publisher) {
+            ReplayReportBuilder replays,
+            SessionReportCodec sessions,
+            ReportPublisher publisher,
+            DefaultPacketInspectionService inspection) {
         this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
+        this.inspection = Objects.requireNonNull(inspection, "inspection");
     }
 
     @Override
@@ -51,7 +59,16 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     }
 
     @Override
+    public PacketInspectionService inspection() {
+        return inspection;
+    }
+
+    @Override
     public void close() {
-        publisher.close();
+        try {
+            inspection.close();
+        } finally {
+            publisher.close();
+        }
     }
 }

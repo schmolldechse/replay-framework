@@ -102,13 +102,17 @@ public final class ReplayRuntimeConfiguration {
      * @param publisher where reports go
      * @param viewerUrl address of the viewer; required for a store
      * @param bytebinUrl address of the bytebin store as this server reaches it
+     * @param inspectorEnabled whether packet contents may be inspected
      */
     public record DiagnosticsSettings(
-            ReportPublisherType publisher, Optional<URI> viewerUrl, Optional<URI> bytebinUrl) {
+            ReportPublisherType publisher,
+            Optional<URI> viewerUrl,
+            Optional<URI> bytebinUrl,
+            boolean inspectorEnabled) {
 
         /** Report files only, without a viewer address. */
         public static final DiagnosticsSettings FILES =
-                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), Optional.empty());
+                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), Optional.empty(), false);
 
         public DiagnosticsSettings {
             Objects.requireNonNull(publisher, "publisher");
