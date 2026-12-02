@@ -8,7 +8,8 @@ export const KINDS: readonly TrackKind[] = ["GLOBAL", "WORLD", "STATE", "BLOCK_S
 
 export const kindColor = (kind: TrackKind) => `var(--track-${kind.toLowerCase().replace("_", "-")})`;
 
-export function trackName(track: TrackReport): string {
+/** What names a track, in a report or in an inspection. */
+export function trackName(track: { id: number; kind: string; label?: string | null; world?: string | null }): string {
   if (track.kind === "GLOBAL") return "Global";
   return track.label || track.world || `${track.kind} ${track.id}`;
 }

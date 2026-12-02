@@ -13,6 +13,7 @@ section of the diagnostics specification describes where it is going.
 | `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
 | `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
 | session report | `/replay debug dump` (`plugins/ReplayExample/diagnostics/<session>.json`) | Playback |
+| inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay-of-the-packet-inspector) is on | [Packet inspector](../docs/diagnostics.md#inspector-view) |
 
 Drop files on the page, or use **Choose files**. **Open example** loads the
 reference recording of #16 from `src/fixtures/`, with the player name and
@@ -42,9 +43,8 @@ Set `RELAY_TOKEN` to a random secret of at least 16 characters, and the same
 value as `diagnostics.inspector.relayToken` on the Minecraft servers. The
 viewer's server then relays between them and browsers under `/relay/`; the
 reverse proxy has to pass WebSockets there. What passes is encrypted with a
-key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). The
-page that shows an inspection follows; see the
-[specification](../docs/diagnostics.md#packet-inspector).
+key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). See
+the [specification](../docs/diagnostics.md#packet-inspector).
 
 Without containers, `bun run build` writes a static site to `dist/` for any
 web server; add a `viewer-config.json` next to it:
@@ -66,6 +66,12 @@ bun test          # loading, decryption, analysis and the server
 bun run build     # static site in dist/
 ```
 
+To work on the packet inspector without a Minecraft server, run `bun run demo`
+beside `bun run dev`: it starts a relay on port 8787 with a simulated server
+and prints the inspection links. The development server passes `/relay/` on to
+it, or to `RELAY_URL`. The link to the built site (`bun run build`) is served
+by the demo itself.
+
 `bunfig.toml` installs only package versions that have been public for a
 week, so a compromised release has time to be noticed and pulled.
 
@@ -77,7 +83,9 @@ week, so a compromised release has time to be noticed and pulled.
 | `src/lib/model.ts` | the document types the views use |
 | `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
 | `src/lib/envelope.ts`, `src/lib/link.ts` | decrypt reports and follow report links |
-| `src/lib/inspect/` | the browser's side of the packet inspector: link, encryption, client |
+| `src/lib/inspect/` | the browser's side of the packet inspector: link, encryption, client, and the logic of the view |
+| `src/components/inspect/` | filter, packet list, packet detail, field tree and bytes of the inspector |
+| `testing/` | the simulated server of the inspector's tests and of `bun run demo` |
 | `server/` | the web server of the container |
 | `server/relay/` | the relay: sessions and forwarding, and their binding to Bun |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
