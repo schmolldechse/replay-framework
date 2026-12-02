@@ -1,6 +1,9 @@
 <script lang="ts">
   import DropZone from "./components/DropZone.svelte";
+  import KeyPrompt from "./components/KeyPrompt.svelte";
   import Logo from "./components/Logo.svelte";
+  import { EnvelopeError, openEnvelope } from "./lib/envelope";
+  import { fetchReport, parseLink } from "./lib/link";
   import { LoadError, parse, readFile, type Loaded } from "./lib/load";
   import type { ReplayReport, SessionDump } from "./lib/model";
   import Overview from "./views/Overview.svelte";
@@ -34,9 +37,13 @@
     return (["overview", "timeline", "segments", "packets", "session"] as View[]).includes(id as View) ? (id as View) : "overview";
   }
 
+  // While a report is open by its link, the address keeps that link, so that
+  // reloading the page opens the report again.
+  let linked = $state(false);
+
   function show(id: View) {
     view = id;
-    history.replaceState(null, "", `#/${id}`);
+    if (!linked) history.replaceState(null, "", `#/${id}`);
   }
 
   function accept(loaded: Loaded) {
@@ -49,16 +56,55 @@
     }
   }
 
+  const reason = (failure: unknown) =>
+    failure instanceof LoadError || failure instanceof EnvelopeError ? failure.message : "could not be read.";
+
+  let sealed = $state<{ name: string; bytes: Uint8Array<ArrayBuffer>; error?: string }>();
+
   async function open(files: File[]) {
     error = undefined;
     for (const file of files) {
       try {
-        accept(await readFile(file));
+        const dropped = await readFile(file);
+        if (dropped.kind === "sealed") sealed = { name: dropped.name, bytes: dropped.bytes };
+        else accept(dropped);
       } catch (failure) {
-        error = `${file.name}: ${failure instanceof LoadError ? failure.message : "could not be read."}`;
+        error = `${file.name}: ${reason(failure)}`;
       }
     }
   }
+
+  async function unseal(key: string) {
+    const asked = sealed;
+    if (!asked) return;
+    try {
+      accept(parse(asked.name, await openEnvelope(asked.bytes, key)));
+      sealed = undefined;
+    } catch (failure) {
+      sealed = { name: asked.name, bytes: asked.bytes, error: reason(failure) };
+    }
+  }
+
+  let fetching = $state(false);
+
+  async function followLink() {
+    const link = parseLink(location.hash);
+    if (!link) return;
+    error = undefined;
+    fetching = true;
+    try {
+      const loaded = parse(`report ${link.id}`, await fetchReport(link));
+      linked = true;
+      report = undefined;
+      session = undefined;
+      accept(loaded);
+    } catch (failure) {
+      error = `Report link: ${reason(failure)}`;
+    } finally {
+      fetching = false;
+    }
+  }
+  void followLink();
 
   async function openExample() {
     error = undefined;
@@ -71,6 +117,10 @@
   function close(kind: "report" | "session") {
     if (kind === "report") report = undefined;
     else session = undefined;
+    if (linked) {
+      linked = false;
+      history.replaceState(null, "", "#/");
+    }
   }
 
   // Theme: system by default; the choice is a per-browser convenience.
@@ -99,7 +149,7 @@
 </script>
 
 <svelte:window
-  onhashchange={() => (view = viewFromHash())}
+  onhashchange={() => { if (parseLink(location.hash)) void followLink(); else view = viewFromHash(); }}
   ondragover={(event) => { event.preventDefault(); dragging = true; }}
   ondragleave={(event) => { if (!event.relatedTarget) dragging = false; }}
   ondrop={onDrop} />
@@ -132,7 +182,9 @@
   {#if error && views.length}
     <p class="error" role="alert">{error}</p>
   {/if}
-  {#if !views.length}
+  {#if fetching}
+    <p class="muted" role="status">Fetching and decrypting the report ...</p>
+  {:else if !views.length}
     <DropZone onfiles={open} onexample={openExample} {error} />
   {:else}
     <!-- A view that fails on a document leaves the rest of the page usable. -->
@@ -160,6 +212,10 @@
     <Session session={session.session} replayMatches={report ? report.report.replay.replayId === session.session.replay : undefined} />
   {/if}
 {/snippet}
+
+{#if sealed}
+  <KeyPrompt name={sealed.name} error={sealed.error} onsubmit={unseal} oncancel={() => (sealed = undefined)} />
+{/if}
 
 {#if dragging}
   <div class="drop" aria-hidden="true"><div>Drop to open</div></div>

@@ -7,14 +7,37 @@ section of the diagnostics specification describes where it is going.
 
 ## What it opens
 
-| File | Made by | Views |
+| Input | Made by | Views |
 |---|---|---|
+| report link `…/#/r/<id>?k=<key>` | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher | those of the report |
+| `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
 | `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
-| session dump | `/replay debug dump` of the example plugin (`plugins/ReplayExample/diagnostics/<session>.json`) | Playback |
+| session report | `/replay debug dump` (`plugins/ReplayExample/diagnostics/<session>.json`) | Playback |
 
-Drop one or both on the page, or use **Choose files**. **Open example**
-loads the reference recording of #16 from `src/fixtures/`, with the player
-name and the UUIDs replaced.
+Drop files on the page, or use **Choose files**. **Open example** loads the
+reference recording of #16 from `src/fixtures/`, with the player name and
+the UUIDs replaced.
+
+## Run it
+
+```
+docker compose up -d --build
+```
+
+starts the viewer on `127.0.0.1:8080` and a
+[bytebin](https://github.com/lucko/bytebin) store on `127.0.0.1:8081`. Put
+both behind a reverse proxy with https: browsers decrypt reports only on
+https and `localhost`. Set `BYTEBIN_PUBLIC_URL` to the address of the store
+as browsers reach it, and configure the Minecraft server under
+[diagnostics reports](../docs/configuration.md#diagnostics-reports). Pin the
+images to versions you have tested.
+
+Without containers, `bun run build` writes a static site to `dist/` for any
+web server; add a `viewer-config.json` next to it:
+
+```json
+{ "bytebinUrl": "https://replay-store.example.org" }
+```
 
 ## Develop
 
@@ -23,8 +46,9 @@ Requires [Bun](https://bun.sh) 1.3 or later; Node is not used.
 ```
 bun install
 bun run dev       # http://localhost:5173
-bun run check     # svelte-check, warnings fail
-bun test          # loading and analysis, run on the fixtures
+bun run generate  # types and checks from the server's schemas
+bun run check     # generated files up to date, svelte-check
+bun test          # loading, decryption, analysis and the server
 bun run build     # static site in dist/
 ```
 
@@ -35,9 +59,11 @@ week, so a compromised release has time to be noticed and pulled.
 
 | Path | Content |
 |---|---|
-| `src/lib/model.ts` | the two documents as TypeScript types, field by field as the server writes them |
-| `src/lib/load.ts` | recognises and checks a file; refuses other documents and newer schemas with the reason |
-| `src/lib/documents.ts`, `src/lib/shape.ts` | the shape of both documents; every field a view reads is checked, and the first one missing or wrong is named |
+| `src/lib/generated/` | types and checks generated from the schemas in `replay-analysis`; do not edit |
+| `src/lib/model.ts` | the document types the views use |
+| `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
+| `src/lib/envelope.ts`, `src/lib/link.ts` | decrypt reports and follow report links |
+| `server/` | the web server of the container |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
 | `src/lib/format.ts` | durations, sizes and counts |
 | `src/components/` | logo, card, stat tile, sortable table, legend, status, drop zone |
@@ -50,10 +76,10 @@ failure) always shows its icon and a label.
 
 ## When a document changes
 
-The types in `src/lib/model.ts` follow the Java records. A new field is
-added there and, where a view reads it, to `src/lib/documents.ts` and the
-view. A change that breaks readers
-raises the document's `schema`; `SUPPORTED_SCHEMA` in `src/lib/load.ts`
-moves with it once the viewer reads the new version. Regenerate
-`src/fixtures/report.json` from a real replay when the report changes, and
-replace player names and UUIDs before committing it.
+Change the Java record and the schema in
+`replay-analysis/src/main/resources/schema/`; the Java tests fail until both
+agree. Then run `bun run generate` and use the new field. A change that
+breaks readers raises the document's `schema`; `SUPPORTED_SCHEMA` in
+`src/lib/load.ts` moves with it once the viewer reads the new version.
+Regenerate `src/fixtures/report.json` from a real replay when the report
+changes, and replace player names and UUIDs before committing it.

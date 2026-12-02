@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
+import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
@@ -176,6 +177,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     state.injector().getInstance(ReplayService.class),
                     state.injector().getInstance(ReplayMetadataService.class),
                     state.injector().getInstance(ReplayEventPublisher.class),
+                    state.injector().getInstance(ReplayDiagnosticsService.class),
                     () -> state.startShutdown());
             state.installFramework(framework);
             ReplayFrameworkProvider.install(framework);

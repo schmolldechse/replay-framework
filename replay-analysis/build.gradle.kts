@@ -9,6 +9,7 @@ dependencies {
     api(project(":replay-format"))
     implementation(libs.gson)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

@@ -1,0 +1,755 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "replay-report.schema.json",
+  "title": "ReplayReport",
+  "type": "object",
+  "description": "report.json of replay-analysis. Times are nanoseconds, sizes bytes.",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "minimum": 0
+    },
+    "generator": {
+      "type": "string"
+    },
+    "replay": {
+      "$ref": "#/definitions/ReplayIdentity"
+    },
+    "requirements": {
+      "$ref": "#/definitions/Requirements"
+    },
+    "bucketNanos": {
+      "type": "number",
+      "minimum": 0
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TrackReport"
+      }
+    },
+    "verification": {
+      "$ref": "#/definitions/Verification"
+    },
+    "recording": {
+      "$ref": "#/definitions/RecordingDiagnostics"
+    }
+  },
+  "required": [
+    "schema",
+    "generator",
+    "replay",
+    "requirements",
+    "bucketNanos",
+    "tracks",
+    "verification"
+  ],
+  "definitions": {
+    "ReplayIdentity": {
+      "title": "ReplayIdentity",
+      "type": "object",
+      "properties": {
+        "replayId": {
+          "type": "string"
+        },
+        "format": {
+          "type": "number",
+          "minimum": 0
+        },
+        "durationNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "requiredFeatures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "optionalFeatures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storedBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "replayId",
+        "format",
+        "durationNanos",
+        "requiredFeatures",
+        "optionalFeatures",
+        "files",
+        "storedBytes"
+      ]
+    },
+    "Requirements": {
+      "title": "Requirements",
+      "type": "object",
+      "properties": {
+        "formatReadable": {
+          "type": "boolean"
+        },
+        "unknownRequiredFeatures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "adapterId": {
+          "type": "string"
+        },
+        "protocolVersion": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadVersion": {
+          "type": "number",
+          "minimum": 0
+        },
+        "registryFingerprint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "formatReadable",
+        "unknownRequiredFeatures"
+      ]
+    },
+    "TrackKind": {
+      "title": "TrackKind",
+      "type": "string",
+      "enum": [
+        "GLOBAL",
+        "WORLD",
+        "STATE",
+        "BLOCK_STATE"
+      ]
+    },
+    "TrackReport": {
+      "title": "TrackReport",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "minimum": 0
+        },
+        "kind": {
+          "$ref": "#/definitions/TrackKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "checkpoints": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storedBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ticks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakFramesPerTick": {
+          "type": "number",
+          "minimum": 0
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SegmentReport"
+          }
+        },
+        "packets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PacketCount"
+          }
+        },
+        "density": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Bucket"
+          }
+        },
+        "world": {
+          "type": "string"
+        },
+        "subjectKind": {
+          "type": "string",
+          "enum": [
+            "PLAYER",
+            "ENTITY"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "checkpoints",
+        "storedBytes",
+        "frames",
+        "payloadBytes",
+        "ticks",
+        "peakFramesPerTick",
+        "segments",
+        "packets",
+        "density"
+      ]
+    },
+    "SegmentReport": {
+      "title": "SegmentReport",
+      "type": "object",
+      "properties": {
+        "ordinal": {
+          "type": "number",
+          "minimum": 0
+        },
+        "startNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storedBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ticks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakFramesPerTick": {
+          "type": "number",
+          "minimum": 0
+        },
+        "decodeMicros": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ordinal",
+        "startNanos",
+        "endNanos",
+        "frames",
+        "payloadBytes",
+        "storedBytes",
+        "ticks",
+        "peakFramesPerTick"
+      ]
+    },
+    "PacketCount": {
+      "title": "PacketCount",
+      "type": "object",
+      "properties": {
+        "packetId": {
+          "type": "number",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "packetId",
+        "name",
+        "frames",
+        "payloadBytes"
+      ]
+    },
+    "Bucket": {
+      "title": "Bucket",
+      "type": "object",
+      "properties": {
+        "startNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ticks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakFramesPerTick": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "startNanos",
+        "frames",
+        "payloadBytes",
+        "ticks",
+        "peakFramesPerTick"
+      ]
+    },
+    "Verification": {
+      "title": "Verification",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "number",
+          "minimum": 0
+        },
+        "segments": {
+          "type": "number",
+          "minimum": 0
+        },
+        "checkpoints": {
+          "type": "number",
+          "minimum": 0
+        },
+        "seekPoints": {
+          "type": "number",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finding"
+          }
+        }
+      },
+      "required": [
+        "files",
+        "segments",
+        "checkpoints",
+        "seekPoints",
+        "findings"
+      ]
+    },
+    "Finding": {
+      "title": "Finding",
+      "type": "object",
+      "properties": {
+        "severity": {
+          "type": "string",
+          "enum": [
+            "ERROR",
+            "WARNING"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "severity",
+        "path",
+        "message"
+      ]
+    },
+    "RecordingDiagnostics": {
+      "title": "RecordingDiagnostics",
+      "type": "object",
+      "description": "The replay's diagnostics.json.",
+      "properties": {
+        "schema": {
+          "type": "number",
+          "minimum": 0
+        },
+        "environment": {
+          "$ref": "#/definitions/Environment"
+        },
+        "limits": {
+          "$ref": "#/definitions/Limits"
+        },
+        "packets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PacketType"
+          }
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TrackStatistics"
+          }
+        },
+        "health": {
+          "$ref": "#/definitions/Health"
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TimelineWindow"
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "environment",
+        "limits",
+        "packets",
+        "tracks",
+        "health",
+        "timeline"
+      ]
+    },
+    "Environment": {
+      "title": "Environment",
+      "type": "object",
+      "properties": {
+        "adapterId": {
+          "type": "string"
+        },
+        "protocolVersion": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadVersion": {
+          "type": "number",
+          "minimum": 0
+        },
+        "framework": {
+          "type": "string"
+        },
+        "registryFingerprint": {
+          "type": "string"
+        },
+        "minecraftVersion": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "java": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "adapterId",
+        "protocolVersion",
+        "payloadVersion"
+      ]
+    },
+    "Limits": {
+      "title": "Limits",
+      "type": "object",
+      "properties": {
+        "maxSegmentBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "checkpointIntervalNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxSegmentDurationNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxDurationNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxTotalBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxPackets": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxSegments": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxQueueBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "maxSegmentBytes",
+        "checkpointIntervalNanos"
+      ]
+    },
+    "PacketType": {
+      "title": "PacketType",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "disposition": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "disposition"
+      ]
+    },
+    "TrackStatistics": {
+      "title": "TrackStatistics",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakFramesPerTick": {
+          "type": "number",
+          "minimum": 0
+        },
+        "checkpoints": {
+          "type": "number",
+          "minimum": 0
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SegmentStatistics"
+          }
+        },
+        "topPackets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TopPacket"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "frames",
+        "payloadBytes",
+        "peakFramesPerTick",
+        "checkpoints",
+        "segments",
+        "topPackets"
+      ]
+    },
+    "SegmentStatistics": {
+      "title": "SegmentStatistics",
+      "type": "object",
+      "properties": {
+        "ordinal": {
+          "type": "number",
+          "minimum": 0
+        },
+        "startNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "storedBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ticks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peakFramesPerTick": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ordinal",
+        "startNanos",
+        "endNanos",
+        "frames",
+        "payloadBytes",
+        "storedBytes",
+        "ticks",
+        "peakFramesPerTick"
+      ]
+    },
+    "TopPacket": {
+      "title": "TopPacket",
+      "type": "object",
+      "properties": {
+        "packetId": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "packetId",
+        "frames",
+        "payloadBytes"
+      ]
+    },
+    "Health": {
+      "title": "Health",
+      "type": "object",
+      "properties": {
+        "queuePeakBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outOfScope": {
+          "type": "number",
+          "minimum": 0
+        },
+        "recipientCopiesMerged": {
+          "type": "number",
+          "minimum": 0
+        },
+        "queueLimitBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "queuePeakBytes",
+        "outOfScope",
+        "recipientCopiesMerged"
+      ]
+    },
+    "TimelineWindow": {
+      "title": "TimelineWindow",
+      "type": "object",
+      "properties": {
+        "startNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endNanos": {
+          "type": "number",
+          "minimum": 0
+        },
+        "frames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "payloadBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ticks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "msptMin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "msptMedian": {
+          "type": "number",
+          "minimum": 0
+        },
+        "msptP95": {
+          "type": "number",
+          "minimum": 0
+        },
+        "msptMax": {
+          "type": "number",
+          "minimum": 0
+        },
+        "entities": {
+          "type": "number",
+          "minimum": 0
+        },
+        "chunks": {
+          "type": "number",
+          "minimum": 0
+        },
+        "players": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "startNanos",
+        "endNanos",
+        "frames",
+        "payloadBytes",
+        "ticks"
+      ]
+    }
+  }
+}

@@ -14,6 +14,7 @@ public final class ReplayRuntimeConfiguration {
     private final RecordingSettings recording;
     private final PlaybackSettings playback;
     private final ShutdownSettings shutdown;
+    private final DiagnosticsSettings diagnostics;
 
     /**
      * Compatibility constructor for callers created before shutdown timeout
@@ -34,6 +35,17 @@ public final class ReplayRuntimeConfiguration {
             RecordingSettings recording,
             PlaybackSettings playback,
             ShutdownSettings shutdown) {
+        this(postgresql, storage, recording, playback, shutdown, DiagnosticsSettings.FILES);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics) {
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.postgresql = Objects.requireNonNull(postgresql, "postgresql");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.recording = Objects.requireNonNull(recording, "recording");
@@ -61,6 +73,10 @@ public final class ReplayRuntimeConfiguration {
         return shutdown;
     }
 
+    public DiagnosticsSettings diagnostics() {
+        return diagnostics;
+    }
+
     @Override
     public String toString() {
         return "ReplayRuntimeConfiguration["
@@ -70,6 +86,50 @@ public final class ReplayRuntimeConfiguration {
                 + ", playback=" + playback
                 + ", shutdown=" + shutdown
                 + ']';
+    }
+
+    /** Where published diagnostics reports go. */
+    public enum ReportPublisherType {
+        /** A report file in the plugin directory; nothing leaves the server. */
+        FILE,
+        /** A bytebin store, opened by a link to the viewer. */
+        BYTEBIN
+    }
+
+    /**
+     * Publishing of diagnostics reports.
+     *
+     * @param publisher where reports go
+     * @param viewerUrl address of the viewer; required for a store
+     * @param bytebinUrl address of the bytebin store as this server reaches it
+     */
+    public record DiagnosticsSettings(
+            ReportPublisherType publisher, Optional<URI> viewerUrl, Optional<URI> bytebinUrl) {
+
+        /** Report files only, without a viewer address. */
+        public static final DiagnosticsSettings FILES =
+                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), Optional.empty());
+
+        public DiagnosticsSettings {
+            Objects.requireNonNull(publisher, "publisher");
+            Objects.requireNonNull(viewerUrl, "viewerUrl");
+            Objects.requireNonNull(bytebinUrl, "bytebinUrl");
+            viewerUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.viewerUrl"));
+            bytebinUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.bytebinUrl"));
+            if (publisher == ReportPublisherType.BYTEBIN && (viewerUrl.isEmpty() || bytebinUrl.isEmpty())) {
+                throw new IllegalArgumentException(
+                        "diagnostics.publisher BYTEBIN needs diagnostics.viewerUrl and diagnostics.bytebinUrl");
+            }
+        }
+
+        private static void requireWebAddress(URI url, String path) {
+            boolean web = "https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme());
+            if (!web || url.getHost() == null || url.getUserInfo() != null
+                    || url.getQuery() != null || url.getFragment() != null) {
+                throw new IllegalArgumentException(
+                        path + " must be an http or https address without credentials, query or fragment");
+            }
+        }
     }
 
     public enum StorageType {

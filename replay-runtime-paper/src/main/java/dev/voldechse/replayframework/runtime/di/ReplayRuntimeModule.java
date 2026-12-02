@@ -6,6 +6,13 @@ import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
+import dev.voldechse.replayframework.core.report.BytebinReportStore;
+import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
+import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
+import dev.voldechse.replayframework.core.report.ReportPublisher;
+import dev.voldechse.replayframework.core.report.ReportStore;
+import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.replay.ReplayService;
@@ -36,6 +43,7 @@ import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -55,6 +63,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     private final ScheduledExecutorService shutdownScheduler;
     private final Consumer<String> logger;
     private final JavaPlugin plugin;
+    private volatile DefaultReplayDiagnosticsService diagnosticsService;
 
     public ReplayRuntimeModule(
             JavaPlugin plugin,
@@ -173,6 +182,44 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
 
     @Provides
     @Singleton
+    DefaultReplayDiagnosticsService provideDiagnosticsService(
+            ReplayArtifactReader reader,
+            dev.voldechse.replayframework.storage.ReplayStorage storage,
+            ReplayManifestCodec manifestCodec,
+            Clock clock) {
+        ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
+        Path dataDirectory = plugin.getDataFolder().toPath();
+        Optional<ReportStore.Linked> store = settings.publisher() == ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN
+                ? Optional.of(new ReportStore.Linked(
+                        settings.viewerUrl().orElseThrow(),
+                        new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
+                : Optional.empty();
+        diagnosticsService = new DefaultReplayDiagnosticsService(
+                new ReplayReportBuilder(
+                        reader,
+                        storage,
+                        manifestCodec,
+                        configuration.playback().workDirectory().resolve("reports"),
+                        "ReplayFramework " + plugin.getPluginMeta().getVersion(),
+                        runtimeExecutor),
+                new SessionReportCodec(clock),
+                new ReportPublisher(
+                        dataDirectory.resolve("diagnostics-reports"),
+                        store,
+                        settings.viewerUrl(),
+                        runtimeExecutor,
+                        clock));
+        return diagnosticsService;
+    }
+
+    @Provides
+    @Singleton
+    ReplayDiagnosticsService provideDiagnostics(DefaultReplayDiagnosticsService service) {
+        return service;
+    }
+
+    @Provides
+    @Singleton
     DiskSegmentCache provideDiskSegmentCache(
             ReplayArtifactReader reader,
             ReplayDiagnostics diagnostics) {
@@ -211,6 +258,10 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     /** Stops the bounded runtime executor; backend-specific resources are closed by the plugin. */
     @Override
     public void close() {
+        DefaultReplayDiagnosticsService service = diagnosticsService;
+        if (service != null) {
+            service.close();
+        }
         runtimeExecutor.shutdown();
         shutdownScheduler.shutdown();
     }

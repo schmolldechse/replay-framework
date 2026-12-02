@@ -15,8 +15,8 @@
 <div class="empty">
   <Logo size={72} />
   <h1>Replay diagnostics</h1>
-  <p>Open a <code>report.json</code> of a stored replay or a session dump from <code>/replay debug dump</code>.
-    Drop them anywhere on this page. Files stay in your browser; nothing is uploaded.</p>
+  <p>Open a report link from the chat, or a <code>.replayreport</code> file, a <code>report.json</code> or a
+    session dump. Drop files anywhere on this page. They stay in your browser; nothing is uploaded.</p>
   <div class="actions">
     <button class="button primary" type="button" onclick={() => input.click()}>Choose files</button>
     <button class="button" type="button" onclick={onexample}>Open example</button>
@@ -24,7 +24,7 @@
   {#if error}
     <p class="error" role="alert">{error}</p>
   {/if}
-  <input bind:this={input} type="file" accept=".json,application/json" multiple hidden
+  <input bind:this={input} type="file" accept=".json,.replayreport,application/json" multiple hidden
          onchange={() => { if (input.files?.length) onfiles([...input.files]); input.value = ""; }} />
 </div>
 
