@@ -134,7 +134,21 @@
   {/if}
   {#if !views.length}
     <DropZone onfiles={open} onexample={openExample} {error} />
-  {:else if current === "overview" && report}
+  {:else}
+    <!-- A view that fails on a document leaves the rest of the page usable. -->
+    {#key `${current} ${report?.name} ${session?.name}`}
+      <svelte:boundary>
+        {@render content()}
+        {#snippet failed()}
+          <p class="error" role="alert">This view could not show the file. Try another view or file.</p>
+        {/snippet}
+      </svelte:boundary>
+    {/key}
+  {/if}
+</main>
+
+{#snippet content()}
+  {#if current === "overview" && report}
     <Overview report={report.report} />
   {:else if current === "timeline" && report}
     <Timeline report={report.report} />
@@ -145,7 +159,7 @@
   {:else if current === "session" && session}
     <Session session={session.session} replayMatches={report ? report.report.replay.replayId === session.session.replay : undefined} />
   {/if}
-</main>
+{/snippet}
 
 {#if dragging}
   <div class="drop" aria-hidden="true"><div>Drop to open</div></div>

@@ -37,7 +37,7 @@ export interface TrackReport {
   kind: TrackKind;
   label: string;
   world?: string;
-  subject?: string;
+  subjectKind?: "PLAYER" | "ENTITY";
   checkpoints: number;
   storedBytes: number;
   frames: number;
@@ -104,13 +104,13 @@ export interface TimelineWindow {
   frames: number;
   payloadBytes: number;
   ticks: number;
-  msptMin: number;
-  msptMedian: number;
-  msptP95: number;
-  msptMax: number;
-  entities: number;
-  chunks: number;
-  players: number;
+  msptMin?: number;
+  msptMedian?: number;
+  msptP95?: number;
+  msptMax?: number;
+  entities?: number;
+  chunks?: number;
+  players?: number;
 }
 
 export interface Window {
