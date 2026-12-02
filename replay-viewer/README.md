@@ -32,6 +32,10 @@ as browsers reach it, and configure the Minecraft server under
 [diagnostics reports](../docs/configuration.md#diagnostics-reports). Pin the
 images to versions you have tested.
 
+At the reverse proxy of the store, block `/metrics` and `/admin`: bytebin
+serves its metrics without authentication, and the reports need neither
+route. The server uploads with `POST /post`, the viewer fetches `GET /<id>`.
+
 Without containers, `bun run build` writes a static site to `dist/` for any
 web server; add a `viewer-config.json` next to it:
 

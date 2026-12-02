@@ -12,6 +12,9 @@
 #
 # The store only ever holds encrypted reports. Anyone who can reach it can
 # upload to it, so limit who reaches it if that matters to you.
+#
+# Block /metrics and /admin at the reverse proxy of the store: bytebin serves
+# its metrics without authentication, and the reports need neither route.
 services:
   viewer:
     build: .
