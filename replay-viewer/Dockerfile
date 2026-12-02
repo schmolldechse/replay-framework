@@ -10,7 +10,7 @@ RUN bun run build
 FROM oven/bun:1.3.14-alpine
 WORKDIR /app
 COPY --from=build /app/dist ./dist
-COPY server/server.ts ./server/server.ts
+COPY server ./server
 USER bun
 ENV PORT=8080
 EXPOSE 8080

@@ -3,6 +3,8 @@
 // report with magic and version authenticated. Decryption uses the
 // browser's Web Crypto API; the key never leaves the page.
 
+import { fromBase64, gunzipText, TooLargeError } from "./bytes";
+
 const HEADER = [0x52, 0x46, 0x52, 0x31, 1];
 const NONCE_BYTES = 12;
 const MAX_REPORT_BYTES = 256 * 1024 * 1024;
@@ -16,24 +18,15 @@ export function isEnvelope(bytes: Uint8Array): boolean {
 function decodeKey(key: string): Uint8Array<ArrayBuffer> {
   const text = key.trim();
   if (!/^[A-Za-z0-9_-]{43}$/.test(text)) throw new EnvelopeError("That is not a report key: it has 43 characters.");
-  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return fromBase64(text);
 }
 
 async function inflate(compressed: ArrayBuffer): Promise<string> {
-  const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    total += value.byteLength;
-    if (total > MAX_REPORT_BYTES) {
-      await reader.cancel();
-      throw new EnvelopeError("The report is larger than 256 MiB.");
-    }
-    text += decoder.decode(value, { stream: true });
+  try {
+    return await gunzipText(compressed, MAX_REPORT_BYTES);
+  } catch (error) {
+    if (error instanceof TooLargeError) throw new EnvelopeError("The report is larger than 256 MiB.");
+    throw error;
   }
 }
 

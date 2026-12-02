@@ -5,6 +5,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Immutable, validated configuration consumed by the Paper runtime modules. */
@@ -102,22 +104,26 @@ public final class ReplayRuntimeConfiguration {
      * @param publisher where reports go
      * @param viewerUrl address of the viewer; required for a store
      * @param bytebinUrl address of the bytebin store as this server reaches it
-     * @param inspectorEnabled whether packet contents may be inspected
+     * @param inspector who may look at packet contents
      */
     public record DiagnosticsSettings(
             ReportPublisherType publisher,
             Optional<URI> viewerUrl,
             Optional<URI> bytebinUrl,
-            boolean inspectorEnabled) {
+            InspectorSettings inspector) {
 
         /** Report files only, without a viewer address. */
-        public static final DiagnosticsSettings FILES =
-                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), Optional.empty(), false);
+        public static final DiagnosticsSettings FILES = new DiagnosticsSettings(
+                ReportPublisherType.FILE, Optional.empty(), Optional.empty(), InspectorSettings.OFF);
 
         public DiagnosticsSettings {
             Objects.requireNonNull(publisher, "publisher");
             Objects.requireNonNull(viewerUrl, "viewerUrl");
             Objects.requireNonNull(bytebinUrl, "bytebinUrl");
+            Objects.requireNonNull(inspector, "inspector");
+            if (inspector.relayToken().isPresent() && viewerUrl.isEmpty()) {
+                throw new IllegalArgumentException("diagnostics.inspector.relayToken needs diagnostics.viewerUrl");
+            }
             viewerUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.viewerUrl"));
             bytebinUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.bytebinUrl"));
             if (publisher == ReportPublisherType.BYTEBIN && (viewerUrl.isEmpty() || bytebinUrl.isEmpty())) {
@@ -133,6 +139,62 @@ public final class ReplayRuntimeConfiguration {
                 throw new IllegalArgumentException(
                         path + " must be an http or https address without credentials, query or fragment");
             }
+        }
+    }
+
+    /**
+     * The packet inspector.
+     *
+     * @param enabled whether packet contents may be inspected
+     * @param relayUrl address of the relay as this server reaches it; empty
+     *                 means the address of the viewer
+     * @param relayToken token of the relay; without it browsers cannot inspect
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record InspectorSettings(
+            boolean enabled,
+            Optional<URI> relayUrl,
+            Optional<String> relayToken,
+            Duration idleTimeout) {
+
+        /** Fewest characters of a relay token, as the relay requires. */
+        public static final int MIN_TOKEN_LENGTH = 16;
+
+        /** Switched off. */
+        public static final InspectorSettings OFF =
+                new InspectorSettings(false, Optional.empty(), Optional.empty(), Duration.ofMinutes(30));
+
+        public InspectorSettings {
+            Objects.requireNonNull(relayUrl, "relayUrl");
+            Objects.requireNonNull(relayToken, "relayToken");
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            relayUrl.ifPresent(url -> {
+                String scheme = String.valueOf(url.getScheme()).toLowerCase(Locale.ROOT);
+                if (!Set.of("http", "https", "ws", "wss").contains(scheme) || url.getHost() == null
+                        || url.getUserInfo() != null || url.getQuery() != null || url.getFragment() != null) {
+                    throw new IllegalArgumentException("diagnostics.inspector.relayUrl must be an http, https, "
+                            + "ws or wss address without credentials, query or fragment");
+                }
+            });
+            if (relayToken.isPresent() && relayToken.get().length() < MIN_TOKEN_LENGTH) {
+                throw new IllegalArgumentException(
+                        "diagnostics.inspector.relayToken needs at least " + MIN_TOKEN_LENGTH + " characters");
+            }
+            if (relayUrl.isPresent() && relayToken.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "diagnostics.inspector.relayUrl needs diagnostics.inspector.relayToken");
+            }
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("diagnostics.inspector.idleTimeout must be positive");
+            }
+        }
+
+        /** Leaves the token out. */
+        @Override
+        public String toString() {
+            return "InspectorSettings[enabled=" + enabled + ", relayUrl=" + relayUrl
+                    + ", relayToken=" + (relayToken.isPresent() ? "set" : "none")
+                    + ", idleTimeout=" + idleTimeout + "]";
         }
     }
 

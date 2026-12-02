@@ -1,0 +1,14 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\u003d",
+  "session": "abcdefghijklmnopqrstuv",
+  "browserSalt": "AQEBAQEBAQEBAQEBAQEBAQ\u003d\u003d",
+  "serverSalt": "AgICAgICAgICAgICAgICAg\u003d\u003d",
+  "toServer": {
+    "text": "{\"type\":\"overview\",\"request\":1}",
+    "frame": "AQMjPX9U8UW8A/UqSjZXb+4qdWVqQudqMHN+RM/t43QLWlnddmbhHxj1SYpxTvbjA8PyzdEUAteawM5gFyvxPCgsT5kE"
+  },
+  "toBrowser": {
+    "text": "{\"type\":\"ended\",\"reason\":\"STOPPED\"}",
+    "frame": "AQP4VBZoclWvuDNqILLr+HlVQ1zPeGMmpdGbU1q6S4sXP41HzZ9ypiuE4E3JyKKA64ohobkPOXDpP4CfYS9LztXihihOPPlq"
+  }
+}

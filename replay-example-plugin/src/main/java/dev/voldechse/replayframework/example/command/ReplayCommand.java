@@ -6,21 +6,25 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.voldechse.replayframework.api.ReplayFramework;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayDeleteCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayInfoCommand;
+import dev.voldechse.replayframework.example.command.subcommand.ReplayInspectCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayListCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayMetadataCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayPlaybackCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayRecordingCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayReportCommands;
+import dev.voldechse.replayframework.example.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.example.ui.ReplayBrowser;
 import dev.voldechse.replayframework.example.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.example.viewer.ExampleViewerEnvironment;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
@@ -31,6 +35,7 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -49,6 +54,7 @@ public final class ReplayCommand implements AutoCloseable {
     public static final String CONTROL_PERMISSION = "replay.command.control";
     public static final String DEBUG_PERMISSION = "replay.command.debug";
     public static final String REPORT_PERMISSION = "replay.diagnostics.report";
+    public static final String INSPECT_PERMISSION = "replay.diagnostics.inspect";
     public static final String DELETE_PERMISSION = "replay.command.delete";
     public static final String METADATA_READ_PERMISSION = "replay.command.metadata.read";
     public static final String METADATA_WRITE_PERMISSION = "replay.command.metadata.write";
@@ -71,6 +77,7 @@ public final class ReplayCommand implements AutoCloseable {
     private final ReplayDeleteCommand deleteCommand;
     private final ReplayDebugCommand debugCommand;
     private final ReplayReportCommands reportCommands;
+    private final ReplayInspectCommands inspectCommands;
 
     private final ReplayListCommand listCommand;
     private final ReplayInfoCommand infoCommand;
@@ -104,7 +111,9 @@ public final class ReplayCommand implements AutoCloseable {
                 plugin, contextSupplier, suggestions, browserSupplier);
         this.metadataCommands = new ReplayMetadataCommands(plugin, contextSupplier, suggestions);
         this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, suggestions);
-        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, suggestions);
+        DiagnosticsAuditLog audit = new DiagnosticsAuditLog(plugin);
+        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, suggestions, audit);
+        this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, suggestions, audit);
         this.debugCommand = new ReplayDebugCommand(plugin, contextSupplier, reportCommands);
     }
 
@@ -119,11 +128,18 @@ public final class ReplayCommand implements AutoCloseable {
         root.then(deleteCommand.build());
         root.then(debugCommand.build());
         root.then(reportCommands.build());
+        root.then(inspectCommands.build());
         return root.build();
+    }
+
+    /** The events the commands react to, for the plugin to register. */
+    public Listener listener() {
+        return inspectCommands;
     }
 
     @Override
     public void close() {
+        inspectCommands.close();
         recordingCommands.close();
         deleteCommand.close();
     }
@@ -153,6 +169,15 @@ public final class ReplayCommand implements AutoCloseable {
             throw syntax("Replay Framework is still starting; please try again shortly");
         }
         return context;
+    }
+
+    /** Reads a replay argument. */
+    public static ReplayId replayId(String value) throws CommandSyntaxException {
+        try {
+            return new ReplayId(UUID.fromString(value));
+        } catch (IllegalArgumentException failure) {
+            throw syntax("Replay ID is not a UUID");
+        }
     }
 
     /** Resolves a player sender without accepting console or command blocks. */

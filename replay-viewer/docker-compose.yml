@@ -13,6 +13,9 @@
 # The store only ever holds encrypted reports. Anyone who can reach it can
 # upload to it, so limit who reaches it if that matters to you.
 #
+# For the packet inspector, set RELAY_TOKEN to a random secret and let the
+# reverse proxy of the viewer pass WebSockets on /relay/.
+#
 # Block /metrics and /admin at the reverse proxy of the store: bytebin serves
 # its metrics without authentication, and the reports need neither route.
 services:
@@ -21,6 +24,8 @@ services:
     restart: unless-stopped
     environment:
       BYTEBIN_URL: ${BYTEBIN_PUBLIC_URL:-http://localhost:8081}
+      # The relay of the packet inspector; empty leaves it off.
+      RELAY_TOKEN: ${RELAY_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
 

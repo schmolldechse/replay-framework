@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.api.diagnostics;
 
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
+import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionService;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import java.util.concurrent.CompletionStage;
@@ -57,4 +58,11 @@ public interface ReplayDiagnosticsService {
      * @return the inspection service; switched off unless configured
      */
     PacketInspectionService inspection();
+
+    /**
+     * Inspecting stored replays from a browser, through a relay.
+     *
+     * @return the remote inspection service; unavailable unless configured
+     */
+    RemoteInspectionService remoteInspection();
 }
