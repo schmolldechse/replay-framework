@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.api.diagnostics;
 
+import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import java.util.concurrent.CompletionStage;
@@ -49,4 +50,11 @@ public interface ReplayDiagnosticsService {
      * @return where the report went
      */
     CompletionStage<PublishedReport> publishSessionReport(PlaybackSession session);
+
+    /**
+     * Looking at single packets of stored replays.
+     *
+     * @return the inspection service; switched off unless configured
+     */
+    PacketInspectionService inspection();
 }

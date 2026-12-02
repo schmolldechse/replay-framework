@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReplayConfigurationLoaderTest {
 
@@ -136,6 +137,13 @@ class ReplayConfigurationLoaderTest {
         assertEquals(
                 ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN,
                 loader.load(dataDirectory).diagnostics().publisher());
+        assertFalse(loader.load(dataDirectory).diagnostics().inspectorEnabled());
+
+        JsonObject inspector = new JsonObject();
+        inspector.addProperty("enabled", true);
+        reports.add("inspector", inspector);
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertTrue(loader.load(dataDirectory).diagnostics().inspectorEnabled());
     }
 
     private static ReplayConfigurationLoader newLoader() {

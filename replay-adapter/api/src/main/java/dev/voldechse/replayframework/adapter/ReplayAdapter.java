@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import java.util.Objects;
+import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /**
@@ -46,6 +48,16 @@ public interface ReplayAdapter {
      */
     default SceneObservation sceneObservation() {
         return SceneObservation.none();
+    }
+
+    /**
+     * Returns the decoder for packet inspection. Adapters that cannot decode
+     * stored packets keep the default.
+     *
+     * @return the decoder, or empty
+     */
+    default Optional<PacketInspector> packetInspector() {
+        return Optional.empty();
     }
 
     /**

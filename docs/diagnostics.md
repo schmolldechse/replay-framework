@@ -18,6 +18,7 @@ reconstructed from Bukkit events.
 | [Replay analysis](#replay-analysis) | report of a stored replay: contents, density, integrity | new module `replay-analysis` |
 | [Bundles](#bundles) | export and import of a replay with its catalog entry | `replay-core`, example plugin |
 | [Viewer](#viewer) | web page that shows reports as charts and tables; opened from a link in chat or from a file | new module `replay-viewer` |
+| [Packet inspector](#packet-inspector) | single packets of a stored replay: metadata and decoded fields | `replay-api`, `replay-core`, adapters |
 | [Styleguide](#styleguide) | logo, theme and data colors | `replay-viewer` |
 
 ## Lessons from spark
@@ -453,7 +454,6 @@ rather than only signed updates.
 |---|---|---|
 | Replay report | `/replay report <id>` (`ReplayAnalyzer`) | `diagnostics.json`, segment table, packet histograms, density per second, compatibility, verification |
 | Session report | `/replay debug report`, `/replay debug dump` | snapshot and playback metrics of the sender's session at that moment |
-| Comparison (phase 7c) | the viewer | two reports of either kind side by side |
 
 A history for session reports (windows over time, stall events, buffer
 residency) is not recorded yet and follows later.
@@ -477,12 +477,10 @@ replay ID.
 - **Packets:** histogram per track and per segment.
 - **Playback session:** buffering episodes on the timeline, segment
   residency over time (loads, evictions, reloads), windowed metrics.
-- **Compare:** two reports side by side, for before and after a fix.
 
 ### Technology
 
-> **Implemented** in phases 7a and 7b; `report.html` and the comparison
-> follow in phase 7c.
+> **Implemented** in phases 7a and 7b.
 
 - Svelte 5 with TypeScript, built with Vite, run with [Bun](https://bun.sh)
   (`bun install`, `bun run dev`, `bun run build`, `bun test`). The scripts
@@ -497,9 +495,6 @@ replay ID.
   sub-path. `replay-viewer/Dockerfile` builds a container that serves it
   with Bun, and `replay-viewer/docker-compose.yml` runs it with a bytebin
   store.
-- The same build is also produced as one HTML file through
-  `vite-plugin-singlefile`, which a report can be embedded into for use
-  without any hosted viewer (phase 7c).
 - Module `replay-viewer/` with its own `package.json`, outside the Gradle
   build: Java builds do not need Bun. Its checks are `bun run check`,
   `bun test` and `bun run build`.
@@ -509,12 +504,55 @@ replay ID.
 
 ### Editing from the viewer
 
-> Planned as phase 7d.
+> Planned as phase 7e; it can use the [relay](#relay) of the inspector.
 
 Like the web editor of LuckPerms, the viewer will edit the **metadata** of a
 replay: it uploads the changes encrypted and shows a command; the server
 accepts only changes for a session it issued, shows a summary and asks for
 confirmation.
+
+## Packet inspector
+
+> Query and decoding **implemented** in phase 7c; the relay, the command and
+> the view in the viewer follow in phase 7d.
+
+Reports say how many packets a replay holds; the inspector shows single ones:
+when each was recorded, of which type, and what it carries.
+
+It is **off by default** (`diagnostics.inspector.enabled`), because packet
+contents are exactly what [reports leave out](#privacy-of-diagnostics): chat,
+inventories, UUIDs, skins. Only stored replays are inspected, not running
+recordings.
+
+### Layers
+
+| Layer | Part |
+|---|---|
+| `replay-api` | `ReplayDiagnosticsService.inspection()`: open a replay, list the packets of a track by time range and type, look at one. `PacketField` is a tree of names, types and text values that knows nothing about Minecraft |
+| `replay-core` | reads only the segments a query needs: at most four per page, two decoded segments in memory, four open inspections |
+| adapter | `PacketInspector` decodes a frame with the server's registries. `FieldWalker` walks any object field by field; a `ValueRule` of the version describes what fields would not explain, such as registry references, items, NBT and text |
+
+- **Compatibility.** Fields are decoded only when the active adapter can play
+  the replay (same adapter, protocol, payload version and packet registry).
+  Otherwise the inspector lists metadata and raw bytes and says why.
+- **Registries.** Decoding uses the registries of the inspecting server. With
+  other data packs than the recording server's, an entry can resolve to the
+  wrong name, or a packet cannot be decoded; its bytes are still shown.
+- **Limits.** A field tree is bounded in depth, nodes and text length, and a
+  detail holds the first 64 KiB of a payload; both say when something was cut.
+- **Scope.** Segment frames are listed; checkpoint frames are not.
+- **Access control** is the caller's task, as for reports. The command of
+  phase 7d brings its own permission, an audit log and sessions that expire.
+
+### Relay
+
+> Planned as phase 7d.
+
+The browser reaches the server through a relay that is part of the viewer
+service. Server and browser both connect outwards, so no Minecraft server
+needs an open port, also in a network of many dynamic servers. The relay only
+forwards messages encrypted with a key that exists in the link, and only
+servers that know its token can open a session.
 
 ## Styleguide
 
@@ -592,8 +630,9 @@ recorded again in the new format, with `diagnostics.json`.
 | 6 | Dropped: the logo and theme live in the viewer (see [Styleguide](#styleguide)) | – | – |
 | 7a | Viewer: overview, timeline, segments, packets, playback session; opens files | `feat/17-diagnostics-viewer` | epic |
 | 7b | `/replay report`, encrypted report links (`FILE`, `BYTEBIN`), generated types, container image | `feat/17-report-links` | phases 2, 4 and 7a |
-| 7c | Comparison of two reports, `report.html` | `feat/17-report-compare` | phase 7a |
-| 7d | Editing replay metadata from the viewer | `feat/17-viewer-editor` | phase 7b |
+| 7c | [Packet inspector](#packet-inspector): query and decoding | `feat/17-packet-inspector` | phase 7b |
+| 7d | Packet inspector: relay, command, view in the viewer | `feat/17-inspector-relay` | phase 7c |
+| 7e | Editing replay metadata from the viewer | `feat/17-viewer-editor` | phase 7b |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
 The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every
@@ -610,7 +649,7 @@ The reference recording of #16 (about 18,000 TNT ignitions from minute 16):
   table of #16.
 - The playback metrics show the stall in numbers: buffering episodes and
   their length, reloads after eviction, query time of `framesBetween`.
-- After the fixes of #16, the viewer's comparison and the metrics show the
-  improvement on the same recording.
+- After the fixes of #16, the playback metrics show the improvement on the
+  same recording.
 - `/replay debug report` during the burst produces a link that opens the
   session report on another PC.

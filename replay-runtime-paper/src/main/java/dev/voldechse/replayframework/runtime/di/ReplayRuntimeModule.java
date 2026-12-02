@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.report.BytebinReportStore;
 import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
+import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
 import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
 import dev.voldechse.replayframework.core.report.ReportPublisher;
 import dev.voldechse.replayframework.core.report.ReportStore;
@@ -186,6 +187,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             ReplayArtifactReader reader,
             dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
+            ReplayAdapter adapter,
             Clock clock) {
         ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
         Path dataDirectory = plugin.getDataFolder().toPath();
@@ -208,7 +210,13 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         store,
                         settings.viewerUrl(),
                         runtimeExecutor,
-                        clock));
+                        clock),
+                new DefaultPacketInspectionService(
+                        settings.inspectorEnabled(),
+                        reader,
+                        adapter,
+                        configuration.playback().workDirectory().resolve("inspections"),
+                        runtimeExecutor));
         return diagnosticsService;
     }
 
