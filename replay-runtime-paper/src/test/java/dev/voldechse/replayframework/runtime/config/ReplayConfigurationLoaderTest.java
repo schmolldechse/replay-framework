@@ -108,6 +108,36 @@ class ReplayConfigurationLoaderTest {
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
     }
 
+    @Test
+    void publishesReportsToFilesUnlessAStoreIsConfigured() throws Exception {
+        Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-reports-");
+        ReplayConfigurationLoader loader = newLoader();
+        assertEquals(ReplayRuntimeConfiguration.DiagnosticsSettings.FILES, loader.load(dataDirectory).diagnostics());
+
+        Path configFile = dataDirectory.resolve("config.json");
+        JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
+        root.remove("diagnostics");
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertEquals(ReplayRuntimeConfiguration.DiagnosticsSettings.FILES, loader.load(dataDirectory).diagnostics());
+
+        JsonObject reports = new JsonObject();
+        reports.addProperty("publisher", "BYTEBIN");
+        reports.addProperty("viewerUrl", "https://viewer.example");
+        root.add("diagnostics", reports);
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+
+        reports.addProperty("bytebinUrl", "ftp://store.example");
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+
+        reports.addProperty("bytebinUrl", "http://bytebin:8080");
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertEquals(
+                ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN,
+                loader.load(dataDirectory).diagnostics().publisher());
+    }
+
     private static ReplayConfigurationLoader newLoader() {
         return new ReplayConfigurationLoader(new GsonBuilder().create());
     }

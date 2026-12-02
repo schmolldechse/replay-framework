@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":replay-api"))
     implementation(project(":replay-format"))
+    implementation(project(":replay-analysis"))
     implementation(project(":replay-adapter:api"))
     implementation(project(":replay-storage:api"))
     implementation(libs.gson)
@@ -13,6 +14,8 @@ dependencies {
     testCompileOnly(libs.paper.api)
     testCompileOnly(libs.guice)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.json.schema.validator)
+    testImplementation(libs.gson)
     testImplementation(testFixtures(project(":replay-adapter:api")))
     testImplementation(project(":replay-storage:local"))
     testRuntimeOnly(libs.guice)

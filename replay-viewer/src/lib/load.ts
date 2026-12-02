@@ -1,9 +1,10 @@
 // Recognises and checks a dropped file. The viewer trusts no input: a file
 // that is not one of the two documents, or one written by a newer server,
 // becomes a readable error instead of a broken page.
-import { replayReport, sessionDump } from "./documents";
+import { isEnvelope } from "./envelope";
+import { replayReport, sessionDump, type Validator } from "./generated/validators";
 import type { ReplayReport, SessionDump } from "./model";
-import { ShapeError, type Shape } from "./shape";
+import { problem } from "./validate";
 
 export const SUPPORTED_SCHEMA = 1;
 
@@ -28,13 +29,9 @@ function checkSchema(document: Json, what: string) {
   }
 }
 
-function conform(document: Json, shape: Shape) {
-  try {
-    shape(document, "");
-  } catch (failure) {
-    if (failure instanceof ShapeError) throw new LoadError(failure.message);
-    throw failure;
-  }
+function conform(document: Json, validator: Validator) {
+  const reason = problem(validator, document);
+  if (reason) throw new LoadError(reason);
 }
 
 /** The timeline gets one row per bucket up to the latest one, so that one is bounded. */
@@ -73,7 +70,12 @@ export function parse(name: string, text: string): Loaded {
   throw new LoadError("This is neither a replay report nor a session dump.");
 }
 
-export async function readFile(file: File): Promise<Loaded> {
+/** A file as dropped: a document, or an encrypted report that still needs its key. */
+export type Dropped = Loaded | { kind: "sealed"; name: string; bytes: Uint8Array<ArrayBuffer> };
+
+export async function readFile(file: File): Promise<Dropped> {
   if (file.size > 256 * 1024 * 1024) throw new LoadError("The file is larger than 256 MiB.");
-  return parse(file.name, await file.text());
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (isEnvelope(bytes)) return { kind: "sealed", name: file.name, bytes };
+  return parse(file.name, new TextDecoder().decode(bytes));
 }

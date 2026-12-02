@@ -58,13 +58,14 @@ public final class ReplayConfigurationLoader {
                     Files.readString(configFile, StandardCharsets.UTF_8));
             JsonObject rootObject = object(parsed, "root");
             rejectUnknown(rootObject, Set.of(
-                    "postgresql", "storage", "recording", "playback", "shutdown"), "root");
+                    "postgresql", "storage", "recording", "playback", "shutdown", "diagnostics"), "root");
             return new ReplayRuntimeConfiguration(
                     parsePostgresql(requiredObject(rootObject, "postgresql", "root")),
                     parseStorage(requiredObject(rootObject, "storage", "root"), root),
                     parseRecording(requiredObject(rootObject, "recording", "root"), root),
                     parsePlayback(requiredObject(rootObject, "playback", "root"), root),
-                    parseShutdown(rootObject));
+                    parseShutdown(rootObject),
+                    parseDiagnostics(optionalObject(rootObject, "diagnostics", "root").orElseGet(JsonObject::new)));
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof IllegalArgumentException argument) {
                 throw argument;
@@ -243,6 +244,25 @@ public final class ReplayConfigurationLoader {
                 booleanOrDefault(object, "logOnClose", defaults.logOnClose(), path));
     }
 
+    /** Publishing of diagnostics reports; the section and every value in it are optional. */
+    private ReplayRuntimeConfiguration.DiagnosticsSettings parseDiagnostics(JsonObject object) {
+        String path = "diagnostics";
+        rejectUnknown(object, Set.of("publisher", "viewerUrl", "bytebinUrl"), path);
+        ReplayRuntimeConfiguration.ReportPublisherType publisher;
+        try {
+            publisher = ReplayRuntimeConfiguration.ReportPublisherType.valueOf(
+                    stringOrDefault(object, "publisher", "FILE", path));
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("diagnostics.publisher must be one of FILE, BYTEBIN");
+        }
+        String viewer = stringOrDefault(object, "viewerUrl", "", path);
+        String bytebin = stringOrDefault(object, "bytebinUrl", "", path);
+        return new ReplayRuntimeConfiguration.DiagnosticsSettings(
+                publisher,
+                viewer.isEmpty() ? Optional.empty() : Optional.of(parseUri(viewer, path + ".viewerUrl")),
+                bytebin.isEmpty() ? Optional.empty() : Optional.of(parseUri(bytebin, path + ".bytebinUrl")));
+    }
+
     private ReplayRuntimeConfiguration.ShutdownSettings parseShutdown(JsonObject root) {
         JsonElement value = root.get("shutdown");
         if (value == null) {
@@ -357,6 +377,12 @@ public final class ReplayConfigurationLoader {
         JsonObject shutdown = new JsonObject();
         shutdown.addProperty("timeout", "PT30S");
         root.add("shutdown", shutdown);
+
+        JsonObject reports = new JsonObject();
+        reports.addProperty("publisher", "FILE");
+        reports.addProperty("viewerUrl", "");
+        reports.addProperty("bytebinUrl", "");
+        root.add("diagnostics", reports);
         return root;
     }
 

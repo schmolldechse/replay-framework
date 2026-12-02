@@ -1,9 +1,5 @@
 package dev.voldechse.replayframework.example.command.subcommand;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonSerializer;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -13,16 +9,11 @@ import dev.voldechse.replayframework.example.command.ReplayCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -31,24 +22,20 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * {@code /replay debug}: the measurements of the viewer's own playback
  * session; {@code /replay debug dump} writes them to
- * {@code plugins/ReplayExample/diagnostics/<session>.json}.
+ * {@code plugins/ReplayExample/diagnostics/<session>.json}, and
+ * {@code /replay debug report} publishes them.
  */
 public final class ReplayDebugCommand {
 
-    private static final Gson GSON = new GsonBuilder()
-            .setPrettyPrinting()
-            .disableHtmlEscaping()
-            .registerTypeAdapter(Duration.class,
-                    (JsonSerializer<Duration>) (duration, type, context) -> new JsonPrimitive(duration.toNanos()))
-            .registerTypeAdapter(Optional.class,
-                    (JsonSerializer<Optional<?>>) (optional, type, context) ->
-                            optional.map(context::serialize).orElse(null))
-            .create();
-
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
+    private final ReplayReportCommands reports;
 
-    public ReplayDebugCommand(JavaPlugin plugin, Supplier<ReplayCommand.Context> contextSupplier) {
+    public ReplayDebugCommand(
+            JavaPlugin plugin,
+            Supplier<ReplayCommand.Context> contextSupplier,
+            ReplayReportCommands reports) {
+        this.reports = Objects.requireNonNull(reports, "reports");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
     }
@@ -57,7 +44,8 @@ public final class ReplayDebugCommand {
         return Commands.literal("debug")
                 .requires(ReplayCommand.permission(ReplayCommand.DEBUG_PERMISSION))
                 .executes(this::executeShow)
-                .then(Commands.literal("dump").executes(this::executeDump));
+                .then(Commands.literal("dump").executes(this::executeDump))
+                .then(reports.buildSession());
     }
 
     private int executeShow(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
@@ -72,19 +60,13 @@ public final class ReplayDebugCommand {
     private int executeDump(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
         PlaybackSession session = session(command);
         CommandSender sender = command.getSource().getSender();
-        Map<String, Object> dump = new LinkedHashMap<>();
-        dump.put("schema", 1);
-        dump.put("capturedAt", Instant.now().toString());
-        dump.put("session", session.id().value().toString());
-        dump.put("replay", session.replayId().value().toString());
-        dump.put("snapshot", session.snapshot());
-        dump.put("metrics", session.metrics());
         Path target = plugin.getDataFolder().toPath()
                 .resolve("diagnostics")
                 .resolve(session.id().value() + ".json");
         try {
             Files.createDirectories(target.getParent());
-            Files.writeString(target, GSON.toJson(dump), StandardCharsets.UTF_8);
+            Files.write(target, ReplayCommand.requireContext(contextSupplier)
+                    .framework().diagnostics().sessionReport(session));
             ReplayCommand.message(sender, "Playback diagnostics written to " + target);
         } catch (IOException | RuntimeException failure) {
             ReplayCommand.reportFailure(plugin, sender, "Playback diagnostics dump", failure);

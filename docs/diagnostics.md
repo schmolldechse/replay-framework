@@ -203,7 +203,8 @@ Mission Control.
 - `/replay debug` in the example plugin shows the metrics of the viewer's
   own session; `/replay debug dump` writes them with the snapshot to
   `plugins/ReplayExample/diagnostics/<session>.json` (permission
-  `replay.command.debug`).
+  `replay.command.debug`), and `/replay debug report` publishes them as a
+  [report](#report-links).
 - On session close, a one-line summary is logged when
   `playback.diagnostics.logOnClose` is enabled.
 
@@ -395,40 +396,52 @@ self-hosted (`ghcr.io/lucko/bytebin`).
 
 ### Report links
 
+> **Implemented** in phase 7b.
+
 The same flow, with three differences: the store is configurable, the store
 never sees plaintext, and nothing leaves the server unless the operator
 configured it.
 
 ```
-/replay debug report            (or: /replay report <replayId>)
+/replay report <replayId>      or: /replay debug report
   └─ build report ──► gzip JSON ──► encrypt (AES-256-GCM, random key)
-                                      └─ ReportPublisher.publish(bytes) ──► location
-chat:     [Open diagnostics report]  https://<viewer>/#/r/<location>?k=<key>
-browser:  the viewer reads the fragment, fetches <location>, decrypts, renders
+                                      └─ store it ──► location
+chat:     [Open diagnostics report]  https://<viewer>/#/r/<id>?k=<key>
+browser:  the viewer reads the fragment, fetches <store>/<id>, decrypts, renders
 ```
 
-- **Encryption.** The key exists only in the URL fragment (`#…`), which
-  browsers never send to a server. The store holds ciphertext; whoever has
-  the link reads the report, whoever has only the store does not. The viewer
-  decrypts with the browser's Web Crypto API.
-- **`ReportPublisher`** is a port with three implementations:
+- **In the API.** `ReplayFramework.diagnostics()` builds and publishes
+  reports, so every plugin can offer them. A replay report is built from a
+  copy of the replay in a temporary directory, which is removed afterwards;
+  one is built at a time.
+- **Encryption.** Each report gets its own key. It exists only in the URL
+  fragment (`#…`), which browsers never send to a server. The store holds
+  ciphertext; whoever has the link reads the report, whoever has only the
+  store does not. The viewer decrypts with the browser's Web Crypto API,
+  which browsers offer on https and `localhost` only.
+- **The store's address is the viewer's configuration**, `bytebinUrl` in
+  `viewer-config.json`, and not part of the link, so a link cannot point the
+  viewer at another server.
+- **Publishers**, chosen by [`diagnostics.publisher`](configuration.md#diagnostics-reports):
 
-  | Publisher | Location | Use |
+  | Publisher | Where the report goes | Use |
   |---|---|---|
-  | `file` (default) | `plugins/ReplayExample/diagnostics/<id>.replayreport` | no network; the chat shows the path and a link to the viewer, which opens the file by drag and drop |
-  | `bytebin` | a bytebin-compatible store the operator runs | the spark experience: one click in chat |
-  | `storage` | the configured artifact storage, through a pre-signed URL with an expiry (S3) | no extra service where S3 is already used |
+  | `FILE` (default) | `plugins/ReplayFramework/diagnostics-reports/….replayreport` | no network; the chat offers the key to copy and, with `viewerUrl`, a link to the viewer, which opens the file by drag and drop |
+  | `BYTEBIN` | a [bytebin](https://github.com/lucko/bytebin) store the operator runs | the spark experience: one click in chat |
 
-  The public spark instance is not used: it belongs to spark.
-- **Chat message.** Only the sender receives the link, with a hover text
-  that states what the report contains and when the link expires. A failed
-  upload falls back to `file`, like spark.
-- **Audit.** Every published report is logged with sender, time, replay and
-  location, like spark's activity log.
+  A failed upload falls back to a file, like spark. Publishing into the
+  artifact storage through pre-signed URLs is postponed. The public spark
+  instance is not used: it belongs to spark.
+- **File format.** `"RFR1"`, version byte `1`, a 12-byte nonce, then
+  AES-256-GCM over the gzipped JSON with magic and version authenticated.
+  The key is 32 bytes, written as base64url.
+- **Chat message.** Only the sender receives the link or key, with a hover
+  text that says what the report contains. How long a store keeps reports is
+  its own setting, so the message promises no expiry.
+- **Audit.** Every published report is appended to
+  `plugins/ReplayExample/diagnostics/audit.log` with time, sender, kind,
+  replay and location, never the key.
 - **Permission.** `replay.diagnostics.report`.
-- **File format.** `.replayreport` is the encrypted, gzipped JSON behind a
-  small header (`RFR1`, version, nonce). The key of a file report is shown
-  in chat once and is entered in the viewer when the file is opened.
 
 A live view like spark's `health` is not part of the first version. With a
 bytesocks-compatible relay it could follow the same pattern, with encrypted
@@ -438,14 +451,19 @@ rather than only signed updates.
 
 | Report | Built by | Content |
 |---|---|---|
-| Replay report | `/replay report <id>` (`ReplayAnalyzer`) | `diagnostics.json`, segment table, histograms, density (downsampled), compatibility |
-| Session report | `/replay debug report` | the playback metrics of the sender's session with the window history, stall events, buffer residency over time |
-| Comparison | the viewer | two reports of either kind side by side |
+| Replay report | `/replay report <id>` (`ReplayAnalyzer`) | `diagnostics.json`, segment table, packet histograms, density per second, compatibility, verification |
+| Session report | `/replay debug report`, `/replay debug dump` | snapshot and playback metrics of the sender's session at that moment |
+| Comparison (phase 7c) | the viewer | two reports of either kind side by side |
 
-Every input has a JSON schema in
-`replay-analysis/src/main/resources/schema/`, versioned with the feature
-rules of [format versioning](format-versioning.md); the viewer's TypeScript
-types are generated from it. What a report may contain is listed under
+A history for session reports (windows over time, stall events, buffer
+residency) is not recorded yet and follows later.
+
+Both documents have a JSON schema in
+`replay-analysis/src/main/resources/schema/`. It is the one description of
+the documents: Java tests validate what the server writes against it,
+strictly, and the viewer's TypeScript types and file checks are generated
+from it (`bun run generate`). A change that breaks readers raises the
+document's `schema`. What a report may contain is listed under
 [privacy of diagnostics](#privacy-of-diagnostics). A session report names the
 replay ID.
 
@@ -463,9 +481,8 @@ replay ID.
 
 ### Technology
 
-> **Implemented in phase 7a:** the viewer opens `report.json` and session
-> dumps from disk; report links, `report.html` and comparison follow in
-> phases 7b and 7c.
+> **Implemented** in phases 7a and 7b; `report.html` and the comparison
+> follow in phase 7c.
 
 - Svelte 5 with TypeScript, built with Vite, run with [Bun](https://bun.sh)
   (`bun install`, `bun run dev`, `bun run build`, `bun test`). The scripts
@@ -477,19 +494,27 @@ replay ID.
   report gets coarser buckets rather than the viewer a Canvas layer.
 - The viewer is self-hosted; there is no public instance of the project.
   The build is a static site with relative paths for any web server or
-  sub-path. A container image and a `docker-compose.yml` with a bytebin
-  store follow with the report links (phase 7b). The runtime learns the
-  address from the setting `diagnostics.viewer-url`; without it, chat
-  messages show the file path only.
+  sub-path. `replay-viewer/Dockerfile` builds a container that serves it
+  with Bun, and `replay-viewer/docker-compose.yml` runs it with a bytebin
+  store.
 - The same build is also produced as one HTML file through
   `vite-plugin-singlefile`, which a report can be embedded into for use
   without any hosted viewer (phase 7c).
 - Module `replay-viewer/` with its own `package.json`, outside the Gradle
   build: Java builds do not need Bun. Its checks are `bun run check`,
   `bun test` and `bun run build`.
-- Files the viewer opens never leave the browser. It checks each file
-  before it shows it: a file that is neither document, or one with a newer
-  schema than the viewer reads, is refused with the reason.
+- Files the viewer opens never leave the browser. It checks each document
+  against its schema before it shows it, and names the first field that is
+  missing or wrong.
+
+### Editing from the viewer
+
+> Planned as phase 7d.
+
+Like the web editor of LuckPerms, the viewer will edit the **metadata** of a
+replay: it uploads the changes encrypted and shows a command; the server
+accepts only changes for a session it issued, shows a summary and asks for
+confirmation.
 
 ## Styleguide
 
@@ -566,8 +591,9 @@ recorded again in the new format, with `diagnostics.json`.
 | 5 | Fixes of #16, measured with phases 2 and 4 | `fix/16-dense-playback` | phases 2 and 4 |
 | 6 | Dropped: the logo and theme live in the viewer (see [Styleguide](#styleguide)) | – | – |
 | 7a | Viewer: overview, timeline, segments, packets, playback session; opens files | `feat/17-diagnostics-viewer` | epic |
-| 7b | `/replay report`, report links (`file`, `bytebin`, `storage`), encryption, container image | `feat/17-report-links` | phases 2, 4 and 7a |
+| 7b | `/replay report`, encrypted report links (`FILE`, `BYTEBIN`), generated types, container image | `feat/17-report-links` | phases 2, 4 and 7a |
 | 7c | Comparison of two reports, `report.html` | `feat/17-report-compare` | phase 7a |
+| 7d | Editing replay metadata from the viewer | `feat/17-viewer-editor` | phase 7b |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
 The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every

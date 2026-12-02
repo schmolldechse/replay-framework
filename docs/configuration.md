@@ -178,6 +178,28 @@ a segment load or a reload after eviction beyond its threshold is logged as
 a warning and raised as a `PlaybackDiagnostic` event. With `logOnClose`, a
 one-line summary of the session's measurements is logged when it closes.
 
+## Diagnostics reports
+
+```json
+"diagnostics": {
+  "publisher": "FILE",
+  "viewerUrl": "",
+  "bytebinUrl": ""
+}
+```
+
+The section and every value in it are optional. It decides where
+[diagnostics reports](diagnostics.md#report-links) are published.
+
+| Value | Meaning |
+|---|---|
+| `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
+| `viewerUrl` | Address of the [viewer](../replay-viewer/README.md). Shown with report files; required for `BYTEBIN`, whose chat link opens it. |
+| `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`. The viewer has its own setting for the address browsers use. |
+
+Addresses are `http` or `https`, without credentials, query or fragment.
+Report files are never deleted by the framework.
+
 ## Shutdown
 
 ```json

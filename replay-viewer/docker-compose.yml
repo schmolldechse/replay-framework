@@ -1,0 +1,40 @@
+# The viewer and a bytebin store: the one-click report flow.
+#
+# Both listen on localhost only. Put them behind a reverse proxy with https,
+# each under its own name; browsers decrypt reports only on https. Then set
+# BYTEBIN_PUBLIC_URL below and, on the Minecraft server, in config.json:
+#
+#   "diagnostics": {
+#     "publisher": "BYTEBIN",
+#     "viewerUrl": "https://replay-viewer.example.org",
+#     "bytebinUrl": "https://replay-store.example.org"
+#   }
+#
+# The store only ever holds encrypted reports. Anyone who can reach it can
+# upload to it, so limit who reaches it if that matters to you.
+#
+# Block /metrics and /admin at the reverse proxy of the store: bytebin serves
+# its metrics without authentication, and the reports need neither route.
+services:
+  viewer:
+    build: .
+    restart: unless-stopped
+    environment:
+      BYTEBIN_URL: ${BYTEBIN_PUBLIC_URL:-http://localhost:8081}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  bytebin:
+    image: ghcr.io/lucko/bytebin
+    restart: unless-stopped
+    environment:
+      BYTEBIN_CONTENT_MAXSIZE: 20
+    volumes:
+      - bytebin-content:/opt/bytebin/content
+      - bytebin-db:/opt/bytebin/db
+    ports:
+      - "127.0.0.1:8081:8080"
+
+volumes:
+  bytebin-content:
+  bytebin-db:
