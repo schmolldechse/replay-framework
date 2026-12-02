@@ -37,6 +37,7 @@ week, so a compromised release has time to be noticed and pulled.
 |---|---|
 | `src/lib/model.ts` | the two documents as TypeScript types, field by field as the server writes them |
 | `src/lib/load.ts` | recognises and checks a file; refuses other documents and newer schemas with the reason |
+| `src/lib/documents.ts`, `src/lib/shape.ts` | the shape of both documents; every field a view reads is checked, and the first one missing or wrong is named |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
 | `src/lib/format.ts` | durations, sizes and counts |
 | `src/components/` | logo, card, stat tile, sortable table, legend, status, drop zone |
@@ -50,7 +51,8 @@ failure) always shows its icon and a label.
 ## When a document changes
 
 The types in `src/lib/model.ts` follow the Java records. A new field is
-added there and, where it matters, to a view. A change that breaks readers
+added there and, where a view reads it, to `src/lib/documents.ts` and the
+view. A change that breaks readers
 raises the document's `schema`; `SUPPORTED_SCHEMA` in `src/lib/load.ts`
 moves with it once the viewer reads the new version. Regenerate
 `src/fixtures/report.json` from a real replay when the report changes, and

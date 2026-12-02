@@ -151,6 +151,16 @@ class ReplayAnalyzerTest {
     }
 
     @Test
+    void aPlayerCalledEntityKeepsTheName() throws Exception {
+        TestReplay.write(root, List.of(
+                TrackDescriptor.state(1, TrackSubject.player(PLAYER_ID), "Entity"),
+                TrackDescriptor.state(2, TrackSubject.entity(NAMED_ID), "Bank of Steve")));
+
+        assertEquals(List.of("", "Entity", "Entity 1"),
+                analyze().tracks().stream().map(ReplayReport.TrackReport::label).toList());
+    }
+
+    @Test
     void embeddedRecordingDiagnosticsUseTheSameLabels() throws Exception {
         TestReplay.write(root, SUBJECTS);
         TestReplay.addDiagnostics(root, SUBJECTS);

@@ -19,7 +19,43 @@ describe("load", () => {
     expect(() => parse("x", "[]")).toThrow("JSON object");
     expect(() => parse("x", "{}")).toThrow("neither");
     expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
-    expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow("frames");
+    expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow('tracks[0].id');
+  });
+});
+
+describe("load refuses incomplete documents", () => {
+  const broken = (source: object, change: (copy: any) => void) => {
+    const copy = structuredClone(source);
+    change(copy);
+    return () => parse("x", JSON.stringify(copy));
+  };
+
+  test("a report that lacks what a view reads", () => {
+    expect(broken(report, (r) => delete r.replay.files)).toThrow("replay.files");
+    expect(broken(report, (r) => delete r.tracks[0].packets[0].name)).toThrow("tracks[0].packets[0].name");
+    expect(broken(report, (r) => delete r.tracks[1].segments[0].frames)).toThrow("tracks[1].segments[0].frames");
+    expect(broken(report, (r) => (r.tracks[0].kind = "OTHER"))).toThrow("tracks[0].kind");
+    expect(broken(report, (r) => delete r.recording.timeline)).toThrow("recording.timeline");
+    expect(broken(report, (r) => delete r.verification.checkpoints)).toThrow("verification.checkpoints");
+  });
+
+  test("a session dump that lacks what the view reads", () => {
+    expect(broken(session, (s) => delete s.metrics.outbound)).toThrow("metrics.outbound");
+    expect(broken(session, (s) => delete s.metrics.segments.load)).toThrow("metrics.segments.load");
+    expect(broken(session, (s) => delete s.metrics.scheduler.query.lastMinute.p95)).toThrow(
+      "metrics.scheduler.query.lastMinute.p95");
+  });
+
+  test("times that would allocate without bound", () => {
+    expect(broken(report, (r) => (r.bucketNanos = 0))).toThrow("bucketNanos");
+    expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = 1e30))).toThrow("startNanos");
+    expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = -1))).toThrow("startNanos");
+  });
+
+  test("values the server omits stay optional", () => {
+    expect(broken(report, (r) => delete r.recording)).not.toThrow();
+    expect(broken(report, (r) => delete r.recording.timeline[0].msptMedian)).not.toThrow();
+    expect(broken(report, (r) => delete r.tracks[0].segments[0].decodeMicros)).not.toThrow();
   });
 });
 
