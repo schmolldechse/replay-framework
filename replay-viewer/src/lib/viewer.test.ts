@@ -1,0 +1,72 @@
+import { describe, expect, test } from "bun:test";
+import report from "../fixtures/report.json";
+import session from "../fixtures/session.json";
+import { bursts, kindTotals, packets, segmentRows, timeline, totals } from "./analysis";
+import { bytes, clock, duration } from "./format";
+import { LoadError, parse } from "./load";
+import type { ReplayReport } from "./model";
+
+const fixture = report as unknown as ReplayReport;
+
+describe("load", () => {
+  test("recognises a replay report and a session dump", () => {
+    expect(parse("report.json", JSON.stringify(report)).kind).toBe("report");
+    expect(parse("dump.json", JSON.stringify(session)).kind).toBe("session");
+  });
+
+  test("rejects other documents with a reason", () => {
+    expect(() => parse("x", "not json")).toThrow(LoadError);
+    expect(() => parse("x", "[]")).toThrow("JSON object");
+    expect(() => parse("x", "{}")).toThrow("neither");
+    expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
+    expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow("frames");
+  });
+});
+
+describe("analysis of the #16 reference recording", () => {
+  test("track kinds add up to the replay", () => {
+    const sums = kindTotals(fixture);
+    expect(sums.map((kind) => kind.kind)).toEqual(["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"]);
+    expect(sums.reduce((all, kind) => all + kind.frames, 0)).toBe(totals(fixture).frames);
+    expect(sums.reduce((all, kind) => all + kind.tracks, 0)).toBe(fixture.tracks.length);
+  });
+
+  test("the timeline holds every frame once", () => {
+    const rows = timeline(fixture, "frames");
+    expect(rows.reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
+    for (const row of rows) {
+      expect(row.GLOBAL + row.WORLD + row.STATE + row.BLOCK_STATE).toBe(row.total);
+    }
+  });
+
+  test("finds the TNT burst", () => {
+    const found = bursts(timeline(fixture, "frames"));
+    expect(found.length).toBeGreaterThan(0);
+    const widest = found.reduce((a, b) => (b.toSeconds - b.fromSeconds > a.toSeconds - a.fromSeconds ? b : a));
+    expect(widest.peak).toBeGreaterThan(10_000);
+  });
+
+  test("flags segments that are slow to decode", () => {
+    const rows = segmentRows(fixture);
+    expect(rows.length).toBe(totals(fixture).segments);
+    expect(rows.some((row) => row.slow)).toBe(true);
+    expect(rows.every((row) => row.durationNanos >= 0)).toBe(true);
+  });
+
+  test("merges packets by name, largest first", () => {
+    const rows = packets(fixture.tracks, "frames");
+    expect(rows.reduce((all, row) => all + row.frames, 0)).toBe(totals(fixture).frames);
+    for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.frames).toBeGreaterThanOrEqual(rows[i]!.frames);
+  });
+});
+
+describe("format", () => {
+  test("durations, clock and sizes", () => {
+    expect(duration(400_000)).toBe("0.40 ms");
+    expect(duration(1_048_494_800)).toBe("1.05 s");
+    expect(duration(206_045_620_100)).toBe("3 min 26 s");
+    expect(clock(206_045_620_100)).toBe("3:26");
+    expect(bytes(90_658_013)).toBe("86.5 MiB");
+    expect(bytes(512)).toBe("512 B");
+  });
+});

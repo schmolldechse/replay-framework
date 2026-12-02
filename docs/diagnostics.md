@@ -18,7 +18,7 @@ reconstructed from Bukkit events.
 | [Replay analysis](#replay-analysis) | report of a stored replay: contents, density, integrity | new module `replay-analysis` |
 | [Bundles](#bundles) | export and import of a replay with its catalog entry | `replay-core`, example plugin |
 | [Viewer](#viewer) | web page that shows reports as charts and tables; opened from a link in chat or from a file | new module `replay-viewer` |
-| [Styleguide](#styleguide) | design tokens, logo, chart palette shared by every surface | new module `replay-design` |
+| [Styleguide](#styleguide) | logo, theme and data colors | `replay-viewer` |
 
 ## Lessons from spark
 
@@ -443,49 +443,54 @@ or server configuration values. A session report names the replay ID.
 
 ### Technology
 
-- Svelte 5 with TypeScript, built with Vite.
+> **Implemented in phase 7a:** the viewer opens `report.json` and session
+> dumps from disk; report links, `report.html` and comparison follow in
+> phases 7b and 7c.
+
+- Svelte 5 with TypeScript, built with Vite, run with [Bun](https://bun.sh)
+  (`bun install`, `bun run dev`, `bun run build`, `bun test`). The scripts
+  force Bun's runtime, so Node is not needed. `bunfig.toml` installs only
+  package versions that have been public for a week.
 - Charts with [LayerChart](https://layerchart.com) 2, which is built on
-  Svelte 5 and draws SVG, Canvas or HTML layers. Dense series (millions of
-  frames) are downsampled when the report is built, one min/max pair per
-  pixel bucket, and drawn on a Canvas layer.
+  Svelte 5. The report already holds one bucket per second, so a recording
+  of an hour is 3,600 points per series; if longer recordings need it, the
+  report gets coarser buckets rather than the viewer a Canvas layer.
 - The viewer is self-hosted; there is no public instance of the project.
-  The build is a static site, shipped as a container image that serves it
-  and as a plain directory for any web server. A `docker-compose.yml` in
-  `replay-viewer/` runs it together with a bytebin store, so one deployment
-  gives the full one-click flow. The runtime learns the address from the
-  setting `diagnostics.viewer-url`; without it, chat messages show the file
-  path only.
+  The build is a static site with relative paths for any web server or
+  sub-path. A container image and a `docker-compose.yml` with a bytebin
+  store follow with the report links (phase 7b). The runtime learns the
+  address from the setting `diagnostics.viewer-url`; without it, chat
+  messages show the file path only.
 - The same build is also produced as one HTML file through
-  `vite-plugin-singlefile`, which the runtime embeds with the data as
-  `report.html`, for use without any hosted viewer.
-- Module `replay-viewer/` with its own `package.json`. Gradle runs the Node
-  build through the node-gradle plugin. The CI needs Node; local Java builds
-  without the viewer remain possible.
+  `vite-plugin-singlefile`, which a report can be embedded into for use
+  without any hosted viewer (phase 7c).
+- Module `replay-viewer/` with its own `package.json`, outside the Gradle
+  build: Java builds do not need Bun. Its checks are `bun run check`,
+  `bun test` and `bun run build`.
+- Files the viewer opens never leave the browser. It checks each file
+  before it shows it: a file that is neither document, or one with a newer
+  schema than the viewer reads, is refused with the reason.
 
 ## Styleguide
 
 The viewer, the desktop program and the in-game messages share one visual
-identity, defined once.
+identity. It lives in the viewer, `replay-viewer/src/app.css`, until a
+second surface needs it; then the values move into a shared token file.
 
-- **Logo.** The draft is a hand-drawn "R" that contains a rewind mark: a
-  vertical bar with a chevron, the "skip back" symbol of media players. It
-  is redrawn as an SVG with a constant stroke width, as a full mark, a
-  monochrome mark and a small mark for favicons and the chat prefix.
-- **Design tokens** in one source file (`replay-design/tokens.json`):
-  colors, typography, spacing, radii, elevation and motion, each in a light
-  and a dark theme. A build step generates CSS custom properties for the
-  viewer and a Kotlin theme for the desktop program, so the values cannot
-  drift apart.
-- **Data colors.** A categorical palette for the track kinds (`GLOBAL`,
-  `WORLD`, `STATE`, `BLOCK_STATE`), a sequential palette for density and
-  heat maps, and status colors (healthy, warning, stall, failure), checked
-  for contrast and color vision deficiency in both themes.
-- **Components.** Stat tile, card, data table, timeline, legend, empty and
-  error states, with usage rules and examples on a styleguide page that the
-  viewer build publishes next to the viewer.
+- **Logo.** An "R" whose stem breaks for a rewind chevron, the skip-back
+  symbol of media players, drawn with one stroke width and round ends
+  (concept A of the logo study). The accent of the chevron follows the
+  theme; the favicon is the mark in white on an accent tile.
+- **Theme.** Light and dark, chosen by the system setting or by the theme
+  button; surfaces, ink, lines and the accent are CSS custom properties.
+- **Data colors.** Track kinds keep one color everywhere, in this order:
+  `GLOBAL` blue, `WORLD` orange, `STATE` aqua, `BLOCK_STATE` yellow. The
+  order keeps neighbours apart for protanopia and deuteranopia in both
+  themes. Status colors (healthy, warning, stall, failure) are reserved and
+  always appear with an icon and a label.
 - **Chat.** The prefix, colors and hover texts of the in-game messages use
-  the same status colors, mapped to the nearest text colors Minecraft can
-  show.
+  the accent and the status meanings; Minecraft shows any RGB color, so the
+  chat uses colors that reach 4.5:1 on its dark background (phase 7b).
 
 ## Desktop program
 
@@ -499,7 +504,7 @@ too large for a browser to decode.
 | Format reader | uses `replay-format` directly on the JVM | must be rewritten in Rust and kept in sync |
 | Charts and tables | KoalaPlot (0.x) and own components | gpui-kit components with charts and virtual tables (third party) |
 | Distribution | installer with a bundled runtime (larger) | one native binary (small) |
-| Styleguide | Kotlin theme generated from the tokens | tokens would need a third generator |
+| Styleguide | Kotlin theme from the viewer's colors | the same, in Rust |
 
 **Recommendation: Kotlin with Compose Multiplatform**, because it reads the
 format with the code that writes it. A Rust program would carry a second
@@ -522,7 +527,6 @@ its own and shares nothing with the server:
 | desktop program | Kotlin | new, Compose Multiplatform |
 | `replay-analysis`, counters, `ServerLoadProbe`, `ReportPublisher`, bundles in `replay-core`, `replay-api` | Java | existing modules, loaded by the server; consumers of the API write Java; a second runtime library could clash with other plugins |
 | `replay-viewer` | TypeScript | runs in the browser |
-| `replay-design` | JSON tokens and generators | shared by viewer and desktop program |
 
 Kotlin 2.4 supports Java 26, the project's toolchain.
 
@@ -540,8 +544,10 @@ recorded again in the new format, with `diagnostics.json`.
 | 3 | Bundles; the new reference recording of #16 is published as a bundle | `feat/17-replay-bundles` | phase 1 |
 | 4 | Playback metrics, stall monitor, flight recorder events | `feat/17-playback-metrics` | phase 1 |
 | 5 | Fixes of #16, measured with phases 2 and 4 | `fix/16-dense-playback` | phases 2 and 4 |
-| 6 | Styleguide: logo, tokens, palettes, styleguide page | `feat/17-design-system` | epic |
-| 7 | Viewer, `/replay report`, report links (`file`, `bytebin`, `storage`), `report.html`, comparison | `feat/17-diagnostics-viewer` | phases 2, 4 and 6 |
+| 6 | Dropped: the logo and theme live in the viewer (see [Styleguide](#styleguide)) | – | – |
+| 7a | Viewer: overview, timeline, segments, packets, playback session; opens files | `feat/17-diagnostics-viewer` | epic |
+| 7b | `/replay report`, report links (`file`, `bytebin`, `storage`), encryption, container image | `feat/17-report-links` | phases 2, 4 and 7a |
+| 7c | Comparison of two reports, `report.html` | `feat/17-report-compare` | phase 7a |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
 The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every

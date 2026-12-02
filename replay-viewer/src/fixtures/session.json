@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-11-29T17:30:26.894804800Z",
+  "session": "00000000-0000-4000-8000-0000000000aa",
+  "replay": "d46fc04c-4a97-4ee2-8156-ce5120a6fe65",
+  "snapshot": {
+    "position": 63779580900,
+    "duration": 206045620100,
+    "speed": "NORMAL",
+    "status": "PLAYING",
+    "bufferedBehind": 63779543500,
+    "bufferedAhead": 30127300200
+  },
+  "metrics": {
+    "open": 53063565200,
+    "buffering": {
+      "episodes": 7,
+      "stalls": 2,
+      "total": 2023522700,
+      "longest": 1048494800
+    },
+    "segments": {
+      "loads": 9,
+      "fetched": 1,
+      "evictions": 2,
+      "reloadsAfterEviction": 1,
+      "load": {
+        "total": 9,
+        "lastTenSeconds": {
+          "count": 0,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lastMinute": {
+          "count": 9,
+          "min": 1096500,
+          "median": 31104100,
+          "p95": 904692000,
+          "max": 904692000
+        }
+      },
+      "decode": {
+        "total": 9,
+        "lastTenSeconds": {
+          "count": 0,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lastMinute": {
+          "count": 9,
+          "min": 374100,
+          "median": 24039600,
+          "p95": 872448200,
+          "max": 872448200
+        }
+      },
+      "insert": {
+        "total": 9,
+        "lastTenSeconds": {
+          "count": 0,
+          "min": 0,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "lastMinute": {
+          "count": 9,
+          "min": 64300,
+          "median": 1105400,
+          "p95": 44212800,
+          "max": 44212800
+        }
+      }
+    },
+    "buffer": {
+      "residentSegments": 7,
+      "residentFrames": 1607512,
+      "accountedBytes": 213864305,
+      "budgetBytes": 536870912
+    },
+    "scheduler": {
+      "framesEmitted": 916934,
+      "framesPerSecond": 7254.9,
+      "query": {
+        "total": 49503564,
+        "lastTenSeconds": {
+          "count": 65536,
+          "min": 300,
+          "median": 400,
+          "p95": 800,
+          "max": 95200
+        },
+        "lastMinute": {
+          "count": 65536,
+          "min": 300,
+          "median": 400,
+          "p95": 800,
+          "max": 95200
+        }
+      },
+      "lag": 200
+    },
+    "outbound": {
+      "depth": 0,
+      "peak": 14847
+    },
+    "gc": {
+      "collections": 63,
+      "pause": 499000000
+    }
+  }
+}
