@@ -3,10 +3,11 @@
   import KeyPrompt from "./components/KeyPrompt.svelte";
   import Logo from "./components/Logo.svelte";
   import { EnvelopeError, openEnvelope } from "./lib/envelope";
-  import { parseSessionLink } from "./lib/session/link";
   import { fetchReport, parseLink } from "./lib/link";
   import { LoadError, parse, readFile, type Loaded } from "./lib/load";
   import type { ReplayReport, SessionDump } from "./lib/model";
+  import { parseSessionLink, type SessionLink } from "./lib/session/link";
+  import Editor from "./views/Editor.svelte";
   import Inspector from "./views/Inspector.svelte";
   import Overview from "./views/Overview.svelte";
   import Packets from "./views/Packets.svelte";
@@ -34,21 +35,49 @@
   ]);
   const current = $derived(views.some((entry) => entry.id === view) ? view : views[0]?.id);
 
-  // An inspector link opens a page of its own; the link stays in the address,
-  // so that reloading connects again while the session lasts.
-  let inspection = $state.raw(parseSessionLink("i", location.hash));
+  // A session link opens a page of its own; the link stays in the address, so
+  // that reloading connects again while the session lasts.
+  const SESSIONS = { i: "inspection", e: "editor" } as const;
+  interface SessionPage {
+    route: keyof typeof SESSIONS;
+    link: SessionLink;
+  }
+
+  function sessionFromHash(): SessionPage | undefined {
+    for (const route of Object.keys(SESSIONS) as SessionPage["route"][]) {
+      const link = parseSessionLink(route, location.hash);
+      if (link) return { route, link };
+    }
+    return undefined;
+  }
+
+  const addressOf = ({ route, link }: SessionPage) => `#/${route}/${link.session}?k=${link.key}`;
+
+  let page = $state.raw(sessionFromHash());
+  /** Set by a page that holds edits which leaving would lose. */
+  let unsaved = $state(false);
+  const mayLeave = () => !unsaved || confirm("Close the editor? Edits that are not written yet are lost.");
 
   function followHash() {
-    const next = parseSessionLink("i", location.hash);
-    if (next?.session !== inspection?.session || next?.key !== inspection?.key) inspection = next;
+    const next = sessionFromHash();
+    if (page && (!next || addressOf(next) !== addressOf(page)) && !mayLeave()) {
+      history.replaceState(null, "", addressOf(page));
+      return;
+    }
+    if (!next || !page || addressOf(next) !== addressOf(page)) {
+      page = next;
+      unsaved = false;
+    }
     if (next) return;
     if (parseLink(location.hash)) void followLink();
     else view = viewFromHash();
   }
 
-  function closeInspection() {
+  function closeSession() {
+    if (!mayLeave()) return;
     history.replaceState(null, "", "#/");
-    inspection = undefined;
+    page = undefined;
+    unsaved = false;
   }
 
   function viewFromHash(): View {
@@ -162,7 +191,7 @@
   function onDrop(event: DragEvent) {
     event.preventDefault();
     dragging = false;
-    if (inspection) return;
+    if (page) return;
     const files = [...(event.dataTransfer?.files ?? [])];
     if (files.length) void open(files);
   }
@@ -170,13 +199,13 @@
 
 <svelte:window
   onhashchange={followHash}
-  ondragover={(event) => { event.preventDefault(); dragging = !inspection; }}
+  ondragover={(event) => { event.preventDefault(); dragging = !page; }}
   ondragleave={(event) => { if (!event.relatedTarget) dragging = false; }}
   ondrop={onDrop} />
 
 <header class="top">
   <a class="brand" href="#/overview" aria-label="Replay diagnostics, start"><Logo size={26} label="" /><span>Replay diagnostics</span></a>
-  {#if views.length && !inspection}
+  {#if views.length && !page}
     <nav aria-label="Views">
       {#each views as entry (entry.id)}
         <a href={`#/${entry.id}`} aria-current={current === entry.id ? "page" : undefined}
@@ -185,15 +214,15 @@
     </nav>
   {/if}
   <div class="end">
-    {#if inspection}
-      <span class="file">inspection <span class="mono">{inspection.session.slice(0, 8)}</span>
-        <button type="button" aria-label="Close inspection" onclick={closeInspection}>×</button></span>
+    {#if page}
+      <span class="file">{SESSIONS[page.route]} <span class="mono">{page.link.session.slice(0, 8)}</span>
+        <button type="button" aria-label={`Close ${SESSIONS[page.route]}`} onclick={closeSession}>×</button></span>
     {/if}
-    {#if report && !inspection}
+    {#if report && !page}
       <span class="file" title={report.name}><span class="mono">{report.report.replay.replayId.slice(0, 8)}</span>
         <button type="button" aria-label="Close report" onclick={() => close("report")}>×</button></span>
     {/if}
-    {#if session && !inspection}
+    {#if session && !page}
       <span class="file" title={session.name}>session <span class="mono">{session.session.session.slice(0, 8)}</span>
         <button type="button" aria-label="Close session dump" onclick={() => close("session")}>×</button></span>
     {/if}
@@ -202,10 +231,14 @@
   </div>
 </header>
 
-<main class:wide={inspection}>
-  {#if inspection}
-    {#key `${inspection.session} ${inspection.key}`}
-      <Inspector link={inspection} />
+<main class:wide={page?.route === "i"}>
+  {#if page}
+    {#key addressOf(page)}
+      {#if page.route === "i"}
+        <Inspector link={page.link} />
+      {:else}
+        <Editor link={page.link} bind:unsaved />
+      {/if}
     {/key}
   {:else}
   {#if error && views.length}

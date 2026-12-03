@@ -13,7 +13,8 @@ section of the diagnostics specification describes where it is going.
 | `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
 | `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
 | session report | `/replay debug dump` (`plugins/ReplayExample/diagnostics/<session>.json`) | Playback |
-| inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay-of-the-packet-inspector) is on | [Packet inspector](../docs/diagnostics.md#inspector-view) |
+| inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on | [Packet inspector](../docs/diagnostics.md#inspector-view) |
+| editor link `…/#/e/<id>?k=<key>` | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](../docs/diagnostics.md#editor-view) |
 
 Drop files on the page, or use **Choose files**. **Open example** loads the
 reference recording of #16 from `src/fixtures/`, with the player name and
@@ -37,9 +38,10 @@ At the reverse proxy of the store, block `/metrics` and `/admin`: bytebin
 serves its metrics without authentication, and the reports need neither
 route. The server uploads with `POST /post`, the viewer fetches `GET /<id>`.
 
-### Relay of the packet inspector
+### Relay
 
-Set `RELAY_TOKEN` to a random secret of at least 16 characters, and the same
+The packet inspector and the metadata editor talk to the Minecraft server
+through it. Set `RELAY_TOKEN` to a random secret of at least 16 characters, and the same
 value as [`relay.token`](../docs/configuration.md#viewer-and-relay) on the
 Minecraft servers, next to `viewerUrl`. The
 viewer's server then relays between them and browsers under `/relay/`; the
@@ -67,11 +69,13 @@ bun test          # loading, decryption, analysis and the server
 bun run build     # static site in dist/
 ```
 
-To work on the packet inspector without a Minecraft server, run `bun run demo`
-beside `bun run dev`: it starts a relay on port 8787 with a simulated server
-and prints the inspection links. The development server passes `/relay/` on to
-it, or to `RELAY_URL`. The link to the built site (`bun run build`) is served
-by the demo itself.
+To work on the pages of a session without a Minecraft server, run
+`bun run demo` beside `bun run dev`: it starts a relay on port 8787 with a
+simulated inspector and editor and prints their links. The development server
+passes `/relay/` on to it, or to `RELAY_URL`. The links to the built site
+(`bun run build`) are served by the demo itself. The demo editor confirms a
+saved change after eight seconds; `DEMO_CONFIRM` sets another time, and with
+`0` you type `confirm`, `discard` or `conflict` in its terminal instead.
 
 `bunfig.toml` installs only package versions that have been public for a
 week, so a compromised release has time to be noticed and pulled.
@@ -87,11 +91,13 @@ week, so a compromised release has time to be noticed and pulled.
 | `src/lib/session/` | the browser's side of a session over the relay: link, encryption and client, whatever its protocol |
 | `src/lib/inspect/` | the packet inspector's protocol and the logic of its view |
 | `src/components/inspect/` | filter, packet list, packet detail, field tree and bytes of the inspector |
-| `testing/` | the simulated server of the session and inspector tests and of `bun run demo` |
+| `src/lib/edit/` | the editor's protocol, its form and the flow of saving and confirming |
+| `src/components/edit/` | the fields, the open change and the history of the editor |
+| `testing/` | the simulated server with a made-up inspector and editor, for the tests and `bun run demo` |
 | `server/` | the web server of the container |
 | `server/relay/` | the relay: sessions and forwarding, and their binding to Bun |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
-| `src/lib/format.ts` | durations, sizes and counts |
+| `src/lib/format.ts` | durations, sizes, counts and points in time |
 | `src/components/` | logo, card, stat tile, sortable table, legend, status, drop zone |
 | `src/views/` | one component per view |
 | `src/app.css` | theme (light and dark) and the track colors |
@@ -104,7 +110,8 @@ failure) always shows its icon and a label.
 
 Change the Java record and the schema in
 `resources/schema/` of its module (`replay-analysis` for reports,
-`replay-core` for the inspector); the Java tests fail until both agree. Then run `bun run generate` and use the new field. A change that
+`replay-core` for the inspector and the editor); the Java tests fail until
+both agree. Then run `bun run generate` and use the new field. A change that
 breaks readers raises the document's `schema`; `SUPPORTED_SCHEMA` in
 `src/lib/load.ts` moves with it once the viewer reads the new version.
 Regenerate `src/fixtures/report.json` from a real replay when the report

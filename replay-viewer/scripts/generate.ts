@@ -18,6 +18,8 @@ const documents = [
   // The browser checks what it receives, so only the answers of a server.
   { module: "replay-core", file: "inspector.schema.json", validator: "inspectorResponse", types: "inspector.ts",
     check: "#/definitions/InspectorResponse" },
+  { module: "replay-core", file: "editor.schema.json", validator: "editorResponse", types: "editor.ts",
+    check: "#/definitions/EditorResponse" },
 ] as const;
 
 const read = async (document: (typeof documents)[number]) =>

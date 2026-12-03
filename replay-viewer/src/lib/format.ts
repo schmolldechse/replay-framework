@@ -7,6 +7,14 @@ export const count = (value: number) => integer.format(value);
 
 export const compact = (value: number) => compactFormat.format(value);
 
+const moment = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
+
+/** A point in time in the browser's time zone; what cannot be read stays as it came. */
+export function dateTime(timestamp: string): string {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime()) ? timestamp : moment.format(time);
+}
+
 const one = (value: number) => (value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2));
 
 export function bytes(value: number): string {
