@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { serve } from "../../../server/server";
-import { CLIENT_PREFIX_BYTES, HOST_PATH } from "../../../server/relay/wire";
+import { simulateServer } from "../../../testing/simulated-server";
 import vectors from "../../../../replay-core/src/test/resources/inspector-vectors.json";
 import { fromBase64 } from "../bytes";
 import type { InspectorRequest, InspectorResponse } from "../generated/inspector";
-import { FrameType, readSalt, saltFrame, SecureChannel } from "./channel";
+import { SecureChannel } from "./channel";
 import { InspectorClient, InspectorError } from "./client";
 import { parseInspectorLink, relayUrl } from "./link";
 
@@ -54,52 +54,8 @@ describe("inspector client through the relay", () => {
 
   const key = "A".repeat(43);
 
-  /** The Minecraft server's side, answering from a script. */
-  async function server(answer: (request: InspectorRequest) => InspectorResponse | undefined) {
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}${HOST_PATH}`,
-      { headers: { Authorization: `Bearer ${token}` } } as unknown as string[]);
-    socket.binaryType = "arraybuffer";
-    const channels = new Map<number, SecureChannel>();
-    let named: (session: string) => void;
-    const session = new Promise<string>((resolve) => (named = resolve));
-    let order = Promise.resolve();
-    const send = (client: number, frame: Uint8Array) => {
-      const addressed = new Uint8Array(CLIENT_PREFIX_BYTES + frame.length);
-      new DataView(addressed.buffer).setUint32(0, client);
-      addressed.set(frame, CLIENT_PREFIX_BYTES);
-      socket.send(addressed);
-    };
-    const handle = async (data: string | ArrayBuffer) => {
-      if (typeof data === "string") {
-        const control = JSON.parse(data);
-        if (control.type === "session") named(control.id);
-        return;
-      }
-      const client = new DataView(data).getUint32(0);
-      const frame = new Uint8Array(data.slice(CLIENT_PREFIX_BYTES));
-      const channel = channels.get(client);
-      if (!channel) {
-        const serverSalt = crypto.getRandomValues(new Uint8Array(16));
-        channels.set(client, await SecureChannel.create({
-          key: fromBase64(key),
-          session: await session,
-          browserSalt: readSalt(frame, FrameType.hello),
-          serverSalt,
-        }, "server"));
-        return send(client, saltFrame(FrameType.welcome, serverSalt));
-      }
-      let request: InspectorRequest;
-      try {
-        request = JSON.parse(await channel.open(frame));
-      } catch {
-        return socket.send(JSON.stringify({ type: "disconnect", client }));
-      }
-      const response = answer(request);
-      if (response) send(client, await channel.seal(JSON.stringify(response)));
-    };
-    socket.onmessage = ({ data }) => (order = order.then(() => handle(data)));
-    return { session: await session, close: () => socket.close() };
-  }
+  const server = (answer: (request: InspectorRequest) => InspectorResponse | undefined) =>
+    simulateServer({ relay: `ws://127.0.0.1:${relay.port}`, token, key, answer });
 
   const connect = (session: string, secret = key) =>
     InspectorClient.connect({ session, key: secret }, { url: `ws://127.0.0.1:${relay.port}/relay/join/${session}` });

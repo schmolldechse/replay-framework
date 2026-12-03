@@ -3,9 +3,11 @@
   import KeyPrompt from "./components/KeyPrompt.svelte";
   import Logo from "./components/Logo.svelte";
   import { EnvelopeError, openEnvelope } from "./lib/envelope";
+  import { parseInspectorLink } from "./lib/inspect/link";
   import { fetchReport, parseLink } from "./lib/link";
   import { LoadError, parse, readFile, type Loaded } from "./lib/load";
   import type { ReplayReport, SessionDump } from "./lib/model";
+  import Inspector from "./views/Inspector.svelte";
   import Overview from "./views/Overview.svelte";
   import Packets from "./views/Packets.svelte";
   import Segments from "./views/Segments.svelte";
@@ -31,6 +33,23 @@
     ...(session ? [{ id: "session" as View, label: "Playback" }] : []),
   ]);
   const current = $derived(views.some((entry) => entry.id === view) ? view : views[0]?.id);
+
+  // An inspector link opens a page of its own; the link stays in the address,
+  // so that reloading connects again while the session lasts.
+  let inspection = $state.raw(parseInspectorLink(location.hash));
+
+  function followHash() {
+    const next = parseInspectorLink(location.hash);
+    if (next?.session !== inspection?.session || next?.key !== inspection?.key) inspection = next;
+    if (next) return;
+    if (parseLink(location.hash)) void followLink();
+    else view = viewFromHash();
+  }
+
+  function closeInspection() {
+    history.replaceState(null, "", "#/");
+    inspection = undefined;
+  }
 
   function viewFromHash(): View {
     const id = location.hash.replace(/^#\/?/, "");
@@ -143,20 +162,21 @@
   function onDrop(event: DragEvent) {
     event.preventDefault();
     dragging = false;
+    if (inspection) return;
     const files = [...(event.dataTransfer?.files ?? [])];
     if (files.length) void open(files);
   }
 </script>
 
 <svelte:window
-  onhashchange={() => { if (parseLink(location.hash)) void followLink(); else view = viewFromHash(); }}
-  ondragover={(event) => { event.preventDefault(); dragging = true; }}
+  onhashchange={followHash}
+  ondragover={(event) => { event.preventDefault(); dragging = !inspection; }}
   ondragleave={(event) => { if (!event.relatedTarget) dragging = false; }}
   ondrop={onDrop} />
 
 <header class="top">
   <a class="brand" href="#/overview" aria-label="Replay diagnostics, start"><Logo size={26} label="" /><span>Replay diagnostics</span></a>
-  {#if views.length}
+  {#if views.length && !inspection}
     <nav aria-label="Views">
       {#each views as entry (entry.id)}
         <a href={`#/${entry.id}`} aria-current={current === entry.id ? "page" : undefined}
@@ -165,11 +185,15 @@
     </nav>
   {/if}
   <div class="end">
-    {#if report}
+    {#if inspection}
+      <span class="file">inspection <span class="mono">{inspection.session.slice(0, 8)}</span>
+        <button type="button" aria-label="Close inspection" onclick={closeInspection}>×</button></span>
+    {/if}
+    {#if report && !inspection}
       <span class="file" title={report.name}><span class="mono">{report.report.replay.replayId.slice(0, 8)}</span>
         <button type="button" aria-label="Close report" onclick={() => close("report")}>×</button></span>
     {/if}
-    {#if session}
+    {#if session && !inspection}
       <span class="file" title={session.name}>session <span class="mono">{session.session.session.slice(0, 8)}</span>
         <button type="button" aria-label="Close session dump" onclick={() => close("session")}>×</button></span>
     {/if}
@@ -178,7 +202,12 @@
   </div>
 </header>
 
-<main>
+<main class:wide={inspection}>
+  {#if inspection}
+    {#key `${inspection.session} ${inspection.key}`}
+      <Inspector link={inspection} />
+    {/key}
+  {:else}
   {#if error && views.length}
     <p class="error" role="alert">{error}</p>
   {/if}
@@ -196,6 +225,7 @@
         {/snippet}
       </svelte:boundary>
     {/key}
+  {/if}
   {/if}
 </main>
 
@@ -245,6 +275,7 @@
   }
   .file button:hover { background: var(--surface-hover); color: var(--ink); }
   main { max-width: 1280px; margin: 0 auto; padding: 24px 24px 64px; }
+  main.wide { max-width: 1680px; }
   .error { color: var(--failure-text); font-weight: 500; }
   .drop {
     position: fixed; inset: 0; z-index: 3; display: grid; place-items: center;

@@ -513,8 +513,8 @@ confirmation.
 
 ## Packet inspector
 
-> Query and decoding **implemented** in phase 7c, relay and `/replay inspect`
-> in phase 7d; the view in the viewer follows as its second part.
+> **Implemented**: query and decoding in phase 7c; relay, `/replay inspect`
+> and the [view](#inspector-view) in phase 7d.
 
 Reports say how many packets a replay holds; the inspector shows single ones:
 when each was recorded, of which type, and what it carries.
@@ -616,6 +616,24 @@ plugin offers it as:
 - **Audit.** `plugins/ReplayExample/diagnostics/audit.log` gets a line when a
   session starts and when it ends, with sender, replay, reason, connections
   and the number of packets whose contents were sent. Never the link or key.
+
+### Inspector view
+
+The link of a session opens its own page in the viewer.
+
+- **Filter.** One track at a time, a range of recording time and the packet
+  types to show.
+- **Packets.** Time, tick, name, disposition and size, loaded page by page.
+  The search for a rare type goes on by itself, shows how far it is, can be
+  stopped and asks before it goes on after 25 pages. The list holds at most
+  5,000 packets.
+- **Detail.** Metadata, the field tree with a search, and the bytes. One
+  packet can be copied as JSON; there is no export of the list. A packet that
+  cannot be decoded shows why.
+- **End.** When a session ends, the page says why and keeps what it loaded.
+  After a lost connection it offers to reconnect.
+- The link stays in the address bar, so a reload connects again while the
+  session lasts.
 
 ## Styleguide
 

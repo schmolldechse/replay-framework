@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["bun", "svelte", "vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "server/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "server/**/*.ts", "testing/**/*.ts", "vite.config.ts"]
 }
