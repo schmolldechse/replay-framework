@@ -1,14 +1,16 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { serve } from "../../../server/server";
 import { simulateServer } from "../../../testing/simulated-server";
-import vectors from "../../../../replay-core/src/test/resources/inspector-vectors.json";
+import vectors from "../../../../replay-core/src/test/resources/session-vectors.json";
 import { fromBase64 } from "../bytes";
 import type { InspectorRequest, InspectorResponse } from "../generated/inspector";
+import { INSPECTOR, InspectorClient } from "../inspect/client";
 import { SecureChannel } from "./channel";
-import { InspectorClient, InspectorError } from "./client";
-import { parseInspectorLink, relayUrl } from "./link";
+import { SessionError } from "./client";
+import { parseSessionLink, relayUrl } from "./link";
 
 const handshake = {
+  purpose: INSPECTOR.purpose,
   key: fromBase64(vectors.key),
   session: vectors.session,
   browserSalt: fromBase64(vectors.browserSalt),
@@ -23,6 +25,11 @@ describe("secure channel", () => {
     }
   });
 
+  test("keeps the keys of one protocol from another", async () => {
+    const channel = await SecureChannel.create({ ...handshake, purpose: "edit" }, "server");
+    expect(channel.open(fromBase64(vectors.toServer.frame))).rejects.toThrow("does not open");
+  });
+
   test("refuses a repeated message", async () => {
     const channel = await SecureChannel.create(handshake, "server");
     await channel.open(fromBase64(vectors.toServer.frame));
@@ -30,12 +37,13 @@ describe("secure channel", () => {
   });
 });
 
-describe("inspector link", () => {
+describe("session link", () => {
   const key = "k".repeat(43);
 
   test("names the session and the key", () => {
-    expect(parseInspectorLink(`#/i/${vectors.session}?k=${key}`)).toEqual({ session: vectors.session, key });
-    expect(parseInspectorLink(`#/i/short?k=${key}`)).toBeUndefined();
+    expect(parseSessionLink("i", `#/i/${vectors.session}?k=${key}`)).toEqual({ session: vectors.session, key });
+    expect(parseSessionLink("e", `#/i/${vectors.session}?k=${key}`)).toBeUndefined();
+    expect(parseSessionLink("i", `#/i/short?k=${key}`)).toBeUndefined();
   });
 
   test("leads to the relay below the viewer", () => {
@@ -46,7 +54,7 @@ describe("inspector link", () => {
   });
 });
 
-describe("inspector client through the relay", () => {
+describe("a session through the relay", () => {
   const token = "a-token-of-the-servers";
   const relay = serve({ port: 0, dist: import.meta.dir, relay: { token } });
   // Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
@@ -55,7 +63,7 @@ describe("inspector client through the relay", () => {
   const key = "A".repeat(43);
 
   const server = (answer: (request: InspectorRequest) => InspectorResponse | undefined) =>
-    simulateServer({ relay: `ws://127.0.0.1:${relay.port}`, token, key, answer });
+    simulateServer({ relay: `ws://127.0.0.1:${relay.port}`, token, key, purpose: INSPECTOR.purpose, answer });
 
   const connect = (session: string, secret = key) =>
     InspectorClient.connect({ session, key: secret }, { url: `ws://127.0.0.1:${relay.port}/relay/join/${session}` });
@@ -77,7 +85,7 @@ describe("inspector client through the relay", () => {
 
     host.close();
     expect(await client.ended).toBe("SERVER_GONE");
-    expect(client.overview()).rejects.toBeInstanceOf(InspectorError);
+    expect(client.overview()).rejects.toBeInstanceOf(SessionError);
   });
 
   test("passes on why the server ended the session", async () => {
@@ -93,7 +101,7 @@ describe("inspector client through the relay", () => {
     const host = await server(() => undefined);
     const client = await connect(host.session, "B".repeat(43));
 
-    expect(client.overview()).rejects.toBeInstanceOf(InspectorError);
+    expect(client.overview()).rejects.toBeInstanceOf(SessionError);
     expect(await client.ended).toBe("REJECTED");
     host.close();
   });
@@ -102,7 +110,7 @@ describe("inspector client through the relay", () => {
     const host = await server((request) => ({ type: "overview", request: request.request }) as InspectorResponse);
     const client = await connect(host.session);
 
-    expect(client.overview()).rejects.toBeInstanceOf(InspectorError);
+    expect(client.overview()).rejects.toBeInstanceOf(SessionError);
     expect(await client.ended).toBe("PROTOCOL");
     host.close();
   });

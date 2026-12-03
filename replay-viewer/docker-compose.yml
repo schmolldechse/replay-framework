@@ -4,17 +4,18 @@
 # each under its own name; browsers decrypt reports only on https. Then set
 # BYTEBIN_PUBLIC_URL below and, on the Minecraft server, in config.json:
 #
+#   "viewerUrl": "https://replay-viewer.example.org",
 #   "diagnostics": {
 #     "publisher": "BYTEBIN",
-#     "viewerUrl": "https://replay-viewer.example.org",
 #     "bytebinUrl": "https://replay-store.example.org"
 #   }
 #
 # The store only ever holds encrypted reports. Anyone who can reach it can
 # upload to it, so limit who reaches it if that matters to you.
 #
-# For the packet inspector, set RELAY_TOKEN to a random secret and let the
-# reverse proxy of the viewer pass WebSockets on /relay/.
+# For the packet inspector, set RELAY_TOKEN to a random secret, put it into
+# "relay": { "token": "..." } of config.json and let the reverse proxy of the
+# viewer pass WebSockets on /relay/.
 #
 # Block /metrics and /admin at the reverse proxy of the store: bytebin serves
 # its metrics without authentication, and the reports need neither route.

@@ -11,8 +11,9 @@ import dev.voldechse.replayframework.core.report.BytebinReportStore;
 import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
 import dev.voldechse.replayframework.core.inspect.remote.DefaultRemoteInspectionService;
-import dev.voldechse.replayframework.core.inspect.remote.LifetimePolicy;
-import dev.voldechse.replayframework.core.inspect.remote.WebSocketRelayConnector;
+import dev.voldechse.replayframework.core.remote.LifetimePolicy;
+import dev.voldechse.replayframework.core.remote.RelaySessions;
+import dev.voldechse.replayframework.core.remote.WebSocketRelayConnector;
 import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
 import dev.voldechse.replayframework.core.report.ReportPublisher;
 import dev.voldechse.replayframework.core.report.ReportStore;
@@ -68,6 +69,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     private final ScheduledExecutorService shutdownScheduler;
     private final Consumer<String> logger;
     private final JavaPlugin plugin;
+    private final RelaySessions relaySessions;
     private volatile DefaultReplayDiagnosticsService diagnosticsService;
 
     public ReplayRuntimeModule(
@@ -83,6 +85,16 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         this.logger = Objects.requireNonNull(logger, "logger");
         this.runtimeExecutor = newRuntimeExecutor();
         this.shutdownScheduler = newShutdownScheduler();
+        this.relaySessions = new RelaySessions(relayAccess(configuration.viewer()), runtimeExecutor);
+    }
+
+    /** The relay, when a token is configured. */
+    private static Optional<RelaySessions.Access> relayAccess(ReplayRuntimeConfiguration.ViewerSettings viewer) {
+        return viewer.relayToken().map(token -> {
+            URI address = viewer.url().orElseThrow();
+            return new RelaySessions.Access(
+                    new WebSocketRelayConnector(viewer.relayUrl().orElse(address), token), address);
+        });
     }
 
     @Override
@@ -194,10 +206,11 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             ReplayAdapter adapter,
             Clock clock) {
         ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
+        ReplayRuntimeConfiguration.ViewerSettings viewer = configuration.viewer();
         Path dataDirectory = plugin.getDataFolder().toPath();
         Optional<ReportStore.Linked> store = settings.publisher() == ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN
                 ? Optional.of(new ReportStore.Linked(
-                        settings.viewerUrl().orElseThrow(),
+                        viewer.url().orElseThrow(),
                         new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
                 : Optional.empty();
         DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
@@ -218,28 +231,13 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 new ReportPublisher(
                         dataDirectory.resolve("diagnostics-reports"),
                         store,
-                        settings.viewerUrl(),
+                        viewer.url(),
                         runtimeExecutor,
                         clock),
                 inspection,
-                new DefaultRemoteInspectionService(inspection, remoteAccess(settings), runtimeExecutor));
+                new DefaultRemoteInspectionService(
+                        inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())));
         return diagnosticsService;
-    }
-
-    /** The relay, when the inspector is on and a relay token is configured. */
-    private static Optional<DefaultRemoteInspectionService.Access> remoteAccess(
-            ReplayRuntimeConfiguration.DiagnosticsSettings settings) {
-        ReplayRuntimeConfiguration.InspectorSettings inspector = settings.inspector();
-        if (!inspector.enabled()) {
-            return Optional.empty();
-        }
-        return inspector.relayToken().map(token -> {
-            URI viewer = settings.viewerUrl().orElseThrow();
-            return new DefaultRemoteInspectionService.Access(
-                    new WebSocketRelayConnector(inspector.relayUrl().orElse(viewer), token),
-                    viewer,
-                    LifetimePolicy.withIdleTimeout(inspector.idleTimeout()));
-        });
     }
 
     @Provides
@@ -288,6 +286,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     /** Stops the bounded runtime executor; backend-specific resources are closed by the plugin. */
     @Override
     public void close() {
+        // Browsers hear of the shutdown before what they read closes under them.
+        relaySessions.close();
         DefaultReplayDiagnosticsService service = diagnosticsService;
         if (service != null) {
             service.close();

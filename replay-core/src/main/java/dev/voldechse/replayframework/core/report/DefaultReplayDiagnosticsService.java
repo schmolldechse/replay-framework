@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspec
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
-import dev.voldechse.replayframework.core.inspect.remote.DefaultRemoteInspectionService;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
@@ -18,7 +17,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     private final SessionReportCodec sessions;
     private final ReportPublisher publisher;
     private final DefaultPacketInspectionService inspection;
-    private final DefaultRemoteInspectionService remote;
+    private final RemoteInspectionService remote;
 
     /**
      * Creates the service.
@@ -27,14 +26,15 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param sessions captures sessions
      * @param publisher publishes reports
      * @param inspection opens replays for packet inspection
-     * @param remote opens inspections for browsers
+     * @param remote opens inspections for browsers; its sessions are ended by
+     *               whoever owns them, before this service is closed
      */
     public DefaultReplayDiagnosticsService(
             ReplayReportBuilder replays,
             SessionReportCodec sessions,
             ReportPublisher publisher,
             DefaultPacketInspectionService inspection,
-            DefaultRemoteInspectionService remote) {
+            RemoteInspectionService remote) {
         this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
@@ -76,8 +76,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
 
     @Override
     public void close() {
-        // Browsers hear of the shutdown before the inspections close under them.
-        try (publisher; inspection; remote) {
+        try (publisher; inspection) {
             // Closed in reverse order of the list.
         }
     }

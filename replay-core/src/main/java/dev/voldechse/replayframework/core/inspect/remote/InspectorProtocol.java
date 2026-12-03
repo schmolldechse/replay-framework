@@ -3,66 +3,86 @@ package dev.voldechse.replayframework.core.inspect.remote;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import dev.voldechse.replayframework.api.diagnostics.inspect.InspectionOverview;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
+import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketSummary;
+import dev.voldechse.replayframework.core.remote.SessionProtocol;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The messages of the inspector, as {@code schema/inspector.schema.json}
- * describes them: reads the requests of browsers and writes the answers.
+ * The protocol of the inspector, as {@code schema/inspector.schema.json}
+ * describes it: reads the requests of browsers and answers them from one
+ * inspection.
  */
-final class InspectorProtocol {
+final class InspectorProtocol implements SessionProtocol {
 
     private static final int DEFAULT_LIMIT = 100;
 
-    /** What a browser asks for; {@code request} numbers the question. */
-    sealed interface Request {
+    private final PacketInspection inspection;
+    private final AtomicInteger packetsOpened = new AtomicInteger();
 
-        long request();
-
-        record Overview(long request) implements Request {
-        }
-
-        record Packets(long request, PacketQuery query) implements Request {
-        }
-
-        record Packet(long request, PacketRef ref) implements Request {
-        }
+    InspectorProtocol(PacketInspection inspection) {
+        this.inspection = Objects.requireNonNull(inspection, "inspection");
     }
 
-    private InspectorProtocol() {
+    int packetsOpened() {
+        return packetsOpened.get();
     }
 
-    static Request read(String message) throws IOException {
-        try {
-            JsonObject object = JsonParser.parseString(message).getAsJsonObject();
-            long request = whole(object, "request");
-            String type = object.get("type").getAsString();
-            return switch (type) {
-                case "overview" -> new Request.Overview(request);
-                case "packets" -> new Request.Packets(request, query(object.getAsJsonObject("query")));
-                case "packet" -> new Request.Packet(request, ref(object.getAsJsonObject("ref")));
-                default -> throw new IOException("unknown request: " + type);
-            };
-        } catch (JsonParseException | IllegalStateException | IllegalArgumentException | ArithmeticException
-                | NullPointerException | ClassCastException | UnsupportedOperationException exception) {
-            throw new IOException("the request cannot be read", exception);
-        }
+    @Override
+    public String route() {
+        return "i";
     }
 
-    static String overview(long request, InspectionOverview overview) {
+    @Override
+    public String purpose() {
+        return "inspect";
+    }
+
+    @Override
+    public Query read(String type, JsonObject request) throws IOException {
+        return switch (type) {
+            case "overview" -> () -> CompletableFuture.completedFuture(
+                    Reply.of("overview", "overview", overview(inspection.overview())));
+            case "packets" -> {
+                PacketQuery query = query(request.getAsJsonObject("query"));
+                yield () -> inspection.packets(query)
+                        .thenApply(page -> Reply.of("packets", "page", page(page)));
+            }
+            case "packet" -> {
+                PacketRef ref = ref(request.getAsJsonObject("ref"));
+                yield () -> inspection.packet(ref)
+                        .thenApply(detail -> new Reply(
+                                "packet", "packet", detail(detail), packetsOpened::incrementAndGet));
+            }
+            default -> throw new IOException("unknown request: " + type);
+        };
+    }
+
+    @Override
+    public String failureMessage() {
+        return "the packets cannot be read; see the server log";
+    }
+
+    @Override
+    public void close() {
+        inspection.close();
+    }
+
+    private static JsonObject overview(InspectionOverview overview) {
         JsonObject value = new JsonObject();
         value.addProperty("replayId", overview.replayId().value().toString());
         value.addProperty("durationNanos", overview.durationNanos());
@@ -86,19 +106,19 @@ final class InspectorProtocol {
         }
         value.add("packetTypes", types);
         overview.decodingUnavailable().ifPresent(reason -> value.addProperty("decodingUnavailable", reason));
-        return answer("overview", request, "overview", value);
+        return value;
     }
 
-    static String page(long request, PacketPage page) {
+    private static JsonObject page(PacketPage page) {
         JsonObject value = new JsonObject();
         JsonArray packets = new JsonArray();
         page.packets().forEach(packet -> packets.add(summary(packet)));
         value.add("packets", packets);
         page.next().ifPresent(next -> value.add("next", position(next)));
-        return answer("packets", request, "page", value);
+        return value;
     }
 
-    static String detail(long request, PacketDetail detail) {
+    private static JsonObject detail(PacketDetail detail) {
         JsonObject value = new JsonObject();
         value.add("summary", summary(detail.summary()));
         detail.world().ifPresent(world -> value.addProperty("world", world));
@@ -106,30 +126,7 @@ final class InspectorProtocol {
         value.addProperty("payloadTruncated", detail.payloadTruncated());
         detail.fields().ifPresent(fields -> value.add("fields", field(fields)));
         detail.undecoded().ifPresent(reason -> value.addProperty("undecoded", reason));
-        return answer("packet", request, "packet", value);
-    }
-
-    static String error(long request, String message) {
-        JsonObject object = new JsonObject();
-        object.addProperty("type", "error");
-        object.addProperty("request", request);
-        object.addProperty("message", message);
-        return object.toString();
-    }
-
-    static String ended(String reason) {
-        JsonObject object = new JsonObject();
-        object.addProperty("type", "ended");
-        object.addProperty("reason", reason);
-        return object.toString();
-    }
-
-    private static String answer(String type, long request, String key, JsonObject value) {
-        JsonObject object = new JsonObject();
-        object.addProperty("type", type);
-        object.addProperty("request", request);
-        object.add(key, value);
-        return object.toString();
+        return value;
     }
 
     private static JsonObject summary(PacketSummary packet) {

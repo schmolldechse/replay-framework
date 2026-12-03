@@ -1,4 +1,4 @@
-// The end-to-end encryption of an inspection, the counterpart of the server's
+// The end-to-end encryption of a session, the counterpart of the server's
 // SecureChannel. Frames are
 //
 //   version 1 byte (1)
@@ -7,7 +7,7 @@
 //                   3 sealed: AES-256-GCM over a gzipped JSON message
 //
 // Each direction has its own key, derived with HKDF-SHA256 from the link's
-// key, both salts and the session. The nonce counts the messages of a
+// key, both salts, the session and the purpose, which names the protocol. The nonce counts the messages of a
 // direction and is not sent, so a dropped, repeated or reordered message
 // fails to decrypt.
 import { gunzipText, gzip } from "../bytes";
@@ -21,6 +21,8 @@ export type Role = "browser" | "server";
 export class ChannelError extends Error {}
 
 export interface Handshake {
+  /** Names the protocol spoken, so that its keys fit no other. */
+  purpose: string;
   key: Uint8Array<ArrayBuffer>;
   session: string;
   browserSalt: Uint8Array<ArrayBuffer>;
@@ -37,7 +39,7 @@ export function saltFrame(type: typeof FrameType.hello | typeof FrameType.welcom
 function checkHeader(frame: Uint8Array, type: number): void {
   if (frame.length < 2) throw new ChannelError("The server sent an empty message.");
   if (frame[0] !== PROTOCOL) {
-    throw new ChannelError(`The server speaks version ${frame[0]} of the inspector; this viewer speaks ${PROTOCOL}.`);
+    throw new ChannelError(`The server speaks version ${frame[0]} of the protocol; this viewer speaks ${PROTOCOL}.`);
   }
   if (frame[1] !== type) throw new ChannelError("The server sent a message out of order.");
 }
@@ -74,7 +76,7 @@ export class SecureChannel {
           name: "HKDF",
           hash: "SHA-256",
           salt,
-          info: new TextEncoder().encode(`replay-inspect/${PROTOCOL}|${handshake.session}|${direction}`),
+          info: new TextEncoder().encode(`replay-${handshake.purpose}/${PROTOCOL}|${handshake.session}|${direction}`),
         },
         master,
         { name: "AES-GCM", length: 256 },

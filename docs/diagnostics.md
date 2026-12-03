@@ -16,7 +16,6 @@ reconstructed from Bukkit events.
 | [Recording diagnostics](#recording-diagnostics) | `diagnostics.json` written with every replay | `replay-core`, `replay-format` |
 | [Playback diagnostics](#playback-diagnostics) | counters, rolling windows, stall monitor, JFR events per session | `replay-api`, `replay-core` |
 | [Replay analysis](#replay-analysis) | report of a stored replay: contents, density, integrity | new module `replay-analysis` |
-| [Bundles](#bundles) | export and import of a replay with its catalog entry | `replay-core`, example plugin |
 | [Viewer](#viewer) | web page that shows reports as charts and tables; opened from a link in chat or from a file | new module `replay-viewer` |
 | [Packet inspector](#packet-inspector) | single packets of a stored replay: metadata and decoded fields | `replay-api`, `replay-core`, adapters |
 | [Styleguide](#styleguide) | logo, theme and data colors | `replay-viewer` |
@@ -35,7 +34,7 @@ reports and how.
 | a profile file carries its context: platform, system, JVM arguments, entity counts per world, game rules, server configs with secrets removed | `diagnostics.json` carries environment and limits, documented field by field, with player and world names as the only free text ([privacy](#privacy-of-diagnostics)) |
 | a command uploads the data to bytebin and answers with a link in chat; one click opens the viewer in the browser of the player's PC | the same flow through a configurable [report publisher](#report-links); the report is encrypted and the key travels only in the link, so the store never sees plaintext |
 | upload failure falls back to a local file that the viewer opens by drag and drop | the same fallback, and `file` is the default publisher |
-| `activity.json` logs who ran what | export and import are logged in an audit log |
+| `activity.json` logs who ran what | every published report and every inspection is logged in an audit log |
 | permission per subcommand (`spark.<command>`) | permission per command |
 | protobuf with fixed field numbers, removed fields reserved, a data version field | the feature rules of [format versioning](format-versioning.md) |
 
@@ -298,75 +297,6 @@ program could not share its code with the server, which loads no Kotlin
 runtime. Should an offline use appear (verification in CI), a small Java
 entry point on the same `ReplayAnalyzer` covers it.
 
-## Bundles
-
-A bundle moves one replay with its catalog entry to another server or a
-development setup.
-
-```
-<replayId>.replay.zip
-├── bundle.json                  version, features, provenance, SHA-256 of catalog.json and replay/manifest.json
-├── catalog.json                 catalog entry and the current metadata
-├── metadata-revisions.ndjson    optional: the metadata history, one revision per line
-└── replay/
-    ├── manifest.json            pins every artifact by its digest
-    ├── diagnostics.json
-    └── tracks/…
-```
-
-- The archive stores entries uncompressed; segments are compressed already.
-- `bundle.json` follows the feature rules of
-  [format versioning](format-versioning.md): `bundleVersion`,
-  `requiredFeatures`, `optionalFeatures`.
-- **Metadata history** is not exported by default, like Grafana and GitLab
-  export the current state. `--with-history` adds
-  `metadata-revisions.ndjson`, which an importer may skip.
-- **Provenance:** export time, framework version, source adapter and the
-  original replay ID.
-
-### Export
-
-Only replays with status `AVAILABLE`. Artifacts are fetched through
-`ReplayArtifactReader.fetchVerified`, so every digest is checked while the
-bundle is written. Bundles are written to `plugins/ReplayExample/bundles/`
-only, never to a path from the command.
-
-### Import
-
-1. Unpack into a temporary directory with protection against path traversal,
-   symbolic links and oversized entries.
-2. Verify `bundle.json`, the digests of `catalog.json` and `manifest.json`
-   and every artifact against the manifest.
-3. **Replay ID:** if it exists in the catalog, the import is rejected. With
-   `--new-id` a new ID is assigned: only `manifest.json` is rewritten, the
-   original ID is kept in the provenance.
-4. Stage, put and publish the artifacts in storage.
-5. Create the catalog entry directly as `AVAILABLE` through a new
-   repository operation `ReplayRepository.importAvailable`. The existing
-   transitions start at `INITIALIZING` and are not replayed. `createdAt` is
-   kept; the import time and provenance are written as the first metadata
-   revision.
-
-A replay whose adapter is missing is imported anyway; the compatibility
-check reports `ADAPTER_MISSING` until the adapter is present.
-
-### Commands and audit
-
-`ReplayService.exportReplay(id, options)` and
-`ReplayService.importReplay(file, options)` carry the logic. The example
-plugin offers `/replay export <id> [--with-history]` and
-`/replay import <file> [--new-id]` with the permissions
-`replay.admin.export` and `replay.admin.import`. Every export and import is
-appended to `plugins/ReplayExample/bundles/audit.log`: who, when, which
-replay, which file.
-
-### Privacy
-
-A replay holds raw packets: player names, UUIDs, skins, chat, inventories. A
-bundle is as sensitive as the replay. The export command says so, and the
-documentation states it. An anonymizing export would rewrite packets per
-adapter and is out of scope.
-
 ## Viewer
 
 A web page in the spirit of the spark viewer: it shows reports as charts and
@@ -504,12 +434,40 @@ replay ID.
 
 ### Editing from the viewer
 
-> Planned as phase 7e; it can use the [relay](#relay) of the inspector.
+> Planned as phase 7e. The shared [session](#relay) it builds on is
+> implemented.
 
 Like the web editor of LuckPerms, the viewer will edit the **metadata** of a
-replay: it uploads the changes encrypted and shows a command; the server
-accepts only changes for a session it issued, shows a summary and asks for
-confirmation.
+replay, and no change is written without a confirmation on the server.
+
+```
+/replay edit <replayId>          link to the editor, over the relay
+  browser: change, Save    ──►   the server validates and holds the change
+  browser shows            ◄──   /replay edit apply <code>
+/replay edit apply <code>        chat shows old and new values, [Confirm]
+  click                    ──►   new metadata revision; the browser shows it
+/replay edit stop
+```
+
+- **Access.** Whoever has the link can read the metadata and propose a
+  change. Only the sender who started the session, player or console, can
+  confirm it, and the permission is checked again then. There are no trusted
+  browsers.
+- **Codes.** A code confirms exactly one proposed change, once. A newer
+  proposal or the end of the session voids it.
+- **Conflicts.** If the metadata changed since the browser read it, nothing
+  is written and the page shows the current state.
+- **Fields.** Title, description and the values of registered custom
+  metadata keys: strings, numbers, booleans and enumerations get inputs,
+  other types are edited as JSON. The codec on the server validates every
+  value. A replay with a key that this server has not registered cannot be
+  opened, and the page says why.
+- **History.** Earlier revisions can be viewed and taken into the form.
+- **Sessions.** One replay per session, off by default
+  (`editor.enabled`), with the lifetimes of an inspection.
+- **Permission and audit.** `replay.command.metadata.write`. The audit log
+  records sender, replay, revision and the names of the changed fields, never
+  their values.
 
 ## Packet inspector
 
@@ -548,7 +506,11 @@ recordings.
 
 The browser reaches the server through a relay that is part of the viewer
 service. Server and browser both connect outwards, so no Minecraft server
-needs an open port, also in a network of many dynamic servers.
+needs an open port, also in a network of many dynamic servers. The relay and
+the encrypted session on it are not specific to the inspector: a session
+speaks one protocol, and other browser features can bring their own. The
+server finds the relay in its
+[`relay`](configuration.md#viewer-and-relay) settings.
 
 ```
 /replay inspect <replay>
@@ -574,21 +536,22 @@ viewer's types and checks are generated. A browser can ask for three things:
 the overview, a page of packets and one packet. Nothing it sends changes
 anything.
 
-| Layer | Server | Viewer |
+| Layer | Server (`replay-core`) | Viewer (`src/lib/`) |
 |---|---|---|
 | transport | `RelayConnector`, `WebSocketRelayConnector` | `Socket` |
-| encryption | `SecureChannel` | `channel.ts` |
-| messages | `InspectorProtocol` | generated from the schema |
-| session | `RelayInspectionSession` | `InspectorClient` |
+| encryption | `SecureChannel` | `session/channel.ts` |
+| session: browsers, lifetimes, end | `RelaySessions` | `SessionClient` |
+| protocol: what can be asked | `SessionProtocol`, here `InspectorProtocol` | `InspectorClient`, types generated from the schema |
 
 - **Encryption.** The link holds a key of 256 bits in its fragment, which no
   server sees. Each connection of a browser exchanges two random salts; from
-  key, salts and session, HKDF-SHA256 derives one AES-256-GCM key per
-  direction. The nonce counts the messages and is not sent, so a message that
+  key, salts, session and the purpose of the protocol (`inspect`),
+  HKDF-SHA256 derives one AES-256-GCM key per direction, so a session of one
+  protocol cannot be read as another. The nonce counts the messages and is not sent, so a message that
   is dropped, repeated, reordered or moved to another session does not open.
 - **Version.** Every frame starts with the protocol version.
 - **Vectors.** Both implementations open the same
-  `inspector-vectors.json`, so they cannot drift apart unnoticed.
+  `session-vectors.json`, so they cannot drift apart unnoticed.
 
 ### Command and access
 
@@ -658,7 +621,7 @@ second surface needs it; then the values move into a shared token file.
 
 ## Desktop program
 
-An offline program opens `.replayreport` files, bundles and replay
+An offline program opens `.replayreport` files and replay
 directories without a browser and without a network, also for replays far
 too large for a browser to decode.
 
@@ -689,7 +652,7 @@ its own and shares nothing with the server:
 | Module | Language | Reason |
 |---|---|---|
 | desktop program | Kotlin | new, Compose Multiplatform |
-| `replay-analysis`, counters, `ServerLoadProbe`, `ReportPublisher`, bundles in `replay-core`, `replay-api` | Java | existing modules, loaded by the server; consumers of the API write Java; a second runtime library could clash with other plugins |
+| `replay-analysis`, counters, `ServerLoadProbe`, `ReportPublisher`, `replay-api` | Java | existing modules, loaded by the server; consumers of the API write Java; a second runtime library could clash with other plugins |
 | `replay-viewer` | TypeScript | runs in the browser |
 
 Kotlin 2.4 supports Java 26, the project's toolchain.
@@ -705,7 +668,7 @@ recorded again in the new format, with `diagnostics.json`.
 | 0 | This specification | `docs/17-diagnostics-spec` | epic |
 | 1 | [Format versioning](format-versioning.md) and recording diagnostics; reset of catalog and storage | `feat/17-format-versioning` | phase 0 |
 | 2 | [Replay analysis](#replay-analysis): `ReplayAnalyzer`, `report.json` | `feat/17-replay-analysis` | phase 1 |
-| 3 | Bundles; the new reference recording of #16 is published as a bundle | `feat/17-replay-bundles` | phase 1 |
+| 3 | Dropped: export and import of replays as bundles are not planned | – | – |
 | 4 | Playback metrics, stall monitor, flight recorder events | `feat/17-playback-metrics` | phase 1 |
 | 5 | Fixes of #16, measured with phases 2 and 4 | `fix/16-dense-playback` | phases 2 and 4 |
 | 6 | Dropped: the logo and theme live in the viewer (see [Styleguide](#styleguide)) | – | – |
@@ -713,7 +676,7 @@ recorded again in the new format, with `diagnostics.json`.
 | 7b | `/replay report`, encrypted report links (`FILE`, `BYTEBIN`), generated types, container image | `feat/17-report-links` | phases 2, 4 and 7a |
 | 7c | [Packet inspector](#packet-inspector): query and decoding | `feat/17-packet-inspector` | phase 7b |
 | 7d | Packet inspector: relay and command, then the view in the viewer, as two pull requests | `feat/17-inspector-relay`, `feat/17-inspector-view` | phase 7c |
-| 7e | Editing replay metadata from the viewer | `feat/17-viewer-editor` | phase 7b |
+| 7e | [Editing replay metadata](#editing-from-the-viewer) from the viewer, as three pull requests: shared session, editor on the server, editor view | `feat/17-remote-sessions`, `feat/17-metadata-editor`, `feat/17-editor-view` | phase 7d |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 
 The diagnostics module is one [epic](../CONTRIBUTING.md#epics): every

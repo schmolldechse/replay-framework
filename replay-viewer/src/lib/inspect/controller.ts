@@ -2,11 +2,12 @@
 // session and reconnecting. The packets themselves are the browser's matter.
 import type { InspectionOverview } from "../generated/inspector";
 import { type BrowseLimits, type BrowseState, PacketBrowser, type PacketSource } from "./browse";
-import { describeEnd, type InspectorEnd, InspectorError } from "./client";
+import { describeEnd, type SessionEnd, SessionError } from "../session/client";
+import { INSPECTOR } from "./client";
 
 /** What the page needs of a connection; InspectorClient is one. */
 export interface Inspector extends PacketSource {
-  readonly ended: Promise<InspectorEnd>;
+  readonly ended: Promise<SessionEnd>;
   overview(): Promise<InspectionOverview>;
   close(): void;
 }
@@ -14,7 +15,7 @@ export interface Inspector extends PacketSource {
 export interface InspectionState {
   phase: "connecting" | "open" | "ended";
   overview?: InspectionOverview;
-  end?: InspectorEnd;
+  end?: SessionEnd;
   /** Why it ended, in words. */
   message?: string;
 }
@@ -55,14 +56,14 @@ export class InspectionController {
       void client.ended.then((end) => {
         if (attempt !== this.#attempt) return;
         this.browser.stop();
-        this.#update({ phase: "ended", end, message: describeEnd(end) });
+        this.#update({ phase: "ended", end, message: describeEnd(end, INSPECTOR.noun) });
       });
       const first = overview.tracks.find((track) => track.segments > 0);
       if (!this.browser.state.filter && first) await this.browser.apply({ track: first.id, packetIds: [] });
     } catch (error) {
       if (attempt !== this.#attempt) return;
-      const end = error instanceof InspectorError ? (error.end ?? "PROTOCOL") : "PROTOCOL";
-      this.#update({ phase: "ended", end, message: error instanceof Error ? error.message : describeEnd(end) });
+      const end = error instanceof SessionError ? (error.end ?? "PROTOCOL") : "PROTOCOL";
+      this.#update({ phase: "ended", end, message: error instanceof Error ? error.message : describeEnd(end, INSPECTOR.noun) });
     }
   }
 

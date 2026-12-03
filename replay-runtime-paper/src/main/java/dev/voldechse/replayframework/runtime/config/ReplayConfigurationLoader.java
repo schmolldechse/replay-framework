@@ -58,14 +58,16 @@ public final class ReplayConfigurationLoader {
                     Files.readString(configFile, StandardCharsets.UTF_8));
             JsonObject rootObject = object(parsed, "root");
             rejectUnknown(rootObject, Set.of(
-                    "postgresql", "storage", "recording", "playback", "shutdown", "diagnostics"), "root");
+                    "postgresql", "storage", "recording", "playback", "shutdown", "diagnostics",
+                    "viewerUrl", "relay"), "root");
             return new ReplayRuntimeConfiguration(
                     parsePostgresql(requiredObject(rootObject, "postgresql", "root")),
                     parseStorage(requiredObject(rootObject, "storage", "root"), root),
                     parseRecording(requiredObject(rootObject, "recording", "root"), root),
                     parsePlayback(requiredObject(rootObject, "playback", "root"), root),
                     parseShutdown(rootObject),
-                    parseDiagnostics(optionalObject(rootObject, "diagnostics", "root").orElseGet(JsonObject::new)));
+                    parseDiagnostics(optionalObject(rootObject, "diagnostics", "root").orElseGet(JsonObject::new)),
+                    parseViewer(rootObject));
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof IllegalArgumentException argument) {
                 throw argument;
@@ -247,7 +249,7 @@ public final class ReplayConfigurationLoader {
     /** Publishing of diagnostics reports; the section and every value in it are optional. */
     private ReplayRuntimeConfiguration.DiagnosticsSettings parseDiagnostics(JsonObject object) {
         String path = "diagnostics";
-        rejectUnknown(object, Set.of("publisher", "viewerUrl", "bytebinUrl", "inspector"), path);
+        rejectUnknown(object, Set.of("publisher", "bytebinUrl", "inspector"), path);
         ReplayRuntimeConfiguration.ReportPublisherType publisher;
         try {
             publisher = ReplayRuntimeConfiguration.ReportPublisherType.valueOf(
@@ -255,23 +257,30 @@ public final class ReplayConfigurationLoader {
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("diagnostics.publisher must be one of FILE, BYTEBIN");
         }
-        String viewer = stringOrDefault(object, "viewerUrl", "", path);
         String bytebin = stringOrDefault(object, "bytebinUrl", "", path);
         JsonObject inspector = optionalObject(object, "inspector", path).orElseGet(JsonObject::new);
         String inspectorPath = path + ".inspector";
-        rejectUnknown(inspector, Set.of("enabled", "relayUrl", "relayToken", "idleTimeout"), inspectorPath);
-        String relay = stringOrDefault(inspector, "relayUrl", "", inspectorPath);
-        String token = stringOrDefault(inspector, "relayToken", "", inspectorPath);
+        rejectUnknown(inspector, Set.of("enabled", "idleTimeout"), inspectorPath);
         return new ReplayRuntimeConfiguration.DiagnosticsSettings(
                 publisher,
-                viewer.isEmpty() ? Optional.empty() : Optional.of(parseUri(viewer, path + ".viewerUrl")),
                 bytebin.isEmpty() ? Optional.empty() : Optional.of(parseUri(bytebin, path + ".bytebinUrl")),
                 new ReplayRuntimeConfiguration.InspectorSettings(
                         booleanOrDefault(inspector, "enabled", false, inspectorPath),
-                        relay.isEmpty() ? Optional.empty() : Optional.of(parseUri(relay, inspectorPath + ".relayUrl")),
-                        token.isEmpty() ? Optional.empty() : Optional.of(token),
                         durationOrDefault(inspector, "idleTimeout",
                                 ReplayRuntimeConfiguration.InspectorSettings.OFF.idleTimeout(), inspectorPath)));
+    }
+
+    /** {@code viewerUrl} and {@code relay}; both optional. */
+    private ReplayRuntimeConfiguration.ViewerSettings parseViewer(JsonObject root) {
+        String viewer = stringOrDefault(root, "viewerUrl", "", "root");
+        JsonObject relay = optionalObject(root, "relay", "root").orElseGet(JsonObject::new);
+        rejectUnknown(relay, Set.of("url", "token"), "relay");
+        String url = stringOrDefault(relay, "url", "", "relay");
+        String token = stringOrDefault(relay, "token", "", "relay");
+        return new ReplayRuntimeConfiguration.ViewerSettings(
+                viewer.isEmpty() ? Optional.empty() : Optional.of(parseUri(viewer, "viewerUrl")),
+                url.isEmpty() ? Optional.empty() : Optional.of(parseUri(url, "relay.url")),
+                token.isEmpty() ? Optional.empty() : Optional.of(token));
     }
 
     private ReplayRuntimeConfiguration.ShutdownSettings parseShutdown(JsonObject root) {
@@ -391,15 +400,18 @@ public final class ReplayConfigurationLoader {
 
         JsonObject reports = new JsonObject();
         reports.addProperty("publisher", "FILE");
-        reports.addProperty("viewerUrl", "");
         reports.addProperty("bytebinUrl", "");
         JsonObject inspector = new JsonObject();
         inspector.addProperty("enabled", false);
-        inspector.addProperty("relayUrl", "");
-        inspector.addProperty("relayToken", "");
         inspector.addProperty("idleTimeout", "PT30M");
         reports.add("inspector", inspector);
         root.add("diagnostics", reports);
+
+        root.addProperty("viewerUrl", "");
+        JsonObject relay = new JsonObject();
+        relay.addProperty("url", "");
+        relay.addProperty("token", "");
+        root.add("relay", relay);
         return root;
     }
 

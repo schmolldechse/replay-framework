@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.api.diagnostics.inspect.remote;
+package dev.voldechse.replayframework.api.remote;
 
 import java.util.Objects;
 
@@ -7,12 +7,11 @@ import java.util.Objects;
  *
  * @param reason why it ended
  * @param connections browser connections it accepted
- * @param packetsOpened packets whose contents it sent
  */
-public record RemoteInspectionEnd(Reason reason, int connections, int packetsOpened) {
+public record RemoteSessionEnd(Reason reason, int connections) {
 
     /** Validates the reason. */
-    public RemoteInspectionEnd {
+    public RemoteSessionEnd {
         Objects.requireNonNull(reason, "reason");
     }
 

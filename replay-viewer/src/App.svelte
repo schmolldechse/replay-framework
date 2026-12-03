@@ -3,7 +3,7 @@
   import KeyPrompt from "./components/KeyPrompt.svelte";
   import Logo from "./components/Logo.svelte";
   import { EnvelopeError, openEnvelope } from "./lib/envelope";
-  import { parseInspectorLink } from "./lib/inspect/link";
+  import { parseSessionLink } from "./lib/session/link";
   import { fetchReport, parseLink } from "./lib/link";
   import { LoadError, parse, readFile, type Loaded } from "./lib/load";
   import type { ReplayReport, SessionDump } from "./lib/model";
@@ -36,10 +36,10 @@
 
   // An inspector link opens a page of its own; the link stays in the address,
   // so that reloading connects again while the session lasts.
-  let inspection = $state.raw(parseInspectorLink(location.hash));
+  let inspection = $state.raw(parseSessionLink("i", location.hash));
 
   function followHash() {
-    const next = parseInspectorLink(location.hash);
+    const next = parseSessionLink("i", location.hash);
     if (next?.session !== inspection?.session || next?.key !== inspection?.key) inspection = next;
     if (next) return;
     if (parseLink(location.hash)) void followLink();

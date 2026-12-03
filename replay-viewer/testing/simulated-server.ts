@@ -1,21 +1,22 @@
-// The Minecraft server's side of an inspection, played by Bun: for the tests
-// of the viewer and for trying its page without a server.
+// The Minecraft server's side of a session, played by Bun: for the tests of
+// the viewer and for trying its pages without a server.
 import { fromBase64 } from "../src/lib/bytes";
-import type { InspectorRequest, InspectorResponse } from "../src/lib/generated/inspector";
-import { FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "../src/lib/inspect/channel";
+import { FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "../src/lib/session/channel";
 import { CLIENT_PREFIX_BYTES, HOST_PATH } from "../server/relay/wire";
 
-export interface SimulatedServerOptions {
+export interface SimulatedServerOptions<Request, Response> {
   /** Address of the relay, for example ws://127.0.0.1:8080 */
   relay: string;
   token: string;
+  /** Names the protocol of the session, as in its keys. */
+  purpose: string;
   /** Key of the link, 43 characters of base64url. */
   key: string;
   /** Answers a request; nothing leaves it unanswered. */
-  answer: (request: InspectorRequest) => InspectorResponse | undefined;
+  answer: (request: Request) => Response | undefined;
 }
 
-export async function simulateServer(options: SimulatedServerOptions) {
+export async function simulateServer<Request, Response>(options: SimulatedServerOptions<Request, Response>) {
   // Bun's WebSocket takes headers, which the browser's does not.
   const socket = new WebSocket(`${options.relay}${HOST_PATH}`,
     { headers: { Authorization: `Bearer ${options.token}` } } as unknown as string[]);
@@ -49,6 +50,7 @@ export async function simulateServer(options: SimulatedServerOptions) {
     if (!channel) {
       const serverSalt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
       channels.set(client, await SecureChannel.create({
+        purpose: options.purpose,
         key: fromBase64(options.key),
         session: await session,
         browserSalt: readSalt(frame, FrameType.hello),
@@ -56,7 +58,7 @@ export async function simulateServer(options: SimulatedServerOptions) {
       }, "server"));
       return send(client, saltFrame(FrameType.welcome, serverSalt));
     }
-    let request: InspectorRequest;
+    let request: Request;
     try {
       request = JSON.parse(await channel.open(frame));
     } catch {

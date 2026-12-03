@@ -123,8 +123,8 @@ class ReplayConfigurationLoaderTest {
 
         JsonObject reports = new JsonObject();
         reports.addProperty("publisher", "BYTEBIN");
-        reports.addProperty("viewerUrl", "https://viewer.example");
         root.add("diagnostics", reports);
+        root.addProperty("viewerUrl", "https://viewer.example");
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
 
@@ -139,26 +139,32 @@ class ReplayConfigurationLoaderTest {
                 loader.load(dataDirectory).diagnostics().publisher());
         assertFalse(loader.load(dataDirectory).diagnostics().inspector().enabled());
 
+        root.addProperty("viewerUrl", "");
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+        root.addProperty("viewerUrl", "https://viewer.example");
+
         JsonObject inspector = new JsonObject();
         inspector.addProperty("enabled", true);
+        inspector.addProperty("idleTimeout", "PT5M");
         reports.add("inspector", inspector);
-        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
-        assertTrue(loader.load(dataDirectory).diagnostics().inspector().enabled());
-
-        inspector.addProperty("relayToken", "short");
+        JsonObject relay = new JsonObject();
+        relay.addProperty("token", "short");
+        root.add("relay", relay);
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
 
-        inspector.addProperty("relayToken", "a-token-of-the-servers");
-        inspector.addProperty("relayUrl", "ws://viewer:8080");
-        inspector.addProperty("idleTimeout", "PT5M");
+        relay.addProperty("token", "a-token-of-the-servers");
+        relay.addProperty("url", "ws://viewer:8080");
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
-        ReplayRuntimeConfiguration.InspectorSettings relayed = loader.load(dataDirectory).diagnostics().inspector();
-        assertEquals(java.time.Duration.ofMinutes(5), relayed.idleTimeout());
-        assertFalse(relayed.toString().contains("a-token-of-the-servers"));
+        ReplayRuntimeConfiguration relayed = loader.load(dataDirectory);
+        assertTrue(relayed.diagnostics().inspector().enabled());
+        assertEquals(java.time.Duration.ofMinutes(5), relayed.diagnostics().inspector().idleTimeout());
+        assertEquals(java.net.URI.create("ws://viewer:8080"), relayed.viewer().relayUrl().orElseThrow());
+        assertFalse(relayed.viewer().toString().contains("a-token-of-the-servers"));
 
         reports.addProperty("publisher", "FILE");
-        reports.remove("viewerUrl");
+        root.remove("viewerUrl");
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
     }

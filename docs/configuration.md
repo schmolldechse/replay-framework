@@ -178,17 +178,33 @@ a segment load or a reload after eviction beyond its threshold is logged as
 a warning and raised as a `PlaybackDiagnostic` event. With `logOnClose`, a
 one-line summary of the session's measurements is logged when it closes.
 
+## Viewer and relay
+
+```json
+"viewerUrl": "",
+"relay": {
+  "url": "",
+  "token": ""
+}
+```
+
+Both are optional. They connect the server to a self-hosted
+[viewer](../replay-viewer/README.md).
+
+| Value | Meaning |
+|---|---|
+| `viewerUrl` | Address of the viewer as browsers reach it, `http` or `https` without credentials, query or fragment. Links in chat open it, and report files are shown with it. |
+| `relay.token` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, the server can open sessions for browsers. Keep it secret. |
+| `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+
 ## Diagnostics reports
 
 ```json
 "diagnostics": {
   "publisher": "FILE",
-  "viewerUrl": "",
   "bytebinUrl": "",
   "inspector": {
     "enabled": false,
-    "relayUrl": "",
-    "relayToken": "",
     "idleTimeout": "PT30M"
   }
 }
@@ -200,11 +216,8 @@ The section and every value in it are optional. It decides where
 | Value | Meaning |
 |---|---|
 | `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
-| `viewerUrl` | Address of the [viewer](../replay-viewer/README.md). Shown with report files; required for `BYTEBIN`, whose chat link opens it. |
-| `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`. The viewer has its own setting for the address browsers use. |
-| `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. |
-| `inspector.relayToken` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, `/replay inspect` opens replays for browsers. Keep it secret: it lets a server open sessions. |
-| `inspector.relayUrl` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+| `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`, as is [`viewerUrl`](#viewer-and-relay), which the chat link opens. The viewer has its own setting for the address browsers use. |
+| `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. `/replay inspect` also needs the [relay](#viewer-and-relay). |
 | `inspector.idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
 
 Addresses are `http` or `https`, without credentials, query or fragment.
