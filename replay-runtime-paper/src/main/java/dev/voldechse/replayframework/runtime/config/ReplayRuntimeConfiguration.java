@@ -17,6 +17,7 @@ public final class ReplayRuntimeConfiguration {
     private final PlaybackSettings playback;
     private final ShutdownSettings shutdown;
     private final DiagnosticsSettings diagnostics;
+    private final ViewerSettings viewer;
 
     /**
      * Compatibility constructor for callers created before shutdown timeout
@@ -47,12 +48,27 @@ public final class ReplayRuntimeConfiguration {
             PlaybackSettings playback,
             ShutdownSettings shutdown,
             DiagnosticsSettings diagnostics) {
+        this(postgresql, storage, recording, playback, shutdown, diagnostics, ViewerSettings.NONE);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics,
+            ViewerSettings viewer) {
+        this.viewer = Objects.requireNonNull(viewer, "viewer");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.postgresql = Objects.requireNonNull(postgresql, "postgresql");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.recording = Objects.requireNonNull(recording, "recording");
         this.playback = Objects.requireNonNull(playback, "playback");
         this.shutdown = Objects.requireNonNull(shutdown, "shutdown");
+        if (diagnostics.publisher() == ReportPublisherType.BYTEBIN && viewer.url().isEmpty()) {
+            throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs viewerUrl");
+        }
     }
 
     public PostgresSettings postgresql() {
@@ -79,6 +95,10 @@ public final class ReplayRuntimeConfiguration {
         return diagnostics;
     }
 
+    public ViewerSettings viewer() {
+        return viewer;
+    }
+
     @Override
     public String toString() {
         return "ReplayRuntimeConfiguration["
@@ -102,42 +122,25 @@ public final class ReplayRuntimeConfiguration {
      * Publishing of diagnostics reports.
      *
      * @param publisher where reports go
-     * @param viewerUrl address of the viewer; required for a store
      * @param bytebinUrl address of the bytebin store as this server reaches it
      * @param inspector who may look at packet contents
      */
     public record DiagnosticsSettings(
             ReportPublisherType publisher,
-            Optional<URI> viewerUrl,
             Optional<URI> bytebinUrl,
             InspectorSettings inspector) {
 
-        /** Report files only, without a viewer address. */
-        public static final DiagnosticsSettings FILES = new DiagnosticsSettings(
-                ReportPublisherType.FILE, Optional.empty(), Optional.empty(), InspectorSettings.OFF);
+        /** Report files only. */
+        public static final DiagnosticsSettings FILES =
+                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), InspectorSettings.OFF);
 
         public DiagnosticsSettings {
             Objects.requireNonNull(publisher, "publisher");
-            Objects.requireNonNull(viewerUrl, "viewerUrl");
             Objects.requireNonNull(bytebinUrl, "bytebinUrl");
             Objects.requireNonNull(inspector, "inspector");
-            if (inspector.relayToken().isPresent() && viewerUrl.isEmpty()) {
-                throw new IllegalArgumentException("diagnostics.inspector.relayToken needs diagnostics.viewerUrl");
-            }
-            viewerUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.viewerUrl"));
             bytebinUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.bytebinUrl"));
-            if (publisher == ReportPublisherType.BYTEBIN && (viewerUrl.isEmpty() || bytebinUrl.isEmpty())) {
-                throw new IllegalArgumentException(
-                        "diagnostics.publisher BYTEBIN needs diagnostics.viewerUrl and diagnostics.bytebinUrl");
-            }
-        }
-
-        private static void requireWebAddress(URI url, String path) {
-            boolean web = "https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme());
-            if (!web || url.getHost() == null || url.getUserInfo() != null
-                    || url.getQuery() != null || url.getFragment() != null) {
-                throw new IllegalArgumentException(
-                        path + " must be an http or https address without credentials, query or fragment");
+            if (publisher == ReportPublisherType.BYTEBIN && bytebinUrl.isEmpty()) {
+                throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs diagnostics.bytebinUrl");
             }
         }
     }
@@ -146,55 +149,79 @@ public final class ReplayRuntimeConfiguration {
      * The packet inspector.
      *
      * @param enabled whether packet contents may be inspected
-     * @param relayUrl address of the relay as this server reaches it; empty
-     *                 means the address of the viewer
-     * @param relayToken token of the relay; without it browsers cannot inspect
      * @param idleTimeout how long connected browsers may ask for nothing
      */
-    public record InspectorSettings(
-            boolean enabled,
-            Optional<URI> relayUrl,
-            Optional<String> relayToken,
-            Duration idleTimeout) {
+    public record InspectorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final InspectorSettings OFF = new InspectorSettings(false, Duration.ofMinutes(30));
+
+        public InspectorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("diagnostics.inspector.idleTimeout must be positive");
+            }
+        }
+    }
+
+    /**
+     * The viewer and its relay, which links and browser sessions need.
+     *
+     * @param url address of the viewer, as browsers reach it
+     * @param relayUrl address of the relay as this server reaches it; empty
+     *                 means the address of the viewer
+     * @param relayToken token of the relay; without it no browser session
+     *                   can be opened
+     */
+    public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<String> relayToken) {
 
         /** Fewest characters of a relay token, as the relay requires. */
         public static final int MIN_TOKEN_LENGTH = 16;
 
-        /** Switched off. */
-        public static final InspectorSettings OFF =
-                new InspectorSettings(false, Optional.empty(), Optional.empty(), Duration.ofMinutes(30));
+        /** No viewer. */
+        public static final ViewerSettings NONE =
+                new ViewerSettings(Optional.empty(), Optional.empty(), Optional.empty());
 
-        public InspectorSettings {
+        public ViewerSettings {
+            Objects.requireNonNull(url, "url");
             Objects.requireNonNull(relayUrl, "relayUrl");
             Objects.requireNonNull(relayToken, "relayToken");
-            Objects.requireNonNull(idleTimeout, "idleTimeout");
-            relayUrl.ifPresent(url -> {
-                String scheme = String.valueOf(url.getScheme()).toLowerCase(Locale.ROOT);
-                if (!Set.of("http", "https", "ws", "wss").contains(scheme) || url.getHost() == null
-                        || url.getUserInfo() != null || url.getQuery() != null || url.getFragment() != null) {
-                    throw new IllegalArgumentException("diagnostics.inspector.relayUrl must be an http, https, "
-                            + "ws or wss address without credentials, query or fragment");
+            url.ifPresent(address -> requireWebAddress(address, "viewerUrl"));
+            relayUrl.ifPresent(address -> {
+                String scheme = String.valueOf(address.getScheme()).toLowerCase(Locale.ROOT);
+                if (!Set.of("http", "https", "ws", "wss").contains(scheme) || address.getHost() == null
+                        || address.getUserInfo() != null || address.getQuery() != null
+                        || address.getFragment() != null) {
+                    throw new IllegalArgumentException("relay.url must be an http, https, ws or wss address "
+                            + "without credentials, query or fragment");
                 }
             });
             if (relayToken.isPresent() && relayToken.get().length() < MIN_TOKEN_LENGTH) {
                 throw new IllegalArgumentException(
-                        "diagnostics.inspector.relayToken needs at least " + MIN_TOKEN_LENGTH + " characters");
+                        "relay.token needs at least " + MIN_TOKEN_LENGTH + " characters");
             }
             if (relayUrl.isPresent() && relayToken.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "diagnostics.inspector.relayUrl needs diagnostics.inspector.relayToken");
+                throw new IllegalArgumentException("relay.url needs relay.token");
             }
-            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
-                throw new IllegalArgumentException("diagnostics.inspector.idleTimeout must be positive");
+            if (relayToken.isPresent() && url.isEmpty()) {
+                throw new IllegalArgumentException("relay.token needs viewerUrl");
             }
         }
 
         /** Leaves the token out. */
         @Override
         public String toString() {
-            return "InspectorSettings[enabled=" + enabled + ", relayUrl=" + relayUrl
-                    + ", relayToken=" + (relayToken.isPresent() ? "set" : "none")
-                    + ", idleTimeout=" + idleTimeout + "]";
+            return "ViewerSettings[url=" + url + ", relayUrl=" + relayUrl
+                    + ", relayToken=" + (relayToken.isPresent() ? "<set>" : "<unset>") + ']';
+        }
+    }
+
+    private static void requireWebAddress(URI url, String path) {
+        boolean web = "https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme());
+        if (!web || url.getHost() == null || url.getUserInfo() != null
+                || url.getQuery() != null || url.getFragment() != null) {
+            throw new IllegalArgumentException(
+                    path + " must be an http or https address without credentials, query or fragment");
         }
     }
 

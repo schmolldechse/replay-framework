@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.core.inspect.remote;
+package dev.voldechse.replayframework.core.remote;
 
 import java.time.Duration;
 import java.util.Objects;

@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.api.diagnostics.inspect.remote;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.remote.RemoteSessionListener;
 import java.util.concurrent.CompletionStage;
 
 /**
@@ -27,5 +28,5 @@ public interface RemoteInspectionService {
      * @param listener told about browsers; called off the server thread
      * @return the session; it ends by itself when nobody uses it
      */
-    CompletionStage<RemoteInspectionSession> start(ReplayId replayId, RemoteInspectionListener listener);
+    CompletionStage<RemoteInspectionSession> start(ReplayId replayId, RemoteSessionListener listener);
 }

@@ -30,7 +30,7 @@ starts the viewer on `127.0.0.1:8080` and a
 both behind a reverse proxy with https: browsers decrypt reports only on
 https and `localhost`. Set `BYTEBIN_PUBLIC_URL` to the address of the store
 as browsers reach it, and configure the Minecraft server under
-[diagnostics reports](../docs/configuration.md#diagnostics-reports). Pin the
+[diagnostics](../docs/configuration.md#diagnostics-reports). Pin the
 images to versions you have tested.
 
 At the reverse proxy of the store, block `/metrics` and `/admin`: bytebin
@@ -40,7 +40,8 @@ route. The server uploads with `POST /post`, the viewer fetches `GET /<id>`.
 ### Relay of the packet inspector
 
 Set `RELAY_TOKEN` to a random secret of at least 16 characters, and the same
-value as `diagnostics.inspector.relayToken` on the Minecraft servers. The
+value as [`relay.token`](../docs/configuration.md#viewer-and-relay) on the
+Minecraft servers, next to `viewerUrl`. The
 viewer's server then relays between them and browsers under `/relay/`; the
 reverse proxy has to pass WebSockets there. What passes is encrypted with a
 key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). See
@@ -83,9 +84,10 @@ week, so a compromised release has time to be noticed and pulled.
 | `src/lib/model.ts` | the document types the views use |
 | `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
 | `src/lib/envelope.ts`, `src/lib/link.ts` | decrypt reports and follow report links |
-| `src/lib/inspect/` | the browser's side of the packet inspector: link, encryption, client, and the logic of the view |
+| `src/lib/session/` | the browser's side of a session over the relay: link, encryption and client, whatever its protocol |
+| `src/lib/inspect/` | the packet inspector's protocol and the logic of its view |
 | `src/components/inspect/` | filter, packet list, packet detail, field tree and bytes of the inspector |
-| `testing/` | the simulated server of the inspector's tests and of `bun run demo` |
+| `testing/` | the simulated server of the session and inspector tests and of `bun run demo` |
 | `server/` | the web server of the container |
 | `server/relay/` | the relay: sessions and forwarding, and their binding to Bun |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |

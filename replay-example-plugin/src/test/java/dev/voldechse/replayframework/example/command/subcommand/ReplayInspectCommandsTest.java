@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionEnd;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +42,7 @@ class ReplayInspectCommandsTest {
         assertEquals("inspection=started replay=" + REPLAY.value(), ReplayInspectCommands.startedEntry(REPLAY));
         assertEquals("inspection=ended replay=" + REPLAY.value() + " reason=browsers_gone connections=2 packets=7",
                 ReplayInspectCommands.endedEntry(REPLAY,
-                        new RemoteInspectionEnd(RemoteInspectionEnd.Reason.BROWSERS_GONE, 2, 7)));
+                        new RemoteSessionEnd(RemoteSessionEnd.Reason.BROWSERS_GONE, 2), 7));
     }
 
     private static List<ClickEvent> clicks(Component component) {

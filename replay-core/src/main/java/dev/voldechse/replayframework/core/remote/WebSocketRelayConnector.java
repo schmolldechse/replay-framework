@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.core.inspect.remote;
+package dev.voldechse.replayframework.core.remote;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -103,7 +103,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
         if (cause instanceof WebSocketHandshakeException refused) {
             int status = refused.getResponse().statusCode();
             return new IOException(status == 401
-                    ? "the relay refused the token (diagnostics.inspector.relayToken)"
+                    ? "the relay refused the token (relay.token)"
                     : "the relay answered with status " + status + "; is the relay switched on?", refused);
         }
         return new IOException("the relay cannot be reached", cause);

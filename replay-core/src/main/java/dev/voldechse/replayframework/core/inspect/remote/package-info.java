@@ -1,7 +1,6 @@
 /**
- * Inspections read by browsers through a relay, in layers: the
- * {@link dev.voldechse.replayframework.core.inspect.remote.RelayConnector
- * transport}, the encrypted channel to each browser, the messages and the
- * session with its lifetime.
+ * Inspections read by browsers: the protocol of the inspector, spoken in a
+ * {@link dev.voldechse.replayframework.core.remote.RelaySessions relay
+ * session}.
  */
 package dev.voldechse.replayframework.core.inspect.remote;

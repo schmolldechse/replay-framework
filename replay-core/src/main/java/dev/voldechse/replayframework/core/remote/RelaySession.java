@@ -1,10 +1,9 @@
-package dev.voldechse.replayframework.core.inspect.remote;
+package dev.voldechse.replayframework.core.remote;
 
-import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
-import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionEnd;
-import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionListener;
-import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionSession;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.remote.RemoteSession;
+import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
+import dev.voldechse.replayframework.api.remote.RemoteSessionListener;
 import java.io.IOException;
 import java.net.URI;
 import java.security.SecureRandom;
@@ -21,41 +20,38 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
- * One inspection read by browsers: the handshake with each, their requests
+ * One session that browsers join: the handshake with each, their requests
  * and the end of the session. A browser counts only once it has sent a
  * message that opens with the key; before that it neither is announced nor
  * keeps the session alive.
  */
-final class RelayInspectionSession implements RemoteInspectionSession, RelayConnector.Events {
+final class RelaySession implements RemoteSession, RelayConnector.Events {
 
     /** Most requests of one browser answered at a time. */
     static final int MAX_PENDING = 16;
 
-    private static final System.Logger LOGGER = System.getLogger(RelayInspectionSession.class.getName());
+    private static final System.Logger LOGGER = System.getLogger(RelaySession.class.getName());
     private static final int MAX_REQUEST_BYTES = 256 * 1024;
     private static final int MAX_FRAME_BYTES = 4 * 1024 * 1024;
 
     private final ReplayId replayId;
-    private final PacketInspection inspection;
-    private final RemoteInspectionListener listener;
+    private final SessionProtocol protocol;
+    private final RemoteSessionListener listener;
     private final LifetimePolicy lifetime;
     private final ScheduledExecutorService timer;
     private final Executor callbacks;
-    private final Consumer<RelayInspectionSession> released;
+    private final Consumer<RelaySession> released;
     private final SecureRandom random = new SecureRandom();
     private final byte[] key = new byte[SecureChannel.KEY_BYTES];
     private final Map<Integer, Browser> browsers = new HashMap<>();
-    private final CompletableFuture<RemoteInspectionEnd> ended = new CompletableFuture<>();
+    private final CompletableFuture<RemoteSessionEnd> ended = new CompletableFuture<>();
     private RelayConnector.Connection connection;
     private URI link;
     private ScheduledFuture<?> expiry;
     private int generation;
     private int connections;
-    private int packetsOpened;
     private boolean over;
 
     private static final class Browser {
@@ -64,16 +60,16 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
         private int pending;
     }
 
-    RelayInspectionSession(
+    RelaySession(
             ReplayId replayId,
-            PacketInspection inspection,
-            RemoteInspectionListener listener,
+            SessionProtocol protocol,
+            RemoteSessionListener listener,
             LifetimePolicy lifetime,
             ScheduledExecutorService timer,
             Executor callbacks,
-            Consumer<RelayInspectionSession> released) {
+            Consumer<RelaySession> released) {
         this.replayId = Objects.requireNonNull(replayId, "replayId");
-        this.inspection = Objects.requireNonNull(inspection, "inspection");
+        this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.listener = Objects.requireNonNull(listener, "listener");
         this.lifetime = Objects.requireNonNull(lifetime, "lifetime");
         this.timer = Objects.requireNonNull(timer, "timer");
@@ -86,7 +82,7 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
     synchronized void attach(RelayConnector.Connection opened, URI viewer) {
         this.connection = Objects.requireNonNull(opened, "connection");
         String base = viewer.toString();
-        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + "#/i/" + opened.session()
+        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + "#/" + protocol.route() + "/" + opened.session()
                 + "?k=" + Base64.getUrlEncoder().withoutPadding().encodeToString(key));
         arm();
     }
@@ -102,13 +98,13 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
     }
 
     @Override
-    public CompletionStage<RemoteInspectionEnd> ended() {
+    public CompletionStage<RemoteSessionEnd> ended() {
         return ended.minimalCompletionStage();
     }
 
     @Override
     public void close() {
-        end(RemoteInspectionEnd.Reason.STOPPED);
+        end(RemoteSessionEnd.Reason.STOPPED);
     }
 
     @Override
@@ -129,7 +125,7 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
                 greet(number, browser, SecureChannel.readSalt(frame, SecureChannel.HELLO));
                 return;
             }
-            InspectorProtocol.Request request = InspectorProtocol.read(browser.channel.open(frame));
+            SessionMessages.Incoming request = SessionMessages.read(browser.channel.open(frame), protocol);
             boolean first = !browser.proven;
             if (first) {
                 browser.proven = true;
@@ -142,7 +138,7 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
             }
             answer(number, browser, request);
         } catch (IOException exception) {
-            LOGGER.log(System.Logger.Level.DEBUG, "closing a browser of an inspection: " + exception.getMessage());
+            LOGGER.log(System.Logger.Level.DEBUG, "closing a browser of a session: " + exception.getMessage());
             connection.disconnect(number);
             forget(number);
         }
@@ -155,74 +151,57 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
 
     @Override
     public void lost() {
-        end(RemoteInspectionEnd.Reason.RELAY_LOST);
+        end(RemoteSessionEnd.Reason.RELAY_LOST);
     }
 
     /** Ends the session once; later calls change nothing. */
-    synchronized void end(RemoteInspectionEnd.Reason reason) {
+    synchronized void end(RemoteSessionEnd.Reason reason) {
         if (over) {
             return;
         }
         over = true;
         disarm();
-        if (reason != RemoteInspectionEnd.Reason.RELAY_LOST) {
+        if (reason != RemoteSessionEnd.Reason.RELAY_LOST) {
             browsers.forEach((number, browser) -> {
                 if (browser.proven) {
-                    send(number, browser, InspectorProtocol.ended(reason.name()));
+                    send(number, browser, SessionMessages.ended(reason.name()));
                 }
             });
         }
         browsers.clear();
-        RemoteInspectionEnd result = new RemoteInspectionEnd(reason, connections, packetsOpened);
+        RemoteSessionEnd result = new RemoteSessionEnd(reason, connections);
         CompletionStage<Void> leaving = connection == null
                 ? CompletableFuture.completedFuture(null)
                 : connection.close();
-        inspection.close();
+        protocol.close();
         released.accept(this);
         leaving.whenComplete((left, failure) -> ended.complete(result));
     }
 
     @Override
     public String toString() {
-        return "RemoteInspectionSession[" + replayId.value() + "]";
+        return "RemoteSession[" + protocol.purpose() + ", " + replayId.value() + "]";
     }
 
     private void greet(int number, Browser browser, byte[] browserSalt) {
         byte[] serverSalt = new byte[SecureChannel.SALT_BYTES];
         random.nextBytes(serverSalt);
         browser.channel = SecureChannel.create(
-                key, connection.session(), browserSalt, serverSalt, SecureChannel.Role.SERVER, MAX_REQUEST_BYTES);
+                protocol.purpose(), key, connection.session(), browserSalt, serverSalt,
+                SecureChannel.Role.SERVER, MAX_REQUEST_BYTES);
         connection.send(number, SecureChannel.saltFrame(SecureChannel.WELCOME, serverSalt));
     }
 
-    private void answer(int number, Browser browser, InspectorProtocol.Request request) {
-        switch (request) {
-            case InspectorProtocol.Request.Overview overview ->
-                    send(number, browser, InspectorProtocol.overview(overview.request(), inspection.overview()));
-            case InspectorProtocol.Request.Packets packets -> await(number, browser, packets.request(),
-                    () -> inspection.packets(packets.query()),
-                    page -> InspectorProtocol.page(packets.request(), page), false);
-            case InspectorProtocol.Request.Packet packet -> await(number, browser, packet.request(),
-                    () -> inspection.packet(packet.ref()),
-                    detail -> InspectorProtocol.detail(packet.request(), detail), true);
-        }
-    }
-
-    private <T> void await(
-            int number,
-            Browser browser,
-            long request,
-            Supplier<CompletionStage<T>> query,
-            Function<T, String> message,
-            boolean opensPacket) {
+    private void answer(int number, Browser browser, SessionMessages.Incoming incoming) {
+        long request = incoming.request();
         browser.pending++;
-        CompletionStage<T> answer;
+        CompletionStage<SessionProtocol.Reply> answer;
         try {
-            answer = query.get();
+            answer = incoming.query().run();
         } catch (RuntimeException failure) {
             answer = CompletableFuture.failedFuture(failure);
         }
-        answer.whenComplete((value, failure) -> {
+        answer.whenComplete((reply, failure) -> {
             synchronized (this) {
                 browser.pending--;
                 // The browser may have gone while its answer was read.
@@ -230,15 +209,11 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
                     return;
                 }
                 if (failure != null) {
-                    send(number, browser, InspectorProtocol.error(request, describe(failure)));
-                    return;
-                }
-                if (send(number, browser, message.apply(value))) {
-                    if (opensPacket) {
-                        packetsOpened++;
-                    }
+                    send(number, browser, SessionMessages.error(request, describe(failure)));
+                } else if (send(number, browser, SessionMessages.reply(request, reply))) {
+                    reply.delivered().run();
                 } else {
-                    send(number, browser, InspectorProtocol.error(request, "the answer is too large to send"));
+                    send(number, browser, SessionMessages.error(request, "the answer is too large to send"));
                 }
             }
         });
@@ -253,7 +228,7 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
                 .orElse(false);
     }
 
-    /** Only what the inspection says about a query reaches the browser; the rest goes to the log. */
+    /** Only what the protocol says about a request reaches the browser; the rest goes to the log. */
     private String describe(Throwable failure) {
         Throwable cause = failure instanceof CompletionException && failure.getCause() != null
                 ? failure.getCause()
@@ -261,8 +236,8 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
         if (cause instanceof IllegalArgumentException || cause instanceof IllegalStateException) {
             return String.valueOf(cause.getMessage());
         }
-        LOGGER.log(System.Logger.Level.WARNING, "an inspection query failed: " + replayId.value(), cause);
-        return "the packets cannot be read; see the server log";
+        LOGGER.log(System.Logger.Level.WARNING, "a request of " + this + " failed", cause);
+        return protocol.failureMessage();
     }
 
     private void forget(int number) {
@@ -281,7 +256,7 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
             try {
                 listener.browserConnected(connected);
             } catch (RuntimeException failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "an inspection listener failed", failure);
+                LOGGER.log(System.Logger.Level.WARNING, "a session listener failed", failure);
             }
         });
     }
@@ -292,23 +267,23 @@ final class RelayInspectionSession implements RemoteInspectionSession, RelayConn
         if (over) {
             return;
         }
-        RemoteInspectionEnd.Reason reason;
+        RemoteSessionEnd.Reason reason;
         Duration delay;
         if (proven() > 0) {
-            reason = RemoteInspectionEnd.Reason.IDLE;
+            reason = RemoteSessionEnd.Reason.IDLE;
             delay = lifetime.idleTimeout();
         } else if (connections == 0) {
-            reason = RemoteInspectionEnd.Reason.NO_BROWSER;
+            reason = RemoteSessionEnd.Reason.NO_BROWSER;
             delay = lifetime.connectTimeout();
         } else {
-            reason = RemoteInspectionEnd.Reason.BROWSERS_GONE;
+            reason = RemoteSessionEnd.Reason.BROWSERS_GONE;
             delay = lifetime.reconnectGrace();
         }
         int armed = generation;
         expiry = timer.schedule(() -> expire(armed, reason), delay.toMillis(), TimeUnit.MILLISECONDS);
     }
 
-    private synchronized void expire(int armed, RemoteInspectionEnd.Reason reason) {
+    private synchronized void expire(int armed, RemoteSessionEnd.Reason reason) {
         if (armed == generation) {
             end(reason);
         }

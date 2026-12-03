@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { detail, overview, page, RARE_SEGMENT } from "../../../testing/sample-inspection";
 import { PacketBrowser, type PacketSource } from "./browse";
-import { type InspectorEnd, InspectorError } from "./client";
+import { type SessionEnd, SessionError } from "../session/client";
 import { type Inspector, InspectionController } from "./controller";
 import { hexDump, search } from "./fields";
 import { parsePosition, precise } from "./time";
@@ -96,14 +96,14 @@ describe("packet browser", () => {
 
 describe("inspection controller", () => {
   function connection() {
-    let end: (reason: InspectorEnd) => void;
+    let end: (reason: SessionEnd) => void;
     const inspector: Inspector = {
       ...source,
       ended: new Promise((resolve) => (end = resolve)),
       overview: async () => overview,
       close: () => end("CLOSED"),
     };
-    return { inspector, end: (reason: InspectorEnd) => end(reason) };
+    return { inspector, end: (reason: SessionEnd) => end(reason) };
   }
 
   test("opens with the first track that has packets and keeps them after the end", async () => {
@@ -128,7 +128,7 @@ describe("inspection controller", () => {
 
   test("says why it could not connect", async () => {
     const controller = new InspectionController(async () => {
-      throw new InspectorError("There is no such inspection.", "UNKNOWN_SESSION");
+      throw new SessionError("There is no such inspection.", "UNKNOWN_SESSION");
     });
     await controller.connect();
     expect(controller.state).toMatchObject({ phase: "ended", end: "UNKNOWN_SESSION", message: "There is no such inspection." });

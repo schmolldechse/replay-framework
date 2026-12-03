@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.core.inspect.remote;
+package dev.voldechse.replayframework.core.remote;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -38,21 +38,32 @@ import javax.crypto.spec.SecretKeySpec;
  * direction and is not sent, so a dropped, repeated or reordered message
  * fails to open. An instance is not thread safe.</p>
  */
-final class SecureChannel {
+public final class SecureChannel {
 
-    static final byte VERSION = 1;
-    static final byte HELLO = 1;
-    static final byte WELCOME = 2;
-    static final byte SEALED = 3;
-    static final int KEY_BYTES = 32;
-    static final int SALT_BYTES = 16;
+    /** Protocol version every frame starts with. */
+    public static final byte VERSION = 1;
+    /** Frame type of the browser's salt. */
+    public static final byte HELLO = 1;
+    /** Frame type of the server's salt. */
+    public static final byte WELCOME = 2;
+    /** Frame type of an encrypted message. */
+    public static final byte SEALED = 3;
+    /** Length of the key of a link. */
+    public static final int KEY_BYTES = 32;
+    /** Length of a salt. */
+    public static final int SALT_BYTES = 16;
 
     private static final byte[] HEADER = {VERSION, SEALED};
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BITS = 128;
 
     /** The side of a channel. */
-    enum Role { BROWSER, SERVER }
+    public enum Role {
+        /** The viewer. */
+        BROWSER,
+        /** This server. */
+        SERVER
+    }
 
     private final SecretKey sendKey;
     private final SecretKey receiveKey;
@@ -69,6 +80,7 @@ final class SecureChannel {
     /**
      * Derives the keys of one connection.
      *
+     * @param purpose names the protocol spoken, so that its keys fit no other
      * @param key the key of the link
      * @param session the session at the relay
      * @param browserSalt salt of the hello frame
@@ -77,25 +89,47 @@ final class SecureChannel {
      * @param maxMessageBytes most bytes of a received message
      * @return the channel
      */
-    static SecureChannel create(
-            byte[] key, String session, byte[] browserSalt, byte[] serverSalt, Role role, int maxMessageBytes) {
+    public static SecureChannel create(
+            String purpose,
+            byte[] key,
+            String session,
+            byte[] browserSalt,
+            byte[] serverSalt,
+            Role role,
+            int maxMessageBytes) {
+        Objects.requireNonNull(purpose, "purpose");
         Objects.requireNonNull(session, "session");
         if (key.length != KEY_BYTES || browserSalt.length != SALT_BYTES || serverSalt.length != SALT_BYTES) {
             throw new IllegalArgumentException("a key or salt has the wrong length");
         }
         byte[] salt = ByteBuffer.allocate(2 * SALT_BYTES).put(browserSalt).put(serverSalt).array();
-        SecretKey toServer = derive(key, salt, session, "to-server");
-        SecretKey toBrowser = derive(key, salt, session, "to-browser");
+        SecretKey toServer = derive(key, salt, purpose, session, "to-server");
+        SecretKey toBrowser = derive(key, salt, purpose, session, "to-browser");
         return role == Role.SERVER
                 ? new SecureChannel(toBrowser, toServer, maxMessageBytes)
                 : new SecureChannel(toServer, toBrowser, maxMessageBytes);
     }
 
-    static byte[] saltFrame(byte type, byte[] salt) {
+    /**
+     * Writes a handshake frame.
+     *
+     * @param type {@link #HELLO} or {@link #WELCOME}
+     * @param salt the salt of the sender
+     * @return the frame
+     */
+    public static byte[] saltFrame(byte type, byte[] salt) {
         return ByteBuffer.allocate(2 + salt.length).put(VERSION).put(type).put(salt).array();
     }
 
-    static byte[] readSalt(byte[] frame, byte type) throws IOException {
+    /**
+     * Reads a handshake frame.
+     *
+     * @param frame the frame
+     * @param type the expected type
+     * @return the salt of the sender
+     * @throws IOException when the frame is none of this type and version
+     */
+    public static byte[] readSalt(byte[] frame, byte type) throws IOException {
         checkHeader(frame, type);
         if (frame.length != 2 + SALT_BYTES) {
             throw new IOException("the handshake has the wrong length");
@@ -111,7 +145,7 @@ final class SecureChannel {
      * @return the frame, to be sent in the order of the calls; empty, and
      *         nothing counted, when it would be larger
      */
-    Optional<byte[]> seal(String message, int maxFrameBytes) {
+    public Optional<byte[]> seal(String message, int maxFrameBytes) {
         byte[] compressed = gzip(message.getBytes(StandardCharsets.UTF_8));
         if (HEADER.length + compressed.length + TAG_BITS / 8 > maxFrameBytes) {
             return Optional.empty();
@@ -135,7 +169,7 @@ final class SecureChannel {
      * @throws IOException when the frame is not the next message of the other
      *                     side, or the message is too large
      */
-    String open(byte[] frame) throws IOException {
+    public String open(byte[] frame) throws IOException {
         checkHeader(frame, SEALED);
         byte[] compressed;
         try {
@@ -155,12 +189,12 @@ final class SecureChannel {
 
     private static void checkHeader(byte[] frame, byte type) throws IOException {
         if (frame.length < 2 || frame[0] != VERSION || frame[1] != type) {
-            throw new IOException("not the expected frame of inspector version " + VERSION);
+            throw new IOException("not the expected frame of protocol version " + VERSION);
         }
     }
 
-    private static SecretKey derive(byte[] key, byte[] salt, String session, String direction) {
-        byte[] info = ("replay-inspect/" + VERSION + "|" + session + "|" + direction)
+    private static SecretKey derive(byte[] key, byte[] salt, String purpose, String session, String direction) {
+        byte[] info = ("replay-" + purpose + "/" + VERSION + "|" + session + "|" + direction)
                 .getBytes(StandardCharsets.UTF_8);
         try {
             byte[] derived = KDF.getInstance("HKDF-SHA256").deriveData(HKDFParameterSpec.ofExtract()

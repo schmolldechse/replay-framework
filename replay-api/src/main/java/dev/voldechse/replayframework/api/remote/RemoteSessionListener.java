@@ -1,8 +1,8 @@
-package dev.voldechse.replayframework.api.diagnostics.inspect.remote;
+package dev.voldechse.replayframework.api.remote;
 
 /** Told about the browsers of a session. */
 @FunctionalInterface
-public interface RemoteInspectionListener {
+public interface RemoteSessionListener {
 
     /**
      * A browser has connected with the key of the link.

@@ -8,9 +8,9 @@
   import type { BrowseState } from "../lib/inspect/browse";
   import { InspectorClient } from "../lib/inspect/client";
   import { InspectionController, type InspectionState } from "../lib/inspect/controller";
-  import { type InspectorLink, relayUrl } from "../lib/inspect/link";
+  import { relayUrl, type SessionLink } from "../lib/session/link";
 
-  let { link }: { link: InspectorLink } = $props();
+  let { link }: { link: SessionLink } = $props();
 
   let inspection = $state.raw<InspectionState>({ phase: "connecting" });
   let browse = $state.raw<BrowseState>({ rows: [], status: "idle", detailLoading: false });
