@@ -36,6 +36,16 @@ At the reverse proxy of the store, block `/metrics` and `/admin`: bytebin
 serves its metrics without authentication, and the reports need neither
 route. The server uploads with `POST /post`, the viewer fetches `GET /<id>`.
 
+### Relay of the packet inspector
+
+Set `RELAY_TOKEN` to a random secret of at least 16 characters, and the same
+value as `diagnostics.inspector.relayToken` on the Minecraft servers. The
+viewer's server then relays between them and browsers under `/relay/`; the
+reverse proxy has to pass WebSockets there. What passes is encrypted with a
+key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). The
+page that shows an inspection follows; see the
+[specification](../docs/diagnostics.md#packet-inspector).
+
 Without containers, `bun run build` writes a static site to `dist/` for any
 web server; add a `viewer-config.json` next to it:
 
@@ -63,11 +73,13 @@ week, so a compromised release has time to be noticed and pulled.
 
 | Path | Content |
 |---|---|
-| `src/lib/generated/` | types and checks generated from the schemas in `replay-analysis`; do not edit |
+| `src/lib/generated/` | types and checks generated from the server's schemas; do not edit |
 | `src/lib/model.ts` | the document types the views use |
 | `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
 | `src/lib/envelope.ts`, `src/lib/link.ts` | decrypt reports and follow report links |
+| `src/lib/inspect/` | the browser's side of the packet inspector: link, encryption, client |
 | `server/` | the web server of the container |
+| `server/relay/` | the relay: sessions and forwarding, and their binding to Bun |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
 | `src/lib/format.ts` | durations, sizes and counts |
 | `src/components/` | logo, card, stat tile, sortable table, legend, status, drop zone |
@@ -81,8 +93,8 @@ failure) always shows its icon and a label.
 ## When a document changes
 
 Change the Java record and the schema in
-`replay-analysis/src/main/resources/schema/`; the Java tests fail until both
-agree. Then run `bun run generate` and use the new field. A change that
+`resources/schema/` of its module (`replay-analysis` for reports,
+`replay-core` for the inspector); the Java tests fail until both agree. Then run `bun run generate` and use the new field. A change that
 breaks readers raises the document's `schema`; `SUPPORTED_SCHEMA` in
 `src/lib/load.ts` moves with it once the viewer reads the new version.
 Regenerate `src/fixtures/report.json` from a real replay when the report

@@ -10,6 +10,9 @@ import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.report.BytebinReportStore;
 import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
+import dev.voldechse.replayframework.core.inspect.remote.DefaultRemoteInspectionService;
+import dev.voldechse.replayframework.core.inspect.remote.LifetimePolicy;
+import dev.voldechse.replayframework.core.inspect.remote.WebSocketRelayConnector;
 import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
 import dev.voldechse.replayframework.core.report.ReportPublisher;
 import dev.voldechse.replayframework.core.report.ReportStore;
@@ -41,6 +44,7 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.runtime.PaperObserverPlacementService;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
@@ -196,6 +200,12 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         settings.viewerUrl().orElseThrow(),
                         new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
                 : Optional.empty();
+        DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
+                settings.inspector().enabled(),
+                reader,
+                adapter,
+                configuration.playback().workDirectory().resolve("inspections"),
+                runtimeExecutor);
         diagnosticsService = new DefaultReplayDiagnosticsService(
                 new ReplayReportBuilder(
                         reader,
@@ -211,13 +221,25 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         settings.viewerUrl(),
                         runtimeExecutor,
                         clock),
-                new DefaultPacketInspectionService(
-                        settings.inspectorEnabled(),
-                        reader,
-                        adapter,
-                        configuration.playback().workDirectory().resolve("inspections"),
-                        runtimeExecutor));
+                inspection,
+                new DefaultRemoteInspectionService(inspection, remoteAccess(settings), runtimeExecutor));
         return diagnosticsService;
+    }
+
+    /** The relay, when the inspector is on and a relay token is configured. */
+    private static Optional<DefaultRemoteInspectionService.Access> remoteAccess(
+            ReplayRuntimeConfiguration.DiagnosticsSettings settings) {
+        ReplayRuntimeConfiguration.InspectorSettings inspector = settings.inspector();
+        if (!inspector.enabled()) {
+            return Optional.empty();
+        }
+        return inspector.relayToken().map(token -> {
+            URI viewer = settings.viewerUrl().orElseThrow();
+            return new DefaultRemoteInspectionService.Access(
+                    new WebSocketRelayConnector(inspector.relayUrl().orElse(viewer), token),
+                    viewer,
+                    LifetimePolicy.withIdleTimeout(inspector.idleTimeout()));
+        });
     }
 
     @Provides

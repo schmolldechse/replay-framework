@@ -258,12 +258,20 @@ public final class ReplayConfigurationLoader {
         String viewer = stringOrDefault(object, "viewerUrl", "", path);
         String bytebin = stringOrDefault(object, "bytebinUrl", "", path);
         JsonObject inspector = optionalObject(object, "inspector", path).orElseGet(JsonObject::new);
-        rejectUnknown(inspector, Set.of("enabled"), path + ".inspector");
+        String inspectorPath = path + ".inspector";
+        rejectUnknown(inspector, Set.of("enabled", "relayUrl", "relayToken", "idleTimeout"), inspectorPath);
+        String relay = stringOrDefault(inspector, "relayUrl", "", inspectorPath);
+        String token = stringOrDefault(inspector, "relayToken", "", inspectorPath);
         return new ReplayRuntimeConfiguration.DiagnosticsSettings(
                 publisher,
                 viewer.isEmpty() ? Optional.empty() : Optional.of(parseUri(viewer, path + ".viewerUrl")),
                 bytebin.isEmpty() ? Optional.empty() : Optional.of(parseUri(bytebin, path + ".bytebinUrl")),
-                booleanOrDefault(inspector, "enabled", false, path + ".inspector"));
+                new ReplayRuntimeConfiguration.InspectorSettings(
+                        booleanOrDefault(inspector, "enabled", false, inspectorPath),
+                        relay.isEmpty() ? Optional.empty() : Optional.of(parseUri(relay, inspectorPath + ".relayUrl")),
+                        token.isEmpty() ? Optional.empty() : Optional.of(token),
+                        durationOrDefault(inspector, "idleTimeout",
+                                ReplayRuntimeConfiguration.InspectorSettings.OFF.idleTimeout(), inspectorPath)));
     }
 
     private ReplayRuntimeConfiguration.ShutdownSettings parseShutdown(JsonObject root) {
@@ -387,6 +395,9 @@ public final class ReplayConfigurationLoader {
         reports.addProperty("bytebinUrl", "");
         JsonObject inspector = new JsonObject();
         inspector.addProperty("enabled", false);
+        inspector.addProperty("relayUrl", "");
+        inspector.addProperty("relayToken", "");
+        inspector.addProperty("idleTimeout", "PT30M");
         reports.add("inspector", inspector);
         root.add("diagnostics", reports);
         return root;

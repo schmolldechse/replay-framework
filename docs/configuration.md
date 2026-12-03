@@ -186,7 +186,10 @@ one-line summary of the session's measurements is logged when it closes.
   "viewerUrl": "",
   "bytebinUrl": "",
   "inspector": {
-    "enabled": false
+    "enabled": false,
+    "relayUrl": "",
+    "relayToken": "",
+    "idleTimeout": "PT30M"
   }
 }
 ```
@@ -200,6 +203,9 @@ The section and every value in it are optional. It decides where
 | `viewerUrl` | Address of the [viewer](../replay-viewer/README.md). Shown with report files; required for `BYTEBIN`, whose chat link opens it. |
 | `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`. The viewer has its own setting for the address browsers use. |
 | `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. |
+| `inspector.relayToken` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, `/replay inspect` opens replays for browsers. Keep it secret: it lets a server open sessions. |
+| `inspector.relayUrl` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+| `inspector.idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
 
 Addresses are `http` or `https`, without credentials, query or fragment.
 Report files are never deleted by the framework.

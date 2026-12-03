@@ -3,9 +3,11 @@ package dev.voldechse.replayframework.core.report;
 import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
+import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionService;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
+import dev.voldechse.replayframework.core.inspect.remote.DefaultRemoteInspectionService;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
@@ -16,6 +18,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     private final SessionReportCodec sessions;
     private final ReportPublisher publisher;
     private final DefaultPacketInspectionService inspection;
+    private final DefaultRemoteInspectionService remote;
 
     /**
      * Creates the service.
@@ -24,16 +27,19 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param sessions captures sessions
      * @param publisher publishes reports
      * @param inspection opens replays for packet inspection
+     * @param remote opens inspections for browsers
      */
     public DefaultReplayDiagnosticsService(
             ReplayReportBuilder replays,
             SessionReportCodec sessions,
             ReportPublisher publisher,
-            DefaultPacketInspectionService inspection) {
+            DefaultPacketInspectionService inspection,
+            DefaultRemoteInspectionService remote) {
         this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.inspection = Objects.requireNonNull(inspection, "inspection");
+        this.remote = Objects.requireNonNull(remote, "remote");
     }
 
     @Override
@@ -64,11 +70,15 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     }
 
     @Override
+    public RemoteInspectionService remoteInspection() {
+        return remote;
+    }
+
+    @Override
     public void close() {
-        try {
-            inspection.close();
-        } finally {
-            publisher.close();
+        // Browsers hear of the shutdown before the inspections close under them.
+        try (publisher; inspection; remote) {
+            // Closed in reverse order of the list.
         }
     }
 }

@@ -59,6 +59,7 @@ public final class ReplayExamplePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         replayCommand = new ReplayCommand(this, commandContext::get, browserReference::get);
+        getServer().getPluginManager().registerEvents(replayCommand.listener(), this);
         getLifecycleManager().registerEventHandler(
                 LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(replayCommand.buildTree(), "replay"));

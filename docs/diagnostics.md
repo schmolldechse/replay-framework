@@ -513,8 +513,8 @@ confirmation.
 
 ## Packet inspector
 
-> Query and decoding **implemented** in phase 7c; the relay, the command and
-> the view in the viewer follow in phase 7d.
+> Query and decoding **implemented** in phase 7c, relay and `/replay inspect`
+> in phase 7d; the view in the viewer follows as its second part.
 
 Reports say how many packets a replay holds; the inspector shows single ones:
 when each was recorded, of which type, and what it carries.
@@ -541,18 +541,81 @@ recordings.
 - **Limits.** A field tree is bounded in depth, nodes and text length, and a
   detail holds the first 64 KiB of a payload; both say when something was cut.
 - **Scope.** Segment frames are listed; checkpoint frames are not.
-- **Access control** is the caller's task, as for reports. The command of
-  phase 7d brings its own permission, an audit log and sessions that expire.
+- **Access control** is the caller's task, as for reports. The
+  [command](#command-and-access) of the example plugin shows how.
 
 ### Relay
 
-> Planned as phase 7d.
-
 The browser reaches the server through a relay that is part of the viewer
 service. Server and browser both connect outwards, so no Minecraft server
-needs an open port, also in a network of many dynamic servers. The relay only
-forwards messages encrypted with a key that exists in the link, and only
-servers that know its token can open a session.
+needs an open port, also in a network of many dynamic servers.
+
+```
+/replay inspect <replay>
+  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/#/i/<session>?k=<key>)
+```
+
+- The relay assigns sessions and forwards messages. It knows no key, reads no
+  content and stores nothing. Only servers that know its token
+  (`RELAY_TOKEN`) can open a session; without a token it is off.
+- It limits the number of sessions, the size of messages (64 KiB from a
+  browser, 4 MiB from a server) and the rate of each browser. It does not
+  limit how many browsers join a session.
+- A reverse proxy in front of the viewer has to pass WebSockets on
+  `/relay/`.
+- A server serves only the replays its storage reaches; with `LOCAL` storage
+  those of its own disk.
+
+### Protocol
+
+The messages are described by
+`replay-core/src/main/resources/schema/inspector.schema.json`, from which the
+viewer's types and checks are generated. A browser can ask for three things:
+the overview, a page of packets and one packet. Nothing it sends changes
+anything.
+
+| Layer | Server | Viewer |
+|---|---|---|
+| transport | `RelayConnector`, `WebSocketRelayConnector` | `Socket` |
+| encryption | `SecureChannel` | `channel.ts` |
+| messages | `InspectorProtocol` | generated from the schema |
+| session | `RelayInspectionSession` | `InspectorClient` |
+
+- **Encryption.** The link holds a key of 256 bits in its fragment, which no
+  server sees. Each connection of a browser exchanges two random salts; from
+  key, salts and session, HKDF-SHA256 derives one AES-256-GCM key per
+  direction. The nonce counts the messages and is not sent, so a message that
+  is dropped, repeated, reordered or moved to another session does not open.
+- **Version.** Every frame starts with the protocol version.
+- **Vectors.** Both implementations open the same
+  `inspector-vectors.json`, so they cannot drift apart unnoticed.
+
+### Command and access
+
+`ReplayDiagnosticsService.remoteInspection()` opens sessions. The example
+plugin offers it as:
+
+```
+/replay inspect <replayId>      /replay inspect stop
+```
+
+- **Access.** Anyone who has the link can read the replay's packets while the
+  session lasts. The sender is told about every browser that connects.
+  Nothing can be changed; changes will need a confirmation with a code
+  (phase 7e).
+- **Console.** The console may inspect too; the link, key included, is then in
+  the server log, and the command says so.
+- **Lifetime.** A session ends when no browser connects within one minute,
+  one minute after the last browser left, after `idleTimeout` (30 minutes)
+  without a request, when the player who started it leaves, with
+  `/replay inspect stop` and with the server. A browser counts once it has
+  shown that it has the key.
+- **Limits.** Four inspections can be open per server, and a sender has one
+  at a time.
+- **Permission.** `replay.diagnostics.inspect`.
+- **Audit.** `plugins/ReplayExample/diagnostics/audit.log` gets a line when a
+  session starts and when it ends, with sender, replay, reason, connections
+  and the number of packets whose contents were sent. Never the link or key.
 
 ## Styleguide
 
@@ -631,7 +694,7 @@ recorded again in the new format, with `diagnostics.json`.
 | 7a | Viewer: overview, timeline, segments, packets, playback session; opens files | `feat/17-diagnostics-viewer` | epic |
 | 7b | `/replay report`, encrypted report links (`FILE`, `BYTEBIN`), generated types, container image | `feat/17-report-links` | phases 2, 4 and 7a |
 | 7c | [Packet inspector](#packet-inspector): query and decoding | `feat/17-packet-inspector` | phase 7b |
-| 7d | Packet inspector: relay, command, view in the viewer | `feat/17-inspector-relay` | phase 7c |
+| 7d | Packet inspector: relay and command, then the view in the viewer, as two pull requests | `feat/17-inspector-relay`, `feat/17-inspector-view` | phase 7c |
 | 7e | Editing replay metadata from the viewer | `feat/17-viewer-editor` | phase 7b |
 | 8 | Desktop program (Kotlin, Compose Multiplatform); optional | `feat/17-desktop-viewer` | phase 7 |
 

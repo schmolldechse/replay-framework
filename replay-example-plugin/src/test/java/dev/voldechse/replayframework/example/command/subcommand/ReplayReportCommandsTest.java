@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.example.diagnostics.DiagnosticsAuditLog;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -26,7 +27,8 @@ class ReplayReportCommandsTest {
     void theAuditLogNeverHoldsTheKey() {
         PublishedReport published = uploaded();
 
-        String line = ReplayReportCommands.auditLine(Instant.EPOCH, "Steve", new UUID(0, 2), published);
+        String line = DiagnosticsAuditLog.line(
+                Instant.EPOCH, "Steve", new UUID(0, 2), ReplayReportCommands.auditEntry(published));
 
         assertTrue(line.contains("location=abc123"), line);
         assertTrue(line.contains("sender=Steve"), line);

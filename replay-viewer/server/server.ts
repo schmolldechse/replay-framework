@@ -1,13 +1,23 @@
-// Serves the built viewer and its configuration. Used by the container image;
-// any web server can do the same with dist/ and a viewer-config.json.
-//   BYTEBIN_URL  address of the bytebin store as browsers reach it
-//   PORT         port to listen on (8080)
-//   DIST         directory of the built viewer (dist/ next to this file's parent)
+// Serves the built viewer, its configuration and the relay of the packet
+// inspector. Used by the container image; any web server can serve dist/ and
+// a viewer-config.json, but only this one relays.
+//   BYTEBIN_URL         address of the bytebin store as browsers reach it
+//   RELAY_TOKEN         shared secret of the Minecraft servers; without it
+//                       the relay is off
+//   RELAY_MAX_SESSIONS  most inspection sessions at once (100)
+//   PORT                port to listen on (8080)
+//   DIST                directory of the built viewer (dist/ next to this file's parent)
 import { join, normalize, sep } from "node:path";
+import { createRelay, type RelayOptions, type SocketData } from "./relay/websocket";
 
 export interface ServerOptions {
   dist: string;
   bytebinUrl?: string;
+}
+
+export interface ViewerOptions extends ServerOptions {
+  port: number;
+  relay?: RelayOptions;
 }
 
 function securityHeaders(options: ServerOptions): Record<string, string> {
@@ -50,11 +60,31 @@ export function createHandler(options: ServerOptions): (request: Request) => Pro
   };
 }
 
+/** Starts the web server of the container. */
+export function serve(options: ViewerOptions) {
+  const page = createHandler(options);
+  const relay = options.relay && createRelay(options.relay);
+  if (!relay) return Bun.serve({ port: options.port, fetch: page });
+  return Bun.serve<SocketData>({
+    port: options.port,
+    fetch(request, server) {
+      const routed = relay.route(request, server);
+      return routed ? routed.response : page(request);
+    },
+    websocket: relay.websocket,
+  });
+}
+
 if (import.meta.main) {
   const bytebinUrl = process.env.BYTEBIN_URL?.trim() || undefined;
-  const server = Bun.serve({
+  const token = process.env.RELAY_TOKEN?.trim() || undefined;
+  const maxSessions = Number(process.env.RELAY_MAX_SESSIONS || 100);
+  const server = serve({
     port: Number(process.env.PORT ?? 8080),
-    fetch: createHandler({ dist: process.env.DIST ?? join(import.meta.dir, "..", "dist"), bytebinUrl }),
+    dist: process.env.DIST ?? join(import.meta.dir, "..", "dist"),
+    bytebinUrl,
+    relay: token ? { token, limits: { maxSessions } } : undefined,
   });
-  console.log(`replay viewer on port ${server.port}, store ${bytebinUrl ?? "not configured"}`);
+  console.log(`replay viewer on port ${server.port}, store ${bytebinUrl ?? "not configured"}, ` +
+    `relay ${token ? "on" : "off"}`);
 }
