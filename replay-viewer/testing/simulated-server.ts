@@ -12,8 +12,8 @@ export interface SimulatedServerOptions<Request, Response> {
   purpose: string;
   /** Key of the link, 43 characters of base64url. */
   key: string;
-  /** Answers a request; nothing leaves it unanswered. */
-  answer: (request: Request) => Response | undefined;
+  /** Answers a request, at once or later; nothing leaves it unanswered. */
+  answer: (request: Request) => Response | Promise<Response> | undefined;
 }
 
 export async function simulateServer<Request, Response>(options: SimulatedServerOptions<Request, Response>) {
@@ -29,6 +29,8 @@ export async function simulateServer<Request, Response>(options: SimulatedServer
     refused = reject;
   });
   let order = Promise.resolve();
+  // Answers may be late, but are sealed one after the other.
+  let answers = Promise.resolve();
 
   const send = (client: number, frame: Uint8Array) => {
     const addressed = new Uint8Array(CLIENT_PREFIX_BYTES + frame.length);
@@ -64,8 +66,9 @@ export async function simulateServer<Request, Response>(options: SimulatedServer
     } catch {
       return socket.send(JSON.stringify({ type: "disconnect", client }));
     }
-    const response = options.answer(request);
-    if (response) send(client, await channel.seal(JSON.stringify(response)));
+    void Promise.resolve(options.answer(request)).then((response) => {
+      if (response) answers = answers.then(async () => send(client, await channel.seal(JSON.stringify(response))));
+    });
   };
 
   socket.onmessage = ({ data }) => (order = order.then(() => handle(data)));

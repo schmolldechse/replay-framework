@@ -12,3 +12,4 @@ export interface Validator {
 export declare const replayReport: Validator;
 export declare const sessionDump: Validator;
 export declare const inspectorResponse: Validator;
+export declare const editorResponse: Validator;

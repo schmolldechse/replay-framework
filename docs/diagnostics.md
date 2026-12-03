@@ -434,11 +434,10 @@ replay ID.
 
 ### Editing from the viewer
 
-> **Phase 7e.** The server side is implemented: the shared
-> [session](#relay), the editor protocol and `/replay edit`. The view in the
-> viewer follows.
+> **Implemented** in phase 7e: the shared [session](#relay), the editor
+> protocol, `/replay edit` and the [view](#editor-view).
 
-Like the web editor of LuckPerms, the viewer will edit the **metadata** of a
+Like the web editor of LuckPerms, the viewer edits the **metadata** of a
 replay, and no change is written without a confirmation on the server.
 
 ```
@@ -481,6 +480,31 @@ replay, and no change is written without a confirmation on the server.
   A browser asks for the overview and the history, proposes, and awaits what
   becomes of a proposal. Values of custom keys travel as JSON text, so large
   numbers are not rounded.
+
+#### Editor view
+
+The link opens a page of its own with three areas, in one column on narrow
+screens:
+
+- **Metadata.** Title, description and one field per registered key. Strings
+  and numbers are typed, booleans and enumerations chosen, other types edited
+  as JSON. A value can be added or removed. Changed fields are marked and can
+  be reset one by one. **Save** is active only while there is a change and
+  nothing is wrong, and the browser asks before the page is left with edits
+  that are not written.
+- **Change.** The proposal with old and new values, and the
+  `/replay edit apply <code>` command to copy. The page then waits and says
+  what became of it.
+- **History.** The revisions, newest first, loaded in pages. **Take into form**
+  fills the form with a revision and saves nothing; values that cannot be read
+  stay as they are.
+
+The person's edits are never thrown away. After a conflict, or when the server
+refuses a proposal because the metadata moved on, the page loads the current
+state, lays the edits over it and marks the fields that changed on the server.
+When the connection to the relay is lost, **Reconnect** also resumes waiting
+for an open code. When the session ends, the form is locked but can still be
+copied from.
 
 ## Packet inspector
 
@@ -577,8 +601,8 @@ plugin offers it as:
 
 - **Access.** Anyone who has the link can read the replay's packets while the
   session lasts. The sender is told about every browser that connects.
-  Nothing can be changed; changes will need a confirmation with a code
-  (phase 7e).
+  Nothing can be changed here; the [editor](#editing-from-the-viewer) changes
+  metadata, with a confirmation by code.
 - **Console.** The console may inspect too; the link, key included, is then in
   the server log, and the command says so.
 - **Lifetime.** A session ends when no browser connects within one minute,
