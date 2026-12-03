@@ -197,6 +197,22 @@ Both are optional. They connect the server to a self-hosted
 | `relay.token` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, the server can open sessions for browsers. Keep it secret. |
 | `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
 
+## Metadata editor
+
+```json
+"editor": {
+  "enabled": false,
+  "idleTimeout": "PT30M"
+}
+```
+
+The section and every value in it are optional.
+
+| Value | Meaning |
+|---|---|
+| `enabled` | Allows [editing metadata from a browser](diagnostics.md#editing-from-the-viewer). It also needs the [relay](#viewer-and-relay). |
+| `idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
+
 ## Diagnostics reports
 
 ```json

@@ -434,8 +434,9 @@ replay ID.
 
 ### Editing from the viewer
 
-> Planned as phase 7e. The shared [session](#relay) it builds on is
-> implemented.
+> **Phase 7e.** The server side is implemented: the shared
+> [session](#relay), the editor protocol and `/replay edit`. The view in the
+> viewer follows.
 
 Like the web editor of LuckPerms, the viewer will edit the **metadata** of a
 replay, and no change is written without a confirmation on the server.
@@ -444,8 +445,8 @@ replay, and no change is written without a confirmation on the server.
 /replay edit <replayId>          link to the editor, over the relay
   browser: change, Save    ──►   the server validates and holds the change
   browser shows            ◄──   /replay edit apply <code>
-/replay edit apply <code>        chat shows old and new values, [Confirm]
-  click                    ──►   new metadata revision; the browser shows it
+/replay edit apply <code>        chat shows old and new values, [Confirm] [Discard]
+  [Confirm]                ──►   new metadata revision; the browser hears of it
 /replay edit stop
 ```
 
@@ -453,21 +454,33 @@ replay, and no change is written without a confirmation on the server.
   change. Only the sender who started the session, player or console, can
   confirm it, and the permission is checked again then. There are no trusted
   browsers.
-- **Codes.** A code confirms exactly one proposed change, once. A newer
-  proposal or the end of the session voids it.
+- **Codes.** A code confirms exactly one proposed change, once. It has eight
+  characters without look-alikes, and case does not matter. A newer proposal
+  or the end of the session voids it.
+- **Notice.** The sender is told that a browser proposed a change, so that a
+  proposal of someone else with the link does not go unnoticed. The notice
+  holds no code: only whoever sees the change in the browser knows it.
 - **Conflicts.** If the metadata changed since the browser read it, nothing
   is written and the page shows the current state.
 - **Fields.** Title, description and the values of registered custom
   metadata keys: strings, numbers, booleans and enumerations get inputs,
-  other types are edited as JSON. The codec on the server validates every
-  value. A replay with a key that this server has not registered cannot be
-  opened, and the page says why.
-- **History.** Earlier revisions can be viewed and taken into the form.
+  other types are edited as JSON. The codec on the server reads every value,
+  and what it made of it is what the proposal and the chat show, because
+  codecs can be lenient. A replay with a key that this server has not
+  registered cannot be opened, and the command names the keys.
+- **History.** Earlier revisions come in pages of 50 and can be taken into
+  the form. Values of keys that are no longer registered are marked as not
+  readable.
 - **Sessions.** One replay per session, off by default
-  (`editor.enabled`), with the lifetimes of an inspection.
+  ([`editor.enabled`](configuration.md#metadata-editor)), with the lifetimes
+  of an inspection; four per server and one per sender.
 - **Permission and audit.** `replay.command.metadata.write`. The audit log
   records sender, replay, revision and the names of the changed fields, never
   their values.
+- **Protocol.** `replay-core/src/main/resources/schema/editor.schema.json`.
+  A browser asks for the overview and the history, proposes, and awaits what
+  becomes of a proposal. Values of custom keys travel as JSON text, so large
+  numbers are not rounded.
 
 ## Packet inspector
 

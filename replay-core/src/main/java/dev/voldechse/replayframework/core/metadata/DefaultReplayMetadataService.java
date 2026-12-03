@@ -53,6 +53,11 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     }
 
     @Override
+    public List<ReplayMetadataKey<?>> keys() {
+        return registry.keys();
+    }
+
+    @Override
     public CompletionStage<ReplayMetadata> get(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
         return repository.current(replayId)

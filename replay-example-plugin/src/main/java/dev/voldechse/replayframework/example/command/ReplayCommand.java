@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayDeleteCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayInfoCommand;
+import dev.voldechse.replayframework.example.command.subcommand.ReplayEditCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayInspectCommands;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayListCommand;
 import dev.voldechse.replayframework.example.command.subcommand.ReplayMetadataCommands;
@@ -21,6 +22,7 @@ import dev.voldechse.replayframework.example.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.example.ui.ReplayBrowser;
 import dev.voldechse.replayframework.example.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.example.viewer.ExampleViewerEnvironment;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,6 +80,7 @@ public final class ReplayCommand implements AutoCloseable {
     private final ReplayDebugCommand debugCommand;
     private final ReplayReportCommands reportCommands;
     private final ReplayInspectCommands inspectCommands;
+    private final ReplayEditCommands editCommands;
 
     private final ReplayListCommand listCommand;
     private final ReplayInfoCommand infoCommand;
@@ -114,6 +117,7 @@ public final class ReplayCommand implements AutoCloseable {
         DiagnosticsAuditLog audit = new DiagnosticsAuditLog(plugin);
         this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, suggestions, audit);
         this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, suggestions, audit);
+        this.editCommands = new ReplayEditCommands(plugin, contextSupplier, suggestions, audit);
         this.debugCommand = new ReplayDebugCommand(plugin, contextSupplier, reportCommands);
     }
 
@@ -129,17 +133,19 @@ public final class ReplayCommand implements AutoCloseable {
         root.then(debugCommand.build());
         root.then(reportCommands.build());
         root.then(inspectCommands.build());
+        root.then(editCommands.build());
         return root.build();
     }
 
     /** The events the commands react to, for the plugin to register. */
-    public Listener listener() {
-        return inspectCommands;
+    public List<Listener> listeners() {
+        return List.of(inspectCommands, editCommands);
     }
 
     @Override
     public void close() {
         inspectCommands.close();
+        editCommands.close();
         recordingCommands.close();
         deleteCommand.close();
     }

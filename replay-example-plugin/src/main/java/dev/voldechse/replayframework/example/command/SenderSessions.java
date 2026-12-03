@@ -89,7 +89,7 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
         start.get().whenComplete((session, failure) -> ReplayCommand.onMain(plugin, () -> {
             opening.remove(owner);
             if (failure != null) {
-                ReplayCommand.reportFailure(plugin, sender, operation, failure);
+                refuse(plugin, sender, operation, failure);
             } else {
                 opened(sender, owner, session);
             }
@@ -121,6 +121,26 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
     }
 
     /** Ends every session. */
+    /**
+     * Tells a sender why an operation on a session failed. The framework's
+     * refusals say what is wrong and are passed on; anything else is only
+     * logged. Called on the server thread.
+     *
+     * @param plugin logs the failure
+     * @param sender who asked
+     * @param operation what failed
+     * @param failure why
+     */
+    public static void refuse(JavaPlugin plugin, CommandSender sender, String operation, Throwable failure) {
+        Throwable cause = ReplayCommand.unwrap(failure);
+        if ((cause instanceof IllegalStateException || cause instanceof IllegalArgumentException)
+                && cause.getMessage() != null) {
+            tell(sender, List.of(Component.text(operation + " failed: " + cause.getMessage())));
+        } else {
+            ReplayCommand.reportFailure(plugin, sender, operation, failure);
+        }
+    }
+
     @Override
     public void close() {
         closed = true;

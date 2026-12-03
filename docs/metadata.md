@@ -136,6 +136,29 @@ operation (`SET`, `REMOVE`, or `REPLACE`), and the complete metadata snapshot
 at that revision. History is a durable audit trail; framework events are not a
 replacement for it.
 
+## Edit from a browser
+
+`framework.metadataEditor()` opens a session in which a browser reads the
+metadata and proposes changes over the [relay](diagnostics.md#relay). Nothing
+is written until your plugin calls `apply` with the code of a proposal, so who
+may start a session and who may confirm is yours to decide:
+
+```java
+framework.metadataEditor().start(replayId, listener).thenAccept(session -> {
+    // hand session.link() to the person who asked
+});
+
+// later, when the same person confirms a code:
+session.proposal(code).ifPresent(proposal -> {
+    // show proposal.changes(), then
+    session.apply(proposal.code());
+});
+```
+
+The editor handles every key that `metadata().keys()` lists. See
+[editing from the viewer](diagnostics.md#editing-from-the-viewer) for the
+rules.
+
 ## Query by fixed fields and metadata
 
 `ReplayQuery` is a typed, PostgreSQL-independent query AST. The runtime
