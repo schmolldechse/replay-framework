@@ -18,6 +18,7 @@ public final class ReplayRuntimeConfiguration {
     private final ShutdownSettings shutdown;
     private final DiagnosticsSettings diagnostics;
     private final ViewerSettings viewer;
+    private final EditorSettings editor;
 
     /**
      * Compatibility constructor for callers created before shutdown timeout
@@ -59,6 +60,19 @@ public final class ReplayRuntimeConfiguration {
             ShutdownSettings shutdown,
             DiagnosticsSettings diagnostics,
             ViewerSettings viewer) {
+        this(postgresql, storage, recording, playback, shutdown, diagnostics, viewer, EditorSettings.OFF);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics,
+            ViewerSettings viewer,
+            EditorSettings editor) {
+        this.editor = Objects.requireNonNull(editor, "editor");
         this.viewer = Objects.requireNonNull(viewer, "viewer");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.postgresql = Objects.requireNonNull(postgresql, "postgresql");
@@ -97,6 +111,29 @@ public final class ReplayRuntimeConfiguration {
 
     public ViewerSettings viewer() {
         return viewer;
+    }
+
+    public EditorSettings editor() {
+        return editor;
+    }
+
+    /**
+     * Editing metadata from a browser.
+     *
+     * @param enabled whether editors may be opened
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record EditorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final EditorSettings OFF = new EditorSettings(false, Duration.ofMinutes(30));
+
+        public EditorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("editor.idleTimeout must be positive");
+            }
+        }
     }
 
     @Override

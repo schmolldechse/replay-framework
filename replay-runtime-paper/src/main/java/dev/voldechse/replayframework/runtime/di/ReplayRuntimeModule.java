@@ -20,6 +20,10 @@ import dev.voldechse.replayframework.core.report.ReportStore;
 import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
+import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
+import dev.voldechse.replayframework.core.metadata.edit.DefaultMetadataEditorService;
+import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
@@ -244,6 +248,23 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Singleton
     ReplayDiagnosticsService provideDiagnostics(DefaultReplayDiagnosticsService service) {
         return service;
+    }
+
+    @Provides
+    @Singleton
+    MetadataEditorService provideMetadataEditor(
+            ReplayMetadataService metadata,
+            MetadataRepository repository,
+            MetadataRegistry registry) {
+        ReplayRuntimeConfiguration.EditorSettings settings = configuration.editor();
+        return new DefaultMetadataEditorService(
+                settings.enabled(),
+                metadata,
+                repository,
+                registry,
+                relaySessions,
+                LifetimePolicy.withIdleTimeout(settings.idleTimeout()),
+                runtimeExecutor);
     }
 
     @Provides

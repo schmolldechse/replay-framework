@@ -59,7 +59,7 @@ public final class ReplayConfigurationLoader {
             JsonObject rootObject = object(parsed, "root");
             rejectUnknown(rootObject, Set.of(
                     "postgresql", "storage", "recording", "playback", "shutdown", "diagnostics",
-                    "viewerUrl", "relay"), "root");
+                    "viewerUrl", "relay", "editor"), "root");
             return new ReplayRuntimeConfiguration(
                     parsePostgresql(requiredObject(rootObject, "postgresql", "root")),
                     parseStorage(requiredObject(rootObject, "storage", "root"), root),
@@ -67,7 +67,8 @@ public final class ReplayConfigurationLoader {
                     parsePlayback(requiredObject(rootObject, "playback", "root"), root),
                     parseShutdown(rootObject),
                     parseDiagnostics(optionalObject(rootObject, "diagnostics", "root").orElseGet(JsonObject::new)),
-                    parseViewer(rootObject));
+                    parseViewer(rootObject),
+                    parseEditor(optionalObject(rootObject, "editor", "root").orElseGet(JsonObject::new)));
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof IllegalArgumentException argument) {
                 throw argument;
@@ -270,6 +271,15 @@ public final class ReplayConfigurationLoader {
                                 ReplayRuntimeConfiguration.InspectorSettings.OFF.idleTimeout(), inspectorPath)));
     }
 
+    /** Editing metadata from a browser; the section and every value in it are optional. */
+    private ReplayRuntimeConfiguration.EditorSettings parseEditor(JsonObject object) {
+        rejectUnknown(object, Set.of("enabled", "idleTimeout"), "editor");
+        return new ReplayRuntimeConfiguration.EditorSettings(
+                booleanOrDefault(object, "enabled", false, "editor"),
+                durationOrDefault(object, "idleTimeout",
+                        ReplayRuntimeConfiguration.EditorSettings.OFF.idleTimeout(), "editor"));
+    }
+
     /** {@code viewerUrl} and {@code relay}; both optional. */
     private ReplayRuntimeConfiguration.ViewerSettings parseViewer(JsonObject root) {
         String viewer = stringOrDefault(root, "viewerUrl", "", "root");
@@ -412,6 +422,11 @@ public final class ReplayConfigurationLoader {
         relay.addProperty("url", "");
         relay.addProperty("token", "");
         root.add("relay", relay);
+
+        JsonObject editor = new JsonObject();
+        editor.addProperty("enabled", false);
+        editor.addProperty("idleTimeout", "PT30M");
+        root.add("editor", editor);
         return root;
     }
 

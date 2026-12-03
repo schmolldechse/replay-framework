@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.core.metadata;
 
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +58,14 @@ public final class MetadataRegistry {
      * @return registered definition
      * @throws IllegalStateException when the key is not registered
      */
+    /** Returns the registered definitions, ordered by their key. */
+    public List<ReplayMetadataKey<?>> keys() {
+        return definitions.values().stream()
+                .<ReplayMetadataKey<?>>map(RegisteredKey::definition)
+                .sorted(Comparator.comparing(definition -> definition.key().asString()))
+                .toList();
+    }
+
     public RegisteredKey<?> require(Key key) {
         Key canonicalKey = Objects.requireNonNull(key, "key");
         return find(canonicalKey).orElseThrow(() ->

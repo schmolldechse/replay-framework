@@ -1,0 +1,6 @@
+/**
+ * Editing the metadata of a replay from a browser, over the relay. A browser
+ * only proposes; nothing is written until the server confirms a proposal by
+ * its code.
+ */
+package dev.voldechse.replayframework.api.metadata.editor;

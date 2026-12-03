@@ -169,6 +169,31 @@ class ReplayConfigurationLoaderTest {
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
     }
 
+    @Test
+    void theEditorIsOffUnlessConfigured() throws Exception {
+        Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-editor-");
+        ReplayConfigurationLoader loader = newLoader();
+        assertFalse(loader.load(dataDirectory).editor().enabled());
+        Path configFile = dataDirectory.resolve("config.json");
+        JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
+
+        root.remove("editor");
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertFalse(loader.load(dataDirectory).editor().enabled());
+
+        JsonObject editor = new JsonObject();
+        editor.addProperty("enabled", true);
+        editor.addProperty("idleTimeout", "PT5M");
+        root.add("editor", editor);
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertTrue(loader.load(dataDirectory).editor().enabled());
+        assertEquals(java.time.Duration.ofMinutes(5), loader.load(dataDirectory).editor().idleTimeout());
+
+        editor.addProperty("unknown", 1);
+        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
+        assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+    }
+
     private static ReplayConfigurationLoader newLoader() {
         return new ReplayConfigurationLoader(new GsonBuilder().create());
     }
