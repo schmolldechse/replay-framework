@@ -4,13 +4,13 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.TypeAdapter;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.metadata.MetadataJson;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.math.BigDecimal;
@@ -492,7 +492,7 @@ public final class PostgresReplayQueryCompiler {
     }
 
     private static ScalarType scalarType(ReplayMetadataKey<?> key) {
-        Class<?> rawType = key.type().getRawType();
+        Class<?> rawType = key.type().rawType();
         if (rawType == String.class || rawType.isEnum()) {
             return ScalarType.TEXT;
         }
@@ -528,22 +528,10 @@ public final class PostgresReplayQueryCompiler {
         }
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     private static JsonElement encodeValue(
             MetadataRegistry.RegisteredKey<?> registered,
             Object value) {
-        ReplayMetadataKey<?> key = registered.definition();
-        Objects.requireNonNull(value, "metadata value");
-        if (!key.type().getRawType().isInstance(value)) {
-            throw new IllegalArgumentException(
-                    "metadata value does not match key type: " + key.key().asString());
-        }
-        JsonElement element = ((TypeAdapter) key.codec()).toJsonTree(value);
-        if (element == null || element.isJsonNull()) {
-            throw new IllegalArgumentException(
-                    "metadata codec returned JSON null: " + key.key().asString());
-        }
-        return element.deepCopy();
+        return MetadataJson.encode(registered.definition(), value);
     }
 
     private record SortTerm(

@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.database.postgresql;
 
 import com.google.gson.Gson;
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
@@ -23,6 +21,7 @@ import java.sql.ResultSet;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -151,12 +150,57 @@ class MetadataPersistenceTest {
         }
     }
 
+    record Kill(String killer, String victim, Duration at) {
+    }
+
+    record Round(Integer number, String winner, List<Kill> kills) {
+    }
+
+    record Match(String mode, List<Round> rounds, Map<String, Integer> scores) {
+    }
+
+    @Test
+    void storesTreesInJsonbAndFindsThemByAPartialTree() {
+        ReplayMetadataKey<Match> matchKey = ReplayMetadataKey.of(
+                Key.key("example:match"), Match.class,
+                QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+        metadataService.register(matchKey);
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
+                ReplayStorageBackend.LOCAL, "integration/" + replayId,
+                Instant.parse("2026-12-07T12:00:00Z"), new com.google.gson.JsonObject()))
+                .toCompletableFuture().join();
+        Match match = new Match("duel",
+                List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),
+                        new Round(2, "sam", List.of(new Kill("sam", "alex", Duration.ofSeconds(30)),
+                                new Kill("sam", "kim", Duration.ofSeconds(31))))),
+                Map.of("alex", 1, "sam", 2));
+
+        metadataService.apply(dev.voldechse.replayframework.api.metadata.MetadataMutation.builder(replayId)
+                .expectedRevision(0L).put(matchKey, match).build()).toCompletableFuture().join();
+
+        assertEquals(match, metadataService.get(replayId).toCompletableFuture().join().value(matchKey).orElseThrow());
+        Match samKilledKim = new Match(null,
+                List.of(new Round(null, null, List.of(new Kill("sam", "kim", null)))), null);
+        Match kimKilledSam = new Match(null,
+                List.of(new Round(null, null, List.of(new Kill("kim", "sam", null)))), null);
+        assertEquals(List.of(replayId), ids(MetadataPredicate.contains(samKilledKim), matchKey));
+        assertEquals(List.of(), ids(MetadataPredicate.contains(kimKilledSam), matchKey));
+    }
+
+    private <T> List<ReplayId> ids(MetadataPredicate<T> predicate, ReplayMetadataKey<T> key) {
+        return replayRepository.page(ReplayQuery.builder().where(key, predicate).build())
+                .toCompletableFuture().join().items().stream()
+                .map(ReplayRepository.ReplayRow::replayId)
+                .filter(replayId::equals)
+                .toList();
+    }
+
     private static ReplayMetadataKey<String> stringKey(String name) {
-        TypeAdapter<String> codec = new Gson().getAdapter(String.class).nullSafe();
         return ReplayMetadataKey.of(
                 Key.key(name),
-                TypeToken.get(String.class),
-                codec,
+                String.class,
                 QueryCapabilities.of(
                         QueryCapabilities.Operation.EQUALITY,
                         new QueryCapabilities.Operation[]{

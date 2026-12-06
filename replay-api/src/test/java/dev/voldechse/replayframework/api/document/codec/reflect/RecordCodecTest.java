@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.api.document.codec.record;
+package dev.voldechse.replayframework.api.document.codec.reflect;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;

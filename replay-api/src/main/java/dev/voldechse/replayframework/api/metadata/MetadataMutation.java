@@ -173,7 +173,7 @@ public final class MetadataMutation {
             ensurePatchMode();
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(value, "value");
-            if (!key.type().getRawType().isInstance(value)) {
+            if (!key.type().isInstance(value)) {
                 throw new IllegalArgumentException("value does not match metadata key type");
             }
             if (valuesToSet.containsKey(key.key()) || valuesToRemove.contains(key.key())) {

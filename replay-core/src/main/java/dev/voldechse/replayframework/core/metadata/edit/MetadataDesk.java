@@ -4,7 +4,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
-import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -12,6 +11,7 @@ import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.core.metadata.MetadataJson;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
@@ -419,7 +419,7 @@ final class MetadataDesk {
     }
 
     private static Kind kind(ReplayMetadataKey<?> key) {
-        Class<?> type = key.type().getRawType();
+        Class<?> type = key.type().rawType();
         if (type == String.class) {
             return Kind.STRING;
         }
@@ -435,7 +435,7 @@ final class MetadataDesk {
     /** The constants of an enumeration, each as the JSON text its codec writes. */
     private static List<String> options(ReplayMetadataKey<?> key) {
         List<String> options = new ArrayList<>();
-        for (Object constant : key.type().getRawType().getEnumConstants()) {
+        for (Object constant : key.type().rawType().getEnumConstants()) {
             options.add(encode(key, constant).toString());
         }
         return List.copyOf(options);
@@ -459,39 +459,17 @@ final class MetadataDesk {
         return encode(key, decode(key, stored));
     }
 
+    /** Fails with the key and the path of the offending part, such as {@code rounds[2].winner: required}. */
     private static Object decode(ReplayMetadataKey<?> key, JsonElement json) {
-        Object value;
-        try {
-            value = key.codec().fromJsonTree(json);
-        } catch (RuntimeException exception) {
-            throw invalid(key, exception);
-        }
-        if (value == null) {
-            throw invalid(key, null);
-        }
-        return value;
+        return MetadataJson.decode(key, json);
     }
 
-    @SuppressWarnings("unchecked")
     private static JsonElement encode(ReplayMetadataKey<?> key, Object value) {
-        JsonElement json;
-        try {
-            json = ((TypeAdapter<Object>) key.codec()).toJsonTree(value);
-        } catch (RuntimeException exception) {
-            throw invalid(key, exception);
-        }
-        if (json == null || json.isJsonNull()) {
-            throw invalid(key, null);
-        }
-        return json;
+        return MetadataJson.encode(key, value);
     }
 
     @SuppressWarnings("unchecked")
     private static <T> void put(MetadataMutation.Builder mutation, ReplayMetadataKey<T> key, Object value) {
         mutation.put(key, (T) value);
-    }
-
-    private static IllegalArgumentException invalid(ReplayMetadataKey<?> key, Throwable cause) {
-        return new IllegalArgumentException("not a valid value for " + key.key().asString(), cause);
     }
 }

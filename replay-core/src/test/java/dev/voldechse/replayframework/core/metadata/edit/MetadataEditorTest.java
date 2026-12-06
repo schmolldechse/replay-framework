@@ -6,9 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.google.gson.reflect.TypeToken;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
@@ -129,10 +127,19 @@ class MetadataEditorTest {
     void whatIsShownIsWhatTheCodecReads() throws Exception {
         TestBrowser browser = browser(start());
 
-        JsonObject proposal = browser.ask(propose(1, "\"set\":{\"example:ranked\":\"\\\"yes\\\"\"}"))
+        JsonObject proposal = browser.ask(propose(1, "\"set\":{\"example:mode\":\"\\\"teams\\\"\",\"example:seed\":\"7.0\"}"))
                 .getAsJsonObject("proposal");
 
-        assertEquals("false", proposal.getAsJsonArray("changes").get(0).getAsJsonObject().get("after").getAsString());
+        assertEquals("\"TEAMS\"", proposal.getAsJsonArray("changes").get(0).getAsJsonObject().get("after").getAsString());
+        assertEquals("7", proposal.getAsJsonArray("changes").get(1).getAsJsonObject().get("after").getAsString());
+    }
+
+    @Test
+    void aValueOfTheWrongTypeIsRefusedNotGuessed() throws Exception {
+        TestBrowser browser = browser(start());
+
+        assertRefused(browser, "\"set\":{\"example:ranked\":\"\\\"yes\\\"\"}", "expected boolean, got string");
+        assertRefused(browser, "\"set\":{\"example:seed\":\"1.5\"}", "expected integer, got 1.5");
     }
 
     @Test
@@ -311,8 +318,7 @@ class MetadataEditorTest {
     private static <T> ReplayMetadataKey<T> key(String name, Class<T> type) {
         return ReplayMetadataKey.of(
                 Key.key(name),
-                TypeToken.get(type),
-                new Gson().getAdapter(type),
+                type,
                 QueryCapabilities.of(
                         QueryCapabilities.Operation.EQUALITY,
                         new QueryCapabilities.Operation[] {QueryCapabilities.Operation.EXISTENCE}));

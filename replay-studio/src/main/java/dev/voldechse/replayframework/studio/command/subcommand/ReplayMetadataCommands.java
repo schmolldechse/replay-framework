@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevision;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
+import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
@@ -257,7 +258,7 @@ public final class ReplayMetadataCommands {
             ReplayMetadataKey<?> rawKey,
             Object value) {
         ReplayMetadataKey<T> key = (ReplayMetadataKey<T>) rawKey;
-        return key.codec().toJson((T) value);
+        return Documents.toJson(key.codec().encode((T) value));
     }
 
     private static MetadataMutation removeMutation(
