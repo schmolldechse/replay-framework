@@ -1,14 +1,15 @@
 package dev.voldechse.replayframework.studio.command.argument;
 
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
@@ -180,26 +181,25 @@ public final class ReplayArguments {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T parseMetadataValueUnchecked(
-            ReplayMetadataKey<?> rawKey,
+    /**
+     * Reads the command text as JSON; text that is not JSON, such as {@code pvp}, counts as a
+     * string, so strings and enum names need no quotes.
+     */
+    private static Object parseMetadataValueUnchecked(
+            ReplayMetadataKey<?> key,
             String raw) {
-        ReplayMetadataKey<T> key = (ReplayMetadataKey<T>) rawKey;
-        TypeAdapter<T> codec = key.codec();
+        Node node;
         try {
-            T value = codec.fromJson(raw);
-            if (value == null) {
-                throw new IllegalArgumentException("Metadata values must not be null");
-            }
-            if (!key.type().getRawType().isInstance(value)) {
-                throw new IllegalArgumentException("Metadata value has the wrong type");
-            }
-            return value;
-        } catch (IOException | RuntimeException failure) {
-            if (failure instanceof IllegalArgumentException illegal) {
-                throw illegal;
-            }
-            throw new IllegalArgumentException("Metadata value is not valid JSON", failure);
+            node = JsonFormat.standard().read(raw);
+        } catch (DocumentException notJson) {
+            node = StringNode.of(raw);
         }
-    }
-}
+        if (node.isNull()) {
+            throw new IllegalArgumentException("Metadata values must not be null");
+        }
+        try {
+            return key.codec().decode(node);
+        } catch (DocumentException invalid) {
+            throw new IllegalArgumentException("Not a valid " + key.type() + ": " + invalid.getMessage(), invalid);
+        }
+    }}

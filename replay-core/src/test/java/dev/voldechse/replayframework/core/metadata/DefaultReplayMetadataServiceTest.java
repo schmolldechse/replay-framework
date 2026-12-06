@@ -1,9 +1,6 @@
 package dev.voldechse.replayframework.core.metadata;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
@@ -27,12 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DefaultReplayMetadataServiceTest {
 
-    private static final TypeAdapter<String> STRING_CODEC =
-            new Gson().getAdapter(String.class).nullSafe();
     private static final ReplayMetadataKey<String> ARENA_KEY = ReplayMetadataKey.of(
             Key.key("example:arena"),
-            TypeToken.get(String.class),
-            STRING_CODEC,
+            String.class,
             QueryCapabilities.of(
                     QueryCapabilities.Operation.EQUALITY,
                     new QueryCapabilities.Operation[]{QueryCapabilities.Operation.EXISTENCE}));

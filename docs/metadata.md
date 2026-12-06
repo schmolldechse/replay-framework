@@ -1,50 +1,47 @@
 # Metadata
 
 Replay metadata consists of fixed catalog fields (`title` and `description`)
-plus a typed, namespaced set of custom values. The public API requires each
-custom field to define its Java type, Gson codec, and permitted query
-capabilities. This keeps registration, persistence, revision history, and
-query binding consistent.
+plus a typed, namespaced set of custom values. Each custom field declares its Java type, the
+[codec](documents.md) that turns a value into a JSON tree and back, and the
+queries it permits. The same codec serves registration, persistence, revision
+history, the browser editor, and query binding, so they cannot disagree.
 
 ## Register keys during plugin setup
 
 Register every key before reading, writing, or querying it. A key is identified
 by an Adventure namespaced `Key`; use a namespace owned by your plugin.
 
-The value does not have to be a primitive. The following example stores a
-structured match object with three typed properties. A Java `record` is a
-regular immutable class at runtime, so it is a convenient value object for
-metadata while still providing stable equality for updates and queries.
+The simplest key names a class. The framework derives a strict codec for it:
+
+```java
+ReplayMetadataKey<String> ARENA = ReplayMetadataKey.of(
+        Key.key("my_plugin", "arena"),
+        String.class,
+        QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
+
+// During startup, after the framework is available:
+framework.metadata().register(ARENA);
+```
+
+The value does not have to be a primitive. A Java `record` is an immutable
+value object with stable equality, which is what updates and queries need. Its
+components become the keys of a JSON object, in declaration order:
 
 ```java
 public record MatchMetadata(String gameMode, int round, boolean ranked) {
     public MatchMetadata {
         Objects.requireNonNull(gameMode, "gameMode");
-        if (gameMode.isBlank()) {
-            throw new IllegalArgumentException("gameMode must not be blank");
-        }
         if (round < 1) {
             throw new IllegalArgumentException("round must be positive");
         }
     }
 }
 
-Gson gson = new Gson();
-TypeAdapter<MatchMetadata> matchCodec =
-        gson.getAdapter(TypeToken.get(MatchMetadata.class));
-
 ReplayMetadataKey<MatchMetadata> MATCH = ReplayMetadataKey.of(
         Key.key("my_plugin", "match"),
-        TypeToken.get(MatchMetadata.class),
-        matchCodec,
+        MatchMetadata.class,
         QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
-
-// During startup, after the framework is available:
-framework.metadata().register(MATCH);
 ```
-
-The value contract is non-null. `MatchMetadata` is encoded as a JSON object,
-for example:
 
 ```json
 {
@@ -56,17 +53,126 @@ for example:
 }
 ```
 
-Make codecs strict and deterministic: the framework uses the same
-`TypeAdapter` to serialize the current value, record a revision, and bind query
-values. Registration rejects a conflicting definition for an already
-registered namespace. Re-registering the same compatible key is safe for normal
-plugin startup.
+The value contract is non-null. A value of the wrong type is refused, never
+coerced: `"yes"` is not a boolean and `1.5` is not an `int`. A failed check in
+the record's constructor refuses the value as well.
 
-For nontrivial values, declare the accurate `TypeToken<T>` and provide a codec
-that round-trips only the intended JSON shape. A custom `TypeAdapter` is useful
-when the default Gson representation is not strict enough or when the stored
-shape must remain stable across plugin versions. Avoid a generic untyped JSON
-field when a domain type can express the contract more clearly.
+### Trees
+
+Records nest, and their components may be lists, sets, maps, and optionals of
+anything the codec supports, including other records and enums. One value can
+hold a whole match:
+
+```java
+enum Side { RED, BLUE }
+
+record Kill(UUID killer, UUID victim, Duration at) {}
+
+record Round(Integer number, Side winner, List<Kill> kills) {}
+
+record Team(String name, Set<UUID> members) {}
+
+record MatchSummary(
+        String mode,
+        Map<Side, Team> teams,
+        List<Round> rounds,
+        Map<UUID, Integer> score,
+        Optional<Duration> overtime) {}
+
+ReplayMetadataKey<MatchSummary> SUMMARY = ReplayMetadataKey.of(
+        Key.key("my_plugin", "summary"), MatchSummary.class,
+        QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+```
+
+```json
+{
+  "mode": "ranked",
+  "teams": {
+    "RED": { "name": "Red", "members": ["0b9f…", "5c41…"] },
+    "BLUE": { "name": "Blue", "members": ["9e02…"] }
+  },
+  "rounds": [
+    {
+      "number": 1,
+      "winner": "RED",
+      "kills": [{ "killer": "0b9f…", "victim": "9e02…", "at": "PT12S" }]
+    }
+  ],
+  "score": { "0b9f…": 2, "9e02…": 0 },
+  "overtime": "PT30S"
+}
+```
+
+Map keys are strings, UUIDs, or enum names. An empty `Optional` and a `null`
+component are left out, and an absent list, set, map, or optional reads as
+empty. Durations and instants are ISO-8601 strings.
+
+When the value itself is generic, say so with a `ValueType`. The anonymous
+subclass keeps the type arguments that a `Class` would lose:
+
+```java
+ReplayMetadataKey<List<Round>> ROUNDS = ReplayMetadataKey.of(
+        Key.key("my_plugin", "rounds"),
+        new ValueType<List<Round>>() {},
+        QueryCapabilities.of(QueryCapabilities.Operation.EXISTENCE));
+
+ReplayMetadataKey<Map<UUID, List<Kill>>> KILLS_BY_PLAYER = ReplayMetadataKey.of(
+        Key.key("my_plugin", "kills_by_player"),
+        new ValueType<Map<UUID, List<Kill>>>() {},
+        QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+```
+
+A record may contain itself, so a tournament bracket is one value:
+
+```java
+record Bracket(String match, Optional<UUID> winner, List<Bracket> feeders) {}
+```
+
+### Your own codec
+
+Pass a codec when the derived one does not fit: a sealed hierarchy, a
+compact representation, or a shape that must stay fixed while the Java type
+changes. A sealed interface needs one, because the derived codec cannot know
+which implementation a JSON object stands for:
+
+```java
+sealed interface Highlight permits Clutch, Ace {}
+record Clutch(UUID player, int against) implements Highlight {}
+record Ace(UUID player, int round) implements Highlight {}
+
+Codec<Highlight> highlight = UnionCodec.builder(Highlight.class)
+        .variant("clutch", Clutch.class, RecordCodec.of(Clutch.class))
+        .variant("ace", Ace.class, RecordCodec.of(Ace.class))
+        .build();
+
+ReplayMetadataKey<List<Highlight>> HIGHLIGHTS = ReplayMetadataKey.of(
+        Key.key("my_plugin", "highlights"),
+        new ValueType<List<Highlight>>() {},
+        highlight.listOf(),
+        QueryCapabilities.of(QueryCapabilities.Operation.EXISTENCE));
+```
+
+```json
+[{ "type": "clutch", "player": "0b9f…", "against": 3 },
+ { "type": "ace", "player": "9e02…", "round": 7 }]
+```
+
+[Documents](documents.md) describes the codecs and how to write one.
+
+### Rules
+
+- Registration rejects a second definition of a key with a different type,
+  codec, or capabilities. Re-registering the same key is safe, and so is
+  declaring it twice with the same `ValueType`: derived codecs are shared per
+  type.
+- A codec must be strict and deterministic. The same codec writes the current
+  value, the revision, and the query parameter, and reads all of them back.
+- A value that cannot be read fails with its path, for example
+  `not a valid value for my_plugin:rounds: [1].kills[0].killer: expected UUID, got "not-a-uuid"`.
+- Values that Gson stored before codecs existed stay readable: Gson wrote
+  records with the same key and enum names.
+
+Avoid an untyped JSON field when a domain type can state the contract.
 
 ## Read the current snapshot
 
@@ -190,6 +296,29 @@ Multiple `where(...)` criteria are AND-linked. Available predicates are:
 The builder rejects predicates or metadata sorting that the key did not
 declare. It also supports fixed-field filters for status, adapter ID, creation
 time range, and exact title, along with fixed-field and metadata ordering.
+
+### Search inside a tree
+
+`contains(...)` takes a partial value of the key's type and matches every
+replay whose stored tree includes it (PostgreSQL `jsonb @>`). Leave out what
+does not matter with `null` or an empty `Optional`; a list in the probe matches
+when each of its elements is contained in some stored element. Replays in which
+Alice killed Bob, in any round:
+
+```java
+MatchSummary aliceKilledBob = new MatchSummary(null, null,
+        List.of(new Round(null, null, List.of(new Kill(alice, bob, null)))),
+        null, Optional.empty());
+
+ReplayQuery query = ReplayQuery.builder()
+        .where(SUMMARY, MetadataPredicate.contains(aliceKilledBob))
+        .build();
+```
+
+Primitive components are always written, so a probe cannot leave them out: an
+`int number` would always search for round `0`. That is why `Round.number` is
+an `Integer`. Use a box type for every component a probe should be able to
+leave out.
 
 `ReplayPage` returns immutable items and an opaque `nextCursor`. To retrieve a
 later page, supply that cursor to a new `ReplayQuery`; never parse or modify

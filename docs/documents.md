@@ -24,7 +24,8 @@ packages further down; the core depends on none of them.
 |---|---|---|
 | *(core)* | `Node` and its kinds, `Document`, `Field`, `Codec` with its combinators, `DocumentException` | nothing |
 | `codec` | `Codecs` (common types), `ObjectCodec`, `UnionCodec` | core |
-| `codec.record` | `RecordCodec`, `@DocumentName`, `@DocumentIgnore` | core, `codec` |
+| `type` | `ValueType`, a Java type with its type arguments | nothing |
+| `codec.reflect` | `RecordCodec`, `TypeCodecs`, `@DocumentName`, `@DocumentIgnore`: codecs derived from Java types | core, `codec`, `type` |
 | `schema` | `Schema` | core |
 | `migration` | `Migrations`, `Migration` | core, `codec` |
 | `format` | `DocumentFormat`, `Style`, `ParseOptions`, `DuplicateKeys`; no format itself | core |
@@ -35,7 +36,8 @@ packages further down; the core depends on none of them.
 io ──► format.json ──► format ──┐
 schema ─────────────────────────┤
 migration ──► codec ────────────┼──► core
-codec.record ──► codec ─────────┘
+codec.reflect ──► codec ────────┘
+      └────────► type
 ```
 
 Why the core is one package: `Node` is sealed, and without a module
@@ -43,7 +45,7 @@ descriptor every permitted kind must live in its package. `Document` reads
 `Field`s and a `Field` reads a `Document`, so they belong together too.
 
 A new format is a new package next to `format.json`; a new kind of codec is a
-new package next to `codec.record`. Neither touches the core.
+new package next to `codec.reflect`. Neither touches the core.
 
 ## Nodes
 
@@ -161,6 +163,33 @@ Codec<Storage> codec = RecordCodec.of(Storage.class);
 - Unknown keys are ignored, so files from newer versions still load.
   `strict()` rejects them.
 - A check in the compact constructor that throws becomes an `INVALID` error.
+
+## Any Java type
+
+`TypeCodecs` derives a codec for any type `RecordCodec` supports in a
+component, not just for records: a `List<Round>`, a `Map<UUID, Set<String>>`.
+A `Class` cannot carry type arguments, so a generic type is written as a
+`ValueType`, an anonymous subclass that keeps them:
+
+```java
+ValueType<Map<UUID, List<Round>>> type = new ValueType<>() {};
+
+Codec<Map<UUID, List<Round>>> codec = TypeCodecs.standard().codec(type);
+Codec<Storage> storage = TypeCodecs.standard().codec(Storage.class);
+```
+
+- `TypeCodecs.standard()` keeps one codec per type, so asking twice returns
+  the same instance. `RecordCodec.of` uses it too.
+- `TypeCodecs.builder().codec(Cache.class, cacheCodec).build()` adds codecs
+  for further types, used wherever the type occurs, also inside lists and
+  records. `.strict()` makes every derived record codec strict.
+- `ValueType.of(int.class)` equals `ValueType.of(Integer.class)`. Two
+  `ValueType`s are equal when their types are, so they work as map keys.
+- A type variable is refused: `new ValueType<List<T>>() {}` inside a generic
+  method throws, because `T` is unknown at runtime.
+
+[Metadata keys](metadata.md#register-keys-during-plugin-setup) are declared
+with these types.
 
 ## Classes and variants
 

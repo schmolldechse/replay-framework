@@ -1,9 +1,8 @@
 package dev.voldechse.replayframework.database.postgresql.query;
 
 import com.google.gson.Gson;
-import com.google.gson.TypeAdapter;
 import com.google.gson.JsonObject;
-import com.google.gson.reflect.TypeToken;
+import com.google.gson.JsonParser;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
@@ -14,7 +13,9 @@ import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import net.kyori.adventure.key.Key;
@@ -108,12 +109,34 @@ class PostgresReplayQueryCompilerTest {
         assertTrue(nextPage.whereClause().contains("sort_key_0"));
     }
 
+    record Team(String name, Set<String> members) {
+    }
+
+    record Match(String mode, List<Team> teams) {
+    }
+
+    @Test
+    void compilesContainmentOfAPartialTree() {
+        ReplayMetadataKey<Match> matchKey = ReplayMetadataKey.of(
+                Key.key("example:match"), Match.class,
+                QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+        MetadataRegistry registry = new MetadataRegistry();
+        registry.register(matchKey);
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry, new Gson());
+
+        PostgresReplayQueryCompiler.CompiledQuery compiled = compiler.compile(ReplayQuery.builder()
+                .where(matchKey, MetadataPredicate.contains(new Match(null, List.of(new Team(null, Set.of("alex"))))))
+                .build());
+
+        assertEquals(" AND r.metadata @> cast(:metadata_value_0 as jsonb)", compiled.whereClause());
+        assertEquals(JsonParser.parseString("{\"example:match\":{\"teams\":[{\"members\":[\"alex\"]}]}}"),
+                compiled.parameters().get(0).value());
+    }
+
     private static ReplayMetadataKey<String> arenaKey() {
-        TypeAdapter<String> codec = new Gson().getAdapter(String.class).nullSafe();
         return ReplayMetadataKey.of(
                 Key.key("example:arena"),
-                TypeToken.get(String.class),
-                codec,
+                String.class,
                 QueryCapabilities.of(
                         QueryCapabilities.Operation.EQUALITY,
                         new QueryCapabilities.Operation[]{

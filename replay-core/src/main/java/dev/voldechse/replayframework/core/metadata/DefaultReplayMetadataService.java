@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.core.metadata;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.TypeAdapter;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -178,7 +177,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
         MetadataRegistry.RegisteredKey<?> registered = registry.require(key);
         validateValue(registered, key, value);
         try {
-            return toJsonTree(registered.definition().codec(), value);
+            return MetadataJson.encode(registered.definition(), value);
         } catch (RuntimeException exception) {
             throw new IllegalStateException(
                     "cannot encode metadata key: " + key.asString(), exception);
@@ -197,7 +196,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
             }
             MetadataRegistry.RegisteredKey<?> registered = registry.require(key);
             try {
-                Object decoded = fromJsonTree(registered.definition().codec(), entry.getValue());
+                Object decoded = MetadataJson.decode(registered.definition(), entry.getValue());
                 validateValue(registered, key, decoded);
                 values.put(key, decoded);
             } catch (RuntimeException exception) {
@@ -227,7 +226,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
             Key key,
             Object value) {
         Objects.requireNonNull(value, "metadata value");
-        if (!registered.definition().type().getRawType().isInstance(value)) {
+        if (!registered.definition().type().isInstance(value)) {
             throw new IllegalArgumentException(
                     "metadata value does not match key type: " + key.asString());
         }
@@ -250,20 +249,5 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
             return MetadataRevisionOperation.REMOVE;
         }
         return MetadataRevisionOperation.SET;
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static JsonElement toJsonTree(TypeAdapter codec, Object value) {
-        JsonElement element = codec.toJsonTree(value);
-        if (element == null || element.isJsonNull()) {
-            throw new IllegalArgumentException("metadata codec returned JSON null");
-        }
-        return element.deepCopy();
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Object fromJsonTree(TypeAdapter codec, JsonElement element) {
-        Objects.requireNonNull(element, "metadata JSON value");
-        return Objects.requireNonNull(codec.fromJsonTree(element), "metadata codec returned null");
     }
 }

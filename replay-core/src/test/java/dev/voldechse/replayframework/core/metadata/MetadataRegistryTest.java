@@ -1,10 +1,12 @@
 package dev.voldechse.replayframework.core.metadata;
 
-import com.google.gson.Gson;
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.type.ValueType;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import java.util.List;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -14,10 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MetadataRegistryTest {
 
+    private static final QueryCapabilities CAPABILITIES = QueryCapabilities.of(
+            QueryCapabilities.Operation.EQUALITY,
+            new QueryCapabilities.Operation[]{QueryCapabilities.Operation.EXISTENCE});
+
     @Test
     void registersSameDefinitionIdempotentlyAndResolvesByCanonicalKey() {
-        TypeAdapter<String> codec = new Gson().getAdapter(String.class);
-        ReplayMetadataKey<String> key = key(codec);
+        ReplayMetadataKey<String> key = key(Codecs.STRING);
         MetadataRegistry registry = new MetadataRegistry();
 
         registry.register(key);
@@ -29,8 +34,8 @@ class MetadataRegistryTest {
 
     @Test
     void rejectsConflictingCodecWithoutReplacingExistingDefinition() {
-        ReplayMetadataKey<String> original = key(new Gson().getAdapter(String.class).nullSafe());
-        ReplayMetadataKey<String> conflicting = key(new Gson().getAdapter(String.class).nullSafe());
+        ReplayMetadataKey<String> original = key(Codecs.STRING);
+        ReplayMetadataKey<String> conflicting = key(Codec.of("string", StringNode::of, node -> "other"));
         MetadataRegistry registry = new MetadataRegistry();
         registry.register(original);
 
@@ -43,14 +48,24 @@ class MetadataRegistryTest {
         assertSame(original, registry.require(Key.key("example:arena")).definition());
     }
 
-    private static ReplayMetadataKey<String> key(TypeAdapter<String> codec) {
-        return ReplayMetadataKey.of(
-                Key.key("example:arena"),
-                TypeToken.get(String.class),
-                codec,
-                QueryCapabilities.of(
-                        QueryCapabilities.Operation.EQUALITY,
-                        new QueryCapabilities.Operation[]{
-                                QueryCapabilities.Operation.EXISTENCE}));
+    @Test
+    void derivedCodecsOfTheSameTypeAreTheSameDefinition() {
+        ReplayMetadataKey<List<String>> first = ReplayMetadataKey.of(
+                Key.key("example:tags"), new ValueType<List<String>>() {}, CAPABILITIES);
+        ReplayMetadataKey<List<String>> second = ReplayMetadataKey.of(
+                Key.key("example:tags"), new ValueType<List<String>>() {}, CAPABILITIES);
+        ReplayMetadataKey<List<Integer>> otherType = ReplayMetadataKey.of(
+                Key.key("example:tags"), new ValueType<List<Integer>>() {}, CAPABILITIES);
+        MetadataRegistry registry = new MetadataRegistry();
+
+        registry.register(first);
+        registry.register(second);
+
+        assertSame(first, registry.require(Key.key("example:tags")).definition());
+        assertThrows(IllegalArgumentException.class, () -> registry.register(otherType));
+    }
+
+    private static ReplayMetadataKey<String> key(Codec<String> codec) {
+        return ReplayMetadataKey.of(Key.key("example:arena"), String.class, codec, CAPABILITIES);
     }
 }

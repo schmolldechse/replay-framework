@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.api.document.codec.record;
+package dev.voldechse.replayframework.api.document.codec.reflect;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;

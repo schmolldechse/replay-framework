@@ -14,7 +14,7 @@ import java.util.function.Predicate;
  * <p>This interface and its combinators are the core. Ready-made codecs live
  * in sub-packages: {@code codec.Codecs} for common types,
  * {@code codec.ObjectCodec} and {@code codec.UnionCodec} to build codecs by
- * hand, {@code codec.record.RecordCodec} for records. Codecs combine:
+ * hand, {@code codec.reflect.RecordCodec} and {@code codec.reflect.TypeCodecs} for records and generic types. Codecs combine:
  * {@code Codecs.INT.validate(port -> port > 0, "must be positive").listOf()}.</p>
  *
  * <p>{@link #decode(Node)} throws {@link DocumentException} with the path

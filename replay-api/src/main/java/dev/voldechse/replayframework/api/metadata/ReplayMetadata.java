@@ -120,7 +120,7 @@ public final class ReplayMetadata {
             return Optional.empty();
         }
         @SuppressWarnings("unchecked")
-        T typedValue = (T) key.type().getRawType().cast(value);
+        T typedValue = (T) key.type().rawType().cast(value);
         return Optional.of(typedValue);
     }
 

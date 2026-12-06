@@ -1,10 +1,5 @@
 package dev.voldechse.replayframework.studio;
 
-import com.google.gson.TypeAdapter;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
-import com.google.gson.stream.JsonWriter;
-import com.google.gson.reflect.TypeToken;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
@@ -24,7 +19,6 @@ import dev.voldechse.replayframework.studio.viewer.snapshot.ItemCodec;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
 import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Locale;
@@ -305,32 +299,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     }
 
     private static ReplayMetadataKey<String> createCategoryKey() {
-        TypeAdapter<String> codec = new TypeAdapter<>() {
-            @Override
-            public void write(JsonWriter out, String value) throws IOException {
-                if (value == null) {
-                    out.nullValue();
-                } else {
-                    out.value(value);
-                }
-            }
-
-            @Override
-            public String read(JsonReader in) throws IOException {
-                if (in.peek() == JsonToken.NULL) {
-                    in.nextNull();
-                    return null;
-                }
-                if (in.peek() != JsonToken.STRING) {
-                    throw new IOException("Studio category must be a JSON string");
-                }
-                return in.nextString();
-            }
-        };
         return ReplayMetadataKey.of(
                 Key.key("replay_example", "category"),
-                TypeToken.get(String.class),
-                codec,
+                String.class,
                 QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
     }
 }

@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.api.document.codec;
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.Field;
-import dev.voldechse.replayframework.api.document.codec.record.RecordCodec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.io.Documents;
 import org.junit.jupiter.api.Test;
 
