@@ -200,9 +200,9 @@ Mission Control.
 
 ### Access
 
-- `/replay debug` in the example plugin shows the metrics of the viewer's
+- `/replay debug` in Replay Studio shows the metrics of the viewer's
   own session; `/replay debug dump` writes them with the snapshot to
-  `plugins/ReplayExample/diagnostics/<session>.json` (permission
+  `plugins/ReplayStudio/diagnostics/<session>.json` (permission
   `replay.command.debug`), and `/replay debug report` publishes them as a
   [report](#report-links).
 - On session close, a one-line summary is logged when
@@ -370,7 +370,7 @@ browser:  the viewer reads the fragment, fetches <store>/<id>, decrypts, renders
   text that says what the report contains. How long a store keeps reports is
   its own setting, so the message promises no expiry.
 - **Audit.** Every published report is appended to
-  `plugins/ReplayExample/diagnostics/audit.log` with time, sender, kind,
+  `plugins/ReplayStudio/diagnostics/audit.log` with time, sender, kind,
   replay and location, never the key.
 - **Permission.** `replay.diagnostics.report`.
 
@@ -537,7 +537,7 @@ recordings.
   detail holds the first 64 KiB of a payload; both say when something was cut.
 - **Scope.** Segment frames are listed; checkpoint frames are not.
 - **Access control** is the caller's task, as for reports. The
-  [command](#command-and-access) of the example plugin shows how.
+  [command](#command-and-access) of Replay Studio shows how.
 
 ### Relay
 
@@ -592,8 +592,8 @@ anything.
 
 ### Command and access
 
-`ReplayDiagnosticsService.remoteInspection()` opens sessions. The example
-plugin offers it as:
+`ReplayDiagnosticsService.remoteInspection()` opens sessions. Replay
+Studio offers it as:
 
 ```
 /replay inspect <replayId>      /replay inspect stop
@@ -613,7 +613,7 @@ plugin offers it as:
 - **Limits.** Four inspections can be open per server, and a sender has one
   at a time.
 - **Permission.** `replay.diagnostics.inspect`.
-- **Audit.** `plugins/ReplayExample/diagnostics/audit.log` gets a line when a
+- **Audit.** `plugins/ReplayStudio/diagnostics/audit.log` gets a line when a
   session starts and when it ends, with sender, replay, reason, connections
   and the number of packets whose contents were sent. Never the link or key.
 

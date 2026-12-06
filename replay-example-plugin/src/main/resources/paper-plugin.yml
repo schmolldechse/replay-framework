@@ -8,3 +8,7 @@ dependencies:
       required: true
       load: BEFORE
       join-classpath: true
+permissions:
+  replayexample.use:
+    description: Use /example
+    default: op

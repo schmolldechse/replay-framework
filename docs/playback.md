@@ -38,7 +38,7 @@ UUID thereafter.
 An integration should arrange the viewer environment before opening playback
 and undo it after `close()`, `ENDED`, or `FAILED`. The framework deliberately
 does not clear inventories, reserve worlds, render controls, or restore the
-player's pre-replay position. `replay-example-plugin` demonstrates those
+player's pre-replay position. Replay Studio (`replay-studio`) demonstrates those
 optional responsibilities.
 
 ## Place the observer
@@ -211,7 +211,7 @@ scene in an overworld-type world breaks the client's connection. The framework
 never moves the viewer itself. `viewWorld(...)` replaces the world track of the
 timeline and rebuilds the scene at the current position, like a seek.
 
-The example plugin keeps one viewer world per dimension and offers a players
+Replay Studio keeps one viewer world per dimension and offers a players
 menu: a left click goes to the player, a right click opens the player's
 inventory.
 

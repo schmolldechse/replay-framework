@@ -8,8 +8,9 @@ PostgreSQL catalog with typed, revisioned metadata.
 The framework is a library for plugin developers. It provides a public Java
 API for starting recordings, opening playback, querying the catalog and
 inspecting a replay's players, entities and inventories. It does not provide
-a fixed GUI, command tree, hotbar, resource pack or player-state policy; the
-included example plugin shows one way to build them.
+a fixed GUI, command tree, hotbar, resource pack or player-state policy.
+[Replay Studio](#replay-studio) is our own plugin that builds them on top of
+the framework; a small example plugin shows the bare API.
 
 ## How it works
 
@@ -130,10 +131,10 @@ runtime with:
 ```
 
 Use the bundled artifact from `replay-runtime-paper/build/libs/` as the
-server plugin. Build the example integration with:
+server plugin. Build Replay Studio and the API example with:
 
 ```powershell
-.\gradlew.bat :replay-example-plugin:jar
+.\gradlew.bat :replay-studio:jar :replay-example-plugin:jar
 ```
 
 The `runServer` task starts a local Paper development server; choose the
@@ -152,7 +153,9 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
-| `replay-example-plugin` | a reference integration with commands, browser, hotbar, menus and viewer worlds |
+| `replay-studio` | Replay Studio, our plugin on top of the framework: commands, browser, hotbar, menus and viewer worlds |
+| `replay-studio-resource-pack` | the resource pack of Replay Studio |
+| `replay-example-plugin` | the smallest integration: record, list and play from one command |
 
 ## Design principles
 
@@ -170,10 +173,15 @@ version with `-PminecraftVersion=<version>` (see the
   consuming plugin owns permissions, menus, hotbars, resource packs, viewer
   worlds and the restoration of the player's normal state.
 
-## Example integration
+## Replay Studio
 
-`replay-example-plugin` is not part of the runtime contract. It provides a
-`/replay` command tree, an inventory browser, a playback hotbar, a resource
-pack, one viewer world per dimension, a players menu that follows a recorded
-player into any world, and an inventory view of players and entities that
-opens on right-click. Use it as a reference rather than a required interface.
+Replay Studio (`replay-studio`) is not part of the runtime contract; it is
+our own integration and the plugin a server installs to use replays. Its plan
+for v1 is in [v1](docs/v1.md). Today it provides a `/replay` command tree,
+an inventory browser, a playback hotbar, a resource pack, one viewer world
+per dimension, a players menu that follows a recorded player into any world,
+and an inventory view of players and entities that opens on right-click.
+
+`replay-example-plugin` is the API in its smallest form: `/example record`,
+`stop`, `list`, `play <replay>` and `leave`, without viewer worlds,
+controls or a resource pack.
