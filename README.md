@@ -10,7 +10,8 @@ API for starting recordings, opening playback, querying the catalog and
 inspecting a replay's players, entities and inventories. It does not provide
 a fixed GUI, command tree, hotbar, resource pack or player-state policy.
 [Replay Studio](#replay-studio) is our own plugin that builds them on top of
-the framework; a small example plugin shows the bare API.
+the framework. [Getting started](docs/getting-started.md#your-first-integration)
+builds a first integration step by step.
 
 ## How it works
 
@@ -64,7 +65,7 @@ Using the framework:
 
 | Guide | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | install the runtime and connect a plugin |
+| [Getting started](docs/getting-started.md) | install the runtime, connect a plugin and build a first integration |
 | [Recording](docs/recording.md) | scopes, participants, observers, budgets and the recording lifecycle |
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
@@ -131,10 +132,10 @@ runtime with:
 ```
 
 Use the bundled artifact from `replay-runtime-paper/build/libs/` as the
-server plugin. Build Replay Studio and the API example with:
+server plugin. Build Replay Studio with:
 
 ```powershell
-.\gradlew.bat :replay-studio:jar :replay-example-plugin:jar
+.\gradlew.bat :replay-studio:jar
 ```
 
 The `runServer` task starts a local Paper development server; choose the
@@ -155,7 +156,6 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
 | `replay-studio` | Replay Studio, our plugin on top of the framework: commands, browser, hotbar, menus and viewer worlds |
 | `replay-studio-resource-pack` | the resource pack of Replay Studio |
-| `replay-example-plugin` | the smallest integration: record, list and play from one command |
 
 ## Design principles
 
@@ -181,7 +181,3 @@ for v1 is in [v1](docs/v1.md). Today it provides a `/replay` command tree,
 an inventory browser, a playback hotbar, a resource pack, one viewer world
 per dimension, a players menu that follows a recorded player into any world,
 and an inventory view of players and entities that opens on right-click.
-
-`replay-example-plugin` is the API in its smallest form: `/example record`,
-`stop`, `list`, `play <replay>` and `leave`, without viewer worlds,
-controls or a resource pack.

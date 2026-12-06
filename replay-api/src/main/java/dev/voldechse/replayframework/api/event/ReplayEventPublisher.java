@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.api.event;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -27,7 +28,10 @@ public interface ReplayEventPublisher {
      * Subscribes a listener to future events.
      *
      * <p>Implementations must isolate listener failures from framework
-     * operations and may invoke listeners off the Paper server thread.</p>
+     * operations and may invoke listeners off the Paper server thread. The
+     * exception are playback completions whose reason is
+     * {@linkplain PlaybackEndReason#deliveredSynchronously() delivered
+     * synchronously}: those run on the server thread.</p>
      *
      * @param listener event listener
      * @return idempotent subscription handle
@@ -42,6 +46,7 @@ public interface ReplayEventPublisher {
                     PlaybackSeeked,
                     PlaybackBufferChanged,
                     RecordingCompleted,
+                    PlaybackOpened,
                     PlaybackCompleted,
                     PlaybackEntityInteracted,
                     PlaybackBlockInteracted,
@@ -304,12 +309,48 @@ public interface ReplayEventPublisher {
     }
 
     /**
-     * Event for terminal playback completion or closure.
+     * A playback session opened: its scene is built and it accepts commands.
+     * Raised once per session when its open stage completes; the session is
+     * then paused at the start.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier
      * @param viewerId viewer UUID
-     * @param finalStatus terminal playback status
+     * @param snapshot playback snapshot when the session opened
+     * @param occurredAt event timestamp
+     */
+    record PlaybackOpened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot,
+            Instant occurredAt) implements ReplayEvent {
+        /** Validates event identity and snapshot. */
+        public PlaybackOpened {
+            Objects.requireNonNull(sessionId, "sessionId");
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(viewerId, "viewerId");
+            Objects.requireNonNull(snapshot, "snapshot");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
+    }
+
+    /**
+     * A playback session ended and released its viewer. Raised once per
+     * session. Reaching the end of the recording is not a completion; it is a
+     * {@link PlaybackStatusChanged} to {@link PlaybackStatus#ENDED}.
+     *
+     * <p>When {@link PlaybackEndReason#deliveredSynchronously()} is true for
+     * the reason, listeners run on the server thread that ended the session:
+     * for {@link PlaybackEndReason#VIEWER_DISCONNECTED} while the viewer is
+     * still online and before Paper saves it, so an integration can restore
+     * the player in the same tick. Such listeners must not block.</p>
+     *
+     * @param sessionId playback session identifier
+     * @param replayId replay identifier
+     * @param viewerId viewer UUID
+     * @param finalStatus terminal playback status, CLOSED or FAILED
+     * @param reason why the session ended
      * @param snapshot resulting playback snapshot
      * @param failureCode failure classification, when failed
      * @param occurredAt event timestamp
@@ -319,26 +360,28 @@ public interface ReplayEventPublisher {
             ReplayId replayId,
             UUID viewerId,
             PlaybackStatus finalStatus,
+            PlaybackEndReason reason,
             PlaybackSnapshot snapshot,
             Optional<ReplayFailureCode> failureCode,
             Instant occurredAt) implements ReplayEvent {
-        /** Validates terminal status, snapshot and failure-code consistency. */
+        /** Validates terminal status, reason, snapshot and failure-code consistency. */
         public PlaybackCompleted {
             Objects.requireNonNull(sessionId, "sessionId");
             Objects.requireNonNull(replayId, "replayId");
             Objects.requireNonNull(viewerId, "viewerId");
             Objects.requireNonNull(finalStatus, "finalStatus");
+            Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(snapshot, "snapshot");
             Objects.requireNonNull(failureCode, "failureCode");
             Objects.requireNonNull(occurredAt, "occurredAt");
-            if (finalStatus != PlaybackStatus.ENDED
-                    && finalStatus != PlaybackStatus.FAILED
-                    && finalStatus != PlaybackStatus.CLOSED) {
-                throw new IllegalArgumentException(
-                        "playback completion must be ENDED, FAILED or CLOSED");
+            if (finalStatus != PlaybackStatus.FAILED && finalStatus != PlaybackStatus.CLOSED) {
+                throw new IllegalArgumentException("playback completion must be FAILED or CLOSED");
             }
             if (snapshot.status() != finalStatus) {
                 throw new IllegalArgumentException("snapshot status must match final status");
+            }
+            if ((finalStatus == PlaybackStatus.FAILED) != (reason == PlaybackEndReason.FAILED)) {
+                throw new IllegalArgumentException("only FAILED playback ends for reason FAILED");
             }
             if (finalStatus == PlaybackStatus.FAILED && failureCode.isEmpty()) {
                 throw new IllegalArgumentException("FAILED playback requires a failure code");

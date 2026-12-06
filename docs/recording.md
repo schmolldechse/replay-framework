@@ -189,6 +189,13 @@ session.stop().thenAccept(terminal -> {
 never start a second finalizer. A replay may be opened only when its terminal
 recording status is `AVAILABLE`.
 
+A recording ends only through `stop()`, a budget limit, a failure or the
+server shutting down. A participant who leaves the server does not end it:
+the recording keeps running. Whether a leave should end a recording is the
+integration's decision; stop it from your own `PlayerQuitEvent` handler if
+so. Playback differs here: the framework closes a viewer's playback when they
+leave ([why a session ended](playback.md#why-a-session-ended)).
+
 ## Lifecycle and integrity
 
 The recording state machine is owned by the runtime:

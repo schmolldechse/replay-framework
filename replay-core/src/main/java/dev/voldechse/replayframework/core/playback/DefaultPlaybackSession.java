@@ -183,7 +183,19 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     @Override
     public CompletionStage<PlaybackSnapshot> close() {
-        CompletionStage<PlaybackSnapshot> closeStage = timeline.closeAsync();
+        return afterClose(timeline.closeAsync());
+    }
+
+    /**
+     * Closes the session for a reason the framework detected itself (the
+     * viewer left, the runtime shuts down) and reports the completion on the
+     * calling thread before returning.
+     */
+    CompletionStage<PlaybackSnapshot> closeNow(dev.voldechse.replayframework.api.playback.PlaybackEndReason reason) {
+        return afterClose(timeline.closeNow(reason));
+    }
+
+    private CompletionStage<PlaybackSnapshot> afterClose(CompletionStage<PlaybackSnapshot> closeStage) {
         closeStage.whenComplete((ignored, failure) -> {
             if (stateTracks != null) {
                 stateTracks.close();

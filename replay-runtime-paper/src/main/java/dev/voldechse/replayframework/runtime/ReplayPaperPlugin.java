@@ -54,6 +54,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
     private CompletableFuture<RuntimeState> bootstrapFuture;
     private volatile PaperAdapterHandle adapterHandle;
     private volatile RuntimeState runtimeState;
+    private volatile ViewerDisconnectListener disconnectListener;
 
     @Override
     public void onEnable() {
@@ -92,9 +93,18 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         ReplayFrameworkProvider.clear();
         unregisterService();
 
+        ViewerDisconnectListener disconnects = disconnectListener;
+        if (disconnects != null) {
+            disconnectListener = null;
+            disconnects.unregister();
+        }
+
         RuntimeState current = runtimeState;
         if (current != null) {
             runtimeState = null;
+            // On the server thread, so integrations still enabled learn of
+            // the ended playbacks (RUNTIME_SHUTDOWN) before players are saved.
+            current.closePlaybacksNow();
             // Paper may close the plugin classloader immediately after this
             // callback returns, so the owned graph must be resolved and
             // closed while the loader is still available.
@@ -171,6 +181,10 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     .getInstance(RecordingRuntimeLifecycle.class);
             recording.start();
             state.installShutdownCoordinator();
+            ViewerDisconnectListener disconnects = new ViewerDisconnectListener(
+                    state.injector().getInstance(PlaybackRuntimeLifecycle.class));
+            getServer().getPluginManager().registerEvents(disconnects, this);
+            disconnectListener = disconnects;
             DefaultReplayFramework framework = new DefaultReplayFramework(
                     state.injector().getInstance(RecordingService.class),
                     runtimeDefaults(state.injector().getInstance(ReplayRuntimeConfiguration.class)),
@@ -378,6 +392,16 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                         }
                     },
                     diagnostics::snapshot);
+        }
+
+        /** Starts closing every playback; the shutdown coordinator later awaits the same stage. */
+        private void closePlaybacksNow() {
+            try {
+                injector.getInstance(PlaybackRuntimeLifecycle.class).shutdownForRuntime();
+            } catch (RuntimeException failure) {
+                logger.accept("Replay Framework could not close playbacks: "
+                        + safeFailureSummary(failure));
+            }
         }
 
         private boolean hasShutdownCoordinator() {

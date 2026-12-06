@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
@@ -131,12 +132,23 @@ final class DefaultPlaybackService implements PlaybackService {
             return CompletableFuture.failedFuture(exception);
         }
 
-        return opening.whenComplete((ignored, failure) -> {
+        return opening.whenComplete((session, failure) -> {
             if (failure != null) {
                 assembly.closeAfterFailure();
                 coordinator.release(sessionId, viewerId);
+            } else {
+                eventDispatcher.opened(sessionId, validatedRequest.replayId(), viewerId, session.snapshot());
             }
         });
+    }
+
+    /**
+     * Closes the session of a viewer who left the server and reports its
+     * completion on the calling thread. A session still opening fails to
+     * register and its open stage fails.
+     */
+    void viewerDisconnected(UUID viewerId) {
+        coordinator.viewerDisconnected(Objects.requireNonNull(viewerId, "viewerId"));
     }
 
     @Override
@@ -248,13 +260,22 @@ final class DefaultPlaybackService implements PlaybackService {
             }
 
             @Override
-            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
+                // A close may race a failure: the final status decides, and
+                // only a FAILED session carries a reason FAILED and a code.
+                boolean failed = snapshot.status() == PlaybackStatus.FAILED;
+                PlaybackEndReason endReason = failed
+                        ? PlaybackEndReason.FAILED
+                        : reason == PlaybackEndReason.FAILED ? PlaybackEndReason.CLOSED : reason;
                 eventDispatcher.completed(
                         sessionId,
                         replayId,
                         viewerId,
+                        endReason,
                         snapshot,
-                        failureCode(failure));
+                        failed
+                                ? failureCode(failure == null ? new IllegalStateException("playback failed") : failure)
+                                : Optional.empty());
                 coordinator.release(sessionId, viewerId);
                 diagnostics.playbackFinished(sessionId);
             }

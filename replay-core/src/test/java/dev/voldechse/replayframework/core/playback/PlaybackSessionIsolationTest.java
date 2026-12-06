@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -138,6 +139,7 @@ final class PlaybackSessionIsolationTest {
                 sessionId,
                 replayId,
                 viewerId,
+                PlaybackEndReason.CLOSED,
                 snapshot(PlaybackStatus.CLOSED),
                 Optional.empty());
 
@@ -150,6 +152,7 @@ final class PlaybackSessionIsolationTest {
                 sessionId,
                 replayId,
                 viewerId,
+                PlaybackEndReason.CLOSED,
                 snapshot(PlaybackStatus.CLOSED),
                 Optional.empty());
         assertEquals(2, received.get());
@@ -159,6 +162,7 @@ final class PlaybackSessionIsolationTest {
     void timelineObserverReceivesStatusAndTerminalTransitions() {
         List<PlaybackStatus> statuses = new ArrayList<>();
         List<PlaybackStatus> completions = new ArrayList<>();
+        List<PlaybackEndReason> reasons = new ArrayList<>();
         PlaybackTimeline.Listener listener = new PlaybackTimeline.Listener() {
             @Override
             public void onStatusChanged(
@@ -169,8 +173,9 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
-            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
                 completions.add(snapshot.status());
+                reasons.add(reason);
             }
         };
         PlaybackTimeline.PlaybackData data = new PlaybackTimeline.PlaybackData() {
@@ -241,6 +246,7 @@ final class PlaybackSessionIsolationTest {
         assertEquals(List.of(PlaybackStatus.BUFFERING, PlaybackStatus.PAUSED,
                 PlaybackStatus.CLOSED), statuses);
         assertEquals(List.of(PlaybackStatus.CLOSED), completions);
+        assertEquals(List.of(PlaybackEndReason.CLOSED), reasons);
     }
 
     @Test
@@ -325,9 +331,97 @@ final class PlaybackSessionIsolationTest {
         assertEquals(1, secondBridge.closeCount.get());
     }
 
+    @Test
+    void reachingTheEndKeepsTheSessionOpen() {
+        List<PlaybackEndReason> reasons = new ArrayList<>();
+        PlaybackTimeline timeline = timeline(new TrackingPlaybackData(), new TrackingBridge(), completionsInto(reasons));
+        timeline.prepare().toCompletableFuture().join();
+
+        timeline.seekTo(Duration.ofSeconds(20L)).toCompletableFuture().join();
+        assertEquals(List.of(), reasons);
+
+        timeline.closeAsync().toCompletableFuture().join();
+        assertEquals(List.of(PlaybackEndReason.CLOSED), reasons);
+    }
+
+    @Test
+    void closingNowReportsTheCompletionBeforeTheResourcesAreFreed() {
+        List<PlaybackEndReason> reasons = new ArrayList<>();
+        TrackingPlaybackData data = new TrackingPlaybackData();
+        // Work queued on the command executor waits until the test runs it.
+        java.util.Queue<Runnable> later = new java.util.ArrayDeque<>();
+        PlaybackTimeline timeline = new PlaybackTimeline(
+                Duration.ofSeconds(20L),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                data,
+                new TrackingBridge(),
+                PlaybackBufferOptions.builder().build(),
+                later::add,
+                System::nanoTime,
+                completionsInto(reasons));
+
+        timeline.closeNow(PlaybackEndReason.VIEWER_DISCONNECTED);
+
+        assertEquals(List.of(PlaybackEndReason.VIEWER_DISCONNECTED), reasons);
+        assertEquals(0, data.closeCount.get());
+        while (!later.isEmpty()) {
+            later.poll().run();
+        }
+        assertEquals(1, data.closeCount.get());
+        assertEquals(List.of(PlaybackEndReason.VIEWER_DISCONNECTED), reasons);
+    }
+
+    @Test
+    void synchronousCompletionsSkipTheEventExecutor() {
+        List<ReplayEventPublisher.ReplayEvent> received = new ArrayList<>();
+        PlaybackEventDispatcher dispatcher = new PlaybackEventDispatcher(
+                ignored -> {
+                    // The executor never runs: only synchronous events arrive.
+                },
+                ignored -> {
+                });
+        dispatcher.subscribe(received::add);
+
+        dispatcher.completed(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
+                PlaybackEndReason.CLOSED, snapshot(PlaybackStatus.CLOSED), Optional.empty());
+        assertEquals(0, received.size());
+
+        dispatcher.completed(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
+                PlaybackEndReason.VIEWER_DISCONNECTED, snapshot(PlaybackStatus.CLOSED), Optional.empty());
+        assertEquals(1, received.size());
+        ReplayEventPublisher.PlaybackCompleted completed =
+                (ReplayEventPublisher.PlaybackCompleted) received.getFirst();
+        assertEquals(PlaybackEndReason.VIEWER_DISCONNECTED, completed.reason());
+    }
+
+    @Test
+    void completionRejectsAReasonThatContradictsTheStatus() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new ReplayEventPublisher.PlaybackCompleted(
+                        PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
+                        PlaybackStatus.CLOSED, PlaybackEndReason.FAILED, snapshot(PlaybackStatus.CLOSED),
+                        Optional.empty(), java.time.Instant.now()));
+    }
+
+    private static PlaybackTimeline.Listener completionsInto(List<PlaybackEndReason> reasons) {
+        return new PlaybackTimeline.Listener() {
+            @Override
+            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
+                reasons.add(reason);
+            }
+        };
+    }
+
     private static PlaybackTimeline timeline(
             TrackingPlaybackData data,
             TrackingBridge bridge) {
+        return timeline(data, bridge, PlaybackTimeline.Listener.noOp());
+    }
+
+    private static PlaybackTimeline timeline(
+            TrackingPlaybackData data,
+            TrackingBridge bridge,
+            PlaybackTimeline.Listener listener) {
         return new PlaybackTimeline(
                 Duration.ofSeconds(20L),
                 ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
@@ -335,7 +429,8 @@ final class PlaybackSessionIsolationTest {
                 bridge,
                 PlaybackBufferOptions.builder().build(),
                 Runnable::run,
-                System::nanoTime);
+                System::nanoTime,
+                listener);
     }
 
     private static PlaybackSnapshot snapshot(PlaybackStatus status) {
