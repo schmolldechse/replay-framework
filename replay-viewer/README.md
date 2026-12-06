@@ -12,7 +12,7 @@ section of the diagnostics specification describes where it is going.
 | report link `…/#/r/<id>?k=<key>` | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher | those of the report |
 | `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
 | `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
-| session report | `/replay debug dump` (`plugins/ReplayExample/diagnostics/<session>.json`) | Playback |
+| session report | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`) | Playback |
 | inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on | [Packet inspector](../docs/diagnostics.md#inspector-view) |
 | editor link `…/#/e/<id>?k=<key>` | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](../docs/diagnostics.md#editor-view) |
 

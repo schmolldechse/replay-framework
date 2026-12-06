@@ -336,7 +336,7 @@ framework.events().subscribe(event -> {
 });
 ```
 
-Packets aimed at live entities pass unchanged. The example plugin opens an
+Packets aimed at live entities pass unchanged. Replay Studio opens an
 inventory view of the clicked subject this way.
 
 ### Containers

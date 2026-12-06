@@ -95,7 +95,7 @@ private ReplayFramework findFramework() {
 ```
 
 If `findFramework()` returns `null`, retry from a scheduled Paper task or defer
-your feature setup until the service becomes available. The example plugin uses
+your feature setup until the service becomes available. Replay Studio uses
 this approach. Do not instantiate `ReplayFramework`, call
 `ReplayFrameworkProvider.install`, or call `clear`; those methods are runtime
 lifecycle hooks rather than integration APIs.

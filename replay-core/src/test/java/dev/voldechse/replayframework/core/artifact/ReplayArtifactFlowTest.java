@@ -153,6 +153,37 @@ class ReplayArtifactFlowTest {
     }
 
     @Test
+    void readerFetchesIntoAWorkFileBesideItsDownloads(@TempDir Path temporaryDirectory)
+            throws IOException {
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        byte[] indexBytes = "expected-index".getBytes();
+        ReplayManifest manifest = manifestWithIndex(indexBytes);
+        RecordingStorage storage = new RecordingStorage();
+        storage.publishedArtifacts.put("manifest.json", codec.encode(manifest));
+        storage.publishedArtifacts.put("tracks/0/index.bin", indexBytes);
+        Path workDirectory = temporaryDirectory.resolve("reader-work");
+        ReplayArtifactReader reader = new ReplayArtifactReader(
+                storage,
+                codec,
+                new ArtifactIntegrityVerifier(),
+                DIRECT_EXECUTOR,
+                workDirectory);
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID)
+                .toCompletableFuture()
+                .join();
+
+        // The target must share the download's directory, or the atomic move
+        // fails where the system temp is another filesystem (WSL /tmp vs /mnt/c).
+        Path target = reader.createWorkFile("replay-index-", ".bin");
+        Path fetched = reader.fetchVerified(replay, manifest.files().getFirst(), target)
+                .toCompletableFuture()
+                .join();
+
+        assertEquals(workDirectory.toAbsolutePath().normalize(), fetched.getParent());
+        assertArrayEquals(indexBytes, Files.readAllBytes(fetched));
+    }
+
+    @Test
     void readerReportsMissingManifestAsUnavailable(@TempDir Path temporaryDirectory) {
         RecordingStorage storage = new RecordingStorage();
         ReplayArtifactReader reader = new ReplayArtifactReader(

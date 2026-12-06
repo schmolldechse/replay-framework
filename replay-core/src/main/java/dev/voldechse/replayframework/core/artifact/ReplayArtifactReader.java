@@ -108,6 +108,22 @@ public final class ReplayArtifactReader {
     }
 
     /**
+     * Creates an empty scratch file in the reader's work directory, for use as a
+     * {@link #fetchVerified} target. A target there lies on the same filesystem as the
+     * download, so the atomic move into it works even when the system temp directory
+     * is on another device (as {@code /tmp} under WSL is for {@code /mnt/c}).
+     *
+     * @param prefix file name prefix
+     * @param suffix file name suffix
+     * @return the new file; the caller deletes it
+     * @throws IOException if the file cannot be created
+     */
+    public Path createWorkFile(String prefix, String suffix) throws IOException {
+        Files.createDirectories(workDirectory);
+        return Files.createTempFile(workDirectory, prefix, suffix);
+    }
+
+    /**
      * Fetches one exact manifest member into a temporary file, verifies it, and atomically moves
      * it to the requested target. Existing targets are not touched when verification fails.
      *
