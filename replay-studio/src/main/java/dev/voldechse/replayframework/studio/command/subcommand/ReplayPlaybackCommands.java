@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
 import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -89,7 +89,7 @@ public final class ReplayPlaybackCommands {
         ReplayCommand.requirePermission(
                 command.getSource(), ReplayCommand.PLAY_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        StudioViewerEnvironment environment = requireEnvironment(runtime);
+        ViewerLifecycle environment = requireEnvironment(runtime);
         Player player = ReplayCommand.requirePlayer(command.getSource());
         ReplayId replayId;
         try {
@@ -230,7 +230,7 @@ public final class ReplayPlaybackCommands {
         ReplayCommand.requirePermission(
                 command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        StudioViewerEnvironment environment = requireEnvironment(runtime);
+        ViewerLifecycle environment = requireEnvironment(runtime);
         Player player = ReplayCommand.requirePlayer(command.getSource());
         ReplayCommand.complete(
                 plugin,
@@ -244,7 +244,7 @@ public final class ReplayPlaybackCommands {
     private PlaybackSession activeSession(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        StudioViewerEnvironment environment = requireEnvironment(runtime);
+        ViewerLifecycle environment = requireEnvironment(runtime);
         Player player = ReplayCommand.requirePlayer(command.getSource());
         Optional<PlaybackSession> session = environment.playback(player.getUniqueId());
         if (session.isEmpty()) {
@@ -253,7 +253,7 @@ public final class ReplayPlaybackCommands {
         return session.get();
     }
 
-    private static StudioViewerEnvironment requireEnvironment(ReplayCommand.Context runtime)
+    private static ViewerLifecycle requireEnvironment(ReplayCommand.Context runtime)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         return runtime.viewerEnvironment()
                 .orElseThrow(() -> ReplayCommand.syntax(

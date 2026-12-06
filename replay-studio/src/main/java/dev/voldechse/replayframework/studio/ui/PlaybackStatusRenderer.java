@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,7 +23,7 @@ import org.bukkit.scheduler.BukkitTask;
 /** Renders the fixed ActionBar status and refreshes active viewers on the main thread. */
 public final class PlaybackStatusRenderer implements AutoCloseable {
     private final JavaPlugin plugin;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final PlaybackHotbar hotbar;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Map<UUID, PlaybackSessionId> activeSessions = new ConcurrentHashMap<>();
@@ -37,7 +37,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
     public PlaybackStatusRenderer(
             JavaPlugin plugin,
             ReplayEventPublisher events,
-            StudioViewerEnvironment environment,
+            ViewerLifecycle environment,
             PlaybackHotbar hotbar) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");

@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +26,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Installs and controls the Studio playback hotbar for active viewers. */
 public final class PlaybackHotbar implements AutoCloseable {
     private final JavaPlugin plugin;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final StudioItemModels models;
     private final RecordedPlayerMenu playerMenu;
     private final Map<UUID, PlaybackSessionId> activeSessions = new ConcurrentHashMap<>();
@@ -34,7 +34,7 @@ public final class PlaybackHotbar implements AutoCloseable {
 
     public PlaybackHotbar(
             JavaPlugin plugin,
-            StudioViewerEnvironment environment,
+            ViewerLifecycle environment,
             StudioItemModels models,
             RecordedPlayerMenu playerMenu) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");

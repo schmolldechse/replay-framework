@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +29,7 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
     private final ReplayBrowser browser;
     private final PlaybackHotbar hotbar;
     private final PlaybackStatusRenderer renderer;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final StudioItemModels models;
     private final RecordedPlayerMenu playerMenu;
     private final SubjectMenu subjectMenu;
@@ -41,7 +41,7 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
             ReplayBrowser browser,
             PlaybackHotbar hotbar,
             PlaybackStatusRenderer renderer,
-            StudioViewerEnvironment environment,
+            ViewerLifecycle environment,
             StudioItemModels models,
             RecordedPlayerMenu playerMenu,
             SubjectMenu subjectMenu) {
@@ -177,7 +177,7 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
             browser.closeFor(viewerId);
             hotbar.clear(viewerId);
             renderer.clear(viewerId);
-            environment.leave(event.getPlayer());
+            // The viewer lifecycle restores a viewer who quits on its own.
         }
     }
 

@@ -1,22 +1,18 @@
 package dev.voldechse.replayframework.studio.viewer;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
-import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
+import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import net.kyori.adventure.key.Key;
-import org.bukkit.NamespacedKey;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
-import java.util.ArrayList;
-import java.util.Comparator;
+import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
 import java.util.HashSet;
 import java.util.Locale;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -25,42 +21,40 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.stream.Stream;
 import java.util.logging.Level;
+import net.kyori.adventure.key.Key;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.World;
-import org.bukkit.WorldCreator;
-import org.bukkit.generator.ChunkGenerator;
 
 /**
- * Owns the Studio environment around one independent replay viewer.
+ * The flow of one Studio viewer: reserve, resource pack, save, prepare, open,
+ * and back again. It coordinates the parts and owns none of their details:
+ * {@link ViewerRecovery} saves and restores the player, {@link ViewerProfile}
+ * prepares them, {@link ViewerWorlds} owns the viewer worlds and
+ * {@link ViewerProtectionListener} keeps them out of the live world.
  *
- * <p>The environment is deliberately separate from the framework playback
- * service. It prepares and restores the Paper player, while the framework
- * owns the playback session and its resources.</p>
+ * <p>Every way a playback ends leads back to one restore:</p>
+ * <ul>
+ *   <li>the viewer leaves the playback: the session is closed, then the player
+ *       is restored;</li>
+ *   <li>the viewer leaves the server: the player is restored synchronously in
+ *       the quit event, before Paper saves them;</li>
+ *   <li>the plugin is disabled: every viewer is restored synchronously in
+ *       {@link #close()};</li>
+ *   <li>the playback fails or someone else closes it: the framework's
+ *       {@code PlaybackCompleted} starts the restore.</li>
+ * </ul>
  */
-public final class StudioViewerEnvironment {
-
-    /**
-     * Further viewer worlds of a viewer, one per dimension other than the one
-     * of its first viewer world. A client applies chunks with the height of
-     * its own dimension, so a recorded world is watched from a viewer world
-     * of the same dimension.
-     */
-    private final Map<UUID, Map<World.Environment, World>> dimensionWorlds = new ConcurrentHashMap<>();
+public final class ViewerLifecycle {
 
     /**
      * Immutable configuration for the Studio viewer environment.
@@ -110,35 +104,50 @@ public final class StudioViewerEnvironment {
     private final JavaPlugin plugin;
     private final PlaybackService playbackService;
     private final StudioResourcePackService resourcePackService;
+    private final ViewerRecovery recovery;
     private final Configuration configuration;
+    private final ViewerProfile profile;
+    private final ViewerWorlds worlds;
     private final ViewerSessionRegistry registry = new ViewerSessionRegistry();
     private final ViewerProtectionListener protectionListener;
+    private final ReplayEventPublisher.Subscription subscription;
     private final AtomicBoolean closing = new AtomicBoolean();
-    private final CompletableFuture<Void> closeStage = new CompletableFuture<>();
 
     /**
-     * Creates and registers the Studio viewer environment.
+     * Creates the lifecycle and registers its listeners.
      *
      * @param plugin owning Studio plugin
      * @param playbackService public framework playback service
+     * @param events the framework's events, for playbacks that end on their own
      * @param resourcePackService Studio resource-pack handshake service
+     * @param recovery saves and restores viewers through their snapshot file
      * @param configuration viewer preparation configuration
      */
-    public StudioViewerEnvironment(
+    public ViewerLifecycle(
             JavaPlugin plugin,
             PlaybackService playbackService,
+            ReplayEventPublisher events,
             StudioResourcePackService resourcePackService,
+            ViewerRecovery recovery,
             Configuration configuration) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.playbackService = Objects.requireNonNull(playbackService, "playbackService");
         this.resourcePackService = Objects.requireNonNull(resourcePackService, "resourcePackService");
+        this.recovery = Objects.requireNonNull(recovery, "recovery");
         this.configuration = Objects.requireNonNull(configuration, "configuration");
+        this.profile = new ViewerProfile(configuration.playbackGameMode());
+        this.worlds = new ViewerWorlds(plugin.getServer(), plugin.getLogger());
         this.protectionListener = new ViewerProtectionListener(
                 registry,
                 configuration.allowedCommandRoots(),
                 configuration.controlItemMatcher(),
-                this::handleDisconnect);
+                this::handleQuit);
         protectionListener.register(plugin.getServer().getPluginManager(), plugin);
+        this.subscription = Objects.requireNonNull(events, "events").subscribe(event -> {
+            if (event instanceof ReplayEventPublisher.PlaybackCompleted completed) {
+                onPlaybackCompleted(completed);
+            }
+        });
     }
 
     /**
@@ -248,7 +257,7 @@ public final class StudioViewerEnvironment {
             PlaybackSession session = entry.playback();
             boolean switchWorld = !location.world().equals(session.viewedWorld());
             World viewerWorld = switchWorld
-                    ? viewerWorldFor(entry, environmentOf(location.world()))
+                    ? worlds.forDimension(viewerId, environmentOf(location.world()))
                     : entry.player().getWorld();
             Location destination = new Location(
                     viewerWorld, location.x(), location.y(), location.z(),
@@ -279,17 +288,19 @@ public final class StudioViewerEnvironment {
     }
 
     /**
-     * Stops new opens and restores all currently owned viewers.
-     *
-     * @return reusable stage completed after listener teardown and all restores
+     * Stops new opens and restores every viewer synchronously. Called from
+     * the plugin's {@code onDisable} on the server thread: no task runs after
+     * disabling, and Paper saves the players afterwards.
      */
-    public CompletionStage<Void> close() {
-        if (closing.compareAndSet(false, true)) {
-            onMain(this::closeEntriesOnMain)
-                    .thenCompose(Function.identity())
-                    .whenComplete(this::finishClose);
+    public void close() {
+        if (!closing.compareAndSet(false, true)) {
+            return;
         }
-        return closeStage;
+        subscription.close();
+        for (ViewerSessionRegistry.ViewerSession entry : registry.snapshot()) {
+            restoreNow(entry, new CancellationException("Viewer environment closed"));
+        }
+        protectionListener.unregister();
     }
 
     private CompletionStage<PlaybackSession> prepareAndStart(ViewerSessionRegistry.ViewerSession entry) {
@@ -300,9 +311,10 @@ public final class StudioViewerEnvironment {
         if (!player.isOnline()) {
             throw new IllegalStateException("Viewer went offline before preparation");
         }
-        StoredPlayerState state = StoredPlayerState.capture(player);
-        registry.attachState(entry, state);
-        World viewerWorld = createViewerWorld(entry);
+        // The file is written before anything about the player changes.
+        PlayerSnapshot snapshot = recovery.save(player);
+        registry.attachSnapshot(entry, snapshot);
+        World viewerWorld = worlds.create(entry.viewerId(), entry.replayId(), player.getWorld().getEnvironment());
         registry.attachViewerWorld(entry, viewerWorld);
         if (!registry.transition(
                 entry,
@@ -311,7 +323,7 @@ public final class StudioViewerEnvironment {
             throw new IllegalStateException("Viewer was no longer pending preparation");
         }
 
-        preparePlayer(player);
+        profile.apply(player);
 
         if (!registry.transition(
                 entry,
@@ -333,7 +345,7 @@ public final class StudioViewerEnvironment {
         registry.attachPlaybackOpen(entry, openStage);
         openStage.whenComplete((session, failure) -> {
             onMain(() -> {
-                handlePlaybackCompletion(entry, session, failure);
+                handlePlaybackOpened(entry, session, failure);
                 return null;
             }).whenComplete((ignored, callbackFailure) -> {
                 if (callbackFailure != null && registry.isRegistered(entry)) {
@@ -342,23 +354,6 @@ public final class StudioViewerEnvironment {
             });
         });
         return entry.openResult();
-    }
-
-    private void preparePlayer(Player player) {
-        player.setGameMode(configuration.playbackGameMode());
-        PlayerInventory inventory = Objects.requireNonNull(player.getInventory(), "player.inventory");
-        inventory.clear();
-        inventory.setArmorContents(new ItemStack[4]);
-        inventory.setItemInOffHand(new ItemStack(Material.AIR));
-        player.setItemOnCursor(new ItemStack(Material.AIR));
-        player.setAllowFlight(true);
-        player.setFlying(true);
-        player.setInvulnerable(true);
-        player.setInvisible(false);
-        player.setGlowing(false);
-        player.setCollidable(false);
-        player.setGravity(false);
-        player.setFallDistance(0.0F);
     }
 
     /**
@@ -373,7 +368,7 @@ public final class StudioViewerEnvironment {
             return;
         }
         Location destination = player.getLocation().clone();
-        destination.setWorld(viewerWorldFor(entry, environment));
+        destination.setWorld(worlds.forDimension(entry.viewerId(), environment));
         player.teleportAsync(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)
                 .thenCompose(arrived -> Boolean.TRUE.equals(arrived)
                         ? session.viewWorld(session.viewedWorld())
@@ -392,49 +387,13 @@ public final class StudioViewerEnvironment {
         return live == null ? World.Environment.NORMAL : live.getEnvironment();
     }
 
-    /** The viewer world of a dimension; created the first time it is needed. */
-    private World viewerWorldFor(ViewerSessionRegistry.ViewerSession entry, World.Environment environment) {
-        World primary = Objects.requireNonNull(entry.viewerWorld(), "viewer world");
-        if (primary.getEnvironment() == environment) {
-            return primary;
-        }
-        return dimensionWorlds
-                .computeIfAbsent(entry.viewerId(), ignored -> new ConcurrentHashMap<>())
-                .computeIfAbsent(environment, ignored -> createViewerWorld(
-                        primary.getName() + "-" + environment.name().toLowerCase(Locale.ROOT),
-                        environment));
-    }
-
-    private World createViewerWorld(ViewerSessionRegistry.ViewerSession entry) {
-        String worldName = "replay-viewer-" + entry.viewerId().toString().replace("-", "")
-                + "-" + entry.replayId().value().toString().replace("-", "");
-        World template = Objects.requireNonNull(entry.player().getWorld(), "player.world");
-        return createViewerWorld(worldName, template.getEnvironment());
-    }
-
-    private World createViewerWorld(String worldName, World.Environment environment) {
-        if (plugin.getServer().getWorld(worldName) != null) {
-            throw new IllegalStateException("Viewer world name is already in use: " + worldName);
-        }
-        World world = new WorldCreator(worldName)
-                .environment(environment)
-                .generator(new EmptyGenerator())
-                .generateStructures(false)
-                .createWorld();
-        if (world == null) {
-            throw new IllegalStateException("Paper did not create the viewer world");
-        }
-        world.setAutoSave(false);
-        return world;
-    }
-
-    private void handlePlaybackCompletion(
+    private void handlePlaybackOpened(
             ViewerSessionRegistry.ViewerSession entry,
             PlaybackSession session,
             Throwable failure) {
         if (!registry.isRegistered(entry)) {
             if (failure == null && session != null) {
-                closeUnattachedSession(entry, session);
+                closeSession(entry, session);
             }
             return;
         }
@@ -470,6 +429,36 @@ public final class StudioViewerEnvironment {
         failOpen(entry, new IllegalStateException("Playback completed outside its opening state"));
     }
 
+    /**
+     * A playback ended without this lifecycle closing it: the viewer left the
+     * server, the framework stopped, or playback failed. For the first two
+     * the framework calls this synchronously on the server thread, before
+     * Paper saves the player, so the player is restored right here.
+     */
+    private void onPlaybackCompleted(ReplayEventPublisher.PlaybackCompleted completed) {
+        Optional<ViewerSessionRegistry.ViewerSession> found = registry.find(completed.viewerId())
+                .filter(entry -> entry.playback() == null
+                        || entry.playback().id().equals(completed.sessionId()));
+        if (found.isEmpty()) {
+            return;
+        }
+        ViewerSessionRegistry.ViewerSession entry = found.get();
+        Throwable cause = completed.reason() == PlaybackEndReason.FAILED
+                ? new IllegalStateException("Playback failed: " + completed.failureCode().orElseThrow())
+                : new CancellationException("Playback ended: " + completed.reason());
+        if (completed.reason().deliveredSynchronously() && plugin.getServer().isPrimaryThread()) {
+            restoreNow(entry, cause);
+        } else {
+            onMain(() -> restoreEntry(entry, cause));
+        }
+    }
+
+    /** The viewer leaves the server; runs inside the quit event. */
+    private void handleQuit(Player player) {
+        registry.find(player.getUniqueId()).ifPresent(entry ->
+                restoreNow(entry, new CancellationException("Viewer left the server")));
+    }
+
     private CompletionStage<PlaybackSession> failOpen(
             ViewerSessionRegistry.ViewerSession entry,
             Throwable failure) {
@@ -478,38 +467,71 @@ public final class StudioViewerEnvironment {
                 .thenCompose(ignored -> failed(cause));
     }
 
+    /**
+     * Closes the playback first, then restores the player on the server
+     * thread. For leaving the playback and for failures while opening.
+     */
     private CompletionStage<Void> restoreEntry(
             ViewerSessionRegistry.ViewerSession entry,
             Throwable terminalFailure) {
         if (!registry.isRegistered(entry)) {
             return CompletableFuture.completedFuture(null);
         }
-        boolean owner = registry.beginRestoreOwner(entry);
-        if (!owner) {
+        if (!registry.beginRestoreOwner(entry)) {
             return entry.restoreStage();
         }
+        invalidatePack(entry);
+        return closePlayback(entry)
+                .thenCompose(ignored -> onMain(() -> {
+                    restorePlayer(entry);
+                    finishRestore(entry, terminalFailure);
+                    return (Void) null;
+                }));
+    }
 
+    /**
+     * Restores the player in this tick and closes the playback afterwards.
+     * For the quit event and plugin shutdown, where a later task comes too
+     * late. Runs on the server thread.
+     */
+    private void restoreNow(ViewerSessionRegistry.ViewerSession entry, Throwable terminalFailure) {
+        if (!registry.isRegistered(entry)) {
+            return;
+        }
+        registry.beginRestoreOwner(entry); // a restore already waiting for close is overtaken
+        invalidatePack(entry);
+        restorePlayer(entry);
+        closePlayback(entry);
+        finishRestore(entry, terminalFailure);
+    }
+
+    /** Puts the player back and deletes the viewer worlds; once per entry. */
+    private void restorePlayer(ViewerSessionRegistry.ViewerSession entry) {
+        if (!entry.markPlayerRestored()) {
+            return;
+        }
+        PlayerSnapshot snapshot = entry.snapshot();
+        Player player = entry.player();
+        if (snapshot != null) {
+            if (player.isOnline()) {
+                recovery.restore(player, snapshot);
+            } else {
+                plugin.getLogger().warning(player.getName()
+                        + " went offline before the restore; restored on the next join");
+            }
+        }
+        worlds.delete(entry.viewerId());
+    }
+
+    private void invalidatePack(ViewerSessionRegistry.ViewerSession entry) {
         try {
             resourcePackService.invalidate(entry.player());
         } catch (Throwable failure) {
             logFailure("resource-pack invalidation", entry, failure);
         }
-
-        if (entry.state() == ViewerSessionRegistry.State.RESTORING
-                && entry.storedPlayerState() == null
-                && entry.playbackOpen() == null
-                && entry.playback() == null) {
-            return finishRestoreOnMain(entry, terminalFailure);
-        }
-
-        return closePlaybackBeforeRestore(entry)
-                .thenCompose(ignored -> onMain(
-                                () -> restorePlayerAndRelease(entry, terminalFailure))
-                        .thenCompose(Function.identity()));
     }
 
-    private CompletionStage<Void> closePlaybackBeforeRestore(
-            ViewerSessionRegistry.ViewerSession entry) {
+    private CompletionStage<Void> closePlayback(ViewerSessionRegistry.ViewerSession entry) {
         PlaybackSession playback = entry.playback();
         if (playback != null) {
             return closeSession(entry, playback);
@@ -519,12 +541,9 @@ public final class StudioViewerEnvironment {
             return CompletableFuture.completedFuture(null);
         }
         return pendingOpen
-                .handle((session, failure) -> {
-                    if (failure != null || session == null) {
-                        return CompletableFuture.<Void>completedFuture(null);
-                    }
-                    return closeSession(entry, session);
-                })
+                .handle((session, failure) -> failure != null || session == null
+                        ? CompletableFuture.<Void>completedFuture(null)
+                        : closeSession(entry, session))
                 .thenCompose(Function.identity());
     }
 
@@ -533,10 +552,7 @@ public final class StudioViewerEnvironment {
             PlaybackSession playback) {
         CompletionStage<?> closeStage;
         try {
-            closeStage = playback.close();
-            if (closeStage == null) {
-                closeStage = failed(new NullPointerException("PlaybackSession.close returned null"));
-            }
+            closeStage = Objects.requireNonNull(playback.close(), "PlaybackSession.close returned null");
         } catch (Throwable failure) {
             closeStage = failed(failure);
         }
@@ -548,166 +564,17 @@ public final class StudioViewerEnvironment {
         });
     }
 
-    private void closeUnattachedSession(
-            ViewerSessionRegistry.ViewerSession entry,
-            PlaybackSession session) {
-        closeSession(entry, session).whenComplete((ignored, failure) -> {
-            if (failure != null) {
-                logFailure("unattached playback close", entry, unwrap(failure));
-            }
-        });
-    }
-
-    private CompletionStage<Void> restorePlayerAndRelease(
+    private void finishRestore(
             ViewerSessionRegistry.ViewerSession entry,
             Throwable terminalFailure) {
-        StoredPlayerState state = entry.storedPlayerState();
-        if (state == null || !entry.player().isOnline()) {
-            deleteViewerWorld(entry);
-            return finishRestoreOnMain(entry, terminalFailure);
+        if (terminalFailure != null && !(unwrap(terminalFailure) instanceof CancellationException)) {
+            logFailure("viewer lifecycle", entry, unwrap(terminalFailure));
         }
-
-        CompletionStage<Boolean> teleport;
-        try {
-            teleport = entry.player().teleportAsync(
-                    state.location(), PlayerTeleportEvent.TeleportCause.PLUGIN);
-        } catch (Throwable failure) {
-            teleport = CompletableFuture.failedFuture(failure);
-        }
-        return teleport.<CompletionStage<Void>>handle((success, failure) -> {
-                    boolean restoredPosition = failure == null && Boolean.TRUE.equals(success);
-                    if (!restoredPosition) {
-                        logFailure(
-                                "player location restore",
-                                entry,
-                                failure == null
-                                        ? new IllegalStateException(
-                                                "Original player location could not be restored")
-                                        : unwrap(failure));
-                    }
-                    return onMain(() -> {
-                        try {
-                            state.restoreWithoutLocation(entry.player());
-                        } catch (Throwable restoreFailure) {
-                            logFailure("player restore", entry, restoreFailure);
-                        }
-                        if (restoredPosition) {
-                            deleteViewerWorld(entry);
-                        }
-                        finishRestoreOnMain(entry, terminalFailure);
-                        return null;
-                    });
-                })
-                .thenCompose(Function.identity());
-    }
-
-    private void deleteViewerWorld(ViewerSessionRegistry.ViewerSession entry) {
-        Map<World.Environment, World> further = dimensionWorlds.remove(entry.viewerId());
-        if (further != null) {
-            further.values().forEach(world -> deleteViewerWorld(entry, world));
-        }
-        World world = entry.viewerWorld();
-        if (world != null) {
-            deleteViewerWorld(entry, world);
-        }
-    }
-
-    private void deleteViewerWorld(ViewerSessionRegistry.ViewerSession entry, World world) {
-        try {
-            if (plugin.getServer().getWorld(world.getName()) != null
-                    && !plugin.getServer().unloadWorld(world, false)) {
-                throw new IllegalStateException("Viewer world could not be unloaded");
-            }
-        } catch (Throwable failure) {
-            logFailure("viewer world unload", entry, failure);
-            return;
-        }
-
-        Path container = plugin.getServer().getWorldContainer().toPath()
-                .toAbsolutePath().normalize();
-        Path folder = world.getWorldFolder().toPath()
-                .toAbsolutePath().normalize();
-        String expectedPrefix = "replay-viewer-";
-        if (!folder.startsWith(container)
-                || folder.getFileName() == null
-                || !folder.getFileName().toString().startsWith(expectedPrefix)) {
-            logFailure("viewer world delete", entry,
-                    new IllegalStateException("viewer world path is outside the owned world container"));
-            return;
-        }
-
-        try (Stream<Path> paths = Files.walk(folder)) {
-            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
-        } catch (IOException | RuntimeException failure) {
-            logFailure("viewer world delete", entry, failure);
-        }
-    }
-
-    private CompletionStage<Void> finishRestoreOnMain(
-            ViewerSessionRegistry.ViewerSession entry,
-            Throwable terminalFailure) {
-        logTerminalFailureIfNeeded(entry, terminalFailure);
         if (!entry.openResult().isDone()) {
             entry.openResult().completeExceptionally(unwrap(terminalFailure));
         }
         registry.removeIfSame(entry);
         entry.completeRestore();
-        return CompletableFuture.completedFuture(null);
-    }
-
-    private CompletionStage<Void> closeEntriesOnMain() {
-        List<CompletionStage<Void>> restores = new ArrayList<>();
-        for (ViewerSessionRegistry.ViewerSession entry : registry.snapshot()) {
-            restores.add(restoreEntry(
-                    entry,
-                    new CancellationException("Viewer environment closed")));
-        }
-        if (restores.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        CompletableFuture<?>[] stages = restores.stream()
-                .map(CompletionStage::toCompletableFuture)
-                .toArray(CompletableFuture<?>[]::new);
-        return CompletableFuture.allOf(stages);
-    }
-
-    private void handleDisconnect(Player player) {
-        leave(player.getUniqueId());
-    }
-
-    private void finishClose(Void ignored, Throwable failure) {
-        finishClose(failure);
-    }
-
-    private void finishClose(Throwable failure) {
-        Runnable finish = () -> {
-            protectionListener.unregister();
-            if (failure == null) {
-                closeStage.complete(null);
-            } else {
-                closeStage.completeExceptionally(unwrap(failure));
-            }
-        };
-        if (plugin.getServer().isPrimaryThread()) {
-            finish.run();
-        } else {
-            try {
-                plugin.getServer().getScheduler().runTask(plugin, finish);
-            } catch (Throwable schedulingFailure) {
-                protectionListener.unregister();
-                closeStage.completeExceptionally(unwrap(schedulingFailure));
-            }
-        }
-    }
-
-    private void logTerminalFailureIfNeeded(
-            ViewerSessionRegistry.ViewerSession entry,
-            Throwable failure) {
-        if (failure != null && !(unwrap(failure) instanceof CancellationException)) {
-            logFailure("viewer lifecycle", entry, unwrap(failure));
-        }
     }
 
     private void logFailure(
@@ -748,7 +615,7 @@ public final class StudioViewerEnvironment {
 
     private static Throwable unwrap(Throwable failure) {
         Throwable current = failure;
-        while ((current instanceof CompletionException || current instanceof java.util.concurrent.ExecutionException)
+        while ((current instanceof CompletionException || current instanceof ExecutionException)
                 && current.getCause() != null) {
             current = current.getCause();
         }
@@ -759,19 +626,5 @@ public final class StudioViewerEnvironment {
         CompletableFuture<T> result = new CompletableFuture<>();
         result.completeExceptionally(failure);
         return result;
-    }
-
-    /**
-     * Generates no blocks. The server checks a viewer's movement against the
-     * blocks of its viewer world, which the viewer never sees; any terrain
-     * there would stop the viewer at invisible walls.
-     */
-    private static final class EmptyGenerator extends ChunkGenerator {
-
-        /** A fixed spawn, so Paper does not search the empty world for a safe one. */
-        @Override
-        public Location getFixedSpawnLocation(World world, java.util.Random random) {
-            return new Location(world, 0.5, 64.0, 0.5);
-        }
     }
 }
