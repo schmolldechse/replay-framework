@@ -21,7 +21,7 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportComma
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
 import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,7 +64,7 @@ public final class ReplayCommand implements AutoCloseable {
     /** Runtime values used by command handlers without exposing implementation services. */
     public record Context(
             ReplayFramework framework,
-            Optional<StudioViewerEnvironment> viewerEnvironment,
+            Optional<ViewerLifecycle> viewerEnvironment,
             Map<String, ReplayMetadataKey<?>> metadataKeys) {
         public Context {
             Objects.requireNonNull(framework, "framework");

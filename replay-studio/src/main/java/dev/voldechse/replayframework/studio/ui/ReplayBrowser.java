@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -45,7 +45,7 @@ public final class ReplayBrowser implements AutoCloseable {
 
     private final JavaPlugin plugin;
     private final ReplayService replayService;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final StudioItemModels models;
     private final PlaybackHotbar hotbar;
     private final PlaybackStatusRenderer renderer;
@@ -55,7 +55,7 @@ public final class ReplayBrowser implements AutoCloseable {
     public ReplayBrowser(
             JavaPlugin plugin,
             ReplayService replayService,
-            StudioViewerEnvironment environment,
+            ViewerLifecycle environment,
             StudioItemModels models,
             PlaybackHotbar hotbar,
             PlaybackStatusRenderer renderer) {

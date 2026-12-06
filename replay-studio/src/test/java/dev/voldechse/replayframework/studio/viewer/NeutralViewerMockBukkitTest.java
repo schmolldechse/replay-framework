@@ -120,7 +120,9 @@ class NeutralViewerMockBukkitTest {
             observer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 1));
             var scoreboard = server.getScoreboardManager().getNewScoreboard();
             observer.setScoreboard(scoreboard);
-            var stored = StoredPlayerState.capture(observer);
+            var snapshots = dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots
+                    .standard(TestItemCodec.INSTANCE);
+            var stored = snapshots.capture(observer);
             observer.teleport(new Location(observer.getWorld(), 100, 90, 100));
             observer.setGameMode(GameMode.SPECTATOR);
             observer.setHealth(3);
@@ -131,7 +133,7 @@ class NeutralViewerMockBukkitTest {
             observer.getInventory().clear();
             observer.removePotionEffect(PotionEffectType.SPEED);
             observer.setScoreboard(server.getScoreboardManager().getNewScoreboard());
-            stored.restore(observer);
+            assertEquals(java.util.List.of(), snapshots.restore(observer, stored));
             assertEquals(original, observer.getLocation());
             assertEquals(GameMode.SURVIVAL, observer.getGameMode());
             assertEquals(17, observer.getHealth());

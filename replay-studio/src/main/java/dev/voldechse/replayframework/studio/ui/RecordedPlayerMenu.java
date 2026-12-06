@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.studio.ui;
 
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.viewer.ViewerMenuHolder;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,13 +34,13 @@ public final class RecordedPlayerMenu {
     private static final int SIZE = 54;
 
     private final JavaPlugin plugin;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final StudioItemModels models;
     private final SubjectMenu subjectMenu;
 
     public RecordedPlayerMenu(
             JavaPlugin plugin,
-            StudioViewerEnvironment environment,
+            ViewerLifecycle environment,
             StudioItemModels models,
             SubjectMenu subjectMenu) {
         this.subjectMenu = Objects.requireNonNull(subjectMenu, "subjectMenu");

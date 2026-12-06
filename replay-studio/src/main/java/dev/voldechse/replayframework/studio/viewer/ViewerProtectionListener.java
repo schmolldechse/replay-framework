@@ -24,7 +24,6 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
@@ -212,20 +211,17 @@ public final class ViewerProtectionListener implements Listener {
     }
 
     /**
-     * Starts the common leave path after a viewer disconnects.
+     * Restores a viewer who leaves the server, in the quit event itself:
+     * Paper saves the player right after it. A kick ends in a quit as well.
+     *
+     * <p>The framework closes an active playback at {@code LOWEST} and Studio
+     * restores that viewer from {@code PlaybackCompleted} already; this
+     * handler catches viewers whose playback was still opening.</p>
+     *
      * @param event disconnect event
      */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOW)
     public void onQuit(PlayerQuitEvent event) {
-        disconnectHandler.accept(event.getPlayer());
-    }
-
-    /**
-     * Starts the common leave path after a viewer is kicked.
-     * @param event kick event
-     */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onKick(PlayerKickEvent event) {
         disconnectHandler.accept(event.getPlayer());
     }
 

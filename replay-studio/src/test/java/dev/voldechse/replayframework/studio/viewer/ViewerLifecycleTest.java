@@ -1,9 +1,7 @@
 package dev.voldechse.replayframework.studio.viewer;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,12 +30,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 
-class StudioViewerEnvironmentTest {
+class ViewerLifecycleTest {
 
     @Test
     void normalizesViewerCommandRoots() {
-        StudioViewerEnvironment.Configuration configuration =
-                new StudioViewerEnvironment.Configuration(
+        ViewerLifecycle.Configuration configuration =
+                new ViewerLifecycle.Configuration(
                         GameMode.ADVENTURE,
                         PlaybackBufferOptions.builder().build(),
                         Set.of("Replay"),
@@ -46,7 +44,7 @@ class StudioViewerEnvironmentTest {
         assertEquals(Set.of("replay"), configuration.allowedCommandRoots());
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new StudioViewerEnvironment.Configuration(
+                () -> new ViewerLifecycle.Configuration(
                         GameMode.ADVENTURE,
                         PlaybackBufferOptions.builder().build(),
                         Set.of("/replay"),
@@ -79,27 +77,6 @@ class StudioViewerEnvironmentTest {
         assertTrue(registry.find(viewerId).isPresent());
         assertTrue(registry.removeIfSame(entry));
         assertFalse(registry.find(viewerId).isPresent());
-    }
-
-    @Test
-    void capturesPlayerStateWithDefensiveCopiesAndRestoresOriginalValues() {
-        UUID viewerId = UUID.fromString("22222222-2222-2222-2222-222222222222");
-        ItemStack[] originalContents = {null, null};
-        FakePlayerState fake = new FakePlayerState(viewerId, originalContents);
-
-        StoredPlayerState snapshot = StoredPlayerState.capture(fake.player());
-        assertNotSame(originalContents, snapshot.contentsForTest());
-
-        originalContents[0] = null;
-        fake.contents.set(new ItemStack[]{null, null});
-
-        snapshot.restore(fake.player());
-
-        assertArrayEquals(
-                new ItemStack[]{null, null},
-                fake.contents.get());
-        assertEquals(GameMode.SURVIVAL, fake.gameMode.get());
-        assertEquals(20.0, fake.health.get());
     }
 
     @Test
