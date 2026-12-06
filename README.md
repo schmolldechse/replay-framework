@@ -70,6 +70,7 @@ Using the framework:
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |
+| [Documents](docs/documents.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
 
 How it is built:
 
