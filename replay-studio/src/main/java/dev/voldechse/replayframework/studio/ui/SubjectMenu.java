@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.viewer.ViewerMenuHolder;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,10 +53,10 @@ public final class SubjectMenu implements AutoCloseable {
     private static final int INFO_SLOT = 8;
 
     private final JavaPlugin plugin;
-    private final StudioViewerEnvironment environment;
+    private final ViewerLifecycle environment;
     private final ReplayEventPublisher.Subscription subscription;
 
-    public SubjectMenu(JavaPlugin plugin, StudioViewerEnvironment environment, ReplayEventPublisher events) {
+    public SubjectMenu(JavaPlugin plugin, ViewerLifecycle environment, ReplayEventPublisher events) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.subscription = Objects.requireNonNull(events, "events").subscribe(this::handleEvent);

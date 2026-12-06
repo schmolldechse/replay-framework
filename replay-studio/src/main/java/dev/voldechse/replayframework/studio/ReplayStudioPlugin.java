@@ -18,7 +18,11 @@ import dev.voldechse.replayframework.studio.ui.SubjectMenu;
 import dev.voldechse.replayframework.studio.ui.PlaybackStatusRenderer;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowserListener;
-import dev.voldechse.replayframework.studio.viewer.StudioViewerEnvironment;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import dev.voldechse.replayframework.studio.viewer.ViewerRecovery;
+import dev.voldechse.replayframework.studio.viewer.snapshot.ItemCodec;
+import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
+import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.io.IOException;
 import java.net.URI;
@@ -48,7 +52,8 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private ReplayCommand replayCommand;
     private BukkitTask initializationTask;
     private StudioResourcePackService resourcePackService;
-    private StudioViewerEnvironment viewerEnvironment;
+    private ViewerLifecycle viewerEnvironment;
+    private ViewerRecovery recovery;
     private PlaybackHotbar playbackHotbar;
     private PlaybackStatusRenderer statusRenderer;
     private SubjectMenu subjectMenu;
@@ -58,6 +63,13 @@ public final class ReplayStudioPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        // Players left in playback state by a crash are restored first, even
+        // before the framework is available.
+        recovery = new ViewerRecovery(
+                new SnapshotStore(getDataFolder().toPath().resolve("viewer-snapshots")),
+                PlayerSnapshots.standard(ItemCodec.paper()),
+                getLogger());
+        recovery.start(this);
         replayCommand = new ReplayCommand(this, commandContext::get, browserReference::get);
         replayCommand.listeners()
                 .forEach(listener -> getServer().getPluginManager().registerEvents(listener, this));
@@ -111,14 +123,15 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         if (replayCommand != null) {
             replayCommand.close();
         }
-        StudioViewerEnvironment environment = viewerEnvironment;
+        ViewerLifecycle environment = viewerEnvironment;
         viewerEnvironment = null;
         if (environment != null) {
-            environment.close().whenComplete((ignored, failure) -> {
-                if (failure != null) {
-                    getLogger().warning("Studio viewer shutdown failed");
-                }
-            });
+            environment.close(); // restores every viewer before Paper saves them
+        }
+        ViewerRecovery currentRecovery = recovery;
+        recovery = null;
+        if (currentRecovery != null) {
+            currentRecovery.stop();
         }
         StudioResourcePackService packService = resourcePackService;
         resourcePackService = null;
@@ -142,10 +155,10 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         frameworkWaitTicks = 0L;
 
         Map<String, ReplayMetadataKey<?>> metadataKeys = registerStudioMetadata(framework);
-        Optional<StudioViewerEnvironment> environment = Optional.empty();
+        Optional<ViewerLifecycle> environment = Optional.empty();
         try {
             StudioItemModels models = StudioItemModels.load(this);
-            StudioViewerEnvironment createdEnvironment = createViewerEnvironment(framework, models);
+            ViewerLifecycle createdEnvironment = createViewerEnvironment(framework, models);
             SubjectMenu createdSubjectMenu = new SubjectMenu(this, createdEnvironment, framework.events());
             subjectMenu = createdSubjectMenu;
             RecordedPlayerMenu playerMenu = new RecordedPlayerMenu(
@@ -212,7 +225,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         }
     }
 
-    private StudioViewerEnvironment createViewerEnvironment(
+    private ViewerLifecycle createViewerEnvironment(
             ReplayFramework framework,
             StudioItemModels models) {
         FileConfiguration configuration = getConfig();
@@ -229,11 +242,13 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                     this,
                     new StudioResourcePackService.Configuration(uri, sha1, timeout, prompt));
 
-            StudioViewerEnvironment environment = new StudioViewerEnvironment(
+            ViewerLifecycle environment = new ViewerLifecycle(
                     this,
                     framework.playbacks(),
+                    framework.events(),
                     packService,
-                    new StudioViewerEnvironment.Configuration(
+                    recovery,
+                    new ViewerLifecycle.Configuration(
                             GameMode.ADVENTURE,
                             framework.defaults().playbackBufferOptions(),
                             Set.of("replay"),

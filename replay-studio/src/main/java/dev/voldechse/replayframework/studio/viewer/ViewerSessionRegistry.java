@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.studio.viewer;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
+import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -42,7 +43,8 @@ final class ViewerSessionRegistry {
         private final AtomicBoolean restoreStarted = new AtomicBoolean();
         private final CompletableFuture<Void> restoreStage = new CompletableFuture<>();
         private final CompletableFuture<PlaybackSession> openResult = new CompletableFuture<>();
-        private volatile StoredPlayerState storedPlayerState;
+        private final AtomicBoolean playerRestored = new AtomicBoolean();
+        private volatile PlayerSnapshot snapshot;
         private volatile World viewerWorld;
         private volatile CompletionStage<PlaybackSession> playbackOpen;
         private volatile PlaybackSession playback;
@@ -69,8 +71,13 @@ final class ViewerSessionRegistry {
             return state.get();
         }
 
-        StoredPlayerState storedPlayerState() {
-            return storedPlayerState;
+        PlayerSnapshot snapshot() {
+            return snapshot;
+        }
+
+        /** Marks the player as restored; true only for the first caller. */
+        boolean markPlayerRestored() {
+            return playerRestored.compareAndSet(false, true);
         }
 
         World viewerWorld() {
@@ -101,11 +108,11 @@ final class ViewerSessionRegistry {
             return state.compareAndSet(expected, next);
         }
 
-        void storedPlayerState(StoredPlayerState value) {
-            if (storedPlayerState != null) {
+        void snapshot(PlayerSnapshot value) {
+            if (snapshot != null) {
                 throw new IllegalStateException("Viewer player state is already stored");
             }
-            storedPlayerState = Objects.requireNonNull(value, "value");
+            snapshot = Objects.requireNonNull(value, "value");
         }
 
         void viewerWorld(World value) {
@@ -169,9 +176,9 @@ final class ViewerSessionRegistry {
         return entry.compareAndSet(expected, next);
     }
 
-    void attachState(ViewerSession entry, StoredPlayerState state) {
+    void attachSnapshot(ViewerSession entry, PlayerSnapshot snapshot) {
         requireOwned(entry);
-        entry.storedPlayerState(state);
+        entry.snapshot(snapshot);
     }
 
     void attachViewerWorld(ViewerSession entry, World world) {

@@ -161,9 +161,9 @@ subscription first (a scheduled task would fail in a disabled plugin), then
 close its sessions and restore its viewers synchronously, then delete the
 saved state.
 
-Replay Studio is built on this order, with one viewer world per dimension;
-its persisted snapshot and synchronous restore are planned for v1
-([viewer environment](v1.md#viewer-environment)).
+Replay Studio follows this order, with one viewer world per dimension and a
+snapshot file per viewer in `plugins/ReplayStudio/viewer-snapshots/`
+(`replay-studio`, package `viewer`).
 
 ## Internal playback pipeline
 
