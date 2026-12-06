@@ -118,11 +118,14 @@ final class SessionAssembly {
             }
 
             @Override
-            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+            public void onCompleted(
+                    PlaybackSnapshot snapshot,
+                    dev.voldechse.replayframework.api.playback.PlaybackEndReason reason,
+                    Throwable failure) {
                 if (logOnClose) {
                     LOGGER.log(System.Logger.Level.INFO, metrics.summary());
                 }
-                delegate.onCompleted(snapshot, failure);
+                delegate.onCompleted(snapshot, reason, failure);
             }
         };
     }

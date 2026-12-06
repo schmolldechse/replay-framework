@@ -36,10 +36,11 @@ Paper-facing boundary; `PlaybackSession.viewerId()` provides the stable viewer
 UUID thereafter.
 
 An integration should arrange the viewer environment before opening playback
-and undo it after `close()`, `ENDED`, or `FAILED`. The framework deliberately
-does not clear inventories, reserve worlds, render controls, or restore the
-player's pre-replay position. Replay Studio (`replay-studio`) demonstrates those
-optional responsibilities.
+and undo it when the session reports `PlaybackCompleted`. The framework
+deliberately does not clear inventories, reserve worlds, render controls, or
+restore the player's pre-replay position; [prepare the
+viewer](#prepare-the-viewer) explains how an integration does it. Replay
+Studio (`replay-studio`) is the complete example.
 
 ## Place the observer
 
@@ -72,6 +73,97 @@ an unsafe block. It loads the destination chunk asynchronously and uses
 Paper's asynchronous teleport API. Do not block the server thread on the
 returned playback stage. A rejected or changed teleport fails opening rather
 than applying replay packets from the wrong location.
+
+## Prepare the viewer
+
+The viewer is a real player on your server. During playback the client shows
+the recorded scene, but the server still sees the player where they stand,
+with their own inventory, health and game mode. What the framework does and
+what is left to the integration:
+
+| Framework | Integration |
+|---|---|
+| sends the recorded scene to the viewer only, on the viewer's own timeline | chooses where the viewer stands: their current world or a world of its own |
+| filters recorded packets that would change the viewer's own state (health, abilities, game mode, inventory) | changes the player for the playback (inventory, game mode, flying) and restores them afterwards |
+| closes the playback when the viewer leaves the server or the framework is disabled | decides what happens to the player then |
+| reports every end once through `PlaybackCompleted` | restores the player when that event arrives |
+
+### Order of a playback
+
+1. **Save** the player's state before changing anything (see the table
+   below).
+2. **Move** the viewer into the world the replay is shown in. A world of its
+   own per dimension keeps other players, mobs and block changes out of the
+   scene; [worlds and recorded players](#worlds-and-recorded-players) explains
+   why the dimension must match.
+3. **Prepare** the player: clear the inventory, set the game mode, allow
+   flight, add your controls.
+4. **Open** the playback with an `ObserverPlacement` in that world. If `open`
+   fails, restore the player right away: no session exists and no
+   `PlaybackCompleted` follows.
+5. **Restore** the player when `PlaybackCompleted` arrives for the session,
+   whatever closed it.
+
+Keeping step 5 in the event listener, and not after your own `close()`
+call, gives every way a playback can end one path back.
+
+### What to save
+
+A player's state that a playback environment typically changes:
+
+| Area | Bukkit |
+|---|---|
+| location, including the world | `getLocation()`, `teleportAsync(...)` |
+| game mode | `getGameMode()` |
+| inventory, armor, off hand, selected slot, cursor | `getInventory()`, `getItemOnCursor()` |
+| health, absorption, food, saturation, exhaustion, air | `getHealth()`, `getAbsorptionAmount()`, `getFoodLevel()`, … |
+| experience: level, progress, total | `getLevel()`, `getExp()`, `getTotalExperience()` |
+| movement: allow flight, flying, fly and walk speed, gravity, fall distance | `getAllowFlight()`, `isFlying()`, `getFlySpeed()`, … |
+| flags: invulnerable, invisible, glowing, collidable | `isInvulnerable()`, … |
+| fire and freeze ticks, potion effects | `getFireTicks()`, `getActivePotionEffects()` |
+| scoreboard | `getScoreboard()` |
+
+Save only what your environment changes. Write the saved state to disk
+before the first change: after a crash the player joins again in their
+playback state, and only a file lets your plugin restore them on that join.
+
+### Where to restore
+
+`PlaybackCompleted.reason()` says how the session ended and on which thread
+the listener runs ([why a session ended](#why-a-session-ended)):
+
+| Reason | Thread | Restore |
+|---|---|---|
+| `CLOSED`, `FAILED` | any | schedule a task on the server thread; the player is online |
+| `VIEWER_DISCONNECTED` | server thread, inside the quit event | restore synchronously, right in the listener: Paper saves the player after the quit event, so a scheduled task comes too late |
+| `RUNTIME_SHUTDOWN` | server thread, in the framework's `onDisable` | restore synchronously; no task runs after disabling |
+
+```java
+framework.events().subscribe(event -> {
+    if (!(event instanceof ReplayEventPublisher.PlaybackCompleted completed)) {
+        return;
+    }
+    if (completed.reason().deliveredSynchronously()) {
+        restoreNow(completed.viewerId());         // server thread, same tick
+    } else {
+        Bukkit.getScheduler().runTask(plugin, () -> restoreNow(completed.viewerId()));
+    }
+});
+```
+
+`restoreNow` must not block and must not wait for anything asynchronous:
+teleport with `teleport(...)`, not `teleportAsync(...)`, when the player is
+leaving. If the player's original world is gone, fall back to a spawn.
+
+Your own plugin is disabled before the framework, so it never sees
+`RUNTIME_SHUTDOWN` for its own sessions. In `onDisable`, close the event
+subscription first (a scheduled task would fail in a disabled plugin), then
+close its sessions and restore its viewers synchronously, then delete the
+saved state.
+
+Replay Studio is built on this order, with one viewer world per dimension;
+its persisted snapshot and synchronous restore are planned for v1
+([viewer environment](v1.md#viewer-environment)).
 
 ## Internal playback pipeline
 
@@ -266,7 +358,8 @@ flowchart LR
 - `PLAYING`: the virtual playback clock advances and due frames are emitted.
 - `PAUSED`: the timeline is intentionally stopped but may retain or prefetch
   data.
-- `ENDED`: the position reached the replay duration.
+- `ENDED`: the position reached the replay duration. The session stays open:
+  the viewer may seek back or restart.
 - `CLOSED`: resources were released and the session cannot be used again.
 - `FAILED`: the session stopped after an artifact, bridge, or playback error.
 
@@ -347,11 +440,52 @@ keep concurrent viewers predictable.
 
 ## Observe and clean up
 
-`ReplayEventPublisher` emits playback status, speed, seek, buffer, and terminal
-events, and `PlaybackDiagnostic` when a session stalls or loads slowly.
+`ReplayEventPublisher` emits:
+
+| Event | When |
+|---|---|
+| `PlaybackOpened` | once per session, when `open` completes; the session is paused at the start |
+| `PlaybackStatusChanged`, `PlaybackSpeedChanged`, `PlaybackSeeked`, `PlaybackBufferChanged` | while the session runs |
+| `PlaybackDiagnostic` | a session stalls or loads slowly |
+| `PlaybackCompleted` | once per session, when it ended, with its `PlaybackEndReason` |
+
 `PlaybackSession.metrics()` returns the session's measurements: buffering,
 segment loads and evictions, memory, frame queries and outbound queue (see
-[playback diagnostics](diagnostics.md#playback-diagnostics)). Events may run off the Paper thread, so schedule Bukkit UI updates on
-the server thread. Always close sessions when a viewer leaves the replay
-environment, disconnects, or your plugin disables; this releases the replay
-bridge, buffers, and cache leases deterministically.
+[playback diagnostics](diagnostics.md#playback-diagnostics)).
+
+### Why a session ended
+
+`PlaybackCompleted.reason()` tells an integration how to react, for example
+whether to restore a viewer or to tell them something:
+
+| Reason | Final status | Who ends the session | Delivered |
+|---|---|---|---|
+| `CLOSED` | `CLOSED` | the integration, through `close()` | event executor |
+| `VIEWER_DISCONNECTED` | `CLOSED` | the framework, when the viewer leaves the server | server thread, synchronously |
+| `RUNTIME_SHUTDOWN` | `CLOSED` | the framework, when it is disabled | server thread, synchronously |
+| `FAILED` | `FAILED` | a playback failure; `failureCode()` says which | event executor |
+
+Reaching the end of the recording is not a completion: the status changes to
+`ENDED` and the session stays open.
+
+Events may run off the Paper thread, so schedule Bukkit work on the server
+thread. The two synchronous reasons are the exception: their listeners run on
+the server thread, for `VIEWER_DISCONNECTED` inside the quit event while the
+player is still online and before Paper saves it. An integration that changed
+the player for the playback (inventory, game mode, location) restores it right
+there, in the same tick; `reason().deliveredSynchronously()` tells the two
+cases apart ([where to restore](#where-to-restore)). Such listeners must not
+block. A session that is still opening when its viewer
+leaves fails to open; its `open` stage completes exceptionally and no
+completion is published.
+
+Plugins that depend on the framework are disabled before it, so they do not
+receive `RUNTIME_SHUTDOWN` for their own sessions: close them and restore their
+viewers in their own `onDisable`. `RUNTIME_SHUTDOWN` reaches listeners of
+plugins that are still enabled, for example when the framework alone is
+disabled.
+
+Close sessions when a viewer leaves the replay environment or your plugin
+disables; this releases the replay bridge, buffers, and cache leases
+deterministically. The framework closes them itself when the viewer leaves the
+server.

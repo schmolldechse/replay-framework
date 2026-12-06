@@ -36,6 +36,5 @@ include(
     "replay-database:postgresql",
     "replay-runtime-paper",
     "replay-studio",
-    "replay-studio-resource-pack",
-    "replay-example-plugin"
+    "replay-studio-resource-pack"
 )

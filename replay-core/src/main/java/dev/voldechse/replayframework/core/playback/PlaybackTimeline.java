@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -74,7 +75,12 @@ final class PlaybackTimeline implements AutoCloseable {
         default void onBufferChanged(PlaybackSnapshot snapshot) {
         }
 
-        default void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+        /**
+         * The session ended: it was closed or it failed. Called once.
+         * Reaching the end of the recording is a status change, not a
+         * completion.
+         */
+        default void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
         }
 
         static Listener noOp() {
@@ -425,37 +431,78 @@ final class PlaybackTimeline implements AutoCloseable {
     }
 
     CompletionStage<PlaybackSnapshot> closeAsync() {
+        return closeAsync(PlaybackEndReason.CLOSED);
+    }
+
+    /**
+     * Closes the timeline in order with its other operations, frees its
+     * resources and then reports the completion.
+     */
+    CompletionStage<PlaybackSnapshot> closeAsync(PlaybackEndReason reason) {
+        Objects.requireNonNull(reason, "reason");
         return enqueueAsync(() -> {
-            StatusTransition closedTransition;
-            synchronized (stateLock) {
-                if (closed) {
-                    return CompletableFuture.completedFuture(snapshotLocked());
-                }
-                closed = true;
-                desiredPlaying = false;
-                closedTransition = setStatusLocked(PlaybackStatus.CLOSED);
-                operationGeneration++;
-                operationActive = false;
-                sceneValid = false;
+            StatusTransition closedTransition = markClosed();
+            if (closedTransition == null) {
+                return CompletableFuture.completedFuture(snapshot());
             }
             notifyStatus(closedTransition);
-            CompletionStage<Void> stopped = scheduler.stop();
-            return stopped
-                    .thenRunAsync(() -> {
-                        RuntimeException failure = null;
-                        try {
-                            closeResources();
-                        } catch (RuntimeException exception) {
-                            failure = exception;
-                        }
-                        PlaybackSnapshot snapshot = snapshot();
-                        notifyCompleted(snapshot, failure);
-                        if (failure != null) {
-                            throw failure;
-                        }
-                    }, commandExecutor)
-                    .thenApplyAsync(ignored -> snapshot(), commandExecutor);
+            return stopAndCloseResources(reason, true);
         });
+    }
+
+    /**
+     * Closes the timeline on the calling thread and reports the completion
+     * before returning; the resources are freed afterwards in order with the
+     * timeline's other operations. For a viewer that leaves the server and for
+     * runtime shutdown, where the completion must reach listeners in the same
+     * server tick. Operations still running see the timeline closed and stop.
+     */
+    CompletionStage<PlaybackSnapshot> closeNow(PlaybackEndReason reason) {
+        Objects.requireNonNull(reason, "reason");
+        StatusTransition closedTransition = markClosed();
+        if (closedTransition == null) {
+            return CompletableFuture.completedFuture(snapshot());
+        }
+        notifyStatus(closedTransition);
+        notifyCompleted(closedTransition.snapshot(), reason, null);
+        return enqueueAsync(() -> stopAndCloseResources(reason, false));
+    }
+
+    /** Marks the timeline closed; null when it already was. */
+    private StatusTransition markClosed() {
+        synchronized (stateLock) {
+            if (closed) {
+                return null;
+            }
+            closed = true;
+            desiredPlaying = false;
+            operationGeneration++;
+            operationActive = false;
+            sceneValid = false;
+            // Only `closed` guards CLOSED, so the status still differs here.
+            return Objects.requireNonNull(setStatusLocked(PlaybackStatus.CLOSED), "closed transition");
+        }
+    }
+
+    private CompletionStage<PlaybackSnapshot> stopAndCloseResources(
+            PlaybackEndReason reason,
+            boolean notifyCompletion) {
+        return scheduler.stop()
+                .thenRunAsync(() -> {
+                    RuntimeException failure = null;
+                    try {
+                        closeResources();
+                    } catch (RuntimeException exception) {
+                        failure = exception;
+                    }
+                    if (notifyCompletion) {
+                        notifyCompleted(snapshot(), reason, failure);
+                    }
+                    if (failure != null) {
+                        throw failure;
+                    }
+                }, commandExecutor)
+                .thenApplyAsync(ignored -> snapshot(), commandExecutor);
     }
 
     /** Fails the timeline when the adapter reports an asynchronous send error. */
@@ -564,9 +611,6 @@ final class PlaybackTimeline implements AutoCloseable {
                     notifyBuffer(previousProgress, snapshot);
                     notifyStatus(finalTransition);
                     notifySeek(requestedPosition, snapshot);
-                    if (snapshot.status() == PlaybackStatus.ENDED) {
-                        notifyCompleted(snapshot, null);
-                    }
                     return snapshot;
                 }, commandExecutor)
                 .exceptionallyCompose(failure -> cancelled(failure)
@@ -627,7 +671,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 cleanupFailure = exception;
             }
             PlaybackSnapshot snapshot = snapshot();
-            notifyCompleted(snapshot, transition.failure());
+            notifyCompleted(snapshot, PlaybackEndReason.FAILED, transition.failure());
             if (cleanupFailure != null) {
                 if (transition.failure() != null && transition.failure() != cleanupFailure) {
                     cleanupFailure.addSuppressed(transition.failure());
@@ -698,7 +742,7 @@ final class PlaybackTimeline implements AutoCloseable {
         }
     }
 
-    private void notifyCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+    private void notifyCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
         synchronized (stateLock) {
             if (completionNotified) {
                 return;
@@ -706,7 +750,7 @@ final class PlaybackTimeline implements AutoCloseable {
             completionNotified = true;
         }
         try {
-            listener.onCompleted(snapshot, failure);
+            listener.onCompleted(snapshot, reason, failure);
         } catch (RuntimeException ignored) {
             // Internal observers must not change timeline state.
         }
@@ -972,20 +1016,16 @@ final class PlaybackTimeline implements AutoCloseable {
         @Override
         public void onEnded() {
             commandExecutor.execute(() -> {
+                // The session stays open at its end: the viewer may seek back.
                 StatusTransition transition = null;
-                PlaybackSnapshot snapshot = null;
                 synchronized (stateLock) {
                     if (!isTerminal()) {
                         desiredPlaying = false;
                         clock.pause(nowNanos.getAsLong());
                         transition = setStatusLocked(PlaybackStatus.ENDED);
-                        snapshot = snapshotLocked();
                     }
                 }
                 notifyStatus(transition);
-                if (snapshot != null) {
-                    notifyCompleted(snapshot, null);
-                }
             });
         }
 

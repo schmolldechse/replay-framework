@@ -128,10 +128,232 @@ completion callback must touch Bukkit state, schedule that small part through
 the Paper scheduler. Keep chat filters and event listeners fast; framework
 events may be delivered off the server thread.
 
+## Your first integration
+
+This section builds a small plugin with one command that records the player,
+lists replays, plays one back and leaves it again. It uses only the calls
+described above and shows the order in which an integration needs them. It
+leaves out what a server would want around it: a world of its own for the
+viewer, saving and restoring the player, controls and menus.
+[Prepare the viewer](playback.md#prepare-the-viewer) explains that part, and
+Replay Studio (`replay-studio`) is the complete integration.
+
+The plugin keeps one recording and one playback per player:
+
+```java
+public final class MyReplayPlugin extends JavaPlugin implements Listener {
+
+    private final Map<UUID, RecordingSession> recordings = new ConcurrentHashMap<>();
+    private final Map<UUID, PlaybackSession> playbacks = new ConcurrentHashMap<>();
+    private ReplayEventPublisher.Subscription events;
+}
+```
+
+The maps are concurrent because framework callbacks and events can arrive
+off the server thread.
+
+### 1. Find the framework and subscribe once
+
+The framework may not be published yet when your plugin enables, so look it
+up when it is first needed and subscribe to its events at that moment:
+
+```java
+private ReplayFramework framework() {
+    ReplayFramework framework = findFramework(); // see "Acquire the framework safely"
+    if (framework != null && events == null) {
+        events = framework.events().subscribe(this::onReplayEvent);
+    }
+    return framework;
+}
+```
+
+One subscription for the whole plugin is enough; the listener receives every
+framework event and picks the ones it needs.
+
+### 2. Return to the server thread
+
+Every API call that does I/O returns a `CompletionStage` that completes on a
+framework thread. One helper moves the result back onto the server thread and
+reports failures to the player:
+
+```java
+private <T> void whenDone(Player player, CompletionStage<T> stage, Consumer<T> onSuccess) {
+    stage.whenComplete((result, failure) -> getServer().getScheduler().runTask(this, () -> {
+        if (failure != null) {
+            player.sendMessage("Failed: " + failure.getMessage());
+        } else {
+            onSuccess.accept(result);
+        }
+    }));
+}
+```
+
+Never call `join()` or `get()` on the server thread instead: opening a replay
+reads from storage and can take seconds.
+
+### 3. Record
+
+A request with an empty scope follows its participants through every world.
+The defaults come from the runtime's configuration:
+
+```java
+void record(Player player, ReplayFramework framework) {
+    RecordingRequest request = RecordingRequest.builder()
+            .title(player.getName() + "'s recording")
+            .description("Recorded with /myreplay record")
+            .scope(RecordingScope.builder().build())
+            .capturePolicy(CapturePolicy.builder().build())
+            .budget(framework.defaults().recordingBudget())
+            .options(framework.defaults().recordingOptions())
+            .participants(Set.of(player.getUniqueId()))
+            .build();
+    whenDone(player, framework.recordings().start(request), session -> {
+        recordings.put(player.getUniqueId(), session);
+        player.sendMessage("Recording replay " + session.replayId().value());
+    });
+}
+
+void stopRecording(Player player) {
+    RecordingSession session = recordings.remove(player.getUniqueId());
+    if (session != null) {
+        whenDone(player, session.stop(), result -> player.sendMessage("Stopped: " + result.status()));
+    }
+}
+```
+
+`stop()` finalizes the replay; it becomes playable once its status is
+`AVAILABLE`. The framework keeps a recording running when a participant
+leaves the server, so whether a quit ends it is your decision. This plugin
+stops it:
+
+```java
+@EventHandler
+public void onQuit(PlayerQuitEvent event) {
+    RecordingSession recording = recordings.remove(event.getPlayer().getUniqueId());
+    if (recording != null) {
+        recording.stop();
+    }
+}
+```
+
+### 4. List replays
+
+The catalog is queried asynchronously and returns one page:
+
+```java
+void list(Player player, ReplayFramework framework) {
+    ReplayQuery query = ReplayQuery.builder()
+            .status(RecordingStatus.AVAILABLE)
+            .orderBy(ReplayQuery.SortField.CREATED_AT, ReplayQuery.SortDirection.DESCENDING)
+            .build();
+    whenDone(player, framework.replays().query(query), page -> {
+        for (ReplayMetadata replay : page.items()) {
+            player.sendMessage(replay.replayId().value() + "  " + replay.title());
+        }
+    });
+}
+```
+
+### 5. Play and leave
+
+A playback needs the replay, the viewer and a placement. This plugin plays in
+the viewer's current world; a real integration moves the viewer into a world
+of its own first ([prepare the viewer](playback.md#prepare-the-viewer)):
+
+```java
+void play(Player player, ReplayId replay, ReplayFramework framework) {
+    PlaybackRequest request = PlaybackRequest.builder()
+            .replay(replay)
+            .viewer(player)
+            .buffer(framework.defaults().playbackBufferOptions())
+            .observerPlacement(ObserverPlacement.automatic(player.getWorld()))
+            .build();
+    whenDone(player, framework.playbacks().open(request), session -> {
+        playbacks.put(player.getUniqueId(), session);
+        session.play();
+    });
+}
+
+void leave(Player player) {
+    PlaybackSession session = playbacks.remove(player.getUniqueId());
+    if (session != null) {
+        whenDone(player, session.close(), snapshot -> player.sendMessage("Playback closed."));
+    }
+}
+```
+
+A session opens paused at the start; `play()` starts the timeline. At the end
+of the recording it stops with status `ENDED` and stays open, so the viewer
+can seek back. Only `close()` ends it.
+
+### 6. React to the end of a playback
+
+A playback can also end without your plugin closing it: the viewer leaves the
+server, the framework is disabled, or playback fails. Every session reports
+its end exactly once through `PlaybackCompleted`, with the reason:
+
+```java
+private void onReplayEvent(ReplayEventPublisher.ReplayEvent event) {
+    if (!(event instanceof ReplayEventPublisher.PlaybackCompleted completed)) {
+        return;
+    }
+    // forget the session, unless a newer one replaced it
+    playbacks.computeIfPresent(completed.viewerId(),
+            (viewer, session) -> session.id().equals(completed.sessionId()) ? null : session);
+
+    String message = switch (completed.reason()) {
+        case CLOSED -> null;              // our own leave(), already answered
+        case VIEWER_DISCONNECTED -> null; // the viewer is gone
+        case RUNTIME_SHUTDOWN -> "The server is stopping.";
+        case FAILED -> "Playback failed: " + completed.failureCode().orElseThrow();
+    };
+    if (message != null) {
+        getServer().getScheduler().runTask(this, () -> {
+            Player player = getServer().getPlayer(completed.viewerId());
+            if (player != null) {
+                player.sendMessage(message);
+            }
+        });
+    }
+}
+```
+
+Your plugin needs no quit handling for playbacks: the framework closes the
+playback of a viewer who leaves the server and reports `VIEWER_DISCONNECTED`.
+That event and `RUNTIME_SHUTDOWN` are delivered on the server thread inside
+the quit or the shutdown, which is where an integration restores a viewer it
+changed ([why a session ended](playback.md#why-a-session-ended)). The other
+reasons may arrive on any thread, hence the scheduled task.
+
+### 7. Clean up on disable
+
+Plugins that depend on the framework are disabled before it, so a plugin
+ends its own sessions in `onDisable`:
+
+```java
+@Override
+public void onDisable() {
+    if (events != null) {
+        events.close();
+    }
+    recordings.values().forEach(RecordingSession::stop);
+    playbacks.values().forEach(PlaybackSession::close);
+}
+```
+
+Close the subscription first: your listener should not react to sessions
+your plugin is closing itself while it is being disabled. An integration that
+changed its viewers restores them here too, synchronously, because Paper
+saves the players after the plugins are disabled.
+
+Register the command with Paper's `LifecycleEvents.COMMANDS` and call these
+methods from it; the command tree itself is not part of the framework.
+
 ## Next steps
 
 - Create a replay with [Recording](recording.md).
-- Provide a viewer experience with [Playback](playback.md).
+- Provide a viewer experience with [Playback](playback.md) and
+  [prepare the viewer](playback.md#prepare-the-viewer).
 - Add typed fields and catalog search through [Metadata](metadata.md).
 - Tune database, artifact storage, and resource budgets in
   [Configuration](configuration.md).
