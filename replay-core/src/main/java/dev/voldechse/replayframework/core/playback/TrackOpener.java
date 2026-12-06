@@ -357,9 +357,11 @@ final class TrackOpener {
         return new CompletionException(new CorruptReplayArtifactException(message));
     }
 
-    private static Path createTemporaryFile(String prefix, String suffix) {
+    // In the reader's work directory, not the system temp: the reader moves the
+    // verified download onto this file atomically, which fails across filesystems.
+    private Path createTemporaryFile(String prefix, String suffix) {
         try {
-            return Files.createTempFile(prefix, suffix);
+            return artifactReader.createWorkFile(prefix, suffix);
         } catch (IOException exception) {
             throw new CompletionException(exception);
         }
