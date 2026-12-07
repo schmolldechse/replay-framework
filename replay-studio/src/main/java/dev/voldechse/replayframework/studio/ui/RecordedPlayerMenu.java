@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.ui;
 
+import net.kyori.adventure.text.ComponentLike;
+import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
@@ -57,10 +59,11 @@ public final class RecordedPlayerMenu {
                 return;
             }
             MenuHolder holder = new MenuHolder(viewer.getUniqueId());
-            Inventory inventory = Bukkit.createInventory(holder, SIZE, Component.text("Players"));
+            Inventory inventory = Bukkit.createInventory(holder, SIZE,
+                    Messages.render(viewer, Messages.text("studio.players.title")));
             holder.inventory = inventory;
             for (int slot = 0; slot < Math.min(players.size(), SIZE); slot++) {
-                inventory.setItem(slot, item(players.get(slot)));
+                inventory.setItem(slot, item(viewer, players.get(slot)));
             }
             viewer.openInventory(inventory);
         }));
@@ -102,44 +105,45 @@ public final class RecordedPlayerMenu {
         }
         viewer.closeInventory();
         if (target == null || !target.inScene()) {
-            viewer.sendMessage(Component.text(
-                    "That player is not in the replay right now.", NamedTextColor.GRAY));
+            Messages.info(viewer, "studio.players.absent");
             return;
         }
         environment.goTo(viewer.getUniqueId(), target).whenComplete((ignored, failure) -> {
             if (failure != null) {
-                plugin.getLogger().log(Level.FINE, "Going to a recorded player failed: "
+                plugin.getLogger().log(Level.WARNING, "Going to a recorded player failed: "
                         + failure.getClass().getSimpleName());
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (viewer.isOnline()) {
-                        viewer.sendMessage(Component.text(
-                                "Could not go to " + target.name() + ".", NamedTextColor.RED));
+                        Messages.error(viewer, "studio.players.goto_failed",
+                                Messages.arg("name", target.name()));
                     }
                 });
             }
         });
     }
 
-    private ItemStack item(RecordedPlayer player) {
+    private ItemStack item(Player viewer, RecordedPlayer player) {
         List<Component> lore = new ArrayList<>();
         Component name;
         if (player.location().isPresent()) {
             RecordedPlayer.Location location = player.location().get();
             name = Component.text(player.name(), NamedTextColor.WHITE);
-            lore.add(line("World: " + location.world().asString(), NamedTextColor.GRAY));
-            lore.add(line(String.format(java.util.Locale.ROOT, "Position: %.0f, %.0f, %.0f",
-                    location.x(), location.y(), location.z()), NamedTextColor.GRAY));
-            lore.add(line("Click to go to this player", NamedTextColor.YELLOW));
+            lore.add(line(viewer, "studio.players.world", NamedTextColor.GRAY,
+                    Messages.arg("value", location.world().asString())));
+            lore.add(line(viewer, "studio.players.position", NamedTextColor.GRAY,
+                    Messages.arg("value", String.format(java.util.Locale.ROOT, "%.0f, %.0f, %.0f",
+                            location.x(), location.y(), location.z()))));
+            lore.add(line(viewer, "studio.players.hint", NamedTextColor.GRAY));
         } else {
             name = Component.text(player.name(), NamedTextColor.DARK_GRAY);
-            lore.add(line("Not in the replay right now", NamedTextColor.DARK_GRAY));
+            lore.add(line(viewer, "studio.subject.absent", NamedTextColor.DARK_GRAY));
         }
         return models.recordedPlayerItem(
                 player.id(), player.name(), name.decoration(TextDecoration.ITALIC, false), lore);
     }
 
-    private static Component line(String text, NamedTextColor color) {
-        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    private static Component line(Player viewer, String key, NamedTextColor color, ComponentLike... arguments) {
+        return Messages.render(viewer, Messages.text(key, arguments).color(color));
     }
 
     /** Holder marking an inventory as this menu of one viewer. */

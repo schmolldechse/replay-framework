@@ -1,5 +1,10 @@
 package dev.voldechse.replayframework.studio.command;
 
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.ComponentLike;
+import io.papermc.paper.command.brigadier.MessageComponentSerializer;
+import dev.voldechse.replayframework.studio.message.InvalidArgument;
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -163,7 +168,7 @@ public final class ReplayCommand implements AutoCloseable {
             CommandSourceStack source,
             String node) throws CommandSyntaxException {
         if (!permission(node).test(source)) {
-            throw syntax("You do not have permission to use this command");
+            throw syntax("studio.error.permission");
         }
     }
 
@@ -172,7 +177,7 @@ public final class ReplayCommand implements AutoCloseable {
             Supplier<Context> contextSupplier) throws CommandSyntaxException {
         Context context = contextSupplier.get();
         if (context == null) {
-            throw syntax("Replay Framework is still starting; please try again shortly");
+            throw syntax("studio.error.starting");
         }
         return context;
     }
@@ -182,7 +187,7 @@ public final class ReplayCommand implements AutoCloseable {
         try {
             return new ReplayId(UUID.fromString(value));
         } catch (IllegalArgumentException failure) {
-            throw syntax("Replay ID is not a UUID");
+            throw syntax("studio.error.replay_id");
         }
     }
 
@@ -191,16 +196,27 @@ public final class ReplayCommand implements AutoCloseable {
         CommandSender sender = source.getSender();
         if (sender instanceof Player player) {
             if (!player.isOnline()) {
-                throw syntax("The player is no longer online");
+                throw syntax("studio.error.offline");
             }
             return player;
         }
-        throw syntax("This command is only available to players");
+        throw syntax("studio.error.players_only");
     }
 
-    /** Creates a Brigadier syntax failure with a stable user-facing message. */
-    public static CommandSyntaxException syntax(String message) {
-        return new SimpleCommandExceptionType(new LiteralMessage(message)).create();
+    /** Creates a Brigadier syntax failure with a translated message. */
+    public static CommandSyntaxException syntax(String key, ComponentLike... arguments) {
+        return failure(Messages.text(key, arguments));
+    }
+
+    /** The syntax failure for a rejected argument. */
+    public static CommandSyntaxException syntax(IllegalArgumentException rejected) {
+        return rejected instanceof InvalidArgument invalid
+                ? failure(invalid.reason())
+                : syntax("studio.error.argument", Messages.arg("reason", rejected.getMessage()));
+    }
+
+    private static CommandSyntaxException failure(Component message) {
+        return new SimpleCommandExceptionType(MessageComponentSerializer.message().serialize(message)).create();
     }
 
     /** Completes an asynchronous service operation and returns its result to the Paper thread. */
@@ -249,27 +265,25 @@ public final class ReplayCommand implements AutoCloseable {
         }
     }
 
-    /** Sends a safe technical failure message and logs only stable diagnostics. */
+    /**
+     * Logs an unexpected failure as an error and tells the sender, without its details.
+     *
+     * @param operation translation key naming what failed
+     */
     public static void reportFailure(
             JavaPlugin plugin,
             CommandSender sender,
             String operation,
             Throwable failure) {
-        Throwable cause = unwrap(failure);
+        Component name = Messages.text(operation);
         plugin.getLogger().log(
-                Level.WARNING,
-                operation + " failed",
-                cause
-        );
+                Level.SEVERE,
+                PlainTextComponentSerializer.plainText().serialize(Messages.english(name)) + " failed",
+                unwrap(failure));
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        sender.sendMessage(Component.text(operation + " failed. Please try again or check the server log."));
-    }
-
-    /** Sends a neutral success message on the command sender. */
-    public static void message(CommandSender sender, String text) {
-        sender.sendMessage(Component.text(text));
+        Messages.error(sender, "studio.error.operation", Messages.arg("operation", name));
     }
 
     /** Unwraps CompletionStage wrappers without exposing internal exception text. */

@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import net.kyori.adventure.text.event.ClickEvent;
+import dev.voldechse.replayframework.studio.message.InvalidArgument;
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
@@ -146,21 +149,26 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         try {
             request = buildRequest(command, runtime.framework().defaults());
         } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
+            throw ReplayCommand.syntax(failure);
         }
 
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Recording start",
+                "studio.operation.recording_start",
                 runtime.framework().recordings().start(request),
                 session -> {
                     activeSessions.put(session.id(), session);
-                    ReplayCommand.message(
-                            sender,
-                            "Recording started: " + session.id().value()
-                                    + " for replay " + session.replayId().value());
+                    Messages.success(sender, "studio.recording.started",
+                            Messages.arg("session", Messages.id(sender, session.id().value())),
+                            Messages.arg("id", Messages.id(sender, session.replayId().value())));
+                    if (sender instanceof org.bukkit.entity.Player) {
+                        sender.sendMessage(Messages.line(true, Messages.Kind.INFO, Messages.button(
+                                "studio.recording.stop",
+                                ClickEvent.runCommand("/replay record stop " + session.id().value()),
+                                Messages.text("studio.recording.stop.hover"))));
+                    }
                 });
         return 1;
     }
@@ -175,27 +183,37 @@ public final class ReplayRecordingCommands implements AutoCloseable {
             sessionId = ReplayArguments.parseRecordingSessionId(
                     StringArgumentType.getString(command, "session"));
         } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
+            throw ReplayCommand.syntax(failure);
         }
         RecordingSession session = runtime.framework().recordings().active(sessionId).orElse(null);
         if (session == null) {
-            throw ReplayCommand.syntax("Recording session is not active: " + sessionId.value());
+            throw ReplayCommand.syntax("studio.recording.inactive",
+                    Messages.arg("session", sessionId.value()));
         }
 
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Recording stop " + sessionId.value(),
+                "studio.operation.recording_stop",
                 session.stop(),
                 terminal -> {
                     activeSessions.remove(sessionId);
-                    ReplayCommand.message(
-                            sender,
-                            "Recording stopped: " + sessionId.value()
-                                    + " (" + terminal.status() + ")");
+                    Messages.success(sender, "studio.recording.stopped",
+                            Messages.arg("status", Messages.text(statusKey(terminal.status()))));
                 });
         return 1;
+    }
+
+    private static String statusKey(RecordingStatus status) {
+        return switch (status) {
+            case INITIALIZING -> "studio.recording.status.initializing";
+            case RECORDING -> "studio.recording.status.recording";
+            case FINALIZING -> "studio.recording.status.finalizing";
+            case AVAILABLE -> "studio.recording.status.available";
+            case FAILED -> "studio.recording.status.failed";
+            case DELETING -> "studio.recording.status.deleting";
+        };
     }
 
     private RecordingRequest buildRequest(
@@ -210,7 +228,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         if (worldRaw != null) {
             World selectedWorld = Bukkit.getWorld(worldRaw);
             if (selectedWorld == null) {
-                throw new IllegalArgumentException("World is not loaded: " + worldRaw);
+                throw new InvalidArgument("studio.error.world_missing", Messages.arg("world", worldRaw));
             }
             world = selectedWorld.getKey();
             scope.addWorld(world);
@@ -227,7 +245,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         if (hasRegion) {
             if (world == null || minX == null || minY == null || minZ == null
                     || maxX == null || maxY == null || maxZ == null) {
-                throw new IllegalArgumentException("Region requires world and six coordinate values");
+                throw new InvalidArgument("studio.error.region_incomplete");
             }
             CuboidRegion region = ReplayArguments.parseRegion(
                     world, minX, minY, minZ, maxX, maxY, maxZ);

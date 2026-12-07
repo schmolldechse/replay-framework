@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import net.kyori.adventure.text.event.ClickEvent;
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -68,7 +70,7 @@ public final class ReplayDeleteCommand implements AutoCloseable {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay delete confirmation " + replayId.value(),
+                "studio.operation.delete",
                 runtime.framework().replays().find(replayId),
                 found -> createConfirmation(sender, replayId, found));
         return 1;
@@ -91,18 +93,19 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             if (confirmation != null && confirmation.expiresAtNanos() <= System.nanoTime()) {
                 pending.remove(senderKey, confirmation);
             }
-            throw ReplayCommand.syntax("The delete confirmation token is invalid or expired");
+            throw ReplayCommand.syntax("studio.delete.expired");
         }
         if (!pending.remove(senderKey, confirmation)) {
-            throw ReplayCommand.syntax("The delete confirmation token was already used");
+            throw ReplayCommand.syntax("studio.delete.used");
         }
 
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay delete " + replayId.value(),
+                "studio.operation.delete",
                 runtime.framework().replays().delete(replayId),
-                ignored -> ReplayCommand.message(sender, "Replay deleted: " + replayId.value()));
+                ignored -> Messages.success(sender, "studio.delete.done",
+                        Messages.arg("id", Messages.id(sender, replayId.value()))));
         return 1;
     }
 
@@ -111,16 +114,24 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             ReplayId replayId,
             Optional<ReplayMetadata> found) {
         if (found.isEmpty()) {
-            ReplayCommand.message(sender, "Replay " + replayId.value() + " was not found.");
+            Messages.error(sender, "studio.delete.not_found",
+                    Messages.arg("id", Messages.id(sender, replayId.value())));
             return;
         }
         String token = nextToken();
         pending.put(
                 SenderKey.of(sender),
                 new PendingDelete(replayId, token, System.nanoTime() + TOKEN_LIFETIME_NANOS));
-        ReplayCommand.message(sender, "Replay deletion is pending for 30 seconds.");
-        ReplayCommand.message(sender, "Run /replay delete " + replayId.value()
-                + " confirm " + token + " to continue.");
+        String command = "/replay delete " + replayId.value() + " confirm " + token;
+        sender.sendMessage(Messages.line(sender, Messages.Kind.WARNING, "studio.delete.pending",
+                Messages.arg("title", found.get().title())));
+        if (sender instanceof Player) {
+            sender.sendMessage(Messages.line(true, Messages.Kind.WARNING, Messages.button(
+                    "studio.delete.confirm", ClickEvent.runCommand(command),
+                    Messages.text("studio.delete.confirm.hover"))));
+        } else {
+            Messages.detail(sender, "studio.delete.console", Messages.arg("command", command.substring(1)));
+        }
     }
 
     private String nextToken() {
@@ -137,7 +148,7 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             return ReplayArguments.parseReplayId(
                     StringArgumentType.getString(command, "replay"));
         } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
+            throw ReplayCommand.syntax(failure);
         }
     }
 

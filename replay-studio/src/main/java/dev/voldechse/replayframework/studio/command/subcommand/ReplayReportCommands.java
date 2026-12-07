@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -7,7 +8,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
-import dev.voldechse.replayframework.studio.command.ChatText;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
@@ -69,8 +69,9 @@ public final class ReplayReportCommands {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
         CommandSender sender = command.getSource().getSender();
-        ReplayCommand.message(sender, "Building the report of replay " + replayId.value() + " ...");
-        ReplayCommand.complete(plugin, sender, "Replay report",
+        Messages.info(sender, "studio.report.building",
+                Messages.arg("id", Messages.id(sender, replayId.value())));
+        ReplayCommand.complete(plugin, sender, "studio.operation.report",
                 runtime.framework().diagnostics().publishReplayReport(replayId),
                 published -> announce(sender, published));
         return 1;
@@ -82,8 +83,8 @@ public final class ReplayReportCommands {
         Player player = ReplayCommand.requirePlayer(command.getSource());
         PlaybackSession session = runtime.viewerEnvironment()
                 .flatMap(environment -> environment.playback(player.getUniqueId()))
-                .orElseThrow(() -> ReplayCommand.syntax("The player has no active playback session"));
-        ReplayCommand.complete(plugin, player, "Session report",
+                .orElseThrow(() -> ReplayCommand.syntax("studio.error.no_playback"));
+        ReplayCommand.complete(plugin, player, "studio.operation.report",
                 runtime.framework().diagnostics().publishSessionReport(session),
                 published -> announce(player, published));
         return 1;
@@ -96,45 +97,50 @@ public final class ReplayReportCommands {
     }
 
     static List<Component> chat(PublishedReport published) {
-        String about = (published.kind() == PublishedReport.Kind.REPLAY ? "Replay" : "Session")
-                + " report of " + published.replayId().value()
-                + "\nContains player and world names.";
+        Component about = Messages.text(published.kind() == PublishedReport.Kind.REPLAY
+                        ? "studio.report.about.replay" : "studio.report.about.session",
+                Messages.arg("id", published.replayId().value()));
         List<Component> lines = new ArrayList<>();
-        published.uploadFailure().ifPresent(reason -> lines.add(ChatText.prefix()
-                .append(ChatText.warning("Upload failed (" + reason + "); saved as a file instead."))));
+        published.uploadFailure().ifPresent(reason -> lines.add(Messages.line(true, Messages.Kind.WARNING,
+                Messages.text("studio.report.upload_failed", Messages.arg("reason", reason)))));
         if (published.file().isEmpty()) {
-            published.link().ifPresent(link -> lines.add(ChatText.prefix()
-                    .append(Component.text("Report ready. "))
-                    .append(ChatText.button("Open diagnostics report", ClickEvent.openUrl(link.toString()),
-                            about + "\nAnyone with the link can read it."))));
+            published.link().ifPresent(link -> lines.add(Messages.line(true, Messages.Kind.SUCCESS,
+                    Messages.text("studio.report.ready")
+                            .append(Component.space())
+                            .append(Messages.button("studio.report.open", ClickEvent.openUrl(link.toString()),
+                                    about.appendNewline()
+                                            .append(Messages.text("studio.report.link_warning")))))));
             return lines;
         }
-        lines.add(ChatText.prefix().append(Component.text("Report written to " + published.location())));
-        Component actions = ChatText.prefix()
-                .append(ChatText.button("Copy key", ClickEvent.copyToClipboard(published.key()),
-                        about + "\nWhoever has the file and this key can read it."));
+        lines.add(Messages.line(true, Messages.Kind.SUCCESS,
+                Messages.text("studio.report.written", Messages.arg("location", published.location()))));
+        Component actions = Component.empty().append(Messages.button("studio.report.copy_key",
+                ClickEvent.copyToClipboard(published.key()),
+                about.appendNewline().append(Messages.text("studio.report.key_warning"))));
         if (published.link().isPresent()) {
-            actions = actions.append(Component.space()).append(ChatText.button("Open viewer",
+            actions = actions.append(Component.space()).append(Messages.button("studio.report.viewer",
                     ClickEvent.openUrl(published.link().get().toString()),
-                    "Drop the report file on the viewer and paste the key."));
+                    Messages.text("studio.report.viewer.hover")));
         }
-        lines.add(actions);
+        lines.add(Messages.line(true, Messages.Kind.INFO, actions));
         return lines;
     }
 
     /** The console cannot click, so it gets the link or the key as text. */
     static List<Component> console(PublishedReport published) {
         List<Component> lines = new ArrayList<>();
-        published.uploadFailure().ifPresent(reason ->
-                lines.add(Component.text("Upload failed (" + reason + "); saved as a file instead.")));
+        published.uploadFailure().ifPresent(reason -> lines.add(
+                Messages.text("studio.report.upload_failed", Messages.arg("reason", reason))));
         if (published.file().isEmpty()) {
-            published.link().ifPresent(link -> lines.add(Component.text("Report ready: " + link)));
+            published.link().ifPresent(link -> lines.add(
+                    Messages.text("studio.report.console.link", Messages.arg("link", link))));
         } else {
-            lines.add(Component.text("Report written to " + published.location()));
-            lines.add(Component.text("Key: " + published.key()));
-            published.link().ifPresent(link -> lines.add(Component.text("Viewer: " + link)));
+            lines.add(Messages.text("studio.report.written", Messages.arg("location", published.location())));
+            lines.add(Messages.text("studio.report.console.key", Messages.arg("key", published.key())));
+            published.link().ifPresent(link -> lines.add(
+                    Messages.text("studio.report.console.viewer", Messages.arg("link", link))));
         }
-        return lines;
+        return lines.stream().map(Messages::english).toList();
     }
 
     /** What the audit log keeps of a published report: never its key. */

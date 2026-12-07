@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -94,7 +95,7 @@ public final class ReplayMetadataCommands {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata get " + replayId.value(),
+                "studio.operation.metadata_read",
                 runtime.framework().metadata().get(replayId),
                 metadata -> sendMetadata(sender, metadata));
         return 1;
@@ -111,7 +112,7 @@ public final class ReplayMetadataCommands {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata get " + replayId.value(),
+                "studio.operation.metadata_read",
                 runtime.framework().metadata().get(replayId),
                 metadata -> sendKey(sender, metadata, key));
         return 1;
@@ -127,7 +128,7 @@ public final class ReplayMetadataCommands {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata history " + replayId.value(),
+                "studio.operation.metadata_read",
                 runtime.framework().metadata().history(replayId),
                 revisions -> sendHistory(sender, revisions));
         return 1;
@@ -147,7 +148,7 @@ public final class ReplayMetadataCommands {
             try {
                 parsedValue = ReplayArguments.parseMetadataValue(key, value);
             } catch (IllegalArgumentException failure) {
-                throw ReplayCommand.syntax(failure.getMessage());
+                throw ReplayCommand.syntax(failure);
             }
         }
         Object finalParsedValue = parsedValue;
@@ -163,11 +164,10 @@ public final class ReplayMetadataCommands {
         ReplayCommand.complete(
                 plugin,
                 command.getSource().getSender(),
-                setValue ? "Metadata set " + replayId.value() : "Metadata remove " + replayId.value(),
+                "studio.operation.metadata_write",
                 operation,
-                result -> ReplayCommand.message(
-                        command.getSource().getSender(),
-                        "Metadata updated to revision " + result.revision() + "."));
+                result -> Messages.success(command.getSource().getSender(), "studio.metadata.updated",
+                        Messages.arg("revision", result.revision())));
         return 1;
     }
 
@@ -177,7 +177,7 @@ public final class ReplayMetadataCommands {
             return ReplayArguments.parseReplayId(
                     StringArgumentType.getString(command, "replay"));
         } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
+            throw ReplayCommand.syntax(failure);
         }
     }
 
@@ -188,17 +188,17 @@ public final class ReplayMetadataCommands {
         String raw = StringArgumentType.getString(command, "key").toLowerCase(Locale.ROOT);
         ReplayMetadataKey<?> key = keys.get(raw);
         if (key == null) {
-            throw ReplayCommand.syntax("Metadata key is not registered by the Studio plugin");
+            throw ReplayCommand.syntax("studio.error.metadata.key");
         }
         return key;
     }
 
     private static void sendMetadata(CommandSender sender, ReplayMetadata metadata) {
-        ReplayCommand.message(sender, "Metadata for " + metadata.replayId().value());
-        ReplayCommand.message(sender, "Title: " + metadata.title());
-        ReplayCommand.message(sender, "Description: " + metadata.description());
-        ReplayCommand.message(sender, "Revision: " + metadata.revision());
-        ReplayCommand.message(sender, "Values: " + metadata.values());
+        Messages.info(sender, "studio.metadata.header", Messages.arg("title", metadata.title()),
+                Messages.arg("id", Messages.id(sender, metadata.replayId().value())));
+        Messages.detail(sender, "studio.info.description", Messages.arg("value", metadata.description()));
+        Messages.detail(sender, "studio.info.revision", Messages.arg("value", metadata.revision()));
+        Messages.detail(sender, "studio.info.values", Messages.arg("value", metadata.values()));
     }
 
     private static void sendKey(
@@ -207,24 +207,23 @@ public final class ReplayMetadataCommands {
             ReplayMetadataKey<?> key) {
         Optional<?> value = metadata.value(key);
         if (value.isEmpty()) {
-            ReplayCommand.message(sender, "Metadata key is not set: " + key.key().asString());
+            Messages.info(sender, "studio.metadata.unset", Messages.arg("key", key.key().asString()));
             return;
         }
-        ReplayCommand.message(sender, key.key().asString() + ": " + encodeValue(key, value.get()));
+        Messages.info(sender, "studio.metadata.entry", Messages.arg("key", key.key().asString()),
+                Messages.arg("value", encodeValue(key, value.get())));
     }
 
     private static void sendHistory(CommandSender sender, List<MetadataRevision> revisions) {
         if (revisions.isEmpty()) {
-            ReplayCommand.message(sender, "Metadata history is empty.");
+            Messages.info(sender, "studio.metadata.history.empty");
             return;
         }
         for (MetadataRevision revision : revisions) {
-            ReplayCommand.message(
-                    sender,
-                    "Revision " + revision.revision()
-                            + " | " + revision.timestamp()
-                            + " | " + revision.operation()
-                            + " | " + revision.snapshot().values());
+            Messages.detail(sender, "studio.metadata.history.entry",
+                    Messages.arg("revision", revision.revision()), Messages.arg("time", revision.timestamp()),
+                    Messages.arg("operation", revision.operation()),
+                    Messages.arg("value", revision.snapshot().values()));
         }
     }
 

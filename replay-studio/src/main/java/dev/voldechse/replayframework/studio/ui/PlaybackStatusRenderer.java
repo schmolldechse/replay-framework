@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.ui;
 
+import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -266,7 +267,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             hotbar.refresh(player.getUniqueId(), snapshot);
             title.ifPresent(player::showTitle);
         } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.FINE, "Playback status render failed: "
+            plugin.getLogger().log(Level.WARNING, "Playback status render failed: "
                     + failure.getClass().getSimpleName());
             player.sendActionBar(PlaybackStatusLayout.component(snapshot));
         }
@@ -278,13 +279,13 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         }
         return switch (status) {
             case PREPARING -> Optional.of(Title.title(
-                    Component.text("Preparing replay"), Component.text("Please wait")));
+                    Messages.text("studio.title.preparing"), Messages.text("studio.title.preparing.sub")));
             case BUFFERING -> Optional.of(Title.title(
-                    Component.text("Buffering replay"), Component.text("Loading timeline data")));
+                    Messages.text("studio.title.buffering"), Messages.text("studio.title.buffering.sub")));
             case ENDED -> Optional.of(Title.title(
-                    Component.text("Replay ended"), Component.text("Use restart to play again")));
+                    Messages.text("studio.title.ended"), Messages.text("studio.title.ended.sub")));
             case FAILED -> Optional.of(Title.title(
-                    Component.text("Replay failed"), Component.text("The viewer was stopped")));
+                    Messages.text("studio.title.failed"), Messages.text("studio.title.failed.sub")));
             case PLAYING, PAUSED, CLOSED -> Optional.empty();
         };
     }
@@ -310,8 +311,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         }
         PlaybackSessionId previous = readySessions.put(player.getUniqueId(), sessionId);
         if (!sessionId.equals(previous)) {
-            player.sendMessage(Component.text(
-                    "Replay loaded and ready. The hotbar controls are now active."));
+            Messages.success(player, "studio.playback.ready");
         }
     }
 

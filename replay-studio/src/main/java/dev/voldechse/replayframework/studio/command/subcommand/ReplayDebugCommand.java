@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import net.kyori.adventure.text.Component;
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -51,9 +53,8 @@ public final class ReplayDebugCommand {
     private int executeShow(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
         PlaybackSession session = session(command);
         CommandSender sender = command.getSource().getSender();
-        for (String line : lines(session.metrics())) {
-            ReplayCommand.message(sender, line);
-        }
+        lines(session.metrics()).forEach(line ->
+                sender.sendMessage(sender instanceof Player ? line : Messages.english(line)));
         return 1;
     }
 
@@ -67,9 +68,9 @@ public final class ReplayDebugCommand {
             Files.createDirectories(target.getParent());
             Files.write(target, ReplayCommand.requireContext(contextSupplier)
                     .framework().diagnostics().sessionReport(session));
-            ReplayCommand.message(sender, "Playback diagnostics written to " + target);
+            Messages.success(sender, "studio.debug.dumped", Messages.arg("path", target));
         } catch (IOException | RuntimeException failure) {
-            ReplayCommand.reportFailure(plugin, sender, "Playback diagnostics dump", failure);
+            ReplayCommand.reportFailure(plugin, sender, "studio.operation.dump", failure);
         }
         return 1;
     }
@@ -79,31 +80,45 @@ public final class ReplayDebugCommand {
         Player player = ReplayCommand.requirePlayer(command.getSource());
         return runtime.viewerEnvironment()
                 .flatMap(environment -> environment.playback(player.getUniqueId()))
-                .orElseThrow(() -> ReplayCommand.syntax("The player has no active playback session"));
+                .orElseThrow(() -> ReplayCommand.syntax("studio.error.no_playback"));
     }
 
-    static java.util.List<String> lines(PlaybackMetrics metrics) {
+    static java.util.List<Component> lines(PlaybackMetrics metrics) {
         PlaybackMetrics.Buffering buffering = metrics.buffering();
         PlaybackMetrics.Segments segments = metrics.segments();
         PlaybackMetrics.Buffer buffer = metrics.buffer();
         PlaybackMetrics.Scheduler scheduler = metrics.scheduler();
-        return java.util.List.of(
-                "Playback diagnostics, open " + seconds(metrics.open()),
-                "Buffering: " + buffering.stalls() + " stalls of " + buffering.episodes() + " episodes, "
-                        + millis(buffering.total()) + " total, longest " + millis(buffering.longest())
-                        + buffering.current().map(current -> ", now for " + millis(current)).orElse(""),
-                "Segments: " + segments.loads() + " loads (" + segments.fetched() + " fetched), "
-                        + segments.evictions() + " evictions, " + segments.reloadsAfterEviction()
-                        + " reloads after eviction",
-                "  load " + window(segments.load().lastMinute()) + ", decode " + window(segments.decode().lastMinute())
-                        + ", insert " + window(segments.insert().lastMinute()),
-                "Buffer: " + buffer.residentSegments() + " segments, " + buffer.residentFrames() + " frames, "
-                        + mebibytes(buffer.accountedBytes()) + " of " + mebibytes(buffer.budgetBytes()),
-                "Scheduler: " + scheduler.framesEmitted() + " frames sent, "
-                        + String.format(Locale.ROOT, "%.0f", scheduler.framesPerSecond()) + "/s, lag "
-                        + millis(scheduler.lag()) + ", query " + window(scheduler.query().lastTenSeconds()),
-                "Outbound: " + metrics.outbound().depth() + " waiting, peak " + metrics.outbound().peak()
-                        + "; GC: " + metrics.gc().collections() + " collections, " + millis(metrics.gc().pause()));
+        java.util.List<Component> lines = new java.util.ArrayList<>();
+        lines.add(Messages.text("studio.debug.header", Messages.arg("open", seconds(metrics.open()))));
+        lines.add(Messages.text("studio.debug.buffering",
+                Messages.arg("stalls", buffering.stalls()), Messages.arg("episodes", buffering.episodes()),
+                Messages.arg("total", millis(buffering.total())),
+                Messages.arg("longest", millis(buffering.longest()))));
+        buffering.current().ifPresent(current -> lines.add(Messages.text(
+                "studio.debug.buffering.current", Messages.arg("current", millis(current)))));
+        lines.add(Messages.text("studio.debug.segments",
+                Messages.arg("loads", segments.loads()), Messages.arg("fetched", segments.fetched()),
+                Messages.arg("evictions", segments.evictions()),
+                Messages.arg("reloads", segments.reloadsAfterEviction())));
+        lines.add(Messages.text("studio.debug.timings",
+                Messages.arg("load", window(segments.load().lastMinute())),
+                Messages.arg("decode", window(segments.decode().lastMinute())),
+                Messages.arg("insert", window(segments.insert().lastMinute()))));
+        lines.add(Messages.text("studio.debug.buffer",
+                Messages.arg("segments", buffer.residentSegments()),
+                Messages.arg("frames", buffer.residentFrames()),
+                Messages.arg("used", mebibytes(buffer.accountedBytes())),
+                Messages.arg("budget", mebibytes(buffer.budgetBytes()))));
+        lines.add(Messages.text("studio.debug.scheduler",
+                Messages.arg("frames", scheduler.framesEmitted()),
+                Messages.arg("rate", String.format(Locale.ROOT, "%.0f", scheduler.framesPerSecond())),
+                Messages.arg("lag", millis(scheduler.lag())),
+                Messages.arg("query", window(scheduler.query().lastTenSeconds()))));
+        lines.add(Messages.text("studio.debug.outbound",
+                Messages.arg("depth", metrics.outbound().depth()), Messages.arg("peak", metrics.outbound().peak()),
+                Messages.arg("collections", metrics.gc().collections()),
+                Messages.arg("pause", millis(metrics.gc().pause()))));
+        return lines;
     }
 
     private static String window(PlaybackMetrics.Window window) {

@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio;
 
+import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
+import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
@@ -54,9 +56,11 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private ReplayBrowser replayBrowser;
     private ReplayBrowserListener browserListener;
     private long frameworkWaitTicks;
+    private StudioTranslations translations;
 
     @Override
     public void onEnable() {
+        translations = StudioTranslations.register();
         // Players left in playback state by a crash are restored first, even
         // before the framework is available.
         recovery = new ViewerRecovery(
@@ -132,6 +136,10 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         if (packService != null) {
             packService.close();
         }
+        if (translations != null) {
+            translations.close();
+            translations = null;
+        }
     }
 
     private void initializeServicesWhenAvailable() {
@@ -181,9 +189,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         } catch (RuntimeException failure) {
             closeUiAfterSetupFailure();
             environment = Optional.empty();
-            getLogger().warning(
-                    "Studio viewer commands remain unavailable: "
-                            + failure.getClass().getSimpleName());
+            getLogger().log(java.util.logging.Level.SEVERE, "Studio viewer commands remain unavailable", failure);
         }
         commandContext.set(new ReplayCommand.Context(framework, environment, metadataKeys));
         BukkitTask task = initializationTask;
@@ -214,7 +220,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             framework.metadata().register(CATEGORY_KEY);
             return Map.of(CATEGORY_KEY.key().asString().toLowerCase(Locale.ROOT), CATEGORY_KEY);
         } catch (IllegalArgumentException failure) {
-            getLogger().warning("Studio metadata key registration was rejected");
+            getLogger().log(java.util.logging.Level.SEVERE, "Studio metadata key registration was rejected", failure);
             return Map.of();
         }
     }
@@ -230,8 +236,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                     .toLowerCase(Locale.ROOT);
             Duration timeout = Duration.ofMillis(
                     configuration.getLong("resource-pack.handshake-timeout-ms", 15_000L));
-            Component prompt = Component.text(
-                    configuration.getString("resource-pack.prompt", "Replay Studio"));
+            Component prompt = Messages.text("studio.pack.prompt");
             packService = new StudioResourcePackService(
                     this,
                     new StudioResourcePackService.Configuration(uri, sha1, timeout, prompt));

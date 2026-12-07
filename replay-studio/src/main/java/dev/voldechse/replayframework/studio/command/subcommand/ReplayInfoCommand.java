@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -49,13 +50,13 @@ public final class ReplayInfoCommand {
             replayId = ReplayArguments.parseReplayId(
                     StringArgumentType.getString(context, "replay"));
         } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
+            throw ReplayCommand.syntax(failure);
         }
         CommandSender sender = context.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay information for " + replayId.value(),
+                "studio.operation.info",
                 runtime.framework().replays().find(replayId),
                 result -> sendResult(sender, replayId, result));
         return 1;
@@ -66,16 +67,17 @@ public final class ReplayInfoCommand {
             ReplayId replayId,
             Optional<ReplayMetadata> result) {
         if (result.isEmpty()) {
-            ReplayCommand.message(sender, "Replay " + replayId.value() + " was not found.");
+            Messages.error(sender, "studio.delete.not_found",
+                    Messages.arg("id", Messages.id(sender, replayId.value())));
             return;
         }
         ReplayMetadata metadata = result.get();
-        ReplayCommand.message(sender, "Replay " + metadata.replayId().value());
-        ReplayCommand.message(sender, "Title: " + metadata.title());
-        ReplayCommand.message(sender, "Description: " + metadata.description());
-        ReplayCommand.message(sender, "Metadata revision: " + metadata.revision());
+        Messages.info(sender, "studio.info.header", Messages.arg("title", metadata.title()),
+                Messages.arg("id", Messages.id(sender, metadata.replayId().value())));
+        Messages.detail(sender, "studio.info.description", Messages.arg("value", metadata.description()));
+        Messages.detail(sender, "studio.info.revision", Messages.arg("value", metadata.revision()));
         if (!metadata.values().isEmpty()) {
-            ReplayCommand.message(sender, "Custom metadata: " + metadata.values());
+            Messages.detail(sender, "studio.info.values", Messages.arg("value", metadata.values()));
         }
     }
 }

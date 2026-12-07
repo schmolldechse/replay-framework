@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.ui;
 
+import net.kyori.adventure.text.ComponentLike;
+import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
@@ -18,7 +20,6 @@ import dev.voldechse.replayframework.api.recording.BlockPosition;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -71,7 +72,7 @@ public final class SubjectMenu implements AutoCloseable {
                 && entity.subject().get().kind() == RecordedSubject.Kind.PLAYER;
         if (customName.isPresent() || !player) {
             open(viewer, session, entity.id(), entity.subject(),
-                    customName.orElseGet(() -> typeName(entity.type().value())));
+                    customName.<Component>map(Component::text).orElseGet(() -> typeName("entity", entity.type())));
             return;
         }
         session.recordedPlayers().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
@@ -83,13 +84,13 @@ public final class SubjectMenu implements AutoCloseable {
                     .map(dev.voldechse.replayframework.api.playback.RecordedPlayer::name)
                     .findFirst()
                     .orElse(entity.id().toString());
-            open(viewer, session, entity.id(), entity.subject(), name);
+            open(viewer, session, entity.id(), entity.subject(), Component.text(name));
         }));
     }
 
     /** Opens the menu of a recorded player, also one in another world. */
     void open(Player viewer, PlaybackSession session, UUID playerId, String name) {
-        open(viewer, session, playerId, Optional.of(RecordedSubject.player(playerId)), name);
+        open(viewer, session, playerId, Optional.of(RecordedSubject.player(playerId)), Component.text(name));
     }
 
     @Override
@@ -115,16 +116,16 @@ public final class SubjectMenu implements AutoCloseable {
     void open(Player viewer, PlaybackSession session, Key world, BlockPosition position, Key block) {
         MenuHolder holder = new MenuHolder(viewer.getUniqueId(), session, null, Optional.empty());
         holder.block = new BlockTarget(world, position);
-        show(viewer, holder, typeName(block.value()));
+        show(viewer, holder, typeName("block", block));
     }
 
     private void open(
-            Player viewer, PlaybackSession session, UUID entityId, Optional<RecordedSubject> subject, String title) {
+            Player viewer, PlaybackSession session, UUID entityId, Optional<RecordedSubject> subject, Component title) {
         show(viewer, new MenuHolder(viewer.getUniqueId(), session, entityId, subject), title);
     }
 
-    private void show(Player viewer, MenuHolder holder, String title) {
-        holder.inventory = Bukkit.createInventory(holder, SIZE, Component.text(title));
+    private void show(Player viewer, MenuHolder holder, Component title) {
+        holder.inventory = Bukkit.createInventory(holder, SIZE, Messages.render(viewer, title));
         viewer.openInventory(holder.inventory);
         refresh(holder);
         holder.refresh = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -164,7 +165,11 @@ public final class SubjectMenu implements AutoCloseable {
     }
 
     private void render(MenuHolder holder, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
-        ItemStack[] wanted = layout(entity, state);
+        Player viewer = Bukkit.getPlayer(holder.viewerId);
+        if (viewer == null) {
+            return;
+        }
+        ItemStack[] wanted = layout(viewer, entity, state);
         Inventory inventory = holder.inventory;
         for (int slot = 0; slot < SIZE; slot++) {
             ItemStack shown = inventory.getItem(slot);
@@ -177,7 +182,7 @@ public final class SubjectMenu implements AutoCloseable {
     }
 
     /** What the menu shows for a state: equipment and info in row 1, the sections below. */
-    private static ItemStack[] layout(Optional<RecordedEntity> entity, Optional<SubjectState> state) {
+    private static ItemStack[] layout(Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         ItemStack[] slots = new ItemStack[SIZE];
         Map<EquipmentSlot, ItemStack> equipment = state.map(SubjectState::equipment)
                 .filter(worn -> !worn.isEmpty())
@@ -186,7 +191,7 @@ public final class SubjectMenu implements AutoCloseable {
         for (int slot = 0; slot < EQUIPMENT_ROW.size(); slot++) {
             slots[slot] = equipment.get(EQUIPMENT_ROW.get(slot));
         }
-        slots[INFO_SLOT] = info(entity, state);
+        slots[INFO_SLOT] = info(viewer, entity, state);
 
         if (state.isEmpty()) {
             return slots;
@@ -196,7 +201,7 @@ public final class SubjectMenu implements AutoCloseable {
         if (hotbar.isPresent() && main.isPresent()) {
             place(slots, 9, main.get().items(), 27);
             place(slots, 36, hotbar.get().items(), 9);
-            hotbar.get().selected().ifPresent(selected -> slots[45 + selected] = marker("Selected slot"));
+            hotbar.get().selected().ifPresent(selected -> slots[45 + selected] = marker(viewer));
             return slots;
         }
         int next = 9;
@@ -214,45 +219,53 @@ public final class SubjectMenu implements AutoCloseable {
         return start + count;
     }
 
-    private static ItemStack info(Optional<RecordedEntity> entity, Optional<SubjectState> state) {
+    private static ItemStack info(
+            Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         List<Component> lore = new ArrayList<>();
         if (entity.isEmpty() && state.isEmpty()) {
-            lore.add(line("Not in the replay right now", NamedTextColor.DARK_GRAY));
+            lore.add(line(viewer, "studio.subject.absent", NamedTextColor.DARK_GRAY));
         }
         entity.ifPresent(seen -> {
-            lore.add(line("Type: " + typeName(seen.type().value()), NamedTextColor.GRAY));
+            lore.add(line(viewer, "studio.subject.type", NamedTextColor.GRAY,
+                    Messages.arg("value", typeName("entity", seen.type()))));
             if (seen.health().isPresent()) {
                 String max = seen.maxHealth().isPresent()
                         ? " / " + format(seen.maxHealth().getAsDouble())
                         : "";
-                lore.add(line("Health: " + format(seen.health().getAsDouble()) + max, NamedTextColor.RED));
+                lore.add(line(viewer, "studio.subject.health", NamedTextColor.GRAY,
+                        Messages.arg("value", format(seen.health().getAsDouble()) + max)));
             }
             for (PotionEffect effect : seen.effects()) {
-                lore.add(line(typeName(effect.getType().getKey().value()) + " " + (effect.getAmplifier() + 1)
-                        + " (" + effect.getDuration() / 20 + "s)", NamedTextColor.LIGHT_PURPLE));
+                lore.add(line(viewer, "studio.subject.effect", NamedTextColor.GRAY,
+                        Messages.arg("effect", Component.translatable(effect.getType().translationKey())),
+                        Messages.arg("level", effect.getAmplifier() + 1),
+                        Messages.arg("seconds", effect.getDuration() / 20)));
             }
         });
         state.ifPresent(known -> {
             known.vitals().ifPresent(vitals -> {
-                lore.add(line("Health: " + format(vitals.health()), NamedTextColor.RED));
-                lore.add(line("Food: " + vitals.food() + " (saturation " + format(vitals.saturation()) + ")",
-                        NamedTextColor.GOLD));
+                lore.add(line(viewer, "studio.subject.health", NamedTextColor.GRAY,
+                        Messages.arg("value", format(vitals.health()))));
+                lore.add(line(viewer, "studio.subject.food", NamedTextColor.GRAY,
+                        Messages.arg("value", vitals.food()),
+                        Messages.arg("saturation", format(vitals.saturation()))));
             });
-            known.experience().ifPresent(xp -> lore.add(line(
-                    "Level " + xp.level() + " (" + Math.round(xp.progress() * 100) + "%)", NamedTextColor.GREEN)));
+            known.experience().ifPresent(xp -> lore.add(line(viewer, "studio.subject.level", NamedTextColor.GRAY,
+                    Messages.arg("value", xp.level()),
+                    Messages.arg("progress", Math.round(xp.progress() * 100)))));
         });
         ItemStack item = new ItemStack(Material.BOOK);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(line("Details", NamedTextColor.WHITE));
+        meta.displayName(line(viewer, "studio.subject.details", NamedTextColor.WHITE));
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;
     }
 
-    private static ItemStack marker(String name) {
+    private static ItemStack marker(Player viewer) {
         ItemStack item = new ItemStack(Material.LIME_STAINED_GLASS_PANE);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(line(name, NamedTextColor.GREEN));
+        meta.displayName(line(viewer, "studio.subject.selected", NamedTextColor.WHITE));
         item.setItemMeta(meta);
         return item;
     }
@@ -284,17 +297,17 @@ public final class SubjectMenu implements AutoCloseable {
         });
     }
 
-    private static String typeName(String key) {
-        String spaced = key.replace('_', ' ');
-        return spaced.isEmpty() ? spaced : spaced.substring(0, 1).toUpperCase(Locale.ROOT) + spaced.substring(1);
+    /** The client's own name of an entity or block type. */
+    private static Component typeName(String category, Key key) {
+        return Component.translatable(category + "." + key.namespace() + "." + key.value());
     }
 
     private static String format(double value) {
         return String.format(Locale.ROOT, "%.1f", value);
     }
 
-    private static Component line(String text, NamedTextColor color) {
-        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    private static Component line(Player viewer, String key, NamedTextColor color, ComponentLike... arguments) {
+        return Messages.render(viewer, Messages.text(key, arguments).color(color));
     }
 
     /** A container block of the replay. */

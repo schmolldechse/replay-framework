@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
+import dev.voldechse.replayframework.studio.message.Messages;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +20,18 @@ import net.kyori.adventure.text.event.ClickEvent;
 import org.junit.jupiter.api.Test;
 
 class ReplayInspectCommandsTest {
+
+    private static StudioTranslations translations;
+
+    @BeforeAll
+    static void translate() {
+        translations = StudioTranslations.register();
+    }
+
+    @AfterAll
+    static void forget() {
+        translations.close();
+    }
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 1));
     private static final URI LINK = URI.create("https://viewer.example/#/i/session?k=secretkey");
@@ -46,17 +62,25 @@ class ReplayInspectCommandsTest {
     }
 
     private static List<ClickEvent> clicks(Component component) {
+        return clicksIn(Messages.english(component));
+    }
+
+    private static List<ClickEvent> clicksIn(Component component) {
         List<ClickEvent> clicks = new ArrayList<>();
         if (component.clickEvent() != null) {
             clicks.add(component.clickEvent());
         }
-        component.children().forEach(child -> clicks.addAll(clicks(child)));
+        component.children().forEach(child -> clicks.addAll(clicksIn(child)));
         return clicks;
     }
 
     private static String plain(Component component) {
+        return plainIn(Messages.english(component));
+    }
+
+    private static String plainIn(Component component) {
         StringBuilder text = new StringBuilder(component instanceof TextComponent node ? node.content() : "");
-        component.children().forEach(child -> text.append(plain(child)));
+        component.children().forEach(child -> text.append(plainIn(child)));
         return text.toString();
     }
 }

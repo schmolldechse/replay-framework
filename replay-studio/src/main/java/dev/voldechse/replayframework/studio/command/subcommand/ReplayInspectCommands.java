@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -8,7 +9,6 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspec
 import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionSession;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
-import dev.voldechse.replayframework.studio.command.ChatText;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
 import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
@@ -82,18 +82,18 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         RemoteInspectionService remote = runtime.framework().diagnostics().remoteInspection();
         if (!remote.available()) {
-            throw ReplayCommand.syntax(
-                    "Inspection is not configured; see diagnostics.inspector and relay of the framework configuration");
+            throw ReplayCommand.syntax("studio.inspect.unconfigured");
         }
         ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
         CommandSender sender = command.getSource().getSender();
-        boolean opening = sessions.open(sender, "Replay inspection", () -> {
-            ReplayCommand.message(sender, "Opening replay " + replayId.value() + " for inspection ...");
+        boolean opening = sessions.open(sender, "studio.operation.inspection", () -> {
+            Messages.info(sender, "studio.inspect.opening",
+                    Messages.arg("id", Messages.id(sender, replayId.value())));
             return remote.start(replayId, browsers -> ReplayCommand.onMain(plugin,
                     () -> SenderSessions.tell(sender, connected(replayId, browsers, sender instanceof Player))));
         });
         if (!opening) {
-            throw ReplayCommand.syntax("An inspection is already being opened");
+            throw ReplayCommand.syntax("studio.inspect.busy");
         }
         return 1;
     }
@@ -101,7 +101,7 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
     private int stop(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
         ReplayCommand.requirePermission(command.getSource(), ReplayCommand.INSPECT_PERMISSION);
         sessions.of(command.getSource().getSender())
-                .orElseThrow(() -> ReplayCommand.syntax("You have no open inspection"))
+                .orElseThrow(() -> ReplayCommand.syntax("studio.inspect.none"))
                 .close();
         return 1;
     }
@@ -130,42 +130,32 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
     }
 
     static List<Component> chat(ReplayId replayId, URI link) {
-        String about = "Packets of replay " + replayId.value()
-                + "\nThey hold chat, inventories, UUIDs and skins."
-                + "\nAnyone with the link can read them while the inspection is open.";
-        return List.of(ChatText.prefix()
-                .append(Component.text("Inspection open. "))
-                .append(ChatText.button("Open packet inspector", ClickEvent.openUrl(link.toString()), about))
+        return List.of(Messages.line(true, Messages.Kind.SUCCESS, Messages.text("studio.inspect.open")
                 .append(Component.space())
-                .append(ChatText.button("Stop", ClickEvent.runCommand("/replay inspect stop"),
-                        "Ends the inspection. Leaving the server ends it too.")));
+                .append(Messages.button("studio.inspect.link", ClickEvent.openUrl(link.toString()),
+                        Messages.text("studio.inspect.link.hover", Messages.arg("id", replayId.value()))))
+                .append(Component.space())
+                .append(Messages.button("studio.session.stop", ClickEvent.runCommand("/replay inspect stop"),
+                        Messages.text("studio.inspect.stop.hover")))));
     }
 
     /** The console cannot click, so it gets the link as text, which its log then holds. */
     static List<Component> console(ReplayId replayId, URI link) {
         return List.of(
-                Component.text("Inspection of replay " + replayId.value() + " open: " + link),
-                Component.text("The link is now in the server log. Anyone with it can read the packets"
-                        + " until the inspection ends (/replay inspect stop)."));
+                Messages.english(Messages.text("studio.inspect.console.open",
+                        Messages.arg("id", replayId.value()), Messages.arg("link", link))),
+                Messages.english(Messages.text("studio.inspect.console.warning")));
     }
 
     static List<Component> connected(ReplayId replayId, int browsers, boolean player) {
-        String text = "A browser connected to your inspection of " + replayId.value()
-                + " (" + browsers + " connected). Not you? /replay inspect stop";
-        return List.of(player ? ChatText.prefix().append(ChatText.warning(text)) : Component.text(text));
+        return List.of(Messages.line(player, Messages.Kind.WARNING, Messages.text("studio.inspect.connected",
+                Messages.arg("id", replayId.value()), Messages.arg("count", browsers))));
     }
 
     private static Component ended(ReplayId replayId, RemoteSessionEnd end, boolean player) {
-        String why = switch (end.reason()) {
-            case STOPPED -> "stopped";
-            case NO_BROWSER -> "no browser connected";
-            case BROWSERS_GONE -> "the browser left";
-            case IDLE -> "unused for too long";
-            case RELAY_LOST -> "the relay connection broke";
-            case SHUTDOWN -> "the server is shutting down";
-        };
-        Component text = Component.text("Inspection of " + replayId.value() + " ended: " + why + ".");
-        return player ? ChatText.prefix().append(text) : text;
+        return Messages.line(player, Messages.Kind.INFO, Messages.text("studio.inspect.ended",
+                Messages.arg("id", replayId.value()),
+                Messages.arg("reason", Messages.text(SessionEndKeys.of(end)))));
     }
 
     static String startedEntry(ReplayId replayId) {

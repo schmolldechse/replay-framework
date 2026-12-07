@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.Component;
+import dev.voldechse.replayframework.studio.message.Messages;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
@@ -63,7 +67,7 @@ public final class ReplayListCommand {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay list",
+                "studio.operation.list",
                 runtime.framework().replays().query(query),
                 page -> sendPage(sender, page));
         return 1;
@@ -71,20 +75,21 @@ public final class ReplayListCommand {
 
     private static void sendPage(CommandSender sender, ReplayPage<ReplayMetadata> page) {
         if (page.items().isEmpty()) {
-            ReplayCommand.message(sender, "No available replays found.");
+            Messages.info(sender, "studio.list.empty");
             return;
         }
-        ReplayCommand.message(sender, "Available replays:");
+        Messages.info(sender, "studio.list.header");
         for (ReplayMetadata metadata : page.items()) {
-            ReplayCommand.message(
-                    sender,
-                    metadata.replayId().value()
-                            + " | " + metadata.title()
-                            + " | " + metadata.description()
-                            + " | custom keys: " + metadata.values().keySet());
+            Component title = Component.text(metadata.title())
+                    .clickEvent(ClickEvent.runCommand("/replay info " + metadata.replayId().value()))
+                    .hoverEvent(HoverEvent.showText(Messages.text("studio.list.entry.hover")));
+            Messages.detail(sender, "studio.list.entry",
+                    Messages.arg("id", Messages.id(sender, metadata.replayId().value())),
+                    Messages.arg("title", title),
+                    Messages.arg("description", metadata.description()));
         }
         if (page.hasNext()) {
-            ReplayCommand.message(sender, "More replays are available in the replay browser.");
+            Messages.detail(sender, "studio.list.more");
         }
     }
 }
