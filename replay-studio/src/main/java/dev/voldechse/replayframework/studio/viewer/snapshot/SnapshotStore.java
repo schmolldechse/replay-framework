@@ -1,21 +1,17 @@
 package dev.voldechse.replayframework.studio.viewer.snapshot;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.io.Documents;
+import dev.voldechse.replayframework.api.document.migration.Migrations;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,16 +23,21 @@ import java.util.stream.Stream;
  *
  * <p>The file is the source of truth. It is written before the player is
  * changed and deleted only after a complete restore, so a crash in between
- * leaves it for the next join. Files are written to a temporary file first
- * and moved into place, so a crash while writing never leaves half a file.</p>
+ * leaves it for the next join. Writing is atomic, so a crash while writing
+ * never leaves half a file.</p>
+ *
+ * <p>The key {@code format} versions the file. A file of a newer format is
+ * never read, so an older Studio cannot lose what a newer one wrote.</p>
  */
 public final class SnapshotStore {
 
-    /** Version of the file format; a newer file is never read. */
+    /** The file format this version writes. */
     public static final int FORMAT = 1;
 
+    private static final Migrations FORMATS = Migrations.builder(FORMAT).key("format").build();
+    private static final Codec<PlayerSnapshot> CODEC = RecordCodec.of(PlayerSnapshot.class);
+
     private static final String SUFFIX = ".json";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private final Path directory;
 
@@ -54,28 +55,8 @@ public final class SnapshotStore {
      * @throws IOException when the file cannot be written
      */
     public void write(PlayerSnapshot snapshot) throws IOException {
-        Files.createDirectories(directory);
-        JsonObject root = new JsonObject();
-        root.addProperty("format", FORMAT);
-        root.addProperty("player", snapshot.playerId().toString());
-        root.addProperty("capturedAt", snapshot.capturedAt().toString());
-        JsonObject facets = new JsonObject();
-        snapshot.facets().forEach(facets::add);
-        root.add("facets", facets);
-
-        Path target = file(snapshot.playerId());
-        Path temporary = Files.createTempFile(directory, snapshot.playerId().toString(), ".tmp");
-        try {
-            Files.writeString(temporary, GSON.toJson(root), StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, target,
-                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        Document document = Codecs.DOCUMENT.decode(CODEC.encode(snapshot));
+        Documents.write(file(snapshot.playerId()), FORMATS.stamp(document));
     }
 
     /**
@@ -84,38 +65,25 @@ public final class SnapshotStore {
      * @param playerId the player
      * @return the snapshot, or empty when the player has none
      * @throws IOException when the file cannot be read or is not a snapshot
-     *         of this format; the file is left in place
+     *         of a known format; the file is left in place
      */
     public Optional<PlayerSnapshot> read(UUID playerId) throws IOException {
         Path file = file(playerId);
         if (!Files.exists(file)) {
             return Optional.empty();
         }
+        PlayerSnapshot snapshot;
         try {
-            JsonObject root = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), JsonObject.class);
-            if (root == null) {
-                throw new IOException("Empty snapshot file " + file.getFileName());
-            }
-            int format = root.get("format").getAsInt();
-            if (format != FORMAT) {
-                throw new IOException("Snapshot file " + file.getFileName()
-                        + " has format " + format + ", expected " + FORMAT);
-            }
-            UUID stored = UUID.fromString(root.get("player").getAsString());
-            if (!stored.equals(playerId)) {
-                throw new IOException("Snapshot file " + file.getFileName() + " belongs to " + stored);
-            }
-            Map<String, JsonObject> facets = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("facets").entrySet()) {
-                facets.put(entry.getKey(), entry.getValue().getAsJsonObject());
-            }
-            return Optional.of(new PlayerSnapshot(
-                    stored, Instant.parse(root.get("capturedAt").getAsString()), facets));
-        } catch (JsonParseException | IllegalStateException | NullPointerException
-                 | UnsupportedOperationException | IllegalArgumentException
-                 | java.time.format.DateTimeParseException invalid) {
-            throw new IOException("Unreadable snapshot file " + file.getFileName(), invalid);
+            Document document = FORMATS.migrate(Documents.read(file));
+            snapshot = CODEC.decode(document.without(FORMATS.key()));
+        } catch (DocumentException invalid) {
+            throw new IOException("Unreadable snapshot file " + file.getFileName() + ": " + invalid.getMessage(),
+                    invalid);
         }
+        if (!snapshot.playerId().equals(playerId)) {
+            throw new IOException("Snapshot file " + file.getFileName() + " belongs to " + snapshot.playerId());
+        }
+        return Optional.of(snapshot);
     }
 
     /**

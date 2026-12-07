@@ -163,7 +163,11 @@ saved state.
 
 Replay Studio follows this order, with one viewer world per dimension and a
 snapshot file per viewer in `plugins/ReplayStudio/viewer-snapshots/`
-(`replay-studio`, package `viewer`).
+(`replay-studio`, package `viewer`). Each area of the player, such as the
+inventory or the vitals, is a `SnapshotFacet<T>`: it captures a record and
+restores from it, and the record's [codec](documents.md#records) defines the
+area's shape in the file. A file of a newer `format` than Studio knows is never
+read.
 
 ## Internal playback pipeline
 

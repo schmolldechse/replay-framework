@@ -1,10 +1,29 @@
 # Configuration
 
 The Paper runtime reads `plugins/ReplayFramework/config.json`. If the file is
-missing, it creates a formatted Local-storage template during bootstrap. The
-loader validates the complete JSON shape, rejects unknown fields, requires
-positive durations and limits, and resolves filesystem paths relative to the
-runtime plugin data directory.
+missing, it creates a formatted Local-storage template with every option during
+bootstrap. An existing file is only read, never rewritten. The loader validates
+the complete JSON shape, rejects unknown fields, requires positive durations and
+limits, and resolves filesystem paths relative to the runtime plugin data
+directory.
+
+A file with mistakes stops the start and lists every problem at once, each with
+its path, so it can be fixed in one go:
+
+```
+config.json has 2 problems:
+- postgresql.maximumPoolSize: expected integer, got string
+- recording.maxSegmentDuration: must be positive
+```
+
+`storage.s3` and `storage.sftp` are checked only when `storage.backend`
+selects them. Names such as `LOCAL` or `FILE` may be written in any case.
+
+`_version` is the version of the file's layout. The server manages it: it
+writes `1` into a new file and reads a file without it as version 1. Do not
+change it by hand. A server refuses a file of a newer version than it knows,
+so a downgrade cannot misread settings. When a future layout changes, the
+server reads the old one as before; it still does not rewrite your file.
 
 Do not use absolute paths or paths that escape the plugin directory. The
 runtime rejects them, and it also rejects symbolic links for sensitive local

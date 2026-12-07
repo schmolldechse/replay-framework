@@ -1,29 +1,32 @@
 package dev.voldechse.replayframework.studio.viewer.snapshot;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.DocumentException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.bukkit.entity.Player;
 
 /**
  * Captures and restores a player through an ordered list of facets.
  *
- * <p>Restoring goes through every facet even when one fails, so a broken
- * area does not keep the others from coming back. The failures are returned;
- * the caller keeps the snapshot file when there are any.</p>
+ * <p>Restoring first reads every facet from the snapshot, then puts back the
+ * ones that could be read, each even when another fails, so a broken area
+ * does not keep the others from coming back. The failures are returned; the
+ * caller keeps the snapshot file when there are any.</p>
  */
 public final class PlayerSnapshots {
 
-    private final List<SnapshotFacet> facets;
+    private final List<SnapshotFacet<?>> facets;
 
     /**
      * @param facets the facets in restore order; ids must be unique
      */
-    public PlayerSnapshots(List<SnapshotFacet> facets) {
+    public PlayerSnapshots(List<? extends SnapshotFacet<?>> facets) {
         this.facets = List.copyOf(facets);
         if (this.facets.stream().map(SnapshotFacet::id).distinct().count() != this.facets.size()) {
             throw new IllegalArgumentException("Facet ids must be unique");
@@ -57,11 +60,18 @@ public final class PlayerSnapshots {
      */
     public PlayerSnapshot capture(Player player) {
         Objects.requireNonNull(player, "player");
-        Map<String, JsonObject> captured = new LinkedHashMap<>();
-        for (SnapshotFacet facet : facets) {
-            captured.put(facet.id(), facet.capture(player));
+        Map<String, Document> captured = new LinkedHashMap<>();
+        for (SnapshotFacet<?> facet : facets) {
+            captured.put(facet.id(), capture(facet, player));
         }
         return new PlayerSnapshot(player.getUniqueId(), Instant.now(), captured);
+    }
+
+    private static <T> Document capture(SnapshotFacet<T> facet, Player player) {
+        if (!(facet.codec().encode(facet.capture(player)) instanceof Document document)) {
+            throw new IllegalStateException("Facet " + facet.id() + " must capture an object");
+        }
+        return document;
     }
 
     /**
@@ -70,24 +80,45 @@ public final class PlayerSnapshots {
      *
      * @param player the player to restore
      * @param snapshot the state to restore
-     * @return the failures, one per facet that could not be restored
+     * @return the failures, one per facet that could not be read or restored
      */
     public List<Throwable> restore(Player player, PlayerSnapshot snapshot) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(snapshot, "snapshot");
         List<Throwable> failures = new ArrayList<>();
-        for (SnapshotFacet facet : facets) {
-            JsonObject data = snapshot.facet(facet.id());
-            if (data == null) {
+        List<Read<?>> read = new ArrayList<>();
+        for (SnapshotFacet<?> facet : facets) {
+            Optional<Document> data = snapshot.facet(facet.id());
+            if (data.isEmpty()) {
                 continue;
             }
             try {
-                facet.restore(player, data);
+                read.add(Read.of(facet, data.get()));
+            } catch (DocumentException unreadable) {
+                failures.add(new IllegalStateException(
+                        "Could not read " + facet.id() + ": " + unreadable.getMessage(), unreadable));
+            }
+        }
+        for (Read<?> facet : read) {
+            try {
+                facet.restore(player);
             } catch (RuntimeException failure) {
                 failures.add(new IllegalStateException(
-                        "Could not restore " + facet.id() + ": " + failure.getMessage(), failure));
+                        "Could not restore " + facet.facet().id() + ": " + failure.getMessage(), failure));
             }
         }
         return failures;
+    }
+
+    /** A facet with its value read from the snapshot, ready to be restored. */
+    private record Read<T>(SnapshotFacet<T> facet, T value) {
+
+        static <T> Read<T> of(SnapshotFacet<T> facet, Document data) {
+            return new Read<>(facet, facet.codec().decode(data));
+        }
+
+        void restore(Player player) {
+            facet.restore(player, value);
+        }
     }
 }

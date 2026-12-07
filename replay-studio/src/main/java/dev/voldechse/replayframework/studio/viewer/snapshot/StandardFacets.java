@@ -1,11 +1,12 @@
 package dev.voldechse.replayframework.studio.viewer.snapshot;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.GameMode;
@@ -23,6 +24,7 @@ import org.bukkit.scoreboard.Scoreboard;
 
 /**
  * The facets of a player's state that the Studio viewer changes, one per area.
+ * Each stores a record; its components are the keys in the snapshot file.
  * Restore order matters: the location comes first, the game mode before the
  * movement (switching to survival turns flight off).
  */
@@ -35,30 +37,35 @@ final class StandardFacets {
     }
 
     /** World, position and rotation. A missing world falls back to the main world's spawn. */
-    static final class LocationFacet implements SnapshotFacet {
+    static final class LocationFacet implements SnapshotFacet<LocationFacet.Position> {
+
+        /** The world by id and, should it have a new id, by name. */
+        record Position(UUID world, String worldName, double x, double y, double z, float yaw, float pitch) {
+        }
+
+        private static final Codec<Position> CODEC = RecordCodec.of(Position.class);
+
         @Override
         public String id() {
             return "location";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            Location location = player.getLocation();
-            World world = Objects.requireNonNull(location.getWorld(), "player world");
-            JsonObject data = new JsonObject();
-            data.addProperty("world", world.getUID().toString());
-            data.addProperty("worldName", world.getName());
-            data.addProperty("x", location.getX());
-            data.addProperty("y", location.getY());
-            data.addProperty("z", location.getZ());
-            data.addProperty("yaw", location.getYaw());
-            data.addProperty("pitch", location.getPitch());
-            return data;
+        public Codec<Position> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
-            Location destination = destination(player, data);
+        public Position capture(Player player) {
+            Location location = player.getLocation();
+            World world = Objects.requireNonNull(location.getWorld(), "player world");
+            return new Position(world.getUID(), world.getName(), location.getX(), location.getY(), location.getZ(),
+                    location.getYaw(), location.getPitch());
+        }
+
+        @Override
+        public void restore(Player player, Position position) {
+            Location destination = destination(player, position);
             player.leaveVehicle();
             player.eject();
             if (!player.teleport(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)) {
@@ -66,49 +73,65 @@ final class StandardFacets {
             }
         }
 
-        private static Location destination(Player player, JsonObject data) {
-            World world = player.getServer().getWorld(UUID.fromString(data.get("world").getAsString()));
+        private static Location destination(Player player, Position position) {
+            World world = player.getServer().getWorld(position.world());
             if (world == null) {
-                world = player.getServer().getWorld(data.get("worldName").getAsString());
+                world = player.getServer().getWorld(position.worldName());
             }
             if (world == null || world.getName().startsWith(VIEWER_WORLD_PREFIX)) {
                 return player.getServer().getWorlds().getFirst().getSpawnLocation();
             }
-            return new Location(
-                    world,
-                    data.get("x").getAsDouble(),
-                    data.get("y").getAsDouble(),
-                    data.get("z").getAsDouble(),
-                    data.get("yaw").getAsFloat(),
-                    data.get("pitch").getAsFloat());
+            return new Location(world, position.x(), position.y(), position.z(), position.yaw(), position.pitch());
         }
     }
 
-    static final class GameModeFacet implements SnapshotFacet {
+    static final class GameModeFacet implements SnapshotFacet<GameModeFacet.Mode> {
+
+        record Mode(GameMode gameMode) {
+        }
+
+        private static final Codec<Mode> CODEC = RecordCodec.of(Mode.class);
+
         @Override
         public String id() {
             return "gameMode";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonObject data = new JsonObject();
-            data.addProperty("gameMode", player.getGameMode().name());
-            return data;
+        public Codec<Mode> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
-            player.setGameMode(GameMode.valueOf(data.get("gameMode").getAsString()));
+        public Mode capture(Player player) {
+            return new Mode(player.getGameMode());
+        }
+
+        @Override
+        public void restore(Player player, Mode mode) {
+            player.setGameMode(mode.gameMode());
         }
     }
 
     /** Every slot including armor and off hand, the selected slot and the cursor. */
-    static final class InventoryFacet implements SnapshotFacet {
-        private final ItemCodec codec;
+    static final class InventoryFacet implements SnapshotFacet<InventoryFacet.Contents> {
 
-        InventoryFacet(ItemCodec codec) {
-            this.codec = Objects.requireNonNull(codec, "codec");
+        /**
+         * Items as text of the {@link ItemCodec}; an empty slot is empty.
+         *
+         * @param slots every slot in the order of the inventory's contents
+         * @param heldSlot the selected hotbar slot
+         * @param cursor the item on the cursor
+         */
+        record Contents(List<Optional<String>> slots, int heldSlot, Optional<String> cursor) {
+        }
+
+        private static final Codec<Contents> CODEC = RecordCodec.of(Contents.class);
+
+        private final ItemCodec items;
+
+        InventoryFacet(ItemCodec items) {
+            this.items = Objects.requireNonNull(items, "items");
         }
 
         @Override
@@ -117,202 +140,217 @@ final class StandardFacets {
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            PlayerInventory inventory = player.getInventory();
-            JsonArray slots = new JsonArray();
-            for (ItemStack item : inventory.getContents()) {
-                slots.add(encode(item));
-            }
-            JsonObject data = new JsonObject();
-            data.add("slots", slots);
-            data.addProperty("heldSlot", inventory.getHeldItemSlot());
-            data.add("cursor", encode(player.getItemOnCursor()));
-            return data;
+        public Codec<Contents> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
+        public Contents capture(Player player) {
             PlayerInventory inventory = player.getInventory();
-            JsonArray slots = data.getAsJsonArray("slots");
-            ItemStack[] contents = new ItemStack[inventory.getContents().length];
-            for (int slot = 0; slot < contents.length && slot < slots.size(); slot++) {
-                contents[slot] = decode(slots.get(slot));
+            List<Optional<String>> slots = new ArrayList<>();
+            for (ItemStack item : inventory.getContents()) {
+                slots.add(encode(item));
             }
-            inventory.setContents(contents);
-            inventory.setHeldItemSlot(data.get("heldSlot").getAsInt());
-            ItemStack cursor = decode(data.get("cursor"));
-            player.setItemOnCursor(cursor);
+            return new Contents(slots, inventory.getHeldItemSlot(), encode(player.getItemOnCursor()));
         }
 
-        private JsonElement encode(ItemStack item) {
-            if (item == null || item.isEmpty()) {
-                return JsonNull.INSTANCE;
+        @Override
+        public void restore(Player player, Contents contents) {
+            PlayerInventory inventory = player.getInventory();
+            ItemStack[] restored = new ItemStack[inventory.getContents().length];
+            for (int slot = 0; slot < restored.length && slot < contents.slots().size(); slot++) {
+                restored[slot] = contents.slots().get(slot).map(items::decode).orElse(null);
             }
-            return new com.google.gson.JsonPrimitive(codec.encode(item));
+            inventory.setContents(restored);
+            inventory.setHeldItemSlot(contents.heldSlot());
+            player.setItemOnCursor(contents.cursor().map(items::decode).orElse(null));
         }
 
-        private ItemStack decode(JsonElement element) {
-            return element == null || element.isJsonNull() ? null : codec.decode(element.getAsString());
+        private Optional<String> encode(ItemStack item) {
+            return item == null || item.isEmpty() ? Optional.empty() : Optional.of(items.encode(item));
         }
     }
 
     /** Health, absorption, food, saturation, exhaustion and air. */
-    static final class VitalsFacet implements SnapshotFacet {
+    static final class VitalsFacet implements SnapshotFacet<VitalsFacet.Vitals> {
+
+        record Vitals(double health, double absorption, int food, float saturation, float exhaustion, int air) {
+        }
+
+        private static final Codec<Vitals> CODEC = RecordCodec.of(Vitals.class);
+
         @Override
         public String id() {
             return "vitals";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonObject data = new JsonObject();
-            data.addProperty("health", player.getHealth());
-            data.addProperty("absorption", player.getAbsorptionAmount());
-            data.addProperty("food", player.getFoodLevel());
-            data.addProperty("saturation", player.getSaturation());
-            data.addProperty("exhaustion", player.getExhaustion());
-            data.addProperty("air", player.getRemainingAir());
-            return data;
+        public Codec<Vitals> codec() {
+            return CODEC;
+        }
+
+        @Override
+        public Vitals capture(Player player) {
+            return new Vitals(player.getHealth(), player.getAbsorptionAmount(), player.getFoodLevel(),
+                    player.getSaturation(), player.getExhaustion(), player.getRemainingAir());
         }
 
         @Override
         @SuppressWarnings("deprecation")
-        public void restore(Player player, JsonObject data) {
-            double health = data.get("health").getAsDouble();
-            player.setHealth(Math.max(0.0, Math.min(health, player.getMaxHealth())));
-            player.setAbsorptionAmount(data.get("absorption").getAsDouble());
-            player.setFoodLevel(data.get("food").getAsInt());
-            player.setSaturation(data.get("saturation").getAsFloat());
-            player.setExhaustion(data.get("exhaustion").getAsFloat());
-            player.setRemainingAir(data.get("air").getAsInt());
+        public void restore(Player player, Vitals vitals) {
+            player.setHealth(Math.max(0.0, Math.min(vitals.health(), player.getMaxHealth())));
+            player.setAbsorptionAmount(vitals.absorption());
+            player.setFoodLevel(vitals.food());
+            player.setSaturation(vitals.saturation());
+            player.setExhaustion(vitals.exhaustion());
+            player.setRemainingAir(vitals.air());
         }
     }
 
-    static final class ExperienceFacet implements SnapshotFacet {
+    static final class ExperienceFacet implements SnapshotFacet<ExperienceFacet.Experience> {
+
+        record Experience(int level, float progress, int total) {
+        }
+
+        private static final Codec<Experience> CODEC = RecordCodec.of(Experience.class);
+
         @Override
         public String id() {
             return "experience";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonObject data = new JsonObject();
-            data.addProperty("level", player.getLevel());
-            data.addProperty("progress", player.getExp());
-            data.addProperty("total", player.getTotalExperience());
-            return data;
+        public Codec<Experience> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
-            player.setTotalExperience(data.get("total").getAsInt());
-            player.setLevel(data.get("level").getAsInt());
-            player.setExp(data.get("progress").getAsFloat());
+        public Experience capture(Player player) {
+            return new Experience(player.getLevel(), player.getExp(), player.getTotalExperience());
+        }
+
+        @Override
+        public void restore(Player player, Experience experience) {
+            player.setTotalExperience(experience.total());
+            player.setLevel(experience.level());
+            player.setExp(experience.progress());
         }
     }
 
     /** Flight, speeds, gravity and fall distance. */
-    static final class MovementFacet implements SnapshotFacet {
+    static final class MovementFacet implements SnapshotFacet<MovementFacet.Movement> {
+
+        record Movement(boolean allowFlight, boolean flying, float flySpeed, float walkSpeed, boolean gravity,
+                        float fallDistance) {
+        }
+
+        private static final Codec<Movement> CODEC = RecordCodec.of(Movement.class);
+
         @Override
         public String id() {
             return "movement";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonObject data = new JsonObject();
-            data.addProperty("allowFlight", player.getAllowFlight());
-            data.addProperty("flying", player.isFlying());
-            data.addProperty("flySpeed", player.getFlySpeed());
-            data.addProperty("walkSpeed", player.getWalkSpeed());
-            data.addProperty("gravity", player.hasGravity());
-            data.addProperty("fallDistance", player.getFallDistance());
-            return data;
+        public Codec<Movement> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
-            boolean allowFlight = data.get("allowFlight").getAsBoolean();
-            player.setGravity(data.get("gravity").getAsBoolean());
-            player.setAllowFlight(allowFlight);
-            player.setFlying(allowFlight && data.get("flying").getAsBoolean());
-            player.setFlySpeed(data.get("flySpeed").getAsFloat());
-            player.setWalkSpeed(data.get("walkSpeed").getAsFloat());
-            player.setFallDistance(data.get("fallDistance").getAsFloat());
+        public Movement capture(Player player) {
+            return new Movement(player.getAllowFlight(), player.isFlying(), player.getFlySpeed(),
+                    player.getWalkSpeed(), player.hasGravity(), player.getFallDistance());
+        }
+
+        @Override
+        public void restore(Player player, Movement movement) {
+            player.setGravity(movement.gravity());
+            player.setAllowFlight(movement.allowFlight());
+            player.setFlying(movement.allowFlight() && movement.flying());
+            player.setFlySpeed(movement.flySpeed());
+            player.setWalkSpeed(movement.walkSpeed());
+            player.setFallDistance(movement.fallDistance());
         }
     }
 
     /** Invulnerable, invisible, glowing, collidable, fire and freeze ticks. */
-    static final class FlagsFacet implements SnapshotFacet {
+    static final class FlagsFacet implements SnapshotFacet<FlagsFacet.Flags> {
+
+        record Flags(boolean invulnerable, boolean invisible, boolean glowing, boolean collidable, int fireTicks,
+                     int freezeTicks) {
+        }
+
+        private static final Codec<Flags> CODEC = RecordCodec.of(Flags.class);
+
         @Override
         public String id() {
             return "flags";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonObject data = new JsonObject();
-            data.addProperty("invulnerable", player.isInvulnerable());
-            data.addProperty("invisible", player.isInvisible());
-            data.addProperty("glowing", player.isGlowing());
-            data.addProperty("collidable", player.isCollidable());
-            data.addProperty("fireTicks", player.getFireTicks());
-            data.addProperty("freezeTicks", player.getFreezeTicks());
-            return data;
+        public Codec<Flags> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
-            player.setInvulnerable(data.get("invulnerable").getAsBoolean());
-            player.setInvisible(data.get("invisible").getAsBoolean());
-            player.setGlowing(data.get("glowing").getAsBoolean());
-            player.setCollidable(data.get("collidable").getAsBoolean());
-            player.setFireTicks(data.get("fireTicks").getAsInt());
-            player.setFreezeTicks(data.get("freezeTicks").getAsInt());
+        public Flags capture(Player player) {
+            return new Flags(player.isInvulnerable(), player.isInvisible(), player.isGlowing(),
+                    player.isCollidable(), player.getFireTicks(), player.getFreezeTicks());
+        }
+
+        @Override
+        public void restore(Player player, Flags flags) {
+            player.setInvulnerable(flags.invulnerable());
+            player.setInvisible(flags.invisible());
+            player.setGlowing(flags.glowing());
+            player.setCollidable(flags.collidable());
+            player.setFireTicks(flags.fireTicks());
+            player.setFreezeTicks(flags.freezeTicks());
         }
     }
 
-    static final class EffectsFacet implements SnapshotFacet {
+    static final class EffectsFacet implements SnapshotFacet<EffectsFacet.Effects> {
+
+        /** An effect by its registry key, kept as text so an unknown effect is skipped, not fatal. */
+        record Effect(String type, int duration, int amplifier, boolean ambient, boolean particles, boolean icon) {
+        }
+
+        record Effects(List<Effect> effects) {
+        }
+
+        private static final Codec<Effects> CODEC = RecordCodec.of(Effects.class);
+
         @Override
         public String id() {
             return "effects";
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            JsonArray effects = new JsonArray();
-            for (PotionEffect effect : player.getActivePotionEffects()) {
-                JsonObject entry = new JsonObject();
-                entry.addProperty("type", effect.getType().key().asString());
-                entry.addProperty("duration", effect.getDuration());
-                entry.addProperty("amplifier", effect.getAmplifier());
-                entry.addProperty("ambient", effect.isAmbient());
-                entry.addProperty("particles", effect.hasParticles());
-                entry.addProperty("icon", effect.hasIcon());
-                effects.add(entry);
-            }
-            JsonObject data = new JsonObject();
-            data.add("effects", effects);
-            return data;
+        public Codec<Effects> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
+        public Effects capture(Player player) {
+            List<Effect> effects = new ArrayList<>();
+            for (PotionEffect effect : player.getActivePotionEffects()) {
+                effects.add(new Effect(effect.getType().key().asString(), effect.getDuration(),
+                        effect.getAmplifier(), effect.isAmbient(), effect.hasParticles(), effect.hasIcon()));
+            }
+            return new Effects(effects);
+        }
+
+        @Override
+        public void restore(Player player, Effects effects) {
             player.clearActivePotionEffects();
-            for (JsonElement element : data.getAsJsonArray("effects")) {
-                JsonObject entry = element.getAsJsonObject();
-                NamespacedKey key = NamespacedKey.fromString(entry.get("type").getAsString());
+            for (Effect effect : effects.effects()) {
+                NamespacedKey key = NamespacedKey.fromString(effect.type());
                 PotionEffectType type = key == null ? null : Registry.MOB_EFFECT.get(key);
                 if (type == null) {
                     continue; // an effect this server no longer knows
                 }
-                player.addPotionEffect(new PotionEffect(
-                        type,
-                        entry.get("duration").getAsInt(),
-                        entry.get("amplifier").getAsInt(),
-                        entry.get("ambient").getAsBoolean(),
-                        entry.get("particles").getAsBoolean(),
-                        entry.get("icon").getAsBoolean()));
+                player.addPotionEffect(new PotionEffect(type, effect.duration(), effect.amplifier(),
+                        effect.ambient(), effect.particles(), effect.icon()));
             }
         }
     }
@@ -322,7 +360,14 @@ final class StandardFacets {
      * cannot be written to disk. After a crash the player gets the main
      * scoreboard.
      */
-    static final class ScoreboardFacet implements SnapshotFacet {
+    static final class ScoreboardFacet implements SnapshotFacet<ScoreboardFacet.Choice> {
+
+        /** @param main whether the player saw the main scoreboard */
+        record Choice(boolean main) {
+        }
+
+        private static final Codec<Choice> CODEC = RecordCodec.of(Choice.class);
+
         private final Map<UUID, Scoreboard> scoreboards = new ConcurrentHashMap<>();
 
         @Override
@@ -331,19 +376,22 @@ final class StandardFacets {
         }
 
         @Override
-        public JsonObject capture(Player player) {
-            Scoreboard scoreboard = player.getScoreboard();
-            Scoreboard main = player.getServer().getScoreboardManager().getMainScoreboard();
-            JsonObject data = new JsonObject();
-            data.addProperty("main", scoreboard == main);
-            if (scoreboard != main) {
-                scoreboards.put(player.getUniqueId(), scoreboard);
-            }
-            return data;
+        public Codec<Choice> codec() {
+            return CODEC;
         }
 
         @Override
-        public void restore(Player player, JsonObject data) {
+        public Choice capture(Player player) {
+            Scoreboard scoreboard = player.getScoreboard();
+            Scoreboard main = player.getServer().getScoreboardManager().getMainScoreboard();
+            if (scoreboard != main) {
+                scoreboards.put(player.getUniqueId(), scoreboard);
+            }
+            return new Choice(scoreboard == main);
+        }
+
+        @Override
+        public void restore(Player player, Choice choice) {
             Scoreboard kept = scoreboards.remove(player.getUniqueId());
             player.setScoreboard(kept != null
                     ? kept

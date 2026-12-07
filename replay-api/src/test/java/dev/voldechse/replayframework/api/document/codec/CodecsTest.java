@@ -61,11 +61,19 @@ class CodecsTest {
     }
 
     @Test
+    void floatsAreWrittenAsShortAsTheyRead() {
+        assertEquals("0.1", Documents.toJson(Codecs.FLOAT.encode(0.1f)));
+        assertEquals("1.0", Documents.toJson(Codecs.FLOAT.encode(1f)));
+        assertEquals(0.1f, decode(Codecs.FLOAT, "0.1"));
+        assertEquals("0.1", Documents.toJson(Codecs.DOUBLE.encode(0.1)));
+    }
+
+    @Test
     void enumsIgnoreCaseOnRead() {
         Codec<Mode> codec = Codecs.enumOf(Mode.class);
         assertEquals(Mode.CREATIVE, decode(codec, "\"creative\""));
         assertEquals("\"SURVIVAL\"", Documents.toJson(codec.encode(Mode.SURVIVAL)));
-        assertEquals("expected one of [survival, creative], got \"spectator\"",
+        assertEquals("expected one of [SURVIVAL, CREATIVE], got \"spectator\"",
                 fails(codec, "\"spectator\"").detail());
     }
 

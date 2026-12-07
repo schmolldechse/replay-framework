@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
 import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotFacet;
@@ -93,21 +96,26 @@ class ViewerRecoveryMockBukkitTest {
 
     @Test
     void aFailedFacetKeepsTheFileForTheNextJoin() {
-        List<SnapshotFacet> facets = new ArrayList<>();
+        List<SnapshotFacet<?>> facets = new ArrayList<>();
         facets.add(gameModeFacet());
-        facets.add(new SnapshotFacet() {
+        facets.add(new SnapshotFacet<Document>() {
             @Override
             public String id() {
                 return "broken";
             }
 
             @Override
-            public JsonObject capture(Player ignored) {
-                return new JsonObject();
+            public Codec<Document> codec() {
+                return Codecs.DOCUMENT;
             }
 
             @Override
-            public void restore(Player ignored, JsonObject data) {
+            public Document capture(Player ignored) {
+                return Document.empty();
+            }
+
+            @Override
+            public void restore(Player ignored, Document data) {
                 throw new IllegalStateException("broken on purpose");
             }
         });
@@ -178,23 +186,29 @@ class ViewerRecoveryMockBukkitTest {
         assertEquals(new ItemStack(Material.DIAMOND, 5), player.getInventory().getItem(0));
     }
 
-    private static SnapshotFacet gameModeFacet() {
-        return new SnapshotFacet() {
+    record Mode(GameMode gameMode) {
+    }
+
+    private static SnapshotFacet<Mode> gameModeFacet() {
+        return new SnapshotFacet<>() {
             @Override
             public String id() {
                 return "gameMode";
             }
 
             @Override
-            public JsonObject capture(Player target) {
-                JsonObject data = new JsonObject();
-                data.addProperty("gameMode", target.getGameMode().name());
-                return data;
+            public Codec<Mode> codec() {
+                return RecordCodec.of(Mode.class);
             }
 
             @Override
-            public void restore(Player target, JsonObject data) {
-                target.setGameMode(GameMode.valueOf(data.get("gameMode").getAsString()));
+            public Mode capture(Player target) {
+                return new Mode(target.getGameMode());
+            }
+
+            @Override
+            public void restore(Player target, Mode mode) {
+                target.setGameMode(mode.gameMode());
             }
         };
     }
