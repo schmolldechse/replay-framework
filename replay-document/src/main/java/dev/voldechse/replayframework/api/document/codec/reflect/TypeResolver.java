@@ -66,7 +66,7 @@ final class TypeResolver {
                 throw new IllegalArgumentException("Cannot access " + type.getName() + "." + component.getName());
             }
             if (component.isAnnotationPresent(DocumentIgnore.class)) {
-                components.add(new RecordCodec.Component(accessor, null, ignoredValue(component.getType())));
+                components.add(new RecordCodec.Component(accessor, null, ignoredValue(component.getType()), false));
                 continue;
             }
             Codec<?> codec;
@@ -76,7 +76,12 @@ final class TypeResolver {
                 throw new IllegalArgumentException(type.getName() + "." + component.getName() + ": "
                         + unsupported.getMessage(), unsupported);
             }
-            components.add(new RecordCodec.Component(accessor, field(component, codec), null));
+            boolean nullable = component.isAnnotationPresent(DocumentNullable.class);
+            if (nullable && component.getType().isPrimitive()) {
+                throw new IllegalArgumentException(type.getName() + "." + component.getName()
+                        + ": a primitive cannot be @DocumentNullable");
+            }
+            components.add(new RecordCodec.Component(accessor, field(component, codec), null, nullable));
         }
         return new RecordCodec<>(type, constructor, List.copyOf(components), strict);
     }

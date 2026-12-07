@@ -207,10 +207,34 @@ public final class JsonFormat implements DocumentFormat {
                 json.endArray();
             }
             case StringNode string -> json.value(string.value());
-            case NumberNode number -> json.jsonValue(canonical ? canonical(number.value()) : number.value().toString());
+            case NumberNode number -> json.jsonValue(canonical ? canonical(number.value()) : plain(number.value()));
             case BooleanNode bool -> json.value(bool.value());
             case NullNode ignored -> json.nullValue();
         }
+    }
+
+    /**
+     * A number as Gson writes it: a whole number without a fraction, such as
+     * a {@code long}, in digits; any other as a double would print it, when
+     * that is exactly this number: {@code 1.0E-5}, not {@code 0.000010}. A
+     * number with more digits than a double keeps is written as it is.
+     *
+     * <p>A double that prints with exactly as many fraction digits as its
+     * exponent, such as {@code 1.6777216E7}, cannot be told from a whole
+     * number and is written in digits, {@code 16777216}: the same value.</p>
+     */
+    private static String plain(BigDecimal value) {
+        if (value.scale() == 0) {
+            return value.toPlainString();
+        }
+        double asDouble = value.doubleValue();
+        if (Double.isFinite(asDouble)) {
+            String shortest = Double.toString(asDouble);
+            if (new BigDecimal(shortest).equals(value)) {
+                return shortest;
+            }
+        }
+        return value.toString();
     }
 
     private static String canonical(BigDecimal value) {

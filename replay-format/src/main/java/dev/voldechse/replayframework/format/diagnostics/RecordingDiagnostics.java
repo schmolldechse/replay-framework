@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.format.diagnostics;
 
+import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
@@ -27,11 +28,11 @@ import java.util.regex.Pattern;
  */
 public record RecordingDiagnostics(
         int schema,
-        Environment environment,
-        Limits limits,
+        @DocumentNullable Environment environment,
+        @DocumentNullable Limits limits,
         List<PacketType> packets,
         List<TrackStatistics> tracks,
-        Health health,
+        @DocumentNullable Health health,
         List<Window> timeline) {
 
     /** The schema this framework writes. */
@@ -88,15 +89,15 @@ public record RecordingDiagnostics(
      * @param os operating system and architecture
      */
     public record Environment(
-            String framework,
-            String adapterId,
+            @DocumentNullable String framework,
+            @DocumentNullable String adapterId,
             int protocolVersion,
-            String registryFingerprint,
+            @DocumentNullable String registryFingerprint,
             int payloadVersion,
-            String minecraftVersion,
-            String server,
-            String java,
-            String os) {
+            @DocumentNullable String minecraftVersion,
+            @DocumentNullable String server,
+            @DocumentNullable String java,
+            @DocumentNullable String os) {
     }
 
     /**
@@ -113,12 +114,12 @@ public record RecordingDiagnostics(
      */
     public record Limits(
             long maxSegmentBytes,
-            Long maxSegmentDurationNanos,
-            Long maxDurationNanos,
-            Long maxTotalBytes,
-            Long maxPackets,
-            Long maxSegments,
-            Long maxQueueBytes,
+            @DocumentNullable Long maxSegmentDurationNanos,
+            @DocumentNullable Long maxDurationNanos,
+            @DocumentNullable Long maxTotalBytes,
+            @DocumentNullable Long maxPackets,
+            @DocumentNullable Long maxSegments,
+            @DocumentNullable Long maxQueueBytes,
             long checkpointIntervalNanos) {
     }
 
@@ -129,7 +130,7 @@ public record RecordingDiagnostics(
      * @param name stable type name, such as {@code set_entity_motion}
      * @param disposition capture classification
      */
-    public record PacketType(int id, String name, String disposition) {
+    public record PacketType(int id, @DocumentNullable String name, @DocumentNullable String disposition) {
     }
 
     /**
@@ -147,8 +148,8 @@ public record RecordingDiagnostics(
      */
     public record TrackStatistics(
             int id,
-            String kind,
-            String label,
+            @DocumentNullable String kind,
+            @DocumentNullable String label,
             long frames,
             long payloadBytes,
             int peakFramesPerTick,
@@ -206,7 +207,7 @@ public record RecordingDiagnostics(
      */
     public record Health(
             long queuePeakBytes,
-            Long queueLimitBytes,
+            @DocumentNullable Long queueLimitBytes,
             long outOfScope,
             long recipientCopiesMerged) {
     }
@@ -233,13 +234,13 @@ public record RecordingDiagnostics(
             long frames,
             long payloadBytes,
             int ticks,
-            Double msptMin,
-            Double msptMedian,
-            Double msptP95,
-            Double msptMax,
-            Integer entities,
-            Integer chunks,
-            Integer players) {
+            @DocumentNullable Double msptMin,
+            @DocumentNullable Double msptMedian,
+            @DocumentNullable Double msptP95,
+            @DocumentNullable Double msptMax,
+            @DocumentNullable Integer entities,
+            @DocumentNullable Integer chunks,
+            @DocumentNullable Integer players) {
     }
 
     private static <T> List<T> copy(List<T> values) {

@@ -51,6 +51,26 @@ class RecordCodecTest {
     record Wallet(Money balance) {
     }
 
+    record Measured(String name, @DocumentNullable Long limit, @DocumentNullable Double load) {
+    }
+
+    record PrimitiveNullable(@DocumentNullable int count) {
+    }
+
+    @Test
+    void nullableComponentsReadAbsentAsNullAndAreLeftOut() {
+        Codec<Measured> codec = RecordCodec.of(Measured.class);
+
+        assertEquals("{\"name\":\"tick\",\"load\":0.5}", Documents.toJson(new Measured("tick", null, 0.5), codec));
+        assertEquals(new Measured("tick", null, null), Documents.parse("{\"name\":\"tick\",\"limit\":null}", codec));
+        assertEquals(new Measured("tick", 7L, null), Documents.parse("{\"name\":\"tick\",\"limit\":7}", codec));
+        assertEquals("limit: expected integer, got string", assertThrows(DocumentException.class,
+                () -> Documents.parse("{\"name\":\"tick\",\"limit\":\"seven\"}", codec)).getMessage());
+        assertEquals("name: required", assertThrows(DocumentException.class,
+                () -> Documents.parse("{\"limit\":7}", codec)).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> RecordCodec.of(PrimitiveNullable.class));
+    }
+
     record Unsupported(StringBuilder text) {
     }
 

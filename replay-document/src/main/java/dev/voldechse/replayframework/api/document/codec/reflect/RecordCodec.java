@@ -45,7 +45,8 @@ import java.util.UUID;
  *
  * <h2>Absent values</h2>
  * <p>An absent or null key reads as an empty {@code Optional}, list, set or
- * map; every other component is required. Writing leaves out empty
+ * map, and a component annotated {@link DocumentNullable} reads as
+ * {@code null}; every other component is required. Writing leaves out empty
  * {@code Optional}s and {@code null} components. A component annotated with
  * {@link DocumentName} uses that key; {@link DocumentIgnore} leaves it out.</p>
  *
@@ -158,9 +159,13 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
         Object[] arguments = new Object[components.size()];
         for (int index = 0; index < arguments.length; index++) {
             Component component = components.get(index);
-            arguments[index] = component.field == null
-                    ? component.ignoredValue
-                    : component.field.requireFrom(document);
+            if (component.field == null) {
+                arguments[index] = component.ignoredValue;
+            } else if (component.nullable) {
+                arguments[index] = component.field.readFrom(document).orElse(null);
+            } else {
+                arguments[index] = component.field.requireFrom(document);
+            }
         }
         try {
             return constructor.newInstance(arguments);
@@ -191,11 +196,13 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
         private final Method accessor;
         private final Field<?> field;
         private final Object ignoredValue;
+        private final boolean nullable;
 
-        Component(Method accessor, Field<?> field, Object ignoredValue) {
+        Component(Method accessor, Field<?> field, Object ignoredValue, boolean nullable) {
             this.accessor = accessor;
             this.field = field;
             this.ignoredValue = ignoredValue;
+            this.nullable = nullable;
         }
 
         private Object read(Record record) {

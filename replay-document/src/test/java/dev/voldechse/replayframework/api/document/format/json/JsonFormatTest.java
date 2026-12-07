@@ -65,6 +65,23 @@ class JsonFormatTest {
     }
 
     @Test
+    void writesDoublesAndWholeNumbersAsGsonDoes() {
+        com.google.gson.Gson gson = new com.google.gson.Gson();
+        double[] doubles = {0.0, -0.5, 0.1, 1.0, 17.5, 1.0E-5, 0.00123, 9_999_999.0, 1.0E7, 1.0E10,
+                123456.789, Math.PI, -2.5E-12, Double.MAX_VALUE, Double.MIN_VALUE};
+        for (double value : doubles) {
+            assertEquals(gson.toJson(value), json.write(NumberNode.of(value), Style.COMPACT), "double " + value);
+        }
+        long[] longs = {0, 1, -7, 10_000_000, 16_777_216, 12_345_678, 1L << 40, Long.MAX_VALUE, Long.MIN_VALUE};
+        for (long value : longs) {
+            assertEquals(gson.toJson(value), json.write(NumberNode.of(value), Style.COMPACT), "long " + value);
+        }
+        assertEquals("0.50", json.write(json.read("0.50"), Style.COMPACT), "a parsed number keeps its digits");
+        assertEquals("16777216", json.write(NumberNode.of(16_777_216.0), Style.COMPACT),
+                "a double without digits beyond its exponent is written as the whole number");
+    }
+
+    @Test
     void keepsNumbersExact() {
         NumberNode number = assertInstanceOf(NumberNode.class, json.read("123456789012345678901234567890.000001"));
 
