@@ -156,7 +156,10 @@ Codec<Storage> codec = RecordCodec.of(Storage.class);
   An unsupported type fails when the codec is built, not when it is first
   used.
 - Absent keys read as an empty `Optional`, list, set or map. All other
-  components are required.
+  components are required, except those marked `@DocumentNullable`: they
+  read an absent key or `null` as `null` (not allowed on primitives). Use
+  it for documents where `null` means "not set"; prefer `Optional`
+  elsewhere.
 - Writing leaves out empty `Optional`s and `null` components.
 - `@DocumentName("key")` sets the key; `aliases` lists former keys.
   `@DocumentIgnore` leaves a component out, and it gets Java's default when
@@ -287,7 +290,7 @@ leading byte order mark is skipped.
 
 | Style | Use | Output |
 |---|---|---|
-| `COMPACT` | messages, stored formats | no whitespace; keys in order; numbers as given (`1`, `1.0`); no HTML escaping |
+| `COMPACT` | messages, stored formats | no whitespace; keys in order; no HTML escaping; numbers as Gson writes them: whole numbers in digits, others as a double prints them when that is exact (`1.0E-5`), else as given |
 | `PRETTY` | files people edit | two-space indent, `\n` line breaks |
 | `CANONICAL` | hashes, comparisons | compact, keys sorted, numbers normalized (`1.50` → `1.5`, `1E+2` → `100`) |
 
