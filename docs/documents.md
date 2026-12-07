@@ -107,7 +107,7 @@ ones:
 |---|---|---|
 | `STRING`, `BOOLEAN` | | |
 | `INT`, `LONG`, `SHORT`, `BYTE`, `BIG_INTEGER` | whole numbers | `1.5` and out-of-range values are rejected, not rounded |
-| `DOUBLE`, `FLOAT`, `BIG_DECIMAL` | numbers | infinity and NaN are rejected |
+| `DOUBLE`, `FLOAT`, `BIG_DECIMAL` | numbers | as short as they read back: `0.1f` is `0.1`; infinity and NaN are rejected |
 | `UUID_CODEC` | `UUID` | `"123e4567-e89b-12d3-a456-426614174000"` |
 | `INSTANT`, `DURATION` | `Instant`, `Duration` | ISO-8601: `"2026-12-07T10:15:30Z"`, `"PT15S"` |
 | `URI_CODEC`, `BYTES` | `URI`, `byte[]` | text, Base64 |

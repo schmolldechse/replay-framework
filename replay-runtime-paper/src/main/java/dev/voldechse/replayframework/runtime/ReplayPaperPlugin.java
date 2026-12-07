@@ -139,7 +139,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
 
     private RuntimeState createRuntimeState(ReplayAdapter adapter) {
         Gson gson = new GsonBuilder().create();
-        ReplayRuntimeConfiguration configuration = new ReplayConfigurationLoader(gson)
+        ReplayRuntimeConfiguration configuration = new ReplayConfigurationLoader()
                 .load(getDataFolder().toPath());
         ReplayRuntimeModule module = new ReplayRuntimeModule(
                 this,

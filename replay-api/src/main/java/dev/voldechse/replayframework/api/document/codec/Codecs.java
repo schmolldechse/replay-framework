@@ -14,6 +14,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,8 +108,13 @@ public final class Codecs {
         return value;
     });
 
-    /** A finite number, rounded to the nearest float. */
-    public static final Codec<Float> FLOAT = Codec.of("number", value -> NumberNode.of(value.doubleValue()), node -> {
+    /** A finite number, rounded to the nearest float; written as {@link Float#toString(float)} shows it. */
+    public static final Codec<Float> FLOAT = Codec.of("number", value -> {
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException("A document number must be finite: " + value);
+        }
+        return NumberNode.of(new BigDecimal(Float.toString(value)));
+    }, node -> {
         float value = number(node).floatValue();
         if (Float.isInfinite(value)) {
             throw DocumentException.invalid("number " + node + " is out of range");
@@ -164,7 +170,7 @@ public final class Codecs {
         for (E constant : type.getEnumConstants()) {
             byName.put(constant.name().toLowerCase(Locale.ROOT), constant);
         }
-        String expected = "one of " + byName.keySet();
+        String expected = "one of " + Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
         return Codec.of(type.getSimpleName(), constant -> StringNode.of(constant.name()), node -> {
             E constant = byName.get(string(node).toLowerCase(Locale.ROOT));
             if (constant == null) {
