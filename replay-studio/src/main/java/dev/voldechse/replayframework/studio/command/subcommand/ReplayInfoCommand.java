@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
-import dev.voldechse.replayframework.studio.message.Messages;
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -42,8 +44,6 @@ public final class ReplayInfoCommand {
 
     private int execute(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                context.getSource(), ReplayCommand.INFO_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         ReplayId replayId;
         try {
@@ -56,7 +56,7 @@ public final class ReplayInfoCommand {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "studio.operation.info",
+                "replay-studio.info.load-failed.error",
                 runtime.framework().replays().find(replayId),
                 result -> sendResult(sender, replayId, result));
         return 1;
@@ -67,17 +67,21 @@ public final class ReplayInfoCommand {
             ReplayId replayId,
             Optional<ReplayMetadata> result) {
         if (result.isEmpty()) {
-            Messages.error(sender, "studio.delete.not_found",
-                    Messages.arg("id", Messages.id(sender, replayId.value())));
+            sender.sendMessage(Component.translatable("replay-studio.common.replay-not-found.error",
+                    StudioArguments.id("id", sender, replayId.value())));
             return;
         }
         ReplayMetadata metadata = result.get();
-        Messages.info(sender, "studio.info.header", Messages.arg("title", metadata.title()),
-                Messages.arg("id", Messages.id(sender, metadata.replayId().value())));
-        Messages.detail(sender, "studio.info.description", Messages.arg("value", metadata.description()));
-        Messages.detail(sender, "studio.info.revision", Messages.arg("value", metadata.revision()));
+        sender.sendMessage(Component.translatable("replay-studio.info.replay-summary.message",
+                Argument.string("title", metadata.title()),
+                StudioArguments.id("id", sender, metadata.replayId().value())));
+        sender.sendMessage(Component.translatable("replay-studio.info.description.message",
+                Argument.string("value", metadata.description())));
+        sender.sendMessage(Component.translatable("replay-studio.info.metadata-revision.message",
+                Argument.string("value", String.valueOf(metadata.revision()))));
         if (!metadata.values().isEmpty()) {
-            Messages.detail(sender, "studio.info.values", Messages.arg("value", metadata.values()));
+            sender.sendMessage(Component.translatable("replay-studio.info.metadata-values.message",
+                    Argument.string("value", String.valueOf(metadata.values()))));
         }
     }
 }

@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.studio;
 
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
-import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
@@ -236,7 +235,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                     .toLowerCase(Locale.ROOT);
             Duration timeout = Duration.ofMillis(
                     configuration.getLong("resource-pack.handshake-timeout-ms", 15_000L));
-            Component prompt = Messages.text("studio.pack.prompt");
+            Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
             packService = new StudioResourcePackService(
                     this,
                     new StudioResourcePackService.Configuration(uri, sha1, timeout, prompt));

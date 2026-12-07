@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
-import dev.voldechse.replayframework.studio.message.Messages;
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -65,26 +67,24 @@ public final class ReplayReportCommands {
     }
 
     private int publishReplay(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.REPORT_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
         CommandSender sender = command.getSource().getSender();
-        Messages.info(sender, "studio.report.building",
-                Messages.arg("id", Messages.id(sender, replayId.value())));
-        ReplayCommand.complete(plugin, sender, "studio.operation.report",
+        sender.sendMessage(Component.translatable("replay-studio.report.creation-started.message",
+                StudioArguments.id("id", sender, replayId.value())));
+        ReplayCommand.complete(plugin, sender, "replay-studio.report.creation-failed.error",
                 runtime.framework().diagnostics().publishReplayReport(replayId),
                 published -> announce(sender, published));
         return 1;
     }
 
     private int publishSession(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.REPORT_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         Player player = ReplayCommand.requirePlayer(command.getSource());
         PlaybackSession session = runtime.viewerEnvironment()
                 .flatMap(environment -> environment.playback(player.getUniqueId()))
-                .orElseThrow(() -> ReplayCommand.syntax("studio.error.no_playback"));
-        ReplayCommand.complete(plugin, player, "studio.operation.report",
+                .orElseThrow(() -> ReplayCommand.syntax("replay-studio.playback.none-active.error"));
+        ReplayCommand.complete(plugin, player, "replay-studio.report.creation-failed.error",
                 runtime.framework().diagnostics().publishSessionReport(session),
                 published -> announce(player, published));
         return 1;
@@ -97,32 +97,31 @@ public final class ReplayReportCommands {
     }
 
     static List<Component> chat(PublishedReport published) {
-        Component about = Messages.text(published.kind() == PublishedReport.Kind.REPLAY
-                        ? "studio.report.about.replay" : "studio.report.about.session",
-                Messages.arg("id", published.replayId().value()));
+        Component about = Component.translatable(published.kind() == PublishedReport.Kind.REPLAY
+                        ? "replay-studio.report.replay-contents.hover" : "replay-studio.report.playback-contents.hover", Argument.string("id", String.valueOf(published.replayId().value())));
         List<Component> lines = new ArrayList<>();
-        published.uploadFailure().ifPresent(reason -> lines.add(Messages.line(true, Messages.Kind.WARNING,
-                Messages.text("studio.report.upload_failed", Messages.arg("reason", reason)))));
+        published.uploadFailure().ifPresent(reason -> lines.add(Component.translatable("replay-studio.report.upload-failed.warning",
+                Argument.string("reason", String.valueOf(reason)))));
         if (published.file().isEmpty()) {
-            published.link().ifPresent(link -> lines.add(Messages.line(true, Messages.Kind.SUCCESS,
-                    Messages.text("studio.report.ready")
+            published.link().ifPresent(link -> lines.add(Component.translatable("replay-studio.report.ready.message")
                             .append(Component.space())
-                            .append(Messages.button("studio.report.open", ClickEvent.openUrl(link.toString()),
-                                    about.appendNewline()
-                                            .append(Messages.text("studio.report.link_warning")))))));
+                            .append(Component.translatable("replay-studio.report.open.button")
+                                    .clickEvent(ClickEvent.openUrl(link.toString()))
+                                    .hoverEvent(HoverEvent.showText(about.appendNewline()
+                                            .append(Component.translatable("replay-studio.report.link-access.hover")))))));
             return lines;
         }
-        lines.add(Messages.line(true, Messages.Kind.SUCCESS,
-                Messages.text("studio.report.written", Messages.arg("location", published.location()))));
-        Component actions = Component.empty().append(Messages.button("studio.report.copy_key",
-                ClickEvent.copyToClipboard(published.key()),
-                about.appendNewline().append(Messages.text("studio.report.key_warning"))));
+        lines.add(Component.translatable("replay-studio.report.file-saved.message",
+                Argument.string("location", published.location())));
+        Component actions = Component.translatable("replay-studio.common.prefix.message").append(Component.translatable("replay-studio.report.copy-key.button")
+                .clickEvent(ClickEvent.copyToClipboard(published.key()))
+                .hoverEvent(HoverEvent.showText(about.appendNewline().append(Component.translatable("replay-studio.report.key-access.hover")))));
         if (published.link().isPresent()) {
-            actions = actions.append(Component.space()).append(Messages.button("studio.report.viewer",
-                    ClickEvent.openUrl(published.link().get().toString()),
-                    Messages.text("studio.report.viewer.hover")));
+            actions = actions.append(Component.space()).append(Component.translatable("replay-studio.report.open-viewer.button")
+                    .clickEvent(ClickEvent.openUrl(published.link().get().toString()))
+                    .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.report.open-viewer.hover"))));
         }
-        lines.add(Messages.line(true, Messages.Kind.INFO, actions));
+        lines.add(actions);
         return lines;
     }
 
@@ -130,17 +129,22 @@ public final class ReplayReportCommands {
     static List<Component> console(PublishedReport published) {
         List<Component> lines = new ArrayList<>();
         published.uploadFailure().ifPresent(reason -> lines.add(
-                Messages.text("studio.report.upload_failed", Messages.arg("reason", reason))));
+                Component.translatable("replay-studio.report.upload-failed.warning",
+                        Argument.string("reason", String.valueOf(reason)))));
         if (published.file().isEmpty()) {
             published.link().ifPresent(link -> lines.add(
-                    Messages.text("studio.report.console.link", Messages.arg("link", link))));
+                    Component.translatable("replay-studio.report.link.console",
+                            Argument.string("link", String.valueOf(link)))));
         } else {
-            lines.add(Messages.text("studio.report.written", Messages.arg("location", published.location())));
-            lines.add(Messages.text("studio.report.console.key", Messages.arg("key", published.key())));
+            lines.add(Component.translatable("replay-studio.report.file-saved.message",
+                    Argument.string("location", published.location())));
+            lines.add(Component.translatable("replay-studio.report.key.console",
+                    Argument.string("key", published.key())));
             published.link().ifPresent(link -> lines.add(
-                    Messages.text("studio.report.console.viewer", Messages.arg("link", link))));
+                    Component.translatable("replay-studio.report.viewer-link.console",
+                            Argument.string("link", String.valueOf(link)))));
         }
-        return lines.stream().map(Messages::english).toList();
+        return lines;
     }
 
     /** What the audit log keeps of a published report: never its key. */

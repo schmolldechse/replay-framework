@@ -1,8 +1,9 @@
 package dev.voldechse.replayframework.studio.i18n;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.studio.message.Messages;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,15 +14,23 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.translation.GlobalTranslator;
 import org.junit.jupiter.api.Test;
 
 class StudioTranslationsTest {
 
-    private static final Pattern KEY = Pattern.compile("\"(studio[.][a-z0-9_.]+)\"");
+    private static final Pattern KEY = Pattern.compile("\"(replay-studio[.][a-z0-9_.-]+)\"");
     private static final Pattern TAG = Pattern.compile("<(?!/)([a-z_]+)>");
-    private static final Set<String> STYLES = Set.of("hl", "muted");
+    private static final Pattern OWN_COLOR = Pattern.compile(
+            "<(#|color|c:|colour|black|dark_|gray|grey|white|red|green|blue|yellow|gold|aqua|light_)");
+    private static final Set<String> STYLES = Set.of(
+            "prefix", "highlight", "muted", "success", "warning", "error", "button", "newline");
+    private static final Pattern SCHEME = Pattern.compile(
+            "replay-studio[.][a-z]+(-[a-z]+)*[.][a-z]+(-[a-z]+)*[.]"
+                    + "(message|warning|error|button|hover|title|subtitle|item|console)");
 
     @Test
     void everyLanguageHasTheSameKeysAndArguments() {
@@ -51,14 +60,26 @@ class StudioTranslationsTest {
     }
 
     @Test
-    void argumentsAreFilledInInTheLanguageOfTheReader() {
-        try (StudioTranslations ignored = StudioTranslations.register()) {
-            var text = Messages.text("studio.playback.speed", Messages.arg("speed", "<red>2"));
+    void keysFollowTheSchemeAndTextsUseNoColorsOfTheirOwn() {
+        for (Locale language : StudioTranslations.LANGUAGES) {
+            ResourceBundle bundle = StudioTranslations.bundle(language);
+            for (String key : bundle.keySet()) {
+                assertTrue(SCHEME.matcher(key).matches(), key);
+                assertFalse(OWN_COLOR.matcher(bundle.getString(key)).find(), key);
+            }
+        }
+    }
 
-            assertEquals("Speed set to <red>2x.", plain(GlobalTranslator.render(text, Locale.US)));
-            assertEquals("Geschwindigkeit auf <red>2x gesetzt.",
+    @Test
+    void argumentsAreFilledInAsTextInTheLanguageOfTheReader() {
+        try (StudioTranslations ignored = StudioTranslations.register()) {
+            var text = Component.translatable(
+                    "replay-studio.playback.speed-changed.message", Argument.string("speed", "<error>2"));
+
+            assertEquals("Replay » Speed set to <error>2x.", plain(GlobalTranslator.render(text, Locale.US)));
+            assertEquals("Replay » Geschwindigkeit auf <error>2x gesetzt.",
                     plain(GlobalTranslator.render(text, Locale.GERMANY)));
-            assertEquals("Speed set to <red>2x.", plain(GlobalTranslator.render(text, Locale.FRANCE)));
+            assertEquals("Replay » Speed set to <error>2x.", plain(GlobalTranslator.render(text, Locale.FRANCE)));
         }
     }
 
@@ -73,7 +94,7 @@ class StudioTranslationsTest {
         return names;
     }
 
-    private static String plain(net.kyori.adventure.text.Component component) {
+    private static String plain(Component component) {
         return PlainTextComponentSerializer.plainText().serialize(component);
     }
 }

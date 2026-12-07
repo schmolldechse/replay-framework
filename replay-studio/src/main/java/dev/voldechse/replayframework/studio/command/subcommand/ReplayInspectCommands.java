@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
-import dev.voldechse.replayframework.studio.message.Messages;
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -78,30 +80,28 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
     }
 
     private int start(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.INSPECT_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         RemoteInspectionService remote = runtime.framework().diagnostics().remoteInspection();
         if (!remote.available()) {
-            throw ReplayCommand.syntax("studio.inspect.unconfigured");
+            throw ReplayCommand.syntax("replay-studio.inspection.not-configured.error");
         }
         ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
         CommandSender sender = command.getSource().getSender();
-        boolean opening = sessions.open(sender, "studio.operation.inspection", () -> {
-            Messages.info(sender, "studio.inspect.opening",
-                    Messages.arg("id", Messages.id(sender, replayId.value())));
+        boolean opening = sessions.open(sender, "replay-studio.inspection.open-failed.error", () -> {
+            sender.sendMessage(Component.translatable("replay-studio.inspection.opening.message",
+                    StudioArguments.id("id", sender, replayId.value())));
             return remote.start(replayId, browsers -> ReplayCommand.onMain(plugin,
-                    () -> SenderSessions.tell(sender, connected(replayId, browsers, sender instanceof Player))));
+                    () -> SenderSessions.tell(sender, connected(replayId, browsers))));
         });
         if (!opening) {
-            throw ReplayCommand.syntax("studio.inspect.busy");
+            throw ReplayCommand.syntax("replay-studio.inspection.already-opening.error");
         }
         return 1;
     }
 
     private int stop(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.INSPECT_PERMISSION);
         sessions.of(command.getSource().getSender())
-                .orElseThrow(() -> ReplayCommand.syntax("studio.inspect.none"))
+                .orElseThrow(() -> ReplayCommand.syntax("replay-studio.inspection.none-open.error"))
                 .close();
         return 1;
     }
@@ -125,37 +125,42 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
 
         @Override
         public Component ended(RemoteInspectionSession session, RemoteSessionEnd end, boolean player) {
-            return ReplayInspectCommands.ended(session.replayId(), end, player);
+            return ReplayInspectCommands.ended(session.replayId(), end);
         }
     }
 
     static List<Component> chat(ReplayId replayId, URI link) {
-        return List.of(Messages.line(true, Messages.Kind.SUCCESS, Messages.text("studio.inspect.open")
+        return List.of(Component.translatable("replay-studio.inspection.ready.message")
                 .append(Component.space())
-                .append(Messages.button("studio.inspect.link", ClickEvent.openUrl(link.toString()),
-                        Messages.text("studio.inspect.link.hover", Messages.arg("id", replayId.value()))))
+                .append(Component.translatable("replay-studio.inspection.open-link.button")
+                        .clickEvent(ClickEvent.openUrl(link.toString()))
+                        .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.inspection.open-link.hover",
+                                Argument.string("id", String.valueOf(replayId.value()))))))
                 .append(Component.space())
-                .append(Messages.button("studio.session.stop", ClickEvent.runCommand("/replay inspect stop"),
-                        Messages.text("studio.inspect.stop.hover")))));
+                .append(Component.translatable("replay-studio.common.session-stop.button")
+                        .clickEvent(ClickEvent.runCommand("/replay inspect stop"))
+                        .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.inspection.stop.hover")))));
     }
 
     /** The console cannot click, so it gets the link as text, which its log then holds. */
     static List<Component> console(ReplayId replayId, URI link) {
         return List.of(
-                Messages.english(Messages.text("studio.inspect.console.open",
-                        Messages.arg("id", replayId.value()), Messages.arg("link", link))),
-                Messages.english(Messages.text("studio.inspect.console.warning")));
+                Component.translatable("replay-studio.inspection.link.console",
+                        Argument.string("id", String.valueOf(replayId.value())),
+                        Argument.string("link", String.valueOf(link))),
+                Component.translatable("replay-studio.inspection.link-logged.console"));
     }
 
-    static List<Component> connected(ReplayId replayId, int browsers, boolean player) {
-        return List.of(Messages.line(player, Messages.Kind.WARNING, Messages.text("studio.inspect.connected",
-                Messages.arg("id", replayId.value()), Messages.arg("count", browsers))));
+    static List<Component> connected(ReplayId replayId, int browsers) {
+        return List.of(Component.translatable("replay-studio.inspection.browser-connected.warning",
+                Argument.string("id", String.valueOf(replayId.value())),
+                Argument.string("count", String.valueOf(browsers))));
     }
 
-    private static Component ended(ReplayId replayId, RemoteSessionEnd end, boolean player) {
-        return Messages.line(player, Messages.Kind.INFO, Messages.text("studio.inspect.ended",
-                Messages.arg("id", replayId.value()),
-                Messages.arg("reason", Messages.text(SessionEndKeys.of(end)))));
+    private static Component ended(ReplayId replayId, RemoteSessionEnd end) {
+        return Component.translatable("replay-studio.inspection.ended.message",
+                Argument.string("id", String.valueOf(replayId.value())),
+                Argument.component("reason", Component.translatable(SessionEndKeys.of(end))));
     }
 
     static String startedEntry(ReplayId replayId) {

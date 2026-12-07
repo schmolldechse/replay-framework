@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import dev.voldechse.replayframework.studio.message.Messages;
+import net.kyori.adventure.translation.GlobalTranslator;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -111,7 +112,7 @@ public final class PlaybackHotbar implements AutoCloseable {
                     case PLAYERS -> playerMenu.open(player, session);
                     case LEAVE -> environment.leave(viewerId).whenComplete((ignored, failure) -> onMain(() -> {
                         if (failure != null) {
-                            Messages.error(player, "studio.playback.close_failed");
+                            player.sendMessage(Component.translatable("replay-studio.playback.close-failed.error"));
                         }
                         clear(viewerId);
                     }));
@@ -207,7 +208,7 @@ public final class PlaybackHotbar implements AutoCloseable {
     private void render(Player player, PlaybackSnapshot snapshot) {
         boolean playing = snapshot.status() == PlaybackStatus.PLAYING;
         for (StudioItemModels.ItemDefinition definition : models.hotbar().items()) {
-            Component name = Messages.render(player, displayName(definition.action(), snapshot));
+            Component name = GlobalTranslator.render(displayName(definition.action(), snapshot), player.locale());
             ItemStack item = models.controlItem(
                     definition.action(), playing, snapshot.speed(), name, List.of());
             player.getInventory().setItem(definition.slot(), item);
@@ -217,17 +218,17 @@ public final class PlaybackHotbar implements AutoCloseable {
     private Component displayName(
             StudioItemModels.HotbarAction action, PlaybackSnapshot snapshot) {
         return switch (action) {
-            case TOGGLE_PLAY -> Messages.text(snapshot.status() == PlaybackStatus.PLAYING
-                    ? "studio.hotbar.pause" : "studio.hotbar.play");
-            case REWIND -> Messages.text("studio.hotbar.rewind",
-                    Messages.arg("seconds", models.hotbar().rewindSeconds()));
-            case FORWARD -> Messages.text("studio.hotbar.forward",
-                    Messages.arg("seconds", models.hotbar().forwardSeconds()));
-            case RESTART -> Messages.text("studio.hotbar.restart");
-            case SPEED_CYCLE -> Messages.text("studio.hotbar.speed",
-                    Messages.arg("speed", snapshot.speed().multiplier()));
-            case PLAYERS -> Messages.text("studio.hotbar.players");
-            case LEAVE -> Messages.text("studio.hotbar.leave");
+            case TOGGLE_PLAY -> Component.translatable(snapshot.status() == PlaybackStatus.PLAYING
+                    ? "replay-studio.hotbar.pause.item" : "replay-studio.hotbar.play.item");
+            case REWIND -> Component.translatable("replay-studio.hotbar.rewind.item",
+                    Argument.string("seconds", String.valueOf(models.hotbar().rewindSeconds())));
+            case FORWARD -> Component.translatable("replay-studio.hotbar.forward.item",
+                    Argument.string("seconds", String.valueOf(models.hotbar().forwardSeconds())));
+            case RESTART -> Component.translatable("replay-studio.hotbar.restart.item");
+            case SPEED_CYCLE -> Component.translatable("replay-studio.hotbar.speed.item",
+                    Argument.string("speed", String.valueOf(snapshot.speed().multiplier())));
+            case PLAYERS -> Component.translatable("replay-studio.hotbar.players.item");
+            case LEAVE -> Component.translatable("replay-studio.hotbar.leave.item");
         };
     }
 
@@ -235,7 +236,7 @@ public final class PlaybackHotbar implements AutoCloseable {
         plugin.getLogger().log(Level.WARNING, "Playback hotbar operation failed: "
                 + failure.getClass().getSimpleName());
         if (player.isOnline()) {
-            Messages.error(player, "studio.playback.control_failed");
+            player.sendMessage(Component.translatable("replay-studio.playback.control-failed.error"));
         }
     }
 

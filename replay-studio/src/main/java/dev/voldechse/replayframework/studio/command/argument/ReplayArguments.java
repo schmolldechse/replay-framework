@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.studio.command.argument;
 
-import dev.voldechse.replayframework.studio.message.Messages;
-import dev.voldechse.replayframework.studio.message.InvalidArgument;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.node.Node;
@@ -40,7 +39,7 @@ public final class ReplayArguments {
         try {
             return ReplayId.parse(raw);
         } catch (IllegalArgumentException failure) {
-            throw new InvalidArgument("studio.error.replay_id");
+            throw new InvalidArgument("replay-studio.common.replay-id-invalid.error");
         }
     }
 
@@ -49,7 +48,7 @@ public final class ReplayArguments {
         try {
             return new RecordingSessionId(UUID.fromString(raw));
         } catch (IllegalArgumentException failure) {
-            throw new InvalidArgument("studio.error.session_id");
+            throw new InvalidArgument("replay-studio.recording.session-id-invalid.error");
         }
     }
 
@@ -57,7 +56,7 @@ public final class ReplayArguments {
         Objects.requireNonNull(raw, "raw");
         PlaybackSpeed speed = SPEEDS.get(raw);
         if (speed == null) {
-            throw new InvalidArgument("studio.error.speed");
+            throw new InvalidArgument("replay-studio.playback.speed-unsupported.error");
         }
         return speed;
     }
@@ -65,7 +64,7 @@ public final class ReplayArguments {
     public static Duration parseTime(String raw, boolean allowZero) {
         Objects.requireNonNull(raw, "raw");
         if (raw.isBlank() || raw.startsWith("+") || raw.startsWith("-")) {
-            throw new InvalidArgument("studio.error.time.negative");
+            throw new InvalidArgument("replay-studio.playback.time-negative.error");
         }
 
         BigDecimal seconds;
@@ -75,35 +74,35 @@ public final class ReplayArguments {
             try {
                 seconds = new BigDecimal(raw);
             } catch (NumberFormatException failure) {
-                throw new InvalidArgument("studio.error.time.format");
+                throw new InvalidArgument("replay-studio.playback.time-format-invalid.error");
             }
         }
 
         if (seconds.signum() < 0 || (!allowZero && seconds.signum() == 0)) {
-            throw new InvalidArgument("studio.error.time.positive");
+            throw new InvalidArgument("replay-studio.playback.time-not-positive.error");
         }
         try {
             BigDecimal nanos = seconds.multiply(NANOS_PER_SECOND)
                     .setScale(0, RoundingMode.UNNECESSARY);
             return Duration.ofNanos(nanos.longValueExact());
         } catch (ArithmeticException failure) {
-            throw new InvalidArgument("studio.error.time.range");
+            throw new InvalidArgument("replay-studio.playback.time-too-large.error");
         }
     }
 
     public static Key parseWorldKey(String raw) {
         Objects.requireNonNull(raw, "raw");
         if (raw.isBlank() || !raw.equals(raw.toLowerCase(Locale.ROOT))) {
-            throw new InvalidArgument("studio.error.world_key", Messages.arg("world", raw));
+            throw new InvalidArgument("replay-studio.recording.world-key-invalid.error", Argument.string("world", String.valueOf(raw)));
         }
         try {
             Key key = Key.key(raw);
             if (!raw.contains(":")) {
-                throw new InvalidArgument("studio.error.world_key", Messages.arg("world", raw));
+                throw new InvalidArgument("replay-studio.recording.world-key-invalid.error", Argument.string("world", String.valueOf(raw)));
             }
             return key;
         } catch (IllegalArgumentException failure) {
-            throw new InvalidArgument("studio.error.world_key", Messages.arg("world", raw));
+            throw new InvalidArgument("replay-studio.recording.world-key-invalid.error", Argument.string("world", String.valueOf(raw)));
         }
     }
 
@@ -122,24 +121,24 @@ public final class ReplayArguments {
                     new BlockPosition(minX, minY, minZ),
                     new BlockPosition(maxX, maxY, maxZ));
         } catch (IllegalArgumentException failure) {
-            throw new InvalidArgument("studio.error.region_order");
+            throw new InvalidArgument("replay-studio.recording.region-bounds-reversed.error");
         }
     }
 
     public static Set<UUID> parseParticipantList(String raw) {
         Objects.requireNonNull(raw, "raw");
         if (raw.isBlank()) {
-            throw new InvalidArgument("studio.error.participants");
+            throw new InvalidArgument("replay-studio.recording.participant-list-invalid.error");
         }
         java.util.LinkedHashSet<UUID> values = new java.util.LinkedHashSet<>();
         for (String token : raw.split(",", -1)) {
             if (token.isBlank()) {
-                throw new InvalidArgument("studio.error.participants");
+                throw new InvalidArgument("replay-studio.recording.participant-list-invalid.error");
             }
             try {
                 values.add(UUID.fromString(token));
             } catch (IllegalArgumentException failure) {
-                throw new InvalidArgument("studio.error.participants");
+                throw new InvalidArgument("replay-studio.recording.participant-list-invalid.error");
             }
         }
         return Set.copyOf(values);
@@ -154,7 +153,7 @@ public final class ReplayArguments {
     private static BigDecimal parseColonTime(String raw) {
         String[] parts = raw.split(":", -1);
         if (parts.length != 2 && parts.length != 3) {
-            throw new InvalidArgument("studio.error.time.format");
+            throw new InvalidArgument("replay-studio.playback.time-format-invalid.error");
         }
         try {
             int secondsIndex = parts.length - 1;
@@ -162,7 +161,7 @@ public final class ReplayArguments {
             long minutePart;
             long hourPart = 0L;
             if (secondsPart.signum() < 0 || secondsPart.compareTo(BigDecimal.valueOf(60L)) >= 0) {
-                throw new InvalidArgument("studio.error.time.clock");
+                throw new InvalidArgument("replay-studio.playback.time-field-out-of-range.error");
             }
             if (parts.length == 2) {
                 minutePart = Long.parseLong(parts[0]);
@@ -171,14 +170,14 @@ public final class ReplayArguments {
                 minutePart = Long.parseLong(parts[1]);
             }
             if (hourPart < 0L || minutePart < 0L || minutePart >= 60L) {
-                throw new InvalidArgument("studio.error.time.clock");
+                throw new InvalidArgument("replay-studio.playback.time-field-out-of-range.error");
             }
             return BigDecimal.valueOf(hourPart)
                     .multiply(BigDecimal.valueOf(3600L))
                     .add(BigDecimal.valueOf(minutePart).multiply(BigDecimal.valueOf(60L)))
                     .add(secondsPart);
         } catch (NumberFormatException failure) {
-            throw new InvalidArgument("studio.error.time.format");
+            throw new InvalidArgument("replay-studio.playback.time-format-invalid.error");
         }
     }
 
@@ -196,12 +195,12 @@ public final class ReplayArguments {
             node = StringNode.of(raw);
         }
         if (node.isNull()) {
-            throw new InvalidArgument("studio.error.metadata.null");
+            throw new InvalidArgument("replay-studio.metadata.value-null.error");
         }
         try {
             return key.codec().decode(node);
         } catch (DocumentException invalid) {
-            throw new InvalidArgument("studio.error.metadata.value",
-                    Messages.arg("type", key.type()), Messages.arg("reason", invalid.getMessage()));
+            throw new InvalidArgument("replay-studio.metadata.value-wrong-type.error",
+                    Argument.string("type", String.valueOf(key.type())), Argument.string("reason", invalid.getMessage()));
         }
     }}

@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.studio.ui;
 
+import net.kyori.adventure.translation.GlobalTranslator;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.ComponentLike;
-import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
@@ -12,8 +13,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -60,7 +59,7 @@ public final class RecordedPlayerMenu {
             }
             MenuHolder holder = new MenuHolder(viewer.getUniqueId());
             Inventory inventory = Bukkit.createInventory(holder, SIZE,
-                    Messages.render(viewer, Messages.text("studio.players.title")));
+                    GlobalTranslator.render(Component.translatable("replay-studio.player-menu.players.title"), viewer.locale()));
             holder.inventory = inventory;
             for (int slot = 0; slot < Math.min(players.size(), SIZE); slot++) {
                 inventory.setItem(slot, item(viewer, players.get(slot)));
@@ -105,7 +104,7 @@ public final class RecordedPlayerMenu {
         }
         viewer.closeInventory();
         if (target == null || !target.inScene()) {
-            Messages.info(viewer, "studio.players.absent");
+            viewer.sendMessage(Component.translatable("replay-studio.player-menu.player-not-in-replay.message"));
             return;
         }
         environment.goTo(viewer.getUniqueId(), target).whenComplete((ignored, failure) -> {
@@ -114,8 +113,8 @@ public final class RecordedPlayerMenu {
                         + failure.getClass().getSimpleName());
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (viewer.isOnline()) {
-                        Messages.error(viewer, "studio.players.goto_failed",
-                                Messages.arg("name", target.name()));
+                        viewer.sendMessage(Component.translatable("replay-studio.player-menu.teleport-failed.error",
+                                Argument.string("name", target.name())));
                     }
                 });
             }
@@ -127,23 +126,25 @@ public final class RecordedPlayerMenu {
         Component name;
         if (player.location().isPresent()) {
             RecordedPlayer.Location location = player.location().get();
-            name = Component.text(player.name(), NamedTextColor.WHITE);
-            lore.add(line(viewer, "studio.players.world", NamedTextColor.GRAY,
-                    Messages.arg("value", location.world().asString())));
-            lore.add(line(viewer, "studio.players.position", NamedTextColor.GRAY,
-                    Messages.arg("value", String.format(java.util.Locale.ROOT, "%.0f, %.0f, %.0f",
-                            location.x(), location.y(), location.z()))));
-            lore.add(line(viewer, "studio.players.hint", NamedTextColor.GRAY));
+            name = line(viewer, "replay-studio.player-menu.player-present.item",
+                    Argument.string("name", player.name()));
+            lore.add(line(viewer, "replay-studio.player-menu.world.item",
+                    Argument.string("value", location.world().asString())));
+            lore.add(line(viewer, "replay-studio.player-menu.position.item",
+                    Argument.string("value", String.valueOf(String.format(java.util.Locale.ROOT, "%.0f, %.0f, %.0f",
+                            location.x(), location.y(), location.z())))));
+            lore.add(line(viewer, "replay-studio.player-menu.click-actions.item"));
         } else {
-            name = Component.text(player.name(), NamedTextColor.DARK_GRAY);
-            lore.add(line(viewer, "studio.subject.absent", NamedTextColor.DARK_GRAY));
+            name = line(viewer, "replay-studio.player-menu.player-absent.item",
+                    Argument.string("name", player.name()));
+            lore.add(line(viewer, "replay-studio.subject-menu.not-in-replay.item"));
         }
         return models.recordedPlayerItem(
-                player.id(), player.name(), name.decoration(TextDecoration.ITALIC, false), lore);
+                player.id(), player.name(), name, lore);
     }
 
-    private static Component line(Player viewer, String key, NamedTextColor color, ComponentLike... arguments) {
-        return Messages.render(viewer, Messages.text(key, arguments).color(color));
+    private static Component line(Player viewer, String key, ComponentLike... arguments) {
+        return GlobalTranslator.render(Component.translatable(key, arguments), viewer.locale());
     }
 
     /** Holder marking an inventory as this menu of one viewer. */

@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.studio.message;
+package dev.voldechse.replayframework.studio.command.argument;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
@@ -8,11 +8,16 @@ public final class InvalidArgument extends IllegalArgumentException {
 
     private final transient Component reason;
 
+    /**
+     * @param key translation key of the reason
+     * @param arguments arguments of the translation
+     */
     public InvalidArgument(String key, ComponentLike... arguments) {
         super(key);
-        this.reason = Messages.text(key, arguments);
+        this.reason = Component.translatable(key, arguments);
     }
 
+    /** @return the translated reason */
     public Component reason() {
         return reason;
     }

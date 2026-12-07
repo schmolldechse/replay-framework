@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.i18n;
 
+import dev.voldechse.replayframework.studio.message.StudioStyle;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -11,17 +12,14 @@ import java.util.Objects;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
 import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.Tag;
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.minimessage.translation.MiniMessageTranslationStore;
 import net.kyori.adventure.translation.GlobalTranslator;
 
 /**
  * The texts of Replay Studio: one MiniMessage bundle per language in
- * {@code lang/}, English being the fallback. Besides the standard tags, a
- * bundle may use {@code <hl>} to highlight and {@code <muted>} for asides.
+ * {@code lang/}, English being the fallback, styled with the tags of
+ * {@link StudioStyle}. Keys are
+ * {@code replay-studio.<area>.<subject>.<role>}.
  */
 public final class StudioTranslations implements AutoCloseable {
 
@@ -41,13 +39,8 @@ public final class StudioTranslations implements AutoCloseable {
      * @return the registration, to be closed when the plugin stops
      */
     public static StudioTranslations register() {
-        MiniMessage miniMessage = MiniMessage.builder()
-                .editTags(tags -> tags.resolver(TagResolver.resolver(
-                                "hl", Tag.styling(TextColor.color(0xBCB8F8))))
-                        .resolver(TagResolver.resolver("muted", Tag.styling(TextColor.color(0x98968F)))))
-                .build();
         MiniMessageTranslationStore store =
-                MiniMessageTranslationStore.create(Key.key("replaystudio", "translations"), miniMessage);
+                MiniMessageTranslationStore.create(Key.key("replaystudio", "translations"), StudioStyle.miniMessage());
         store.defaultLocale(Locale.ENGLISH);
         for (Locale language : LANGUAGES) {
             store.registerAll(language, bundle(language), false);

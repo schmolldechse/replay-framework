@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -279,13 +278,13 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         }
         return switch (status) {
             case PREPARING -> Optional.of(Title.title(
-                    Messages.text("studio.title.preparing"), Messages.text("studio.title.preparing.sub")));
+                    Component.translatable("replay-studio.playback.preparing.title"), Component.translatable("replay-studio.playback.preparing.subtitle")));
             case BUFFERING -> Optional.of(Title.title(
-                    Messages.text("studio.title.buffering"), Messages.text("studio.title.buffering.sub")));
+                    Component.translatable("replay-studio.playback.buffering.title"), Component.translatable("replay-studio.playback.buffering.subtitle")));
             case ENDED -> Optional.of(Title.title(
-                    Messages.text("studio.title.ended"), Messages.text("studio.title.ended.sub")));
+                    Component.translatable("replay-studio.playback.ended.title"), Component.translatable("replay-studio.playback.ended.subtitle")));
             case FAILED -> Optional.of(Title.title(
-                    Messages.text("studio.title.failed"), Messages.text("studio.title.failed.sub")));
+                    Component.translatable("replay-studio.playback.failed.title"), Component.translatable("replay-studio.playback.failed.subtitle")));
             case PLAYING, PAUSED, CLOSED -> Optional.empty();
         };
     }
@@ -311,7 +310,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         }
         PlaybackSessionId previous = readySessions.put(player.getUniqueId(), sessionId);
         if (!sessionId.equals(previous)) {
-            Messages.success(player, "studio.playback.ready");
+            player.sendMessage(Component.translatable("replay-studio.playback.ready.message"));
         }
     }
 

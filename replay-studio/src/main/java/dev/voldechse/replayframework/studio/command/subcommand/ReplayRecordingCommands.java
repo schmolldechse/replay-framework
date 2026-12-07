@@ -1,8 +1,11 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import dev.voldechse.replayframework.studio.message.InvalidArgument;
-import dev.voldechse.replayframework.studio.message.Messages;
+import dev.voldechse.replayframework.studio.command.argument.InvalidArgument;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
@@ -142,8 +145,6 @@ public final class ReplayRecordingCommands implements AutoCloseable {
 
     private int executeStart(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.RECORD_START_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         RecordingRequest request;
         try {
@@ -156,18 +157,17 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "studio.operation.recording_start",
+                "replay-studio.recording.start-failed.error",
                 runtime.framework().recordings().start(request),
                 session -> {
                     activeSessions.put(session.id(), session);
-                    Messages.success(sender, "studio.recording.started",
-                            Messages.arg("session", Messages.id(sender, session.id().value())),
-                            Messages.arg("id", Messages.id(sender, session.replayId().value())));
+                    sender.sendMessage(Component.translatable("replay-studio.recording.started.message",
+                            StudioArguments.id("session", sender, session.id().value()),
+                            StudioArguments.id("id", sender, session.replayId().value())));
                     if (sender instanceof org.bukkit.entity.Player) {
-                        sender.sendMessage(Messages.line(true, Messages.Kind.INFO, Messages.button(
-                                "studio.recording.stop",
-                                ClickEvent.runCommand("/replay record stop " + session.id().value()),
-                                Messages.text("studio.recording.stop.hover"))));
+                        sender.sendMessage(Component.translatable("replay-studio.common.prefix.message").append(Component.translatable("replay-studio.recording.stop.button")
+                                .clickEvent(ClickEvent.runCommand("/replay record stop " + session.id().value()))
+                                .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.recording.stop.hover")))));
                     }
                 });
         return 1;
@@ -175,8 +175,6 @@ public final class ReplayRecordingCommands implements AutoCloseable {
 
     private int executeStop(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.RECORD_STOP_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         RecordingSessionId sessionId;
         try {
@@ -187,32 +185,32 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         }
         RecordingSession session = runtime.framework().recordings().active(sessionId).orElse(null);
         if (session == null) {
-            throw ReplayCommand.syntax("studio.recording.inactive",
-                    Messages.arg("session", sessionId.value()));
+            throw ReplayCommand.syntax("replay-studio.recording.session-not-active.error",
+                    Argument.string("session", String.valueOf(sessionId.value())));
         }
 
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "studio.operation.recording_stop",
+                "replay-studio.recording.stop-failed.error",
                 session.stop(),
                 terminal -> {
                     activeSessions.remove(sessionId);
-                    Messages.success(sender, "studio.recording.stopped",
-                            Messages.arg("status", Messages.text(statusKey(terminal.status()))));
+                    sender.sendMessage(Component.translatable("replay-studio.recording.stopped.message",
+                            Argument.component("status", Component.translatable(statusKey(terminal.status())))));
                 });
         return 1;
     }
 
     private static String statusKey(RecordingStatus status) {
         return switch (status) {
-            case INITIALIZING -> "studio.recording.status.initializing";
-            case RECORDING -> "studio.recording.status.recording";
-            case FINALIZING -> "studio.recording.status.finalizing";
-            case AVAILABLE -> "studio.recording.status.available";
-            case FAILED -> "studio.recording.status.failed";
-            case DELETING -> "studio.recording.status.deleting";
+            case INITIALIZING -> "replay-studio.recording.status-initializing.message";
+            case RECORDING -> "replay-studio.recording.status-recording.message";
+            case FINALIZING -> "replay-studio.recording.status-finalizing.message";
+            case AVAILABLE -> "replay-studio.recording.status-available.message";
+            case FAILED -> "replay-studio.recording.status-failed.message";
+            case DELETING -> "replay-studio.recording.status-deleting.message";
         };
     }
 
@@ -228,7 +226,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         if (worldRaw != null) {
             World selectedWorld = Bukkit.getWorld(worldRaw);
             if (selectedWorld == null) {
-                throw new InvalidArgument("studio.error.world_missing", Messages.arg("world", worldRaw));
+                throw new InvalidArgument("replay-studio.recording.world-not-loaded.error", Argument.string("world", String.valueOf(worldRaw)));
             }
             world = selectedWorld.getKey();
             scope.addWorld(world);
@@ -245,7 +243,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         if (hasRegion) {
             if (world == null || minX == null || minY == null || minZ == null
                     || maxX == null || maxY == null || maxZ == null) {
-                throw new InvalidArgument("studio.error.region_incomplete");
+                throw new InvalidArgument("replay-studio.recording.region-incomplete.error");
             }
             CuboidRegion region = ReplayArguments.parseRegion(
                     world, minX, minY, minZ, maxX, maxY, maxZ);

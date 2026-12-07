@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
-import dev.voldechse.replayframework.studio.message.Messages;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,7 +55,7 @@ class ReplayEditCommandsTest {
 
     @Test
     void theNoticeOfAProposalDoesNotRevealACode() {
-        Component notice = ReplayEditCommands.proposed(REPLAY, true);
+        Component notice = ReplayEditCommands.proposed(REPLAY);
 
         assertTrue(clicks(notice).isEmpty(), "nothing to confirm from the notice");
         assertFalse(plain(notice).contains(PROPOSAL.code()));
@@ -93,7 +93,7 @@ class ReplayEditCommandsTest {
     }
 
     private static List<ClickEvent> clicks(Component component) {
-        return clicksIn(Messages.english(component));
+        return clicksIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
     }
 
     private static List<ClickEvent> clicksIn(Component component) {
@@ -106,7 +106,7 @@ class ReplayEditCommandsTest {
     }
 
     private static List<String> hovers(Component component) {
-        return hoversIn(Messages.english(component));
+        return hoversIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
     }
 
     private static List<String> hoversIn(Component component) {
@@ -120,7 +120,7 @@ class ReplayEditCommandsTest {
     }
 
     private static String plain(Component component) {
-        return plainIn(Messages.english(component));
+        return plainIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
     }
 
     private static String plainIn(Component component) {

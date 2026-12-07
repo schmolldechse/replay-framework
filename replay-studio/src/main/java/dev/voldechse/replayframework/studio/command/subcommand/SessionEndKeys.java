@@ -10,12 +10,12 @@ final class SessionEndKeys {
 
     static String of(RemoteSessionEnd end) {
         return switch (end.reason()) {
-            case STOPPED -> "studio.session.end.stopped";
-            case NO_BROWSER -> "studio.session.end.no_browser";
-            case BROWSERS_GONE -> "studio.session.end.browsers_gone";
-            case IDLE -> "studio.session.end.idle";
-            case RELAY_LOST -> "studio.session.end.relay_lost";
-            case SHUTDOWN -> "studio.session.end.shutdown";
+            case STOPPED -> "replay-studio.common.session-end-stopped.message";
+            case NO_BROWSER -> "replay-studio.common.session-end-no-browser.message";
+            case BROWSERS_GONE -> "replay-studio.common.session-end-browser-disconnected.message";
+            case IDLE -> "replay-studio.common.session-end-idle.message";
+            case RELAY_LOST -> "replay-studio.common.session-end-relay-lost.message";
+            case SHUTDOWN -> "replay-studio.common.session-end-server-shutdown.message";
         };
     }
 }

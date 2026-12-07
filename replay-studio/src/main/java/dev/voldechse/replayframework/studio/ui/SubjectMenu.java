@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.studio.ui;
 
+import net.kyori.adventure.translation.GlobalTranslator;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.ComponentLike;
-import dev.voldechse.replayframework.studio.message.Messages;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
@@ -19,7 +20,6 @@ import java.util.UUID;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -125,7 +125,7 @@ public final class SubjectMenu implements AutoCloseable {
     }
 
     private void show(Player viewer, MenuHolder holder, Component title) {
-        holder.inventory = Bukkit.createInventory(holder, SIZE, Messages.render(viewer, title));
+        holder.inventory = Bukkit.createInventory(holder, SIZE, GlobalTranslator.render(title, viewer.locale()));
         viewer.openInventory(holder.inventory);
         refresh(holder);
         holder.refresh = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -223,40 +223,40 @@ public final class SubjectMenu implements AutoCloseable {
             Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         List<Component> lore = new ArrayList<>();
         if (entity.isEmpty() && state.isEmpty()) {
-            lore.add(line(viewer, "studio.subject.absent", NamedTextColor.DARK_GRAY));
+            lore.add(line(viewer, "replay-studio.subject-menu.not-in-replay.item"));
         }
         entity.ifPresent(seen -> {
-            lore.add(line(viewer, "studio.subject.type", NamedTextColor.GRAY,
-                    Messages.arg("value", typeName("entity", seen.type()))));
+            lore.add(line(viewer, "replay-studio.subject-menu.type.item",
+                    Argument.component("value", typeName("entity", seen.type()))));
             if (seen.health().isPresent()) {
                 String max = seen.maxHealth().isPresent()
                         ? " / " + format(seen.maxHealth().getAsDouble())
                         : "";
-                lore.add(line(viewer, "studio.subject.health", NamedTextColor.GRAY,
-                        Messages.arg("value", format(seen.health().getAsDouble()) + max)));
+                lore.add(line(viewer, "replay-studio.subject-menu.health.item",
+                        Argument.string("value", String.valueOf(format(seen.health().getAsDouble()) + max))));
             }
             for (PotionEffect effect : seen.effects()) {
-                lore.add(line(viewer, "studio.subject.effect", NamedTextColor.GRAY,
-                        Messages.arg("effect", Component.translatable(effect.getType().translationKey())),
-                        Messages.arg("level", effect.getAmplifier() + 1),
-                        Messages.arg("seconds", effect.getDuration() / 20)));
+                lore.add(line(viewer, "replay-studio.subject-menu.effect.item",
+                        Argument.component("effect", Component.translatable(effect.getType().translationKey())),
+                        Argument.string("level", String.valueOf(effect.getAmplifier() + 1)),
+                        Argument.string("seconds", String.valueOf(effect.getDuration() / 20))));
             }
         });
         state.ifPresent(known -> {
             known.vitals().ifPresent(vitals -> {
-                lore.add(line(viewer, "studio.subject.health", NamedTextColor.GRAY,
-                        Messages.arg("value", format(vitals.health()))));
-                lore.add(line(viewer, "studio.subject.food", NamedTextColor.GRAY,
-                        Messages.arg("value", vitals.food()),
-                        Messages.arg("saturation", format(vitals.saturation()))));
+                lore.add(line(viewer, "replay-studio.subject-menu.health.item",
+                        Argument.string("value", String.valueOf(format(vitals.health())))));
+                lore.add(line(viewer, "replay-studio.subject-menu.food.item",
+                        Argument.string("value", String.valueOf(vitals.food())),
+                        Argument.string("saturation", String.valueOf(format(vitals.saturation())))));
             });
-            known.experience().ifPresent(xp -> lore.add(line(viewer, "studio.subject.level", NamedTextColor.GRAY,
-                    Messages.arg("value", xp.level()),
-                    Messages.arg("progress", Math.round(xp.progress() * 100)))));
+            known.experience().ifPresent(xp -> lore.add(line(viewer, "replay-studio.subject-menu.level.item",
+                    Argument.string("value", String.valueOf(xp.level())),
+                    Argument.string("progress", String.valueOf(Math.round(xp.progress() * 100))))));
         });
         ItemStack item = new ItemStack(Material.BOOK);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(line(viewer, "studio.subject.details", NamedTextColor.WHITE));
+        meta.displayName(line(viewer, "replay-studio.subject-menu.details.item"));
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;
@@ -265,7 +265,7 @@ public final class SubjectMenu implements AutoCloseable {
     private static ItemStack marker(Player viewer) {
         ItemStack item = new ItemStack(Material.LIME_STAINED_GLASS_PANE);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(line(viewer, "studio.subject.selected", NamedTextColor.WHITE));
+        meta.displayName(line(viewer, "replay-studio.subject-menu.selected-slot.item"));
         item.setItemMeta(meta);
         return item;
     }
@@ -306,8 +306,8 @@ public final class SubjectMenu implements AutoCloseable {
         return String.format(Locale.ROOT, "%.1f", value);
     }
 
-    private static Component line(Player viewer, String key, NamedTextColor color, ComponentLike... arguments) {
-        return Messages.render(viewer, Messages.text(key, arguments).color(color));
+    private static Component line(Player viewer, String key, ComponentLike... arguments) {
+        return GlobalTranslator.render(Component.translatable(key, arguments), viewer.locale());
     }
 
     /** A container block of the replay. */

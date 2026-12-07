@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
-import dev.voldechse.replayframework.studio.message.Messages;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,7 +62,7 @@ class ReplayInspectCommandsTest {
     }
 
     private static List<ClickEvent> clicks(Component component) {
-        return clicksIn(Messages.english(component));
+        return clicksIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
     }
 
     private static List<ClickEvent> clicksIn(Component component) {
@@ -75,7 +75,7 @@ class ReplayInspectCommandsTest {
     }
 
     private static String plain(Component component) {
-        return plainIn(Messages.english(component));
+        return plainIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
     }
 
     private static String plainIn(Component component) {

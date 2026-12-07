@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.studio.command;
 
-import dev.voldechse.replayframework.studio.message.Messages;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
@@ -135,9 +135,8 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
         Throwable cause = ReplayCommand.unwrap(failure);
         if ((cause instanceof IllegalStateException || cause instanceof IllegalArgumentException)
                 && cause.getMessage() != null) {
-            tell(sender, List.of(Messages.line(sender, Messages.Kind.ERROR, "studio.error.refused",
-                    Messages.arg("operation", Messages.text(operation)),
-                    Messages.arg("reason", cause.getMessage()))));
+            tell(sender, List.of(Component.translatable("replay-studio.common.request-refused.error",
+                    Argument.string("reason", cause.getMessage()))));
         } else {
             ReplayCommand.reportFailure(plugin, sender, operation, failure);
         }
