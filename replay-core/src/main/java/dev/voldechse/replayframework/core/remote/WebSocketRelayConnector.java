@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.core.remote;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.format.ParseOptions;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -37,6 +39,9 @@ public final class WebSocketRelayConnector implements RelayConnector {
     private static final int CLIENT_PREFIX_BYTES = 4;
     private static final int MAX_FRAME_BYTES = CLIENT_PREFIX_BYTES + 64 * 1024;
     private static final int MAX_CONTROL_CHARS = 4 * 1024;
+    /** Control messages are flat objects. */
+    private static final JsonFormat JSON = JsonFormat.standard()
+            .withOptions(ParseOptions.DEFAULT.withMaxDepth(4).withMaxLength(MAX_CONTROL_CHARS));
 
     private final URI address;
     private final String token;
@@ -155,7 +160,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
                 String message = text.toString();
                 text.setLength(0);
                 try {
-                    control(JsonParser.parseString(message).getAsJsonObject());
+                    control((Document) JSON.read(message));
                 } catch (RuntimeException exception) {
                     fail("the relay sent an unknown message");
                     return null;
@@ -216,16 +221,20 @@ public final class WebSocketRelayConnector implements RelayConnector {
             fail("the connection to the relay broke");
         }
 
-        private void control(JsonObject message) {
-            switch (message.get("type").getAsString()) {
+        private void control(Document message) {
+            switch (Requests.text(message.node("type").orElseThrow())) {
                 case "session" -> {
-                    session = message.get("id").getAsString();
+                    session = Requests.text(message.node("id").orElseThrow());
                     named.complete(this);
                 }
-                case "joined" -> events.joined(message.get("client").getAsInt());
-                case "left" -> events.left(message.get("client").getAsInt());
+                case "joined" -> events.joined(client(message));
+                case "left" -> events.left(client(message));
                 default -> throw new IllegalStateException("unknown control message");
             }
+        }
+
+        private static int client(Document message) {
+            return Requests.number(message.node("client").orElseThrow()).intValueExact();
         }
 
         @Override
@@ -244,10 +253,9 @@ public final class WebSocketRelayConnector implements RelayConnector {
 
         @Override
         public void disconnect(int browser) {
-            JsonObject message = new JsonObject();
-            message.addProperty("type", "disconnect");
-            message.addProperty("client", browser);
-            enqueue(target -> target.sendText(message.toString(), true));
+            String message = JSON.write(
+                    Document.builder().put("type", "disconnect").put("client", browser).build(), Style.COMPACT);
+            enqueue(target -> target.sendText(message, true));
         }
 
         private synchronized void enqueue(Function<WebSocket, CompletableFuture<WebSocket>> message) {

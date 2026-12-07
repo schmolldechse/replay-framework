@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.inspect.remote;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.ArrayNode;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.diagnostics.inspect.InspectionOverview;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
@@ -11,11 +11,13 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketSummary;
+import dev.voldechse.replayframework.core.remote.Requests;
 import dev.voldechse.replayframework.core.remote.SessionProtocol;
 import java.io.IOException;
-import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -53,17 +55,17 @@ final class InspectorProtocol implements SessionProtocol {
     }
 
     @Override
-    public Query read(String type, JsonObject request) throws IOException {
+    public Query read(String type, Document request) throws IOException {
         return switch (type) {
             case "overview" -> () -> CompletableFuture.completedFuture(
                     Reply.of("overview", "overview", overview(inspection.overview())));
             case "packets" -> {
-                PacketQuery query = query(request.getAsJsonObject("query"));
+                PacketQuery query = query(Requests.object(request, "query"));
                 yield () -> inspection.packets(query)
                         .thenApply(page -> Reply.of("packets", "page", page(page)));
             }
             case "packet" -> {
-                PacketRef ref = ref(request.getAsJsonObject("ref"));
+                PacketRef ref = ref(Requests.object(request, "ref"));
                 yield () -> inspection.packet(ref)
                         .thenApply(detail -> new Reply(
                                 "packet", "packet", detail(detail), packetsOpened::incrementAndGet));
@@ -82,115 +84,102 @@ final class InspectorProtocol implements SessionProtocol {
         inspection.close();
     }
 
-    private static JsonObject overview(InspectionOverview overview) {
-        JsonObject value = new JsonObject();
-        value.addProperty("replayId", overview.replayId().value().toString());
-        value.addProperty("durationNanos", overview.durationNanos());
-        JsonArray tracks = new JsonArray();
+    private static Document overview(InspectionOverview overview) {
+        Document.Builder value = Document.builder()
+                .put("replayId", overview.replayId().value().toString())
+                .put("durationNanos", overview.durationNanos());
+        List<Node> tracks = new ArrayList<>();
         for (InspectionOverview.InspectedTrack track : overview.tracks()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("id", track.id());
-            entry.addProperty("kind", track.kind());
-            track.world().ifPresent(world -> entry.addProperty("world", world));
-            entry.addProperty("label", track.label());
-            entry.addProperty("segments", track.segments());
-            tracks.add(entry);
+            Document.Builder entry = Document.builder()
+                    .put("id", track.id())
+                    .put("kind", Requests.string(track.kind()));
+            track.world().ifPresent(world -> entry.put("world", world));
+            tracks.add(entry
+                    .put("label", Requests.string(track.label()))
+                    .put("segments", track.segments())
+                    .build());
         }
-        value.add("tracks", tracks);
-        JsonArray types = new JsonArray();
+        value.put("tracks", ArrayNode.of(tracks));
+        List<Node> types = new ArrayList<>();
         for (InspectionOverview.PacketType type : overview.packetTypes()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("id", type.id());
-            entry.addProperty("name", type.name());
-            types.add(entry);
+            types.add(Document.builder().put("id", type.id()).put("name", Requests.string(type.name())).build());
         }
-        value.add("packetTypes", types);
-        overview.decodingUnavailable().ifPresent(reason -> value.addProperty("decodingUnavailable", reason));
-        return value;
+        value.put("packetTypes", ArrayNode.of(types));
+        overview.decodingUnavailable().ifPresent(reason -> value.put("decodingUnavailable", reason));
+        return value.build();
     }
 
-    private static JsonObject page(PacketPage page) {
-        JsonObject value = new JsonObject();
-        JsonArray packets = new JsonArray();
-        page.packets().forEach(packet -> packets.add(summary(packet)));
-        value.add("packets", packets);
-        page.next().ifPresent(next -> value.add("next", position(next)));
-        return value;
+    private static Document page(PacketPage page) {
+        Document.Builder value = Document.builder()
+                .put("packets", ArrayNode.of(page.packets().stream().map(InspectorProtocol::summary).toList()));
+        page.next().ifPresent(next -> value.put("next", position(next)));
+        return value.build();
     }
 
-    private static JsonObject detail(PacketDetail detail) {
-        JsonObject value = new JsonObject();
-        value.add("summary", summary(detail.summary()));
-        detail.world().ifPresent(world -> value.addProperty("world", world));
-        value.addProperty("payload", Base64.getEncoder().encodeToString(detail.payload()));
-        value.addProperty("payloadTruncated", detail.payloadTruncated());
-        detail.fields().ifPresent(fields -> value.add("fields", field(fields)));
-        detail.undecoded().ifPresent(reason -> value.addProperty("undecoded", reason));
-        return value;
+    private static Document detail(PacketDetail detail) {
+        Document.Builder value = Document.builder().put("summary", summary(detail.summary()));
+        detail.world().ifPresent(world -> value.put("world", world));
+        value.put("payload", Base64.getEncoder().encodeToString(detail.payload()));
+        value.put("payloadTruncated", detail.payloadTruncated());
+        detail.fields().ifPresent(fields -> value.put("fields", field(fields)));
+        detail.undecoded().ifPresent(reason -> value.put("undecoded", reason));
+        return value.build();
     }
 
-    private static JsonObject summary(PacketSummary packet) {
-        JsonObject object = new JsonObject();
-        object.add("ref", position(packet.ref()));
-        object.addProperty("elapsedNanos", packet.elapsedNanos());
-        object.addProperty("serverTick", packet.serverTick());
-        object.addProperty("sequence", packet.sequence());
-        object.addProperty("packetId", packet.packetId());
-        object.addProperty("name", packet.name());
-        packet.disposition().ifPresent(disposition -> object.addProperty("disposition", disposition));
-        object.addProperty("payloadBytes", packet.payloadBytes());
-        return object;
+    private static Document summary(PacketSummary packet) {
+        Document.Builder object = Document.builder()
+                .put("ref", position(packet.ref()))
+                .put("elapsedNanos", packet.elapsedNanos())
+                .put("serverTick", packet.serverTick())
+                .put("sequence", packet.sequence())
+                .put("packetId", packet.packetId())
+                .put("name", Requests.string(packet.name()));
+        packet.disposition().ifPresent(disposition -> object.put("disposition", disposition));
+        return object.put("payloadBytes", packet.payloadBytes()).build();
     }
 
-    private static JsonObject position(PacketRef ref) {
-        JsonObject object = new JsonObject();
-        object.addProperty("track", ref.track());
-        object.addProperty("segment", ref.segment());
-        object.addProperty("frame", ref.frame());
-        return object;
+    private static Document position(PacketRef ref) {
+        return Document.builder()
+                .put("track", ref.track())
+                .put("segment", ref.segment())
+                .put("frame", ref.frame())
+                .build();
     }
 
-    private static JsonObject field(PacketField field) {
-        JsonObject object = new JsonObject();
-        object.addProperty("name", field.name());
-        object.addProperty("type", field.type());
-        field.value().ifPresent(value -> object.addProperty("value", value));
-        JsonArray children = new JsonArray();
-        field.children().forEach(child -> children.add(field(child)));
-        object.add("children", children);
-        object.addProperty("truncated", field.truncated());
-        return object;
+    private static Document field(PacketField field) {
+        Document.Builder object = Document.builder()
+                .put("name", Requests.string(field.name()))
+                .put("type", Requests.string(field.type()));
+        field.value().ifPresent(value -> object.put("value", value));
+        return object
+                .put("children", ArrayNode.of(field.children().stream().map(InspectorProtocol::field).toList()))
+                .put("truncated", field.truncated())
+                .build();
     }
 
-    private static PacketQuery query(JsonObject object) {
+    private static PacketQuery query(Document object) {
         Set<Integer> ids = new HashSet<>();
-        if (object.has("packetIds")) {
-            for (JsonElement id : object.getAsJsonArray("packetIds")) {
-                ids.add(new BigDecimal(id.getAsString()).intValueExact());
+        if (object.contains("packetIds")) {
+            for (Node id : Requests.array(object, "packetIds")) {
+                ids.add(Requests.number(id).intValueExact());
             }
         }
         return new PacketQuery(
                 number(object, "track"),
-                object.has("fromNanos") ? whole(object, "fromNanos") : 0L,
-                object.has("toNanos") ? whole(object, "toNanos") : Long.MAX_VALUE,
+                object.contains("fromNanos") ? Requests.whole(object, "fromNanos") : 0L,
+                object.contains("toNanos") ? Requests.whole(object, "toNanos") : Long.MAX_VALUE,
                 ids,
-                object.has("resumeAt") ? Optional.of(ref(object.getAsJsonObject("resumeAt"))) : Optional.empty(),
-                object.has("limit") ? number(object, "limit") : DEFAULT_LIMIT);
+                object.contains("resumeAt")
+                        ? Optional.of(ref(Requests.object(object, "resumeAt")))
+                        : Optional.empty(),
+                object.contains("limit") ? number(object, "limit") : DEFAULT_LIMIT);
     }
 
-    private static PacketRef ref(JsonObject object) {
+    private static PacketRef ref(Document object) {
         return new PacketRef(number(object, "track"), number(object, "segment"), number(object, "frame"));
     }
 
-    private static int number(JsonObject object, String key) {
-        return Math.toIntExact(whole(object, key));
-    }
-
-    private static long whole(JsonObject object, String key) {
-        long value = new BigDecimal(object.get(key).getAsString()).longValueExact();
-        if (value < 0) {
-            throw new IllegalArgumentException(key + " must not be negative");
-        }
-        return value;
+    private static int number(Document object, String key) {
+        return Math.toIntExact(Requests.whole(object, key));
     }
 }
