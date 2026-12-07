@@ -5,12 +5,10 @@ import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -23,35 +21,28 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayInfoCommand {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
 
     public ReplayInfoCommand(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
+            ReplayIdArgument replays) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("info")
                 .requires(ReplayCommand.permission(ReplayCommand.INFO_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::execute));
     }
 
     private int execute(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId;
-        try {
-            replayId = ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(context, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure);
-        }
+        ReplayId replayId = context.getArgument("replay", ReplayId.class);
         CommandSender sender = context.getSource().getSender();
         ReplayCommand.complete(
                 plugin,

@@ -1,15 +1,15 @@
 package dev.voldechse.replayframework.studio.command;
 
+import dev.voldechse.replayframework.studio.command.argument.MetadataKeyArgument;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.ComponentLike;
 import io.papermc.paper.command.brigadier.MessageComponentSerializer;
-import dev.voldechse.replayframework.studio.command.argument.InvalidArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.voldechse.replayframework.api.ReplayFramework;
-import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDeleteCommand;
@@ -23,13 +23,11 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayRecordingCo
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportCommands;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
@@ -107,20 +105,18 @@ public final class ReplayCommand implements AutoCloseable {
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
         Objects.requireNonNull(browserSupplier, "browserSupplier");
         this.recordingCommands = new ReplayRecordingCommands(plugin, contextSupplier);
-        ReplaySuggestions suggestions = new ReplaySuggestions(
-                contextSupplier,
-                recordingCommands::activeSessions);
-        recordingCommands.suggestions(suggestions);
+        ReplayIdArgument replays = new ReplayIdArgument(contextSupplier);
         this.listCommand = new ReplayListCommand(plugin, contextSupplier, browserSupplier);
-        this.infoCommand = new ReplayInfoCommand(plugin, contextSupplier, suggestions);
+        this.infoCommand = new ReplayInfoCommand(plugin, contextSupplier, replays);
         this.playbackCommands = new ReplayPlaybackCommands(
-                plugin, contextSupplier, suggestions, browserSupplier);
-        this.metadataCommands = new ReplayMetadataCommands(plugin, contextSupplier, suggestions);
-        this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, suggestions);
+                plugin, contextSupplier, replays, browserSupplier);
+        this.metadataCommands = new ReplayMetadataCommands(
+                plugin, contextSupplier, replays, new MetadataKeyArgument(contextSupplier));
+        this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, replays);
         DiagnosticsAuditLog audit = new DiagnosticsAuditLog(plugin);
-        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, suggestions, audit);
-        this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, suggestions, audit);
-        this.editCommands = new ReplayEditCommands(plugin, contextSupplier, suggestions, audit);
+        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, replays, audit);
+        this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, replays, audit);
+        this.editCommands = new ReplayEditCommands(plugin, contextSupplier, replays, audit);
         this.debugCommand = new ReplayDebugCommand(plugin, contextSupplier, reportCommands);
     }
 
@@ -171,15 +167,6 @@ public final class ReplayCommand implements AutoCloseable {
         return context;
     }
 
-    /** Reads a replay argument. */
-    public static ReplayId replayId(String value) throws CommandSyntaxException {
-        try {
-            return new ReplayId(UUID.fromString(value));
-        } catch (IllegalArgumentException failure) {
-            throw syntax("replay-studio.common.replay-id-invalid.error");
-        }
-    }
-
     /** Resolves a player sender without accepting console or command blocks. */
     public static Player requirePlayer(CommandSourceStack source) throws CommandSyntaxException {
         CommandSender sender = source.getSender();
@@ -194,18 +181,8 @@ public final class ReplayCommand implements AutoCloseable {
 
     /** Creates a Brigadier syntax failure with a translated message. */
     public static CommandSyntaxException syntax(String key, ComponentLike... arguments) {
-        return failure(Component.translatable(key, arguments));
-    }
-
-    /** The syntax failure for a rejected argument. */
-    public static CommandSyntaxException syntax(IllegalArgumentException rejected) {
-        return rejected instanceof InvalidArgument invalid
-                ? failure(invalid.reason())
-                : syntax("replay-studio.common.input-invalid.error", Argument.string("reason", rejected.getMessage()));
-    }
-
-    private static CommandSyntaxException failure(Component message) {
-        return new SimpleCommandExceptionType(MessageComponentSerializer.message().serialize(message)).create();
+        return new SimpleCommandExceptionType(MessageComponentSerializer.message()
+                .serialize(Component.translatable(key, arguments))).create();
     }
 
     /** Completes an asynchronous service operation and returns its result to the Paper thread. */

@@ -15,7 +15,7 @@ import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -53,18 +53,18 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final DiagnosticsAuditLog audit;
     private final SenderSessions<MetadataEditorSession> sessions;
 
     public ReplayEditCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions,
+            ReplayIdArgument replays,
             DiagnosticsAuditLog audit) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.sessions = new SenderSessions<>(plugin, audit, new EditorVoice());
     }
@@ -77,8 +77,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
                 .then(withCode("apply", this::review))
                 .then(withCode("confirm", this::confirm))
                 .then(withCode("discard", this::discard))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::start));
     }
 
@@ -105,7 +104,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
         if (!editors.available()) {
             throw ReplayCommand.syntax("replay-studio.editor.not-configured.error");
         }
-        ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         MetadataEditorListener listener = new MetadataEditorListener() {
             @Override

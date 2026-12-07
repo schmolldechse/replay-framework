@@ -1,12 +1,17 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import java.util.LinkedHashSet;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
+import io.papermc.paper.command.brigadier.argument.resolvers.PlayerProfileListResolver;
+import io.papermc.paper.command.brigadier.argument.resolvers.BlockPositionResolver;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
+import dev.voldechse.replayframework.studio.command.argument.RecordingSessionArgument;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.voldechse.replayframework.studio.message.StudioArguments;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import dev.voldechse.replayframework.studio.command.argument.InvalidArgument;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -20,8 +25,6 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +35,6 @@ import java.util.function.Supplier;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.key.Key;
-import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -43,7 +45,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
     private final Map<RecordingSessionId, RecordingSession> activeSessions = new ConcurrentHashMap<>();
-    private volatile ReplaySuggestions suggestions;
+    private final RecordingSessionArgument sessions = new RecordingSessionArgument(this::activeSessions);
 
     public ReplayRecordingCommands(
             JavaPlugin plugin,
@@ -52,21 +54,12 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
     }
 
-    public void suggestions(ReplaySuggestions suggestions) {
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
-    }
-
     public LiteralArgumentBuilder<CommandSourceStack> build() {
-        ReplaySuggestions currentSuggestions = suggestions;
-        if (currentSuggestions == null) {
-            throw new IllegalStateException("Recording command suggestions are not initialized");
-        }
         return Commands.literal("record")
                 .then(buildStart())
                 .then(Commands.literal("stop")
                         .requires(ReplayCommand.permission(ReplayCommand.RECORD_STOP_PERMISSION))
-                        .then(Commands.argument("session", StringArgumentType.word())
-                                .suggests(currentSuggestions.recordingSessions())
+                        .then(Commands.argument("session", sessions)
                                 .executes(this::executeStop)));
     }
 
@@ -102,9 +95,8 @@ public final class ReplayRecordingCommands implements AutoCloseable {
 
     private void addWorldBranch(ArgumentBuilder<CommandSourceStack, ?> parent) {
         LiteralArgumentBuilder<CommandSourceStack> world = Commands.literal("world");
-        RequiredArgumentBuilder<CommandSourceStack, String> worldName =
-                Commands.argument("world", StringArgumentType.string())
-                        .suggests(suggestions.worlds());
+        RequiredArgumentBuilder<CommandSourceStack, World> worldName =
+                Commands.argument("world", ArgumentTypes.world());
         worldName.executes(this::executeStart);
         addParticipantBranch(worldName);
         worldName.then(buildRegionBranch());
@@ -113,44 +105,29 @@ public final class ReplayRecordingCommands implements AutoCloseable {
     }
 
     private ArgumentBuilder<CommandSourceStack, ?> buildRegionBranch() {
-        LiteralArgumentBuilder<CommandSourceStack> region = Commands.literal("region");
-        RequiredArgumentBuilder<CommandSourceStack, Integer> minX =
-                Commands.argument("minX", IntegerArgumentType.integer());
-        RequiredArgumentBuilder<CommandSourceStack, Integer> minY =
-                Commands.argument("minY", IntegerArgumentType.integer());
-        RequiredArgumentBuilder<CommandSourceStack, Integer> minZ =
-                Commands.argument("minZ", IntegerArgumentType.integer());
-        RequiredArgumentBuilder<CommandSourceStack, Integer> maxX =
-                Commands.argument("maxX", IntegerArgumentType.integer());
-        RequiredArgumentBuilder<CommandSourceStack, Integer> maxY =
-                Commands.argument("maxY", IntegerArgumentType.integer());
-        RequiredArgumentBuilder<CommandSourceStack, Integer> maxZ =
-                Commands.argument("maxZ", IntegerArgumentType.integer());
-        maxZ.executes(this::executeStart);
-        addParticipantBranch(maxZ);
-        maxY.then(maxZ);
-        maxX.then(maxY);
-        minZ.then(maxX);
-        minY.then(minZ);
-        minX.then(minY);
-        region.then(minX);
-        return region;
+        RequiredArgumentBuilder<CommandSourceStack, BlockPositionResolver> to =
+                Commands.argument("to", ArgumentTypes.blockPosition());
+        to.executes(this::executeStart);
+        addParticipantBranch(to);
+        return Commands.literal("region")
+                .then(Commands.argument("from", ArgumentTypes.blockPosition()).then(to));
     }
 
     private void addParticipantBranch(ArgumentBuilder<CommandSourceStack, ?> parent) {
         parent.then(Commands.literal("participants")
-                .then(Commands.argument("participants", StringArgumentType.word())
+                .then(Commands.argument("participants", ArgumentTypes.playerProfiles())
                         .executes(this::executeStart)));
     }
 
     private int executeStart(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+            throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         RecordingRequest request;
         try {
             request = buildRequest(command, runtime.framework().defaults());
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure);
+        } catch (IllegalArgumentException rejected) {
+            throw ReplayCommand.syntax("replay-studio.common.input-invalid.error",
+                    Argument.string("reason", rejected.getMessage()));
         }
 
         CommandSender sender = command.getSource().getSender();
@@ -174,16 +151,10 @@ public final class ReplayRecordingCommands implements AutoCloseable {
     }
 
     private int executeStop(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+            throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        RecordingSessionId sessionId;
-        try {
-            sessionId = ReplayArguments.parseRecordingSessionId(
-                    StringArgumentType.getString(command, "session"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure);
-        }
-        RecordingSession session = runtime.framework().recordings().active(sessionId).orElse(null);
+        RecordingSessionId sessionId = command.getArgument("session", RecordingSessionId.class);
+                RecordingSession session = runtime.framework().recordings().active(sessionId).orElse(null);
         if (session == null) {
             throw ReplayCommand.syntax("replay-studio.recording.session-not-active.error",
                     Argument.string("session", String.valueOf(sessionId.value())));
@@ -216,44 +187,26 @@ public final class ReplayRecordingCommands implements AutoCloseable {
 
     private RecordingRequest buildRequest(
             CommandContext<CommandSourceStack> command,
-            dev.voldechse.replayframework.api.ReplayDefaults defaults) {
+            dev.voldechse.replayframework.api.ReplayDefaults defaults) throws CommandSyntaxException {
         String title = StringArgumentType.getString(command, "title");
         String description = StringArgumentType.getString(command, "description");
         RecordingScope.Builder scope = RecordingScope.builder();
 
-        String worldRaw = optionalString(command, "world");
-        Key world = null;
-        if (worldRaw != null) {
-            World selectedWorld = Bukkit.getWorld(worldRaw);
-            if (selectedWorld == null) {
-                throw new InvalidArgument("replay-studio.recording.world-not-loaded.error", Argument.string("world", String.valueOf(worldRaw)));
-            }
-            world = selectedWorld.getKey();
-            scope.addWorld(world);
+        World world = optional(command, "world", World.class);
+        if (world != null) {
+            scope.addWorld(world.getKey());
+        }
+        BlockPositionResolver from = optional(command, "from", BlockPositionResolver.class);
+        if (from != null) {
+            BlockPositionResolver to = command.getArgument("to", BlockPositionResolver.class);
+            scope.addRegion(region(world.getKey(), from.resolve(command.getSource()), to.resolve(command.getSource())));
         }
 
-        Integer minX = optionalInteger(command, "minX");
-        Integer minY = optionalInteger(command, "minY");
-        Integer minZ = optionalInteger(command, "minZ");
-        Integer maxX = optionalInteger(command, "maxX");
-        Integer maxY = optionalInteger(command, "maxY");
-        Integer maxZ = optionalInteger(command, "maxZ");
-        boolean hasRegion = minX != null || minY != null || minZ != null
-                || maxX != null || maxY != null || maxZ != null;
-        if (hasRegion) {
-            if (world == null || minX == null || minY == null || minZ == null
-                    || maxX == null || maxY == null || maxZ == null) {
-                throw new InvalidArgument("replay-studio.recording.region-incomplete.error");
-            }
-            CuboidRegion region = ReplayArguments.parseRegion(
-                    world, minX, minY, minZ, maxX, maxY, maxZ);
-            scope.addRegion(region);
+        Set<UUID> participants = new LinkedHashSet<>();
+        PlayerProfileListResolver profiles = optional(command, "participants", PlayerProfileListResolver.class);
+        if (profiles != null) {
+            profiles.resolve(command.getSource()).forEach(profile -> participants.add(profile.getId()));
         }
-
-        String participantsRaw = optionalString(command, "participants");
-        Set<UUID> participants = participantsRaw == null
-                ? Set.of()
-                : ReplayArguments.parseParticipantList(participantsRaw);
         return RecordingRequest.builder()
                 .title(title)
                 .description(description)
@@ -265,22 +218,21 @@ public final class ReplayRecordingCommands implements AutoCloseable {
                 .build();
     }
 
-    private static String optionalString(
-            CommandContext<CommandSourceStack> command,
-            String name) {
+    private static CuboidRegion region(Key world, io.papermc.paper.math.BlockPosition from,
+            io.papermc.paper.math.BlockPosition to) throws CommandSyntaxException {
         try {
-            return StringArgumentType.getString(command, name);
-        } catch (IllegalArgumentException ignored) {
-            return null;
+            return new CuboidRegion(world,
+                    new BlockPosition(from.blockX(), from.blockY(), from.blockZ()),
+                    new BlockPosition(to.blockX(), to.blockY(), to.blockZ()));
+        } catch (IllegalArgumentException reversed) {
+            throw ReplayCommand.syntax("replay-studio.recording.region-bounds-reversed.error");
         }
     }
 
-    private static Integer optionalInteger(
-            CommandContext<CommandSourceStack> command,
-            String name) {
+    private static <T> T optional(CommandContext<CommandSourceStack> command, String name, Class<T> type) {
         try {
-            return IntegerArgumentType.getInteger(command, name);
-        } catch (IllegalArgumentException ignored) {
+            return command.getArgument(name, type);
+        } catch (IllegalArgumentException absent) {
             return null;
         }
     }

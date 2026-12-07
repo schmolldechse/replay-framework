@@ -11,8 +11,7 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.security.SecureRandom;
 import java.util.Map;
 import java.util.Objects;
@@ -33,24 +32,23 @@ public final class ReplayDeleteCommand implements AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final SecureRandom random = new SecureRandom();
     private final Map<SenderKey, PendingDelete> pending = new ConcurrentHashMap<>();
 
     public ReplayDeleteCommand(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
+            ReplayIdArgument replays) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("delete")
                 .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::executeRequest)
                         .then(Commands.literal("confirm")
                                 .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
@@ -66,7 +64,7 @@ public final class ReplayDeleteCommand implements AutoCloseable {
     private int executeRequest(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
@@ -80,7 +78,7 @@ public final class ReplayDeleteCommand implements AutoCloseable {
     private int executeConfirm(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         String token = StringArgumentType.getString(command, "token");
         CommandSender sender = command.getSource().getSender();
         SenderKey senderKey = SenderKey.of(sender);
@@ -140,16 +138,6 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             value.append(TOKEN_ALPHABET[random.nextInt(TOKEN_ALPHABET.length)]);
         }
         return value.toString();
-    }
-
-    private static ReplayId parseReplayId(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        try {
-            return ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(command, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure);
-        }
     }
 
     private record PendingDelete(ReplayId replayId, String token, long expiresAtNanos) {

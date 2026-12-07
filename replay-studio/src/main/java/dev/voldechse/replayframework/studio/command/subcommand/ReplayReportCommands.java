@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.studio.command.subcommand;
 import dev.voldechse.replayframework.studio.message.StudioArguments;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.translation.Argument;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -11,7 +10,7 @@ import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -36,17 +35,17 @@ public final class ReplayReportCommands {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final DiagnosticsAuditLog audit;
 
     public ReplayReportCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions,
+            ReplayIdArgument replays,
             DiagnosticsAuditLog audit) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.audit = Objects.requireNonNull(audit, "audit");
     }
 
@@ -54,8 +53,7 @@ public final class ReplayReportCommands {
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("report")
                 .requires(ReplayCommand.permission(ReplayCommand.REPORT_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::publishReplay));
     }
 
@@ -68,7 +66,7 @@ public final class ReplayReportCommands {
 
     private int publishReplay(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         sender.sendMessage(Component.translatable("replay-studio.report.creation-started.message",
                 StudioArguments.id("id", sender, replayId.value())));

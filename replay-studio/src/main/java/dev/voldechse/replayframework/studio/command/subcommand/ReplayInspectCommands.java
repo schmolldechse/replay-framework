@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.studio.command.subcommand;
 import dev.voldechse.replayframework.studio.message.StudioArguments;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.translation.Argument;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -13,7 +12,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -44,17 +43,17 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final SenderSessions<RemoteInspectionSession> sessions;
 
     public ReplayInspectCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions,
+            ReplayIdArgument replays,
             DiagnosticsAuditLog audit) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = new SenderSessions<>(plugin, audit, new InspectionVoice());
     }
 
@@ -63,8 +62,7 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
         return Commands.literal("inspect")
                 .requires(ReplayCommand.permission(ReplayCommand.INSPECT_PERMISSION))
                 .then(Commands.literal("stop").executes(this::stop))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::start));
     }
 
@@ -85,7 +83,7 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
         if (!remote.available()) {
             throw ReplayCommand.syntax("replay-studio.inspection.not-configured.error");
         }
-        ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         boolean opening = sessions.open(sender, "replay-studio.inspection.open-failed.error", () -> {
             sender.sendMessage(Component.translatable("replay-studio.inspection.opening.message",
