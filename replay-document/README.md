@@ -1,52 +1,53 @@
-# Documents
+# replay-document
 
-The document kit reads and writes structured data: configuration files,
-state files, messages and reports. It is the module `replay-document`,
-package `dev.voldechse.replayframework.api.document`. `replay-api` exports it,
-so plugins built on the framework can use it too; the replay format and tools
-use it without the plugin API.
+The document kit reads and writes structured data: configuration files, state
+files, messages and reports. `replay-api` exports it, so plugins built on the
+framework can use it; the replay format and tools use it without the plugin
+API. Its root package is `dev.voldechse.replayframework.api.document`.
 
-Three rules shape it:
+![A codec turns a Java value into a tree of nodes and back. A document format, JSON, turns the tree into text and back.](../docs/images/document-kit.svg)
 
-- **A wrong value is an error, never a silent default.** Every error names
-  the place: `storage.targets[1].port: expected integer, got string`.
+- **A wrong value is an error, never a silent default.** Every error names the
+  place: `storage.targets[1].port: expected integer, got string`.
 - **Everything is immutable.** Documents, nodes, fields and codecs can be
   shared between threads and kept in constants.
-- **The format is separate.** Nodes and codecs know nothing about JSON; JSON
-  is one `DocumentFormat`. Gson does the parsing, but no public signature
-  carries a Gson type.
+- **The format is separate.** Nodes and codecs know nothing about JSON; JSON is
+  one `DocumentFormat`. No public signature carries a type of the underlying
+  parser, Gson.
 
 ## Packages
 
-The kit is a core with features around it. Every package depends only on
-packages further down; the core depends on none of them.
+| Package (below `api.document`) | Contents |
+|---|---|
+| *(root)* | `Codec` with its combinators, `Field`, `DocumentException` |
+| `node` | `Node` and its kinds, `Document` |
+| `codec` | `Codecs` (common types), `ObjectCodec`, `UnionCodec` |
+| `type` | `ValueType`, a Java type with its type arguments |
+| `codec.reflect` | `RecordCodec`, `TypeCodecs`, `@DocumentName`, `@DocumentIgnore`, `@DocumentNullable`: codecs derived from Java types |
+| `schema` | `Schema` |
+| `migration` | `Migrations`, `Migration` |
+| `format` | `DocumentFormat`, `Style`, `ParseOptions`, `DuplicateKeys`; no format itself |
+| `format.json` | `JsonFormat` |
+| `io` | `Documents`: files, text and bytes in JSON |
 
-| Package (below `api.document`) | Contents | Depends on |
-|---|---|---|
-| *(core)* | `Node` and its kinds, `Document`, `Field`, `Codec` with its combinators, `DocumentException` | nothing |
-| `codec` | `Codecs` (common types), `ObjectCodec`, `UnionCodec` | core |
-| `type` | `ValueType`, a Java type with its type arguments | nothing |
-| `codec.reflect` | `RecordCodec`, `TypeCodecs`, `@DocumentName`, `@DocumentIgnore`: codecs derived from Java types | core, `codec`, `type` |
-| `schema` | `Schema` | core |
-| `migration` | `Migrations`, `Migration` | core, `codec` |
-| `format` | `DocumentFormat`, `Style`, `ParseOptions`, `DuplicateKeys`; no format itself | core |
-| `format.json` | `JsonFormat` | core, `format` |
-| `io` | `Documents`: files, text and bytes in JSON | core, `codec`, `format`, `format.json` |
+The root package and `node` form the core and depend on each other. Every other
+package builds on packages below it:
 
+```mermaid
+flowchart TD
+    io --> json["format.json"]
+    io --> codec
+    json --> format
+    reflect["codec.reflect"] --> codec
+    reflect --> type
+    migration --> codec
+    format --> core["core: root and node"]
+    codec --> core
+    schema --> core
 ```
-io ──► format.json ──► format ──┐
-schema ─────────────────────────┤
-migration ──► codec ────────────┼──► core
-codec.reflect ──► codec ────────┘
-      └────────► type
-```
 
-Why the core is one package: `Node` is sealed, and without a module
-descriptor every permitted kind must live in its package. `Document` reads
-`Field`s and a `Field` reads a `Document`, so they belong together too.
-
-A new format is a new package next to `format.json`; a new kind of codec is a
-new package next to `codec.reflect`. Neither touches the core.
+A new format is a package next to `format.json`; a new kind of codec is a
+package next to `codec.reflect`.
 
 ## Nodes
 
@@ -61,7 +62,8 @@ A document is a tree of `Node`s:
 | `BooleanNode` | `true`, `false` | |
 | `NullNode` | `null` | |
 
-`Node` is sealed, so a `switch` over it is checked by the compiler.
+`Node` and `ValueNode`, the common type of strings, numbers and booleans, are
+sealed, so a `switch` over a node is checked by the compiler.
 
 ```java
 Document arena = Document.builder()
@@ -192,7 +194,7 @@ Codec<Storage> storage = TypeCodecs.standard().codec(Storage.class);
 - A type variable is refused: `new ValueType<List<T>>() {}` inside a generic
   method throws, because `T` is unknown at runtime.
 
-[Metadata keys](metadata.md#register-keys-during-plugin-setup) are declared
+[Metadata keys](../docs/metadata.md#register-keys-during-plugin-setup) are declared
 with these types.
 
 ## Classes and variants
@@ -325,16 +327,3 @@ Every failure is a `DocumentException` with a kind, a path and a detail:
 
 `path()` returns the keys and indexes as a list, `pathString()` as text
 (`targets[1].kind`), `detail()` the message without the path.
-
-## Compared with CloudNet's Document API
-
-The kit took ideas from CloudNet v4 (`DocProperty` became `Field`, renamed
-keys became aliases), with these differences on purpose:
-
-- A wrong type fails with its path instead of returning a default.
-- Records and sealed types are mapped through their components and a
-  discriminator, not through reflection on fields.
-- Nodes are sealed and immutable; only builders change.
-- Input limits for untrusted sources.
-- One node tree for every format, so no separate transfer format is
-  needed.

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-labelledby="t d">
+<title id="t">How the document kit turns Java values into JSON</title>
+<desc id="d">A codec turns a Java value into a tree of nodes and back. A document format, JSON, turns the tree into text and back. The example is a record Arena with a name and a size.</desc>
+<style>
+  svg { --bg:#ffffff; --panel:#f6f8fa; --card:#ffffff; --fg:#1f2328; --muted:#59636e; --grid:#d1d9e0; --on:#ffffff;
+        --blue:#0969da; --blue-fill:#ddf4ff; --violet:#8250df; --violet-fill:#fbefff; --green:#1a7f37; --green-fill:#dafbe1;
+        --amber:#9a6700; --amber-fill:#fff8c5; --pink:#bf3989; --pink-fill:#ffeff7; --orange:#bc4c00; --tick:#8c959f; }
+  @media (prefers-color-scheme: dark) {
+    svg { --bg:#0d1117; --panel:#151b23; --card:#0d1117; --fg:#f0f6fc; --muted:#9198a1; --grid:#3d444d; --on:#0d1117;
+          --blue:#4493f8; --blue-fill:#0f2445; --violet:#ab7df8; --violet-fill:#231a3a; --green:#3fb950; --green-fill:#12261e;
+          --amber:#d29922; --amber-fill:#272115; --pink:#f778ba; --pink-fill:#3a1b2c; --orange:#f0883e; --tick:#656c76; }
+  }
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: var(--fg); }
+  .bg { fill: var(--bg); }
+  .card { fill: var(--panel); stroke: var(--grid); }
+  .step { font-size: 11px; font-weight: 700; letter-spacing: .08em; fill: var(--muted); }
+  .h { font-size: 15px; font-weight: 600; }
+  .m { font-size: 12px; fill: var(--muted); }
+  .s { font-size: 11px; fill: var(--muted); }
+  .arrow { stroke: var(--muted); stroke-width: 2; fill: none; }
+  .code { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: 12px; }
+  .node { fill: var(--card); stroke: var(--violet); stroke-width: 1.5; }
+  .leaf { fill: var(--card); stroke: var(--green); stroke-width: 1.5; }
+</style>
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker></defs>
+<rect class="bg" width="960" height="360" rx="12"/>
+<rect class="card" x="24" y="24" width="232" height="312" rx="12"/>
+<text class="step" x="44" y="54" xml:space="preserve">JAVA</text>
+<text class="h" x="44" y="78" xml:space="preserve">Value</text>
+<text class="m" x="44" y="98" xml:space="preserve">records, lists, enums, ...</text>
+<rect class="card" x="364" y="24" width="272" height="312" rx="12"/>
+<text class="step" x="384" y="54" xml:space="preserve">TREE</text>
+<text class="h" x="384" y="78" xml:space="preserve">Nodes</text>
+<text class="m" x="384" y="98" xml:space="preserve">immutable, format independent</text>
+<rect class="card" x="744" y="24" width="192" height="312" rx="12"/>
+<text class="step" x="764" y="54" xml:space="preserve">TEXT</text>
+<text class="h" x="764" y="78" xml:space="preserve">JSON</text>
+<text class="m" x="764" y="98" xml:space="preserve">files and messages</text>
+<text class="code" x="44" y="150" xml:space="preserve">record Arena(</text>
+<text class="code" x="44" y="170" xml:space="preserve">    String name,</text>
+<text class="code" x="44" y="190" xml:space="preserve">    int size) {}</text>
+<text class="code" x="44" y="210" xml:space="preserve"></text>
+<text class="code" x="44" y="230" xml:space="preserve">new Arena("pit", 16)</text>
+<path class="arrow" d="M500 180 V204 H442 V228 M500 204 H558 V228"/>
+<rect class="node" x="440" y="132" width="120" height="48" rx="8"/>
+<text class="code" x="500.0" y="152" text-anchor="middle" xml:space="preserve">Document</text>
+<text class="s" x="500.0" y="170" text-anchor="middle" xml:space="preserve">object</text>
+<rect class="leaf" x="382" y="228" width="120" height="48" rx="8"/>
+<text class="code" x="442.0" y="248" text-anchor="middle" xml:space="preserve">StringNode</text>
+<text class="s" x="442.0" y="266" text-anchor="middle" xml:space="preserve">name: "pit"</text>
+<rect class="leaf" x="512" y="228" width="120" height="48" rx="8"/>
+<text class="code" x="572.0" y="248" text-anchor="middle" xml:space="preserve">NumberNode</text>
+<text class="s" x="572.0" y="266" text-anchor="middle" xml:space="preserve">size: 16</text>
+<text class="code" x="764" y="150" xml:space="preserve">{</text>
+<text class="code" x="764" y="170" xml:space="preserve">  "name": "pit",</text>
+<text class="code" x="764" y="190" xml:space="preserve">  "size": 16</text>
+<text class="code" x="764" y="210" xml:space="preserve">}</text>
+<path class="arrow" d="M266 180 H354" marker-start="url(#ar2)" marker-end="url(#ar)"/>
+<text class="h" x="310.0" y="164" text-anchor="middle" xml:space="preserve">Codec</text>
+<text class="s" x="310.0" y="204" text-anchor="middle" xml:space="preserve">encode / decode</text>
+<path class="arrow" d="M646 180 H734" marker-start="url(#ar2)" marker-end="url(#ar)"/>
+<text class="h" x="690.0" y="164" text-anchor="middle" xml:space="preserve">JsonFormat</text>
+<text class="s" x="690.0" y="204" text-anchor="middle" xml:space="preserve">write / read</text>
+</svg>
