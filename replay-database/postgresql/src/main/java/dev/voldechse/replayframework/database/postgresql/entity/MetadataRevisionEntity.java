@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.database.postgresql.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,10 +52,10 @@ public class MetadataRevisionEntity {
             columnDefinition = "replay_metadata_revision_operation")
     private MetadataRevisionOperation operation;
 
-    /** Full Gson snapshot containing title, description and custom values. */
+    /** Full snapshot containing title, description and custom values. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "snapshot", nullable = false, columnDefinition = "jsonb")
-    private JsonObject snapshot;
+    private Document snapshot;
 
     protected MetadataRevisionEntity() {
         // Required by Hibernate; repositories create append-only rows explicitly.
@@ -106,11 +106,11 @@ public class MetadataRevisionEntity {
         this.operation = operation;
     }
 
-    public JsonObject getSnapshot() {
+    public Document getSnapshot() {
         return snapshot;
     }
 
-    public void setSnapshot(JsonObject snapshot) {
+    public void setSnapshot(Document snapshot) {
         this.snapshot = snapshot;
     }
 }

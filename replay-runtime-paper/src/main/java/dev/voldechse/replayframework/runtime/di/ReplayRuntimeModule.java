@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.runtime.di;
 
-import com.google.gson.Gson;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
@@ -68,7 +67,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayRuntimeModule extends AbstractModule implements AutoCloseable {
     private final ReplayRuntimeConfiguration configuration;
     private final ReplayAdapter adapter;
-    private final Gson gson;
     private final ExecutorService runtimeExecutor;
     private final ScheduledExecutorService shutdownScheduler;
     private final Consumer<String> logger;
@@ -80,12 +78,10 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             JavaPlugin plugin,
             ReplayRuntimeConfiguration configuration,
             ReplayAdapter adapter,
-            Gson gson,
             Consumer<String> logger) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.gson = Objects.requireNonNull(gson, "gson");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.runtimeExecutor = newRuntimeExecutor();
         this.shutdownScheduler = newShutdownScheduler();
@@ -112,7 +108,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 .toInstance(configuration.recording());
         bind(ReplayRuntimeConfiguration.PlaybackSettings.class)
                 .toInstance(configuration.playback());
-        bind(Gson.class).toInstance(gson);
         bind(ReplayDiagnostics.class).in(Singleton.class);
         bind(Executor.class).toInstance(runtimeExecutor);
         bind(ReplayAdapter.class).toInstance(adapter);
@@ -123,7 +118,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
         install(new StorageSelectionModule(configuration.storage(), runtimeExecutor));
-        install(new PostgresModule(toPostgresConfiguration(), gson));
+        install(new PostgresModule(toPostgresConfiguration()));
         install(new RecordingRuntimeModule(
                 adapter,
                 ReplayStorageBackend.valueOf(configuration.storage().backend().name()),

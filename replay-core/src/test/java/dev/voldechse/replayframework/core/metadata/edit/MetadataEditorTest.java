@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
@@ -67,9 +68,10 @@ class MetadataEditorTest {
         for (ReplayMetadataKey<?> key : List.of(ARENA, RANKED, SEED, MODE)) {
             metadata.register(key);
         }
-        JsonObject values = new JsonObject();
-        values.addProperty("example:arena", "castle");
-        values.addProperty("example:seed", 9_007_199_254_740_993L);
+        Document values = Document.builder()
+                .put("example:arena", "castle")
+                .put("example:seed", 9_007_199_254_740_993L)
+                .build();
         repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
     }
 
@@ -199,8 +201,9 @@ class MetadataEditorTest {
     @Test
     void theHistoryComesInPagesAndMarksWhatCannotBeRead() throws Exception {
         for (long revision = 1; revision <= 60; revision++) {
-            JsonObject values = new JsonObject();
-            values.addProperty(revision == 60 ? "gone:key" : "example:arena", "a" + revision);
+            Document values = Document.builder()
+                    .put(revision == 60 ? "gone:key" : "example:arena", "a" + revision)
+                    .build();
             repository.revisions.add(new MetadataRepository.MetadataRevisionRow(
                     revision, Instant.EPOCH, MetadataRevisionOperation.SET,
                     new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", revision, values)));
@@ -221,8 +224,7 @@ class MetadataEditorTest {
 
     @Test
     void aReplayWithUnregisteredKeysIsRefusedAndTakesNoPlace() {
-        JsonObject values = new JsonObject();
-        values.addProperty("gone:key", 1);
+        Document values = Document.builder().put("gone:key", 1).build();
         MetadataRepository.MetadataSnapshot readable = repository.current;
         repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
 

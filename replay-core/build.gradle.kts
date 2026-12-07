@@ -8,7 +8,6 @@ dependencies {
     implementation(project(":replay-analysis"))
     implementation(project(":replay-adapter:api"))
     implementation(project(":replay-storage:api"))
-    implementation(libs.gson)
     compileOnly(libs.guice)
     compileOnly(libs.paper.api)
     testCompileOnly(libs.paper.api)

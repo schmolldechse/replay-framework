@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.replay;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
@@ -52,7 +52,7 @@ class DefaultReplayServiceSummaryTest {
                 createdAt,
                 Optional.of(createdAt),
                 Optional.of(createdAt.plusSeconds(125)),
-                new JsonObject(),
+                Document.empty(),
                 0,
                 1);
         StubRepository repository = new StubRepository(new ReplayPage<>(List.of(row), Optional.of("next")));

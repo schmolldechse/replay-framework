@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
@@ -101,7 +101,7 @@ final class RecordingInitialization {
                 target.storageBackend(),
                 storageKey,
                 Instant.now(),
-                new JsonObject());
+                Document.empty());
     }
 
     private void acquireLease() {

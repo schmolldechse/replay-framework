@@ -1,16 +1,21 @@
 package dev.voldechse.replayframework.database.postgresql.query;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.inject.Inject;
+import dev.voldechse.replayframework.api.document.ArrayNode;
+import dev.voldechse.replayframework.api.document.BooleanNode;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.api.document.NullNode;
+import dev.voldechse.replayframework.api.document.NumberNode;
+import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.core.metadata.MetadataJson;
+import dev.voldechse.replayframework.core.metadata.MetadataValues;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.math.BigDecimal;
@@ -34,14 +39,14 @@ public final class PostgresReplayQueryCompiler {
     private static final String DEFAULT_ORDER = "r.created_at DESC, r.id ASC";
     private static final int CURSOR_VERSION = 1;
 
-    private final MetadataRegistry registry;
-    private final Gson gson;
+    private static final JsonFormat JSON = JsonFormat.standard();
 
-    /** Creates a compiler using the shared runtime registry and Gson instance. */
+    private final MetadataRegistry registry;
+
+    /** Creates a compiler using the shared runtime registry. */
     @Inject
-    public PostgresReplayQueryCompiler(MetadataRegistry registry, Gson gson) {
+    public PostgresReplayQueryCompiler(MetadataRegistry registry) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.gson = Objects.requireNonNull(gson, "gson");
     }
 
     /** Compiles filters, sorting and an optional continuation cursor. */
@@ -67,21 +72,22 @@ public final class PostgresReplayQueryCompiler {
     public String encodeCursor(ReplayQuery query, ReplayRepository.ReplayRow row) {
         Objects.requireNonNull(query, "query");
         Objects.requireNonNull(row, "row");
-        JsonObject payload = new JsonObject();
-        payload.addProperty("version", CURSOR_VERSION);
-        payload.add("sort", sortSignature(query));
-        JsonArray values = new JsonArray();
+        List<Node> values = new ArrayList<>();
         if (query.sort().isEmpty()) {
-            values.add(cursorComponent(gson.toJsonTree(row.createdAt().toString())));
+            values.add(cursorComponent(StringNode.of(row.createdAt().toString())));
         } else {
             for (ReplayQuery.SortSpec specification : query.sort()) {
                 values.add(cursorComponent(cursorValue(specification, row)));
             }
         }
-        payload.add("values", values);
-        payload.addProperty("id", row.replayId().value().toString());
+        Document payload = Document.builder()
+                .put("version", CURSOR_VERSION)
+                .put("sort", sortSignature(query))
+                .put("values", ArrayNode.of(values))
+                .put("id", row.replayId().value().toString())
+                .build();
         return Base64.getUrlEncoder().withoutPadding().encodeToString(
-                gson.toJson(payload).getBytes(StandardCharsets.UTF_8));
+                JSON.write(payload, Style.COMPACT).getBytes(StandardCharsets.UTF_8));
     }
 
     private void appendFixedFilters(
@@ -185,8 +191,7 @@ public final class PostgresReplayQueryCompiler {
             MetadataRegistry.RegisteredKey<?> registered,
             Object value) {
         where.append("r.metadata @> cast(:").append(valueParameter).append(" as jsonb)");
-        JsonObject object = new JsonObject();
-        object.add(key.asString(), encodeValue(registered, value));
+        Document object = Document.of(key.asString(), encodeValue(registered, value));
         parameters.add(new Parameter(valueParameter, object, ParameterKind.JSONB));
     }
 
@@ -244,7 +249,7 @@ public final class PostgresReplayQueryCompiler {
                     + " OR (r.created_at = :cursor_0 AND r.id > :cursor_id))");
             parameters.add(new Parameter(
                     "cursor_0",
-                    Instant.parse(cursorScalarValue(cursor.values().get(0)).getAsString()),
+                    Instant.parse(text(cursorScalarValue(cursor.values().get(0)))),
                     ParameterKind.INSTANT));
             parameters.add(new Parameter("cursor_id", cursor.id(), ParameterKind.UUID));
             return;
@@ -259,7 +264,7 @@ public final class PostgresReplayQueryCompiler {
                 branch.append(" AND ");
             }
             SortTerm term = sortTerms.get(index);
-            JsonElement component = cursor.values().get(index);
+            Node component = cursor.values().get(index);
             if (isMissing(component)) {
                 // With NULLS LAST, no value follows a missing value at this position.
                 continue;
@@ -287,8 +292,8 @@ public final class PostgresReplayQueryCompiler {
         parameters.add(new Parameter("cursor_id", cursor.id(), ParameterKind.UUID));
     }
 
-    private Parameter cursorParameter(SortTerm term, JsonElement value, int index) {
-        JsonElement scalar = cursorScalarValue(value);
+    private Parameter cursorParameter(SortTerm term, Node value, int index) {
+        Node scalar = cursorScalarValue(value);
         if (term.metadataKey() != null) {
             MetadataRegistry.RegisteredKey<?> registered = registry.require(term.metadataKey());
             ScalarType scalarType = scalarType(registered.definition());
@@ -306,7 +311,7 @@ public final class PostgresReplayQueryCompiler {
     private static void appendCursorEquality(
             StringBuilder branch,
             SortTerm term,
-            JsonElement component,
+            Node component,
             int index) {
         branch.append(term.expression());
         if (isMissing(component)) {
@@ -327,24 +332,21 @@ public final class PostgresReplayQueryCompiler {
         try {
             String json = new String(
                     Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
-            JsonObject payload = gson.fromJson(json, JsonObject.class);
-            if (payload == null || payload.get("version").getAsInt() != CURSOR_VERSION
-                    || !sortSignature(query).equals(payload.get("sort"))
-                    || !payload.has("values") || !payload.has("id")) {
+            if (!(JSON.read(json) instanceof Document payload)
+                    || number(payload.node("version").orElseThrow()).intValueExact() != CURSOR_VERSION
+                    || !payload.node("sort").equals(java.util.Optional.of(sortSignature(query)))
+                    || !(payload.node("values").orElse(null) instanceof ArrayNode values)
+                    || !payload.contains("id")) {
                 throw new IllegalArgumentException("cursor does not match replay query");
             }
-            JsonArray values = payload.getAsJsonArray("values");
             int expectedValues = query.sort().isEmpty() ? 1 : query.sort().size();
             if (values.size() != expectedValues) {
                 throw new IllegalArgumentException("cursor value count does not match replay query");
             }
-            List<JsonElement> components = new ArrayList<>(values.size());
-            for (JsonElement value : values) {
+            for (Node value : values) {
                 validateCursorComponent(value);
-                components.add(value.deepCopy());
             }
-            return new Cursor(
-                    components, UUID.fromString(payload.get("id").getAsString()));
+            return new Cursor(values.elements(), UUID.fromString(text(payload.node("id").orElseThrow())));
         } catch (RuntimeException exception) {
             if (exception instanceof IllegalArgumentException
                     && exception.getMessage() != null
@@ -355,79 +357,92 @@ public final class PostgresReplayQueryCompiler {
         }
     }
 
-    private JsonElement sortSignature(ReplayQuery query) {
-        JsonArray signature = new JsonArray();
+    private Node sortSignature(ReplayQuery query) {
         if (query.sort().isEmpty()) {
-            signature.add("CREATED_AT:DESCENDING");
-            return signature;
+            return ArrayNode.of(StringNode.of("CREATED_AT:DESCENDING"));
         }
+        List<Node> signature = new ArrayList<>();
         for (ReplayQuery.SortSpec specification : query.sort()) {
             if (specification instanceof ReplayQuery.FixedSort fixed) {
-                signature.add(fixed.field().name() + ':' + fixed.direction().name());
+                signature.add(StringNode.of(fixed.field().name() + ':' + fixed.direction().name()));
             } else if (specification instanceof ReplayQuery.MetadataSort metadataSort) {
-                signature.add("METADATA:" + metadataSort.key().key().asString()
-                        + ':' + metadataSort.direction().name());
+                signature.add(StringNode.of("METADATA:" + metadataSort.key().key().asString()
+                        + ':' + metadataSort.direction().name()));
             }
         }
-        return signature;
+        return ArrayNode.of(signature);
     }
 
-    private JsonElement cursorValue(
+    private Node cursorValue(
             ReplayQuery.SortSpec specification,
             ReplayRepository.ReplayRow row) {
         if (specification instanceof ReplayQuery.FixedSort fixed) {
             return switch (fixed.field()) {
-                case CREATED_AT -> gson.toJsonTree(row.createdAt().toString());
-                case TITLE -> gson.toJsonTree(row.title());
-                case DURATION -> gson.toJsonTree(row.durationNanos());
-                case STATUS -> gson.toJsonTree(row.status().name());
-                case ADAPTER_ID -> gson.toJsonTree(row.adapterId());
-                case TOTAL_BYTES -> gson.toJsonTree(row.totalBytes());
+                case CREATED_AT -> StringNode.of(row.createdAt().toString());
+                case TITLE -> StringNode.of(row.title());
+                case DURATION -> NumberNode.of(row.durationNanos());
+                case STATUS -> StringNode.of(row.status().name());
+                case ADAPTER_ID -> StringNode.of(row.adapterId());
+                case TOTAL_BYTES -> NumberNode.of(row.totalBytes());
             };
         }
         ReplayQuery.MetadataSort metadataSort = (ReplayQuery.MetadataSort) specification;
-        JsonElement value = row.metadata().get(metadataSort.key().key().asString());
-        return value == null ? com.google.gson.JsonNull.INSTANCE : value.deepCopy();
+        return row.metadata().node(metadataSort.key().key().asString()).orElse(NullNode.INSTANCE);
     }
 
-    private static JsonObject cursorComponent(JsonElement value) {
-        JsonObject component = new JsonObject();
-        boolean missing = value == null || value.isJsonNull();
-        component.addProperty("missing", missing);
+    private static Document cursorComponent(Node value) {
+        boolean missing = value.isNull();
+        Document.Builder component = Document.builder().put("missing", missing);
         if (!missing) {
-            component.add("value", value.deepCopy());
+            component.put("value", value);
         }
-        return component;
+        return component.build();
     }
 
-    private static void validateCursorComponent(JsonElement component) {
-        if (!component.isJsonObject()) {
-            throw new IllegalArgumentException("invalid replay page cursor component");
-        }
-        JsonObject object = component.getAsJsonObject();
-        if (object.get("missing") == null
-                || !object.get("missing").isJsonPrimitive()
-                || !object.get("missing").getAsJsonPrimitive().isBoolean()) {
-            throw new IllegalArgumentException("invalid replay page cursor component");
-        }
-        boolean missing = object.get("missing").getAsBoolean();
-        if (missing != !object.has("value")) {
+    private static void validateCursorComponent(Node component) {
+        if (!(component instanceof Document object)
+                || !(object.node("missing").orElse(null) instanceof BooleanNode missing)
+                || missing.value() == object.contains("value")) {
             throw new IllegalArgumentException("invalid replay page cursor component");
         }
     }
 
-    private static boolean isMissing(JsonElement component) {
+    private static boolean isMissing(Node component) {
         validateCursorComponent(component);
-        return component.getAsJsonObject().get("missing").getAsBoolean();
+        return ((BooleanNode) ((Document) component).node("missing").orElseThrow()).value();
     }
 
-    private static JsonElement cursorScalarValue(JsonElement component) {
-        validateCursorComponent(component);
-        JsonObject object = component.getAsJsonObject();
-        if (object.get("missing").getAsBoolean()) {
+    private static Node cursorScalarValue(Node component) {
+        if (isMissing(component)) {
             throw new IllegalArgumentException("missing cursor value cannot be bound");
         }
-        return object.get("value");
+        return ((Document) component).node("value").orElseThrow();
+    }
+
+    /** A value of a cursor or of stored metadata as text, as Gson read any primitive. */
+    private static String text(Node value) {
+        return switch (value) {
+            case StringNode string -> string.value();
+            case NumberNode number -> number.value().toString();
+            case BooleanNode bool -> String.valueOf(bool.value());
+            default -> throw new IllegalArgumentException("a scalar value was expected");
+        };
+    }
+
+    private static BigDecimal number(Node value) {
+        return switch (value) {
+            case NumberNode number -> number.value();
+            case StringNode string -> new BigDecimal(string.value());
+            default -> throw new IllegalArgumentException("a number was expected");
+        };
+    }
+
+    private static boolean bool(Node value) {
+        return switch (value) {
+            case BooleanNode bool -> bool.value();
+            case StringNode string -> Boolean.parseBoolean(string.value());
+            default -> throw new IllegalArgumentException("a boolean was expected");
+        };
     }
 
     private Object scalarValue(
@@ -438,25 +453,25 @@ public final class PostgresReplayQueryCompiler {
 
     private Object scalarValueFromJson(
             MetadataRegistry.RegisteredKey<?> registered,
-            JsonElement value) {
-        if (value.isJsonNull()) {
+            Node value) {
+        if (value.isNull()) {
             throw new IllegalArgumentException("ordered metadata value must not be JSON null");
         }
         return switch (scalarType(registered.definition())) {
-            case TEXT -> value.getAsString();
-            case UUID -> UUID.fromString(value.getAsString());
-            case INSTANT -> Instant.parse(value.getAsString());
-            case BOOLEAN -> value.getAsBoolean();
-            case NUMERIC -> new BigDecimal(value.getAsString());
+            case TEXT -> text(value);
+            case UUID -> UUID.fromString(text(value));
+            case INSTANT -> Instant.parse(text(value));
+            case BOOLEAN -> bool(value);
+            case NUMERIC -> number(value);
         };
     }
 
-    private static Object fixedCursorValue(ReplayQuery.SortField field, JsonElement value) {
+    private static Object fixedCursorValue(ReplayQuery.SortField field, Node value) {
         return switch (field) {
-            case CREATED_AT -> Instant.parse(value.getAsString());
-            case TITLE, ADAPTER_ID -> value.getAsString();
-            case DURATION, TOTAL_BYTES -> value.getAsLong();
-            case STATUS -> RecordingStatus.valueOf(value.getAsString()).name();
+            case CREATED_AT -> Instant.parse(text(value));
+            case TITLE, ADAPTER_ID -> text(value);
+            case DURATION, TOTAL_BYTES -> number(value).longValueExact();
+            case STATUS -> RecordingStatus.valueOf(text(value)).name();
         };
     }
 
@@ -528,10 +543,10 @@ public final class PostgresReplayQueryCompiler {
         }
     }
 
-    private static JsonElement encodeValue(
+    private static Node encodeValue(
             MetadataRegistry.RegisteredKey<?> registered,
             Object value) {
-        return MetadataJson.encode(registered.definition(), value);
+        return MetadataValues.encode(registered.definition(), value);
     }
 
     private record SortTerm(
@@ -542,7 +557,7 @@ public final class PostgresReplayQueryCompiler {
             ReplayQuery.SortDirection direction) {
     }
 
-    private record Cursor(List<JsonElement> values, UUID id) {
+    private record Cursor(List<Node> values, UUID id) {
     }
 
     private enum ScalarType {

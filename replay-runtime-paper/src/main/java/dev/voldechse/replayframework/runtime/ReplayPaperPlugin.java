@@ -1,7 +1,5 @@
 package dev.voldechse.replayframework.runtime;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.Key;
@@ -138,14 +136,12 @@ public final class ReplayPaperPlugin extends JavaPlugin {
     }
 
     private RuntimeState createRuntimeState(ReplayAdapter adapter) {
-        Gson gson = new GsonBuilder().create();
         ReplayRuntimeConfiguration configuration = new ReplayConfigurationLoader()
                 .load(getDataFolder().toPath());
         ReplayRuntimeModule module = new ReplayRuntimeModule(
                 this,
                 configuration,
                 adapter,
-                gson,
                 message -> getLogger().warning(message));
         try {
             Injector injector = Guice.createInjector(module);

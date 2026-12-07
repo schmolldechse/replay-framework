@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.port;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
@@ -48,7 +48,7 @@ public interface ReplayRepository {
             ReplayStorageBackend storageBackend,
             String storageKey,
             Instant createdAt,
-            JsonObject metadata) {
+            Document metadata) {
 
         /** Validates values that must never reach a database constraint as a surprise. */
         public ReplayCreate {
@@ -68,13 +68,7 @@ public interface ReplayRepository {
             Objects.requireNonNull(storageBackend, "storageBackend");
             requireNonBlank(storageKey, "storageKey");
             Objects.requireNonNull(createdAt, "createdAt");
-            metadata = copyObject(metadata, "metadata");
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
+            Objects.requireNonNull(metadata, "metadata");
         }
     }
 
@@ -189,7 +183,7 @@ public interface ReplayRepository {
             Instant createdAt,
             Optional<Instant> startedAt,
             Optional<Instant> completedAt,
-            JsonObject metadata,
+            Document metadata,
             long metadataRevision,
             long entityVersion) {
 
@@ -216,15 +210,9 @@ public interface ReplayRepository {
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(completedAt, "completedAt");
-            metadata = copyObject(metadata, "metadata");
+            Objects.requireNonNull(metadata, "metadata");
             requireNonNegative(metadataRevision, "metadataRevision");
             requireNonNegative(entityVersion, "entityVersion");
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
         }
     }
 
@@ -247,10 +235,6 @@ public interface ReplayRepository {
         public MetadataQueryUnavailableException() {
             super("custom metadata query compilation is not available in this persistence stage");
         }
-    }
-
-    private static JsonObject copyObject(JsonObject value, String name) {
-        return Objects.requireNonNull(value, name).deepCopy();
     }
 
     private static void requireNonBlank(String value, String name) {

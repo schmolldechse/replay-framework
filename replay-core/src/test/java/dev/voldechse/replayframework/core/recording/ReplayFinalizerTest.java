@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
@@ -445,7 +445,7 @@ final class ReplayFinalizerTest {
                     command.createdAt(),
                     Optional.empty(),
                     Optional.empty(),
-                    new JsonObject(),
+                    Document.empty(),
                     0L,
                     0L);
             return CompletableFuture.completedFuture(row);
@@ -527,7 +527,7 @@ final class ReplayFinalizerTest {
                 Instant.parse("2026-08-25T08:00:00Z"),
                 Optional.empty(),
                 Optional.empty(),
-                new JsonObject(),
+                Document.empty(),
                 0L,
                 0L);
     }

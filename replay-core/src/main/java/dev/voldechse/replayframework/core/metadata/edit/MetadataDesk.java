@@ -1,17 +1,12 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
-import dev.voldechse.replayframework.core.metadata.MetadataJson;
+import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.core.metadata.MetadataValues;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
@@ -139,13 +134,13 @@ final class MetadataDesk {
         return current().thenApply(snapshot -> {
             List<Field> fields = new ArrayList<>();
             for (ReplayMetadataKey<?> key : registry.keys()) {
-                JsonElement value = snapshot.values().get(key.key().asString());
+                Optional<Node> value = snapshot.values().node(key.key().asString());
                 Kind kind = kind(key);
                 fields.add(new Field(
                         key.key().asString(),
                         kind,
                         kind == Kind.ENUM ? options(key) : List.of(),
-                        Optional.ofNullable(value).map(stored -> normalize(key, stored).toString())));
+                        value.map(stored -> MetadataValues.text(normalize(key, stored)))));
             }
             return new View(
                     replayId, snapshot.title(), snapshot.description(), snapshot.revision(), List.copyOf(fields));
@@ -283,8 +278,8 @@ final class MetadataDesk {
         names.addAll(draft.remove());
         for (String name : names) {
             ReplayMetadataKey<?> key = registered(name);
-            Optional<String> before = Optional.ofNullable(snapshot.values().get(name))
-                    .map(stored -> normalize(key, stored).toString());
+            Optional<String> before = snapshot.values().node(name)
+                    .map(stored -> MetadataValues.text(normalize(key, stored)));
             String text = draft.set().get(name);
             if (text != null && draft.remove().contains(name)) {
                 throw new IllegalArgumentException(name + " cannot be set and removed at once");
@@ -298,7 +293,7 @@ final class MetadataDesk {
             }
             Object value = decode(key, parse(name, text));
             // What the codec made of the text is what gets written, so it is what gets confirmed.
-            String after = encode(key, value).toString();
+            String after = MetadataValues.text(encode(key, value));
             if (!before.equals(Optional.of(after))) {
                 put(mutation, key, value);
                 changes.add(new MetadataFieldChange(name, before, Optional.of(after)));
@@ -365,7 +360,7 @@ final class MetadataDesk {
         return repository.current(replayId).thenApply(found -> {
             MetadataRepository.MetadataSnapshot snapshot = found.orElseThrow(
                     () -> new IllegalArgumentException("there is no replay " + replayId.value()));
-            List<String> unknown = snapshot.values().keySet().stream()
+            List<String> unknown = snapshot.values().keys().stream()
                     .filter(name -> find(name).isEmpty())
                     .sorted()
                     .toList();
@@ -380,12 +375,11 @@ final class MetadataDesk {
     private Revision revision(MetadataRepository.MetadataRevisionRow row) {
         Map<String, String> values = new TreeMap<>();
         List<String> unreadable = new ArrayList<>();
-        row.snapshot().values().entrySet().forEach(entry -> {
+        row.snapshot().values().entries().forEach((name, stored) -> {
             try {
-                values.put(entry.getKey(),
-                        normalize(registered(entry.getKey()), entry.getValue()).toString());
+                values.put(name, MetadataValues.text(normalize(registered(name), stored)));
             } catch (IllegalArgumentException failure) {
-                unreadable.add(entry.getKey());
+                unreadable.add(name);
             }
         });
         unreadable.sort(null);
@@ -436,36 +430,26 @@ final class MetadataDesk {
     private static List<String> options(ReplayMetadataKey<?> key) {
         List<String> options = new ArrayList<>();
         for (Object constant : key.type().rawType().getEnumConstants()) {
-            options.add(encode(key, constant).toString());
+            options.add(MetadataValues.text(encode(key, constant)));
         }
         return List.copyOf(options);
     }
 
-    private static JsonElement parse(String name, String text) {
-        try {
-            JsonReader reader = new JsonReader(new StringReader(text));
-            reader.setStrictness(Strictness.STRICT);
-            JsonElement value = JsonParser.parseReader(reader);
-            if (reader.peek() != JsonToken.END_DOCUMENT) {
-                throw new IllegalArgumentException(name + " is not one JSON value");
-            }
-            return value;
-        } catch (IOException | JsonParseException exception) {
-            throw new IllegalArgumentException(name + " is not valid JSON", exception);
-        }
+    private static Node parse(String name, String text) {
+        return MetadataValues.parse(name, text);
     }
 
-    private static JsonElement normalize(ReplayMetadataKey<?> key, JsonElement stored) {
+    private static Node normalize(ReplayMetadataKey<?> key, Node stored) {
         return encode(key, decode(key, stored));
     }
 
     /** Fails with the key and the path of the offending part, such as {@code rounds[2].winner: required}. */
-    private static Object decode(ReplayMetadataKey<?> key, JsonElement json) {
-        return MetadataJson.decode(key, json);
+    private static Object decode(ReplayMetadataKey<?> key, Node node) {
+        return MetadataValues.decode(key, node);
     }
 
-    private static JsonElement encode(ReplayMetadataKey<?> key, Object value) {
-        return MetadataJson.encode(key, value);
+    private static Node encode(ReplayMetadataKey<?> key, Object value) {
+        return MetadataValues.encode(key, value);
     }
 
     @SuppressWarnings("unchecked")

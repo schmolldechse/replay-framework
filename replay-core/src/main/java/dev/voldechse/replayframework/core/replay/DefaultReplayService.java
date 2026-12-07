@@ -86,9 +86,7 @@ public final class DefaultReplayService implements ReplayService {
 
     private static ReplayMetadata metadata(ReplayRepository.ReplayRow row) {
         Map<Key, Object> values = new LinkedHashMap<>();
-        row.metadata().entrySet().forEach(entry -> values.put(
-                Key.key(entry.getKey()),
-                entry.getValue().deepCopy()));
+        row.metadata().entries().forEach((key, value) -> values.put(Key.key(key), value));
         return new ReplayMetadata(
                 row.replayId(),
                 row.title(),

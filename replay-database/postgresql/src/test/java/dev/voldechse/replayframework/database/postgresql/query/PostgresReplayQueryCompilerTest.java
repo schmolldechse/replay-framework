@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.database.postgresql.query;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
@@ -32,7 +32,7 @@ class PostgresReplayQueryCompilerTest {
         ReplayMetadataKey<String> arenaKey = arenaKey();
         MetadataRegistry registry = new MetadataRegistry();
         registry.register(arenaKey);
-        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry, new Gson());
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
 
         PostgresReplayQueryCompiler.CompiledQuery compiled = compiler.compile(
                 ReplayQuery.builder()
@@ -43,15 +43,15 @@ class PostgresReplayQueryCompilerTest {
         assertEquals(1, compiled.parameters().size());
         PostgresReplayQueryCompiler.Parameter parameter = compiled.parameters().get(0);
         assertEquals(PostgresReplayQueryCompiler.ParameterKind.JSONB, parameter.kind());
-        JsonObject object = assertInstanceOf(JsonObject.class, parameter.value());
-        assertEquals("castle", object.get("example:arena").getAsString());
+        Document object = assertInstanceOf(Document.class, parameter.value());
+        assertEquals(StringNode.of("castle"), object.node("example:arena").orElseThrow());
     }
 
     @Test
     void rejectsMetadataQueryForUnregisteredKey() {
         ReplayMetadataKey<String> arenaKey = arenaKey();
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(
-                new MetadataRegistry(), new Gson());
+                new MetadataRegistry());
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -65,7 +65,7 @@ class PostgresReplayQueryCompilerTest {
     @Test
     void compilesFixedSortCursorWithTypedInstantParameter() {
         MetadataRegistry registry = new MetadataRegistry();
-        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry, new Gson());
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
         ReplayQuery firstPage = ReplayQuery.builder()
                 .orderBy(ReplayQuery.SortField.CREATED_AT, ReplayQuery.SortDirection.DESCENDING)
                 .build();
@@ -89,11 +89,29 @@ class PostgresReplayQueryCompilerTest {
     }
 
     @Test
+    void cursorsKeepTheirFormerBytes() {
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(new MetadataRegistry());
+        ReplayRepository.ReplayRow row = row(Instant.parse("2026-08-24T12:00:00Z"));
+        ReplayQuery query = ReplayQuery.builder()
+                .orderBy(ReplayQuery.SortField.TITLE, ReplayQuery.SortDirection.ASCENDING)
+                .orderBy(ReplayQuery.SortField.DURATION, ReplayQuery.SortDirection.DESCENDING)
+                .build();
+
+        String cursor = compiler.encodeCursor(query, row);
+
+        // as Gson wrote it before the document kit
+        assertEquals("{\"version\":1,\"sort\":[\"TITLE:ASCENDING\",\"DURATION:DESCENDING\"],"
+                        + "\"values\":[{\"missing\":false,\"value\":\"title\"},{\"missing\":false,\"value\":0}],"
+                        + "\"id\":\"" + row.replayId().value() + "\"}",
+                new String(java.util.Base64.getUrlDecoder().decode(cursor), java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
     void compilesMissingMetadataSortCursorWithNullsLastPredicate() {
         ReplayMetadataKey<String> arenaKey = arenaKey();
         MetadataRegistry registry = new MetadataRegistry();
         registry.register(arenaKey);
-        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry, new Gson());
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
         ReplayQuery firstPage = ReplayQuery.builder()
                 .orderBy(arenaKey, ReplayQuery.SortDirection.ASCENDING)
                 .build();
@@ -122,14 +140,14 @@ class PostgresReplayQueryCompilerTest {
                 QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
         MetadataRegistry registry = new MetadataRegistry();
         registry.register(matchKey);
-        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry, new Gson());
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
 
         PostgresReplayQueryCompiler.CompiledQuery compiled = compiler.compile(ReplayQuery.builder()
                 .where(matchKey, MetadataPredicate.contains(new Match(null, List.of(new Team(null, Set.of("alex"))))))
                 .build());
 
         assertEquals(" AND r.metadata @> cast(:metadata_value_0 as jsonb)", compiled.whereClause());
-        assertEquals(JsonParser.parseString("{\"example:match\":{\"teams\":[{\"members\":[\"alex\"]}]}}"),
+        assertEquals(JsonFormat.standard().read("{\"example:match\":{\"teams\":[{\"members\":[\"alex\"]}]}}"),
                 compiled.parameters().get(0).value());
     }
 
@@ -167,7 +185,7 @@ class PostgresReplayQueryCompilerTest {
                 createdAt,
                 Optional.empty(),
                 Optional.of(createdAt),
-                new JsonObject(),
+                Document.empty(),
                 0,
                 0);
     }

@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.core.metadata;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
-import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.type.ValueType;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -126,7 +126,7 @@ class TreeMetadataTest {
     @Test
     void storesAndReadsWholeTreesThroughTheService() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, new JsonObject());
+        Repository repository = new Repository(replayId, Document.empty());
         DefaultReplayMetadataService service = service(repository);
         List<Highlight> highlights = List.of(new Clutch(ALEX, 3), new Ace(SAM, 2));
 
@@ -152,9 +152,9 @@ class TreeMetadataTest {
 
     @Test
     void storesTreesAsPlainJson() {
-        JsonObject stored = store(SUMMARY, summary());
+        Document stored = store(SUMMARY, summary());
 
-        assertEquals(JsonParser.parseString("""
+        assertEquals(json("""
                 {"mode":"duel","startedAt":"2026-12-07T18:00:00Z",
                  "teams":{"RED":{"name":"Red","members":["00000000-0000-0000-0000-00000000000a"]},
                           "BLUE":{"name":"Blue","members":["00000000-0000-0000-0000-00000000000b"]}},
@@ -170,17 +170,16 @@ class TreeMetadataTest {
                      {"killer":"00000000-0000-0000-0000-00000000000b","victim":"00000000-0000-0000-0000-00000000000a",
                       "at":"PT1M20S"}]}],
                  "scores":{"00000000-0000-0000-0000-00000000000a":2,"00000000-0000-0000-0000-00000000000b":1}}
-                """), stored.get("arena:summary"));
-        assertEquals(JsonParser.parseString("""
+                """), stored.node("arena:summary").orElseThrow());
+        assertEquals(json("""
                 [{"type":"clutch","player":"00000000-0000-0000-0000-00000000000a","against":3}]
-                """), store(HIGHLIGHTS, List.of(new Clutch(ALEX, 3))).get("arena:highlights"));
+                """), store(HIGHLIGHTS, List.of(new Clutch(ALEX, 3))).node("arena:highlights").orElseThrow());
     }
 
     @Test
     void readsWhatGsonReflectionStoredBefore() {
         LegacyStats stats = new LegacyStats("castle", 7, List.of("alex", "sam"), Map.of("bow", 0.5));
-        JsonObject values = new JsonObject();
-        values.add("arena:legacy", new Gson().toJsonTree(stats));
+        Document values = Document.of("arena:legacy", json(new Gson().toJson(stats)));
         ReplayId replayId = ReplayId.random();
 
         ReplayMetadata read = service(new Repository(replayId, values)).get(replayId).toCompletableFuture().join();
@@ -190,11 +189,12 @@ class TreeMetadataTest {
 
     @Test
     void reportsThePathInsideABrokenTree() {
-        JsonObject values = new JsonObject();
-        JsonElement broken = MetadataJson.encode(ROUNDS, List.of(round(1), round(2)));
-        broken.getAsJsonArray().get(1).getAsJsonObject().get("kills").getAsJsonArray().get(0)
-                .getAsJsonObject().addProperty("killer", "not-a-uuid");
-        values.add("arena:rounds", broken);
+        String rounds = MetadataValues.text(MetadataValues.encode(ROUNDS, List.of(round(1), round(2))));
+        String killer = "\"killer\":\"" + ALEX + "\"";
+        int secondRound = rounds.indexOf(killer, rounds.indexOf(killer) + 1);
+        String broken = rounds.substring(0, secondRound) + "\"killer\":\"not-a-uuid\""
+                + rounds.substring(secondRound + killer.length());
+        Document values = Document.of("arena:rounds", json(broken));
         ReplayId replayId = ReplayId.random();
 
         CompletionException failure = assertThrows(CompletionException.class,
@@ -207,10 +207,10 @@ class TreeMetadataTest {
 
     @Test
     void encodesPartialTreesForContainmentQueries() {
-        JsonElement probe = MetadataJson.encode(SUMMARY, new MatchSummary(
+        Node probe = MetadataValues.encode(SUMMARY, new MatchSummary(
                 null, null, Map.of(Side.RED, new Team(null, Set.of(ALEX))), null, null, Optional.empty()));
 
-        assertEquals(JsonParser.parseString("""
+        assertEquals(json("""
                 {"teams":{"RED":{"members":["00000000-0000-0000-0000-00000000000a"]}}}
                 """), probe);
     }
@@ -221,18 +221,22 @@ class TreeMetadataTest {
         ReplayMetadataKey<Object> raw = (ReplayMetadataKey) ROUNDS;
 
         IllegalArgumentException wrongClass = assertThrows(IllegalArgumentException.class,
-                () -> MetadataJson.encode(raw, "rounds"));
+                () -> MetadataValues.encode(raw, "rounds"));
         IllegalArgumentException wrongElements = assertThrows(IllegalArgumentException.class,
-                () -> MetadataJson.encode(raw, List.of("not a round")));
+                () -> MetadataValues.encode(raw, List.of("not a round")));
 
         assertTrue(wrongClass.getMessage().contains("java.util.List<"), wrongClass.getMessage());
         assertTrue(wrongElements.getMessage().startsWith("not a valid value for arena:rounds"),
                 wrongElements.getMessage());
     }
 
-    private static <T> JsonObject store(ReplayMetadataKey<T> key, T value) {
+    private static Node json(String text) {
+        return JsonFormat.standard().read(text);
+    }
+
+    private static <T> Document store(ReplayMetadataKey<T> key, T value) {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, new JsonObject());
+        Repository repository = new Repository(replayId, Document.empty());
         service(repository).apply(MetadataMutation.builder(replayId).expectedRevision(0L).put(key, value).build())
                 .toCompletableFuture().join();
         return repository.current.values();
@@ -250,7 +254,7 @@ class TreeMetadataTest {
         private MetadataSnapshot current;
         private final List<MetadataRevisionRow> revisions = new ArrayList<>();
 
-        private Repository(ReplayId replayId, JsonObject values) {
+        private Repository(ReplayId replayId, Document values) {
             this.current = new MetadataSnapshot(replayId, "Replay", "", 0L, values);
         }
 
