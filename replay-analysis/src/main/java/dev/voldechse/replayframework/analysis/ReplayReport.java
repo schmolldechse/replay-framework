@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.analysis;
 
+import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.util.List;
 
@@ -22,13 +23,13 @@ import java.util.List;
  */
 public record ReplayReport(
         int schema,
-        String generator,
-        Replay replay,
-        Requirements requirements,
-        RecordingDiagnostics recording,
+        @DocumentNullable String generator,
+        @DocumentNullable Replay replay,
+        @DocumentNullable Requirements requirements,
+        @DocumentNullable RecordingDiagnostics recording,
         long bucketNanos,
         List<TrackReport> tracks,
-        Verification verification) {
+        @DocumentNullable Verification verification) {
 
     /** The report schema this framework writes. */
     public static final int SCHEMA = 1;
@@ -50,7 +51,7 @@ public record ReplayReport(
      * @param storedBytes stored bytes of all files
      */
     public record Replay(
-            String replayId,
+            @DocumentNullable String replayId,
             int format,
             long durationNanos,
             List<String> requiredFeatures,
@@ -73,10 +74,10 @@ public record ReplayReport(
     public record Requirements(
             boolean formatReadable,
             List<String> unknownRequiredFeatures,
-            String adapterId,
+            @DocumentNullable String adapterId,
             int protocolVersion,
             int payloadVersion,
-            String registryFingerprint) {
+            @DocumentNullable String registryFingerprint) {
     }
 
     /**
@@ -100,10 +101,10 @@ public record ReplayReport(
      */
     public record TrackReport(
             int id,
-            String kind,
-            String label,
-            String world,
-            String subjectKind,
+            @DocumentNullable String kind,
+            @DocumentNullable String label,
+            @DocumentNullable String world,
+            @DocumentNullable String subjectKind,
             int checkpoints,
             long storedBytes,
             long frames,
@@ -155,7 +156,7 @@ public record ReplayReport(
      * @param frames frames
      * @param payloadBytes payload bytes
      */
-    public record PacketCount(int packetId, String name, long frames, long payloadBytes) {
+    public record PacketCount(int packetId, @DocumentNullable String name, long frames, long payloadBytes) {
     }
 
     /**
@@ -203,7 +204,8 @@ public record ReplayReport(
      * @param path the file, relative to the replay
      * @param message what is wrong
      */
-    public record Finding(Severity severity, String path, String message) {
+    public record Finding(
+            @DocumentNullable Severity severity, @DocumentNullable String path, @DocumentNullable String message) {
     }
 
     /** How serious a finding is. */

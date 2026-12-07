@@ -1,17 +1,19 @@
 package dev.voldechse.replayframework.core.report;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonSerializer;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.NumberNode;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
+import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Writes the session report: the snapshot and metrics of a playback session
@@ -23,14 +25,15 @@ public final class SessionReportCodec {
     /** Schema of the document. */
     public static final int SCHEMA = 1;
 
-    private final Gson gson = new GsonBuilder()
-            .disableHtmlEscaping()
-            .registerTypeAdapter(Duration.class,
-                    (JsonSerializer<Duration>) (duration, type, context) -> new JsonPrimitive(duration.toNanos()))
-            .registerTypeAdapter(Optional.class,
-                    (JsonSerializer<Optional<?>>) (optional, type, context) ->
-                            optional.map(context::serialize).orElse(null))
-            .create();
+    /** A duration as a whole number of nanoseconds. */
+    static final Codec<Duration> NANOS = Codec.of("nanoseconds",
+            duration -> NumberNode.of(duration.toNanos()),
+            node -> Duration.ofNanos(Codecs.LONG.decode(node)));
+
+    private static final Codec<PlaybackSnapshot> SNAPSHOT =
+            RecordCodec.builder(PlaybackSnapshot.class).codec(Duration.class, NANOS).build();
+    private static final Codec<PlaybackMetrics> METRICS =
+            RecordCodec.builder(PlaybackMetrics.class).codec(Duration.class, NANOS).build();
 
     private final Clock clock;
 
@@ -51,13 +54,14 @@ public final class SessionReportCodec {
      */
     public byte[] encode(PlaybackSession session) {
         Objects.requireNonNull(session, "session");
-        Map<String, Object> document = new LinkedHashMap<>();
-        document.put("schema", SCHEMA);
-        document.put("capturedAt", clock.instant().toString());
-        document.put("session", session.id().value().toString());
-        document.put("replay", session.replayId().value().toString());
-        document.put("snapshot", session.snapshot());
-        document.put("metrics", session.metrics());
-        return gson.toJson(document).getBytes(StandardCharsets.UTF_8);
+        Document document = Document.builder()
+                .put("schema", SCHEMA)
+                .put("capturedAt", clock.instant().toString())
+                .put("session", session.id().value().toString())
+                .put("replay", session.replayId().value().toString())
+                .put("snapshot", SNAPSHOT.encode(session.snapshot()))
+                .put("metrics", METRICS.encode(session.metrics()))
+                .build();
+        return JsonFormat.standard().write(document, Style.COMPACT).getBytes(StandardCharsets.UTF_8);
     }
 }

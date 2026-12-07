@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
@@ -118,6 +120,18 @@ class ReplayAnalyzerTest {
         ReplayReportCodec codec = new ReplayReportCodec();
 
         assertEquals(report, codec.decode(codec.encode(report)));
+    }
+
+    @Test
+    void reportsHaveTheBytesGsonWrote() throws Exception {
+        TestReplay.write(root, SUBJECTS);
+        TestReplay.addDiagnostics(root, SUBJECTS);
+        ReplayReport report = analyze();
+        // the writer of report.json before the document kit
+        Gson beforeTheKit = new GsonBuilder().disableHtmlEscaping().create();
+
+        assertEquals(beforeTheKit.toJson(report),
+                new String(new ReplayReportCodec().encode(report), StandardCharsets.UTF_8));
     }
 
     private static final UUID PLAYER_ID = UUID.fromString("20fe3b8d-3ad6-4ff6-9daf-90c682fbaedd");

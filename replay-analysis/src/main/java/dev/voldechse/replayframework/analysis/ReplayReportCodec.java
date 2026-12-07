@@ -1,8 +1,12 @@
 package dev.voldechse.replayframework.analysis;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.api.document.NullNode;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,7 +20,8 @@ import java.util.Objects;
  */
 public final class ReplayReportCodec {
 
-    private final Gson gson = new GsonBuilder().disableHtmlEscaping().create();
+    private static final Codec<ReplayReport> CODEC = RecordCodec.of(ReplayReport.class);
+    private static final JsonFormat JSON = JsonFormat.standard();
 
     /** Creates a stateless codec. */
     public ReplayReportCodec() {
@@ -29,7 +34,8 @@ public final class ReplayReportCodec {
      * @return UTF-8 JSON
      */
     public byte[] encode(ReplayReport report) {
-        return gson.toJson(Objects.requireNonNull(report, "report")).getBytes(StandardCharsets.UTF_8);
+        Node document = CODEC.encode(Objects.requireNonNull(report, "report"));
+        return JSON.write(document, Style.COMPACT).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
@@ -41,13 +47,13 @@ public final class ReplayReportCodec {
      */
     public ReplayReport decode(byte[] json) throws IOException {
         try {
-            ReplayReport report = gson.fromJson(new String(json, StandardCharsets.UTF_8), ReplayReport.class);
-            if (report == null) {
+            Node document = JSON.read(new String(json, StandardCharsets.UTF_8));
+            if (document instanceof NullNode) {
                 throw new IOException("report is empty");
             }
-            return report;
-        } catch (JsonParseException | IllegalArgumentException | NullPointerException exception) {
-            throw new IOException("report is invalid", exception);
+            return CODEC.decode(document);
+        } catch (DocumentException | IllegalArgumentException | NullPointerException exception) {
+            throw new IOException("report is invalid: " + exception.getMessage(), exception);
         }
     }
 
