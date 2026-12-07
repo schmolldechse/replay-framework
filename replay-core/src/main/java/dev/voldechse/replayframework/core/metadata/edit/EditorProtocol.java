@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.core.remote.Requests;
 import dev.voldechse.replayframework.core.remote.SessionProtocol;

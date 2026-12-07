@@ -1,16 +1,16 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
 import com.google.inject.Inject;
-import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.query.PostgresReplayQueryCompiler;
 import java.time.Instant;
 import java.util.ArrayList;

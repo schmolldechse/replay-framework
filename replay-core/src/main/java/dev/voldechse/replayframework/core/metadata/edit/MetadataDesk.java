@@ -1,16 +1,16 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.core.metadata.MetadataValues;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
+import dev.voldechse.replayframework.core.metadata.MetadataValues;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.io.IOException;
 import java.io.StringReader;

@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.studio.viewer.snapshot;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.document.migration.Migrations;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

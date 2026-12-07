@@ -2,11 +2,11 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.NullNode;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NullNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

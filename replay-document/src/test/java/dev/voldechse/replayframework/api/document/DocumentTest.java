@@ -1,5 +1,11 @@
 package dev.voldechse.replayframework.api.document;
 
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NullNode;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

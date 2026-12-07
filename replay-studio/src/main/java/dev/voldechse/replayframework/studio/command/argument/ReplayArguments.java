@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.studio.command.argument;
 
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.StringNode;
-import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.recording.BlockPosition;

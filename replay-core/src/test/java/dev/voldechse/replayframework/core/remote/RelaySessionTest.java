@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.StringNode;
 import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;

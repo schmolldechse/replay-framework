@@ -1,5 +1,8 @@
-package dev.voldechse.replayframework.api.document;
+package dev.voldechse.replayframework.api.document.node;
 
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Field;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;

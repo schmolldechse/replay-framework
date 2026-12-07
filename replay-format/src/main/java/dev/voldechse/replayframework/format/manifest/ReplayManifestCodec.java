@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;

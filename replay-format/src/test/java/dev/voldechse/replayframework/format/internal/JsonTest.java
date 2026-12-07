@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;

@@ -1,15 +1,15 @@
 package dev.voldechse.replayframework.api.document.format.json;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.NumberNode;
-import dev.voldechse.replayframework.api.document.StringNode;
 import dev.voldechse.replayframework.api.document.format.DocumentFormat;
 import dev.voldechse.replayframework.api.document.format.DuplicateKeys;
 import dev.voldechse.replayframework.api.document.format.ParseOptions;
 import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;

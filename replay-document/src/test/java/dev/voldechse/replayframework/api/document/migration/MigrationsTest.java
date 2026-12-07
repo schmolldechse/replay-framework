@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.api.document.migration;
 
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.NumberNode;
 import dev.voldechse.replayframework.api.document.io.Documents;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

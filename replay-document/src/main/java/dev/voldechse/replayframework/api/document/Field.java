@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.api.document;
 
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

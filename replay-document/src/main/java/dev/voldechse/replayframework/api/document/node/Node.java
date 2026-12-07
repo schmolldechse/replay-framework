@@ -1,4 +1,7 @@
-package dev.voldechse.replayframework.api.document;
+package dev.voldechse.replayframework.api.document.node;
+
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.DocumentException;
 
 /**
  * One value of a document tree: an object ({@link Document}), an array

@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.api.document;
+package dev.voldechse.replayframework.api.document.node;
 
 import java.util.Arrays;
 import java.util.Iterator;

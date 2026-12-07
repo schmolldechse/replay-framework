@@ -1,13 +1,13 @@
 package dev.voldechse.replayframework.database.postgresql.query;
 
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.StringNode;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
-import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;

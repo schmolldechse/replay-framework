@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
-import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
@@ -14,7 +15,6 @@ import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import java.nio.file.Path;
 import java.time.Instant;
-import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;

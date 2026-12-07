@@ -106,7 +106,7 @@ class MetadataPersistenceTest {
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),
-                dev.voldechse.replayframework.api.document.Document.empty())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
 
         var initial = metadataService.get(replayId).toCompletableFuture().join();
         var updated = metadataService.apply(
@@ -168,7 +168,7 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
                 ReplayStorageBackend.LOCAL, "integration/" + replayId,
-                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.Document.empty()))
+                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
                 .toCompletableFuture().join();
         Match match = new Match("duel",
                 List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),

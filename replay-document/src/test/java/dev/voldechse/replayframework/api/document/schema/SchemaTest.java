@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.api.document.schema;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.io.Documents;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

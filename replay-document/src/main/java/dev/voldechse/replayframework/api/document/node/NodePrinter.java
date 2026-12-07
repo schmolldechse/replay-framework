@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.api.document;
+package dev.voldechse.replayframework.api.document.node;
 
 import com.google.gson.stream.JsonWriter;
 

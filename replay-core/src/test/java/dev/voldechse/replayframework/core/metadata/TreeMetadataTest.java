@@ -2,9 +2,9 @@ package dev.voldechse.replayframework.core.metadata;
 
 import com.google.gson.Gson;
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.type.ValueType;

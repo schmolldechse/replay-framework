@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.database.postgresql.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;

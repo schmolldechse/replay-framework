@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.api.document.codec.reflect;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.Field;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.StringNode;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;

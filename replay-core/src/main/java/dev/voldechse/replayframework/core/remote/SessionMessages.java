@@ -1,9 +1,9 @@
 package dev.voldechse.replayframework.core.remote;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.format.ParseOptions;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.io.IOException;
 
 /** The frame around the messages of every protocol. */

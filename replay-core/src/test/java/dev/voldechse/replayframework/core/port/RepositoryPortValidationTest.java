@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.port;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;

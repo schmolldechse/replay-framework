@@ -1,22 +1,22 @@
 package dev.voldechse.replayframework.api.document.format.json;
 
 import com.google.gson.Strictness;
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.BooleanNode;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.NullNode;
-import dev.voldechse.replayframework.api.document.NumberNode;
-import dev.voldechse.replayframework.api.document.StringNode;
-import dev.voldechse.replayframework.api.document.format.DocumentFormat;
-import dev.voldechse.replayframework.api.document.format.DuplicateKeys;
-import dev.voldechse.replayframework.api.document.format.ParseOptions;
-import dev.voldechse.replayframework.api.document.format.Style;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 import com.google.gson.stream.MalformedJsonException;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.format.DocumentFormat;
+import dev.voldechse.replayframework.api.document.format.DuplicateKeys;
+import dev.voldechse.replayframework.api.document.format.ParseOptions;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.BooleanNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NullNode;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 
 import java.io.EOFException;
 import java.io.IOException;

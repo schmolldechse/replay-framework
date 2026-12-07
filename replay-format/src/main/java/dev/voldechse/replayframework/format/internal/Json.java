@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.format.internal;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.NumberNode;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;

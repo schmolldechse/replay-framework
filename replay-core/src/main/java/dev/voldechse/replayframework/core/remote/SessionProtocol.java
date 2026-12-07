@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.remote;
 
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.Node;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;

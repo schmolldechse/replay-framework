@@ -2,9 +2,9 @@ package dev.voldechse.replayframework.core.metadata;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import java.util.Objects;
 

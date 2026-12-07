@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.metadata;
 
-import dev.voldechse.replayframework.api.document.StringNode;
-import dev.voldechse.replayframework.api.document.Document;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;

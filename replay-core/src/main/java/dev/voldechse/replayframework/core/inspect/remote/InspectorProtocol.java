@@ -1,8 +1,5 @@
 package dev.voldechse.replayframework.core.inspect.remote;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.diagnostics.inspect.InspectionOverview;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
@@ -11,6 +8,9 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketSummary;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.core.remote.Requests;
 import dev.voldechse.replayframework.core.remote.SessionProtocol;
 import java.io.IOException;

@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.remote;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.Node;
-import dev.voldechse.replayframework.api.document.NullNode;
-import dev.voldechse.replayframework.api.document.NumberNode;
-import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.node.NullNode;
+import dev.voldechse.replayframework.api.document.node.NumberNode;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.math.BigDecimal;
 
 /**

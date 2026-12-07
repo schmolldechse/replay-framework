@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.studio.viewer.snapshot;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

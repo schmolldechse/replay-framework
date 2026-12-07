@@ -1,9 +1,9 @@
 package dev.voldechse.replayframework.core.report;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.StringNode;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

@@ -3,9 +3,9 @@ package dev.voldechse.replayframework.core.remote;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.api.document.ArrayNode;
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.StringNode;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.api.document.migration;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.node.Document;
 /**
  * Turns a document of one version into the next version. Registered with
  * {@link Migrations.Builder#step(int, Migration)}.

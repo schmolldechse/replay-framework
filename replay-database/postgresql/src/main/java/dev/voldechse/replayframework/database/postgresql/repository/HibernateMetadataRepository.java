@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
-import dev.voldechse.replayframework.api.document.Document;
-import dev.voldechse.replayframework.api.document.StringNode;
 import com.google.inject.Inject;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
