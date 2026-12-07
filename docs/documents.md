@@ -1,9 +1,10 @@
 # Documents
 
 The document kit reads and writes structured data: configuration files,
-state files, messages and reports. It lives in `replay-api`, package
-`dev.voldechse.replayframework.api.document`, so plugins built on the
-framework can use it too.
+state files, messages and reports. It is the module `replay-document`,
+package `dev.voldechse.replayframework.api.document`. `replay-api` exports it,
+so plugins built on the framework can use it too; the replay format and tools
+use it without the plugin API.
 
 Three rules shape it:
 

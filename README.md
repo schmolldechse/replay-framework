@@ -146,6 +146,7 @@ version with `-PminecraftVersion=<version>` (see the
 | Module | Responsibility |
 | --- | --- |
 | `replay-api` | stable public Java API for plugin integrations |
+| `replay-document` | document kit: JSON trees, codecs, schemas, migrations; exported by `replay-api`, used by the format ([documents](docs/documents.md)) |
 | `replay-runtime-paper` | Paper plugin that composes and publishes the framework |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |

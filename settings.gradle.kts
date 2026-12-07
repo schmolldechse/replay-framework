@@ -21,6 +21,7 @@ dependencyResolutionManagement {
 rootProject.name = "replay-framework"
 
 include(
+    "replay-document",
     "replay-api",
     "replay-core",
     "replay-format",
