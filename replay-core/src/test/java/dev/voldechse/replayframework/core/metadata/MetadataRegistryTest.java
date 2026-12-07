@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.metadata;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.StringNode;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.document.type.ValueType;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;

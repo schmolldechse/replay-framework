@@ -1,9 +1,9 @@
 package dev.voldechse.replayframework.runtime.config;
 
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.DocumentException;
-import dev.voldechse.replayframework.api.document.Node;
 import dev.voldechse.replayframework.api.document.io.Documents;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Diagnostics;

@@ -2,8 +2,12 @@ package dev.voldechse.replayframework.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSerializer;
 import com.networknt.schema.InputFormat;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
@@ -22,6 +26,11 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -33,20 +42,54 @@ class SessionReportSchemaTest {
 
     @Test
     void theSessionReportFitsTheSchema() throws Exception {
+        byte[] report = new SessionReportCodec(Clock.systemUTC()).encode(session(Optional.of(Duration.ofSeconds(1))));
+
+        assertEquals(Set.of(), validate("session-report.schema.json", report));
+    }
+
+    @Test
+    void theSessionReportHasTheBytesGsonWrote() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-07T10:15:30.123456Z"), ZoneOffset.UTC);
+        // the writer of session reports before the document kit
+        Gson beforeTheKit = new GsonBuilder()
+                .disableHtmlEscaping()
+                .registerTypeAdapter(Duration.class,
+                        (JsonSerializer<Duration>) (duration, type, context) -> new JsonPrimitive(duration.toNanos()))
+                .registerTypeAdapter(Optional.class,
+                        (JsonSerializer<Optional<?>>) (optional, type, context) ->
+                                optional.map(context::serialize).orElse(null))
+                .create();
+
+        for (Optional<Duration> current : List.of(Optional.of(Duration.ofMillis(1500)), Optional.<Duration>empty())) {
+            PlaybackSession session = session(current);
+            Map<String, Object> document = new LinkedHashMap<>();
+            document.put("schema", SessionReportCodec.SCHEMA);
+            document.put("capturedAt", clock.instant().toString());
+            document.put("session", session.id().value().toString());
+            document.put("replay", session.replayId().value().toString());
+            document.put("snapshot", session.snapshot());
+            document.put("metrics", session.metrics());
+
+            assertEquals(beforeTheKit.toJson(document),
+                    new String(new SessionReportCodec(clock).encode(session), StandardCharsets.UTF_8));
+        }
+    }
+
+    private static PlaybackSession session(Optional<Duration> currentBuffering) {
         Duration second = Duration.ofSeconds(1);
         PlaybackMetrics.Window window = new PlaybackMetrics.Window(1, second, second, second, second);
         PlaybackMetrics.Timing timing = new PlaybackMetrics.Timing(1, window, window);
         PlaybackMetrics metrics = new PlaybackMetrics(
                 second,
-                new PlaybackMetrics.Buffering(1, 0, second, second, Optional.of(second)),
+                new PlaybackMetrics.Buffering(1, 0, second, second.plusNanos(7), currentBuffering),
                 new PlaybackMetrics.Segments(1, 0, 0, 0, timing, timing, timing),
                 new PlaybackMetrics.Buffer(1, 2, 3, 4),
-                new PlaybackMetrics.Scheduler(1, 2.5, timing, second),
+                new PlaybackMetrics.Scheduler(1, 19.999999, timing, second),
                 new PlaybackMetrics.Outbound(0, 1),
                 new PlaybackMetrics.Gc(1, second));
         PlaybackSnapshot snapshot = new PlaybackSnapshot(
                 second, second.multipliedBy(2), PlaybackSpeed.NORMAL, PlaybackStatus.PLAYING, second, second);
-        PlaybackSession session = (PlaybackSession) Proxy.newProxyInstance(
+        return (PlaybackSession) Proxy.newProxyInstance(
                 PlaybackSession.class.getClassLoader(), new Class<?>[] {PlaybackSession.class},
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "id" -> new PlaybackSessionId(new UUID(0, 1));
@@ -55,10 +98,6 @@ class SessionReportSchemaTest {
                     case "metrics" -> metrics;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-
-        byte[] report = new SessionReportCodec(Clock.systemUTC()).encode(session);
-
-        assertEquals(Set.of(), validate("session-report.schema.json", report));
     }
 
     /**

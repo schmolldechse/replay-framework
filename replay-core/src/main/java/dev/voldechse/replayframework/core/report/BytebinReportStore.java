@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.core.report;
 
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -65,9 +67,13 @@ public final class BytebinReportStore implements ReportStore {
 
     private static Optional<String> bodyKey(String body) {
         try {
-            return Optional.ofNullable(JsonParser.parseString(body).getAsJsonObject().get("key"))
-                    .map(key -> key.getAsString());
-        } catch (JsonParseException | IllegalStateException | UnsupportedOperationException exception) {
+            if (JsonFormat.standard().read(body) instanceof Document document) {
+                return document.node("key")
+                        .filter(StringNode.class::isInstance)
+                        .map(key -> ((StringNode) key).value());
+            }
+            return Optional.empty();
+        } catch (DocumentException exception) {
             return Optional.empty();
         }
     }

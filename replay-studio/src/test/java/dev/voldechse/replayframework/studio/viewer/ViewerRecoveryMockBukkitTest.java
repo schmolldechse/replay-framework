@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.document.Codec;
-import dev.voldechse.replayframework.api.document.Document;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
 import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotFacet;

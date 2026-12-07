@@ -1,12 +1,22 @@
 package dev.voldechse.replayframework.core.remote;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.format.ParseOptions;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.io.IOException;
-import java.math.BigDecimal;
 
 /** The frame around the messages of every protocol. */
 final class SessionMessages {
+
+    /**
+     * How deeply a request may nest. Requests are flat; the depth only
+     * bounds what a browser can make the server parse.
+     */
+    static final int MAX_REQUEST_DEPTH = 16;
+
+    private static final JsonFormat JSON = JsonFormat.standard()
+            .withOptions(ParseOptions.DEFAULT.withMaxDepth(MAX_REQUEST_DEPTH));
 
     /** A request as far as every protocol shares it. */
     record Incoming(long request, SessionProtocol.Query query) {
@@ -17,40 +27,43 @@ final class SessionMessages {
 
     static Incoming read(String message, SessionProtocol protocol) throws IOException {
         try {
-            JsonObject object = JsonParser.parseString(message).getAsJsonObject();
-            long request = new BigDecimal(object.get("request").getAsString()).longValueExact();
+            if (!(JSON.read(message) instanceof Document object)) {
+                throw new IllegalArgumentException("a request must be an object");
+            }
+            long request = Requests.number(object.node("request").orElseThrow(
+                    () -> new IllegalArgumentException("request is missing"))).longValueExact();
             if (request < 0) {
                 throw new IOException("request must not be negative");
             }
-            return new Incoming(request, protocol.read(object.get("type").getAsString(), object));
+            String type = Requests.text(object.node("type").orElseThrow(
+                    () -> new IllegalArgumentException("type is missing")));
+            return new Incoming(request, protocol.read(type, object));
         } catch (RuntimeException exception) {
             throw new IOException("the request cannot be read", exception);
         }
     }
 
     static String reply(long request, SessionProtocol.Reply reply) {
-        JsonObject object = message(reply.type());
-        object.addProperty("request", request);
-        object.add(reply.field(), reply.value());
-        return object.toString();
+        return write(message(reply.type())
+                .put("request", request)
+                .put(reply.field(), reply.value()));
     }
 
     static String error(long request, String text) {
-        JsonObject object = message("error");
-        object.addProperty("request", request);
-        object.addProperty("message", text);
-        return object.toString();
+        return write(message("error")
+                .put("request", request)
+                .put("message", Requests.string(text)));
     }
 
     static String ended(String reason) {
-        JsonObject object = message("ended");
-        object.addProperty("reason", reason);
-        return object.toString();
+        return write(message("ended").put("reason", Requests.string(reason)));
     }
 
-    private static JsonObject message(String type) {
-        JsonObject object = new JsonObject();
-        object.addProperty("type", type);
-        return object;
+    private static Document.Builder message(String type) {
+        return Document.builder().put("type", type);
+    }
+
+    private static String write(Document.Builder message) {
+        return JSON.write(message.build(), Style.COMPACT);
     }
 }

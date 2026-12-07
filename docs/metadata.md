@@ -2,7 +2,7 @@
 
 Replay metadata consists of fixed catalog fields (`title` and `description`)
 plus a typed, namespaced set of custom values. Each custom field declares its Java type, the
-[codec](documents.md) that turns a value into a JSON tree and back, and the
+[codec](../replay-document/README.md) that turns a value into a JSON tree and back, and the
 queries it permits. The same codec serves registration, persistence, revision
 history, the browser editor, and query binding, so they cannot disagree.
 
@@ -157,7 +157,7 @@ ReplayMetadataKey<List<Highlight>> HIGHLIGHTS = ReplayMetadataKey.of(
  { "type": "ace", "player": "9e02…", "round": 7 }]
 ```
 
-[Documents](documents.md) describes the codecs and how to write one.
+[Documents](../replay-document/README.md) describes the codecs and how to write one.
 
 ### Rules
 

@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.remote;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
@@ -37,7 +37,7 @@ public interface SessionProtocol extends AutoCloseable {
      * @throws IOException when the protocol has no such request; the browser
      *                     is then closed, as for any runtime exception
      */
-    Query read(String type, JsonObject request) throws IOException;
+    Query read(String type, Document request) throws IOException;
 
     /**
      * What a browser is told when a query fails for a reason that is not its
@@ -68,7 +68,7 @@ public interface SessionProtocol extends AutoCloseable {
      * @param value the value
      * @param delivered run once the answer has been sent
      */
-    record Reply(String type, String field, JsonElement value, Runnable delivered) {
+    record Reply(String type, String field, Node value, Runnable delivered) {
 
         /** Requires every value. */
         public Reply {
@@ -86,7 +86,7 @@ public interface SessionProtocol extends AutoCloseable {
          * @param value the value
          * @return the reply
          */
-        public static Reply of(String type, String field, JsonElement value) {
+        public static Reply of(String type, String field, Node value) {
             return new Reply(type, field, value, () -> {
             });
         }

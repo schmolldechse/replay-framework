@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.database.postgresql;
 
-import com.google.gson.Gson;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
@@ -67,7 +66,7 @@ class MetadataPersistenceTest {
                 Duration.ofMinutes(30),
                 2,
                 16);
-        injector = Guice.createInjector(new PostgresModule(configuration, new Gson()));
+        injector = Guice.createInjector(new PostgresModule(configuration));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
         replayRepository = injector.getInstance(ReplayRepository.class);
@@ -107,7 +106,7 @@ class MetadataPersistenceTest {
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),
-                new com.google.gson.JsonObject())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
 
         var initial = metadataService.get(replayId).toCompletableFuture().join();
         var updated = metadataService.apply(
@@ -169,7 +168,7 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
                 ReplayStorageBackend.LOCAL, "integration/" + replayId,
-                Instant.parse("2026-12-07T12:00:00Z"), new com.google.gson.JsonObject()))
+                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
                 .toCompletableFuture().join();
         Match match = new Match("duel",
                 List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),

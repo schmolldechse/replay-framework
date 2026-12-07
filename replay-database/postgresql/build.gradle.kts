@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(project(":replay-api"))
     implementation(project(":replay-core"))
-    implementation(libs.gson)
     implementation(libs.guice)
     implementation(libs.hikari)
     implementation(libs.hibernate.core)

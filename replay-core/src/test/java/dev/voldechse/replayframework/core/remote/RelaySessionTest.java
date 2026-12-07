@@ -8,7 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
@@ -247,14 +248,14 @@ class RelaySessionTest {
         }
 
         @Override
-        public Query read(String type, JsonObject request) throws IOException {
+        public Query read(String type, Document request) throws IOException {
             if (!type.equals("echo")) {
                 throw new IOException("unknown request: " + type);
             }
             return () -> failure != null
                     ? CompletableFuture.failedFuture(failure)
                     : CompletableFuture.completedFuture(
-                            new Reply("echo", "said", new JsonPrimitive(type), () -> delivered++));
+                            new Reply("echo", "said", StringNode.of(type), () -> delivered++));
         }
 
         @Override

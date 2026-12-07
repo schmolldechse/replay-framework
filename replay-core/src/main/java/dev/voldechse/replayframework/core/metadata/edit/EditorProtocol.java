@@ -1,15 +1,16 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
+import dev.voldechse.replayframework.api.document.node.ArrayNode;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
+import dev.voldechse.replayframework.core.remote.Requests;
 import dev.voldechse.replayframework.core.remote.SessionProtocol;
 import java.io.IOException;
-import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,24 +44,24 @@ final class EditorProtocol implements SessionProtocol {
     }
 
     @Override
-    public Query read(String type, JsonObject request) throws IOException {
+    public Query read(String type, Document request) throws IOException {
         return switch (type) {
             case "overview" -> () -> desk.view()
                     .thenApply(view -> Reply.of("overview", "overview", overview(view)));
             case "history" -> {
-                OptionalLong before = request.has("before")
-                        ? OptionalLong.of(whole(request, "before"))
+                OptionalLong before = request.contains("before")
+                        ? OptionalLong.of(Requests.whole(request, "before"))
                         : OptionalLong.empty();
                 yield () -> desk.history(before)
                         .thenApply(history -> Reply.of("history", "history", history(history)));
             }
             case "propose" -> {
-                MetadataDesk.Draft draft = draft(request.getAsJsonObject("draft"));
+                MetadataDesk.Draft draft = draft(Requests.object(request, "draft"));
                 yield () -> desk.propose(draft)
                         .thenApply(proposal -> Reply.of("proposal", "proposal", proposal(proposal)));
             }
             case "await" -> {
-                String code = text(request.get("code"));
+                String code = Requests.text(request.node("code").orElse(null));
                 yield () -> desk.outcome(code)
                         .thenApply(resolution -> Reply.of("resolved", "resolution", resolution(resolution)));
             }
@@ -79,105 +80,87 @@ final class EditorProtocol implements SessionProtocol {
         closed.run();
     }
 
-    private static JsonObject overview(MetadataDesk.View view) {
-        JsonObject value = new JsonObject();
-        value.addProperty("replayId", view.replayId().value().toString());
-        value.addProperty("title", view.title());
-        value.addProperty("description", view.description());
-        value.addProperty("revision", view.revision());
-        JsonArray fields = new JsonArray();
+    private static Document overview(MetadataDesk.View view) {
+        List<Node> fields = new ArrayList<>();
         for (MetadataDesk.Field field : view.fields()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("key", field.key());
-            entry.addProperty("kind", field.kind().name());
-            entry.add("options", strings(field.options()));
-            field.json().ifPresent(json -> entry.addProperty("value", json));
-            fields.add(entry);
+            Document.Builder entry = Document.builder()
+                    .put("key", Requests.string(field.key()))
+                    .put("kind", field.kind().name())
+                    .put("options", strings(field.options()));
+            field.json().ifPresent(json -> entry.put("value", json));
+            fields.add(entry.build());
         }
-        value.add("fields", fields);
-        return value;
+        return Document.builder()
+                .put("replayId", view.replayId().value().toString())
+                .put("title", Requests.string(view.title()))
+                .put("description", Requests.string(view.description()))
+                .put("revision", view.revision())
+                .put("fields", ArrayNode.of(fields))
+                .build();
     }
 
-    private static JsonObject history(MetadataDesk.History history) {
-        JsonObject value = new JsonObject();
-        JsonArray revisions = new JsonArray();
+    private static Document history(MetadataDesk.History history) {
+        List<Node> revisions = new ArrayList<>();
         for (MetadataDesk.Revision revision : history.revisions()) {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("revision", revision.revision());
-            entry.addProperty("timestamp", revision.timestamp().toString());
-            entry.addProperty("operation", revision.operation().name());
-            entry.addProperty("title", revision.title());
-            entry.addProperty("description", revision.description());
-            JsonObject values = new JsonObject();
-            revision.values().forEach(values::addProperty);
-            entry.add("values", values);
-            entry.add("unreadable", strings(revision.unreadable()));
-            revisions.add(entry);
+            Document.Builder values = Document.builder();
+            revision.values().forEach((key, value) -> values.put(key, Requests.string(value)));
+            revisions.add(Document.builder()
+                    .put("revision", revision.revision())
+                    .put("timestamp", revision.timestamp().toString())
+                    .put("operation", revision.operation().name())
+                    .put("title", Requests.string(revision.title()))
+                    .put("description", Requests.string(revision.description()))
+                    .put("values", values.build())
+                    .put("unreadable", strings(revision.unreadable()))
+                    .build());
         }
-        value.add("revisions", revisions);
-        history.next().ifPresent(next -> value.addProperty("next", next));
-        return value;
+        Document.Builder value = Document.builder().put("revisions", ArrayNode.of(revisions));
+        history.next().ifPresent(next -> value.put("next", next));
+        return value.build();
     }
 
-    private static JsonObject proposal(MetadataProposal proposal) {
-        JsonObject value = new JsonObject();
-        value.addProperty("code", proposal.code());
-        value.addProperty("baseRevision", proposal.baseRevision());
-        JsonArray changes = new JsonArray();
+    private static Document proposal(MetadataProposal proposal) {
+        List<Node> changes = new ArrayList<>();
         proposal.changes().forEach(change -> {
-            JsonObject entry = new JsonObject();
-            entry.addProperty("field", change.field());
-            change.before().ifPresent(before -> entry.addProperty("before", before));
-            change.after().ifPresent(after -> entry.addProperty("after", after));
-            changes.add(entry);
+            Document.Builder entry = Document.builder().put("field", Requests.string(change.field()));
+            change.before().ifPresent(before -> entry.put("before", before));
+            change.after().ifPresent(after -> entry.put("after", after));
+            changes.add(entry.build());
         });
-        value.add("changes", changes);
-        return value;
+        return Document.builder()
+                .put("code", Requests.string(proposal.code()))
+                .put("baseRevision", proposal.baseRevision())
+                .put("changes", ArrayNode.of(changes))
+                .build();
     }
 
-    private static JsonObject resolution(MetadataDesk.Resolution resolution) {
-        JsonObject value = new JsonObject();
-        value.addProperty("outcome", resolution.outcome().name());
-        resolution.revision().ifPresent(revision -> value.addProperty("revision", revision));
-        return value;
+    private static Document resolution(MetadataDesk.Resolution resolution) {
+        Document.Builder value = Document.builder().put("outcome", resolution.outcome().name());
+        resolution.revision().ifPresent(revision -> value.put("revision", revision));
+        return value.build();
     }
 
-    private static JsonArray strings(Iterable<String> values) {
-        JsonArray array = new JsonArray();
-        values.forEach(array::add);
-        return array;
+    private static ArrayNode strings(Iterable<String> values) {
+        List<Node> array = new ArrayList<>();
+        values.forEach(value -> array.add(Requests.string(value)));
+        return ArrayNode.of(array);
     }
 
-    private static MetadataDesk.Draft draft(JsonObject object) {
+    private static MetadataDesk.Draft draft(Document object) {
         Map<String, String> set = new LinkedHashMap<>();
-        if (object.has("set")) {
-            object.getAsJsonObject("set").entrySet()
-                    .forEach(entry -> set.put(entry.getKey(), text(entry.getValue())));
+        if (object.contains("set")) {
+            Requests.object(object, "set").entries()
+                    .forEach((key, value) -> set.put(key, Requests.text(value)));
         }
         Set<String> remove = new HashSet<>();
-        if (object.has("remove")) {
-            object.getAsJsonArray("remove").forEach(name -> remove.add(text(name)));
+        if (object.contains("remove")) {
+            Requests.array(object, "remove").forEach(name -> remove.add(Requests.text(name)));
         }
         return new MetadataDesk.Draft(
-                whole(object, "revision"),
-                Optional.ofNullable(object.get("title")).map(EditorProtocol::text),
-                Optional.ofNullable(object.get("description")).map(EditorProtocol::text),
+                Requests.whole(object, "revision"),
+                object.node("title").map(Requests::text),
+                object.node("description").map(Requests::text),
                 set,
                 remove);
-    }
-
-    private static String text(JsonElement element) {
-        if (!(element instanceof JsonPrimitive primitive) || !primitive.isString()) {
-            throw new IllegalArgumentException("a string was expected");
-        }
-        return primitive.getAsString();
-    }
-
-    private static long whole(JsonObject object, String key) {
-        long value = new BigDecimal(object.get(key).getAsString()).longValueExact();
-        if (value < 0) {
-            throw new IllegalArgumentException(key + " must not be negative");
-        }
-        return value;
     }
 }

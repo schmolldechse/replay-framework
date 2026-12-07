@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.format.diagnostics;
 
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
@@ -11,7 +13,8 @@ import java.util.Objects;
 /**
  * Reads and writes {@code diagnostics.json}.
  *
- * <p>Unknown fields are ignored and absent values read as {@code null}, so
+ * <p>Unknown fields are ignored and absent values read as {@code null} or
+ * empty, except numbers of primitive type, which are required. So
  * a file of a newer framework stays readable as far as this framework knows
  * its fields. The schema number only tells a reader which fields to
  * expect; it never makes a file unreadable.</p>
@@ -19,6 +22,7 @@ import java.util.Objects;
 public final class RecordingDiagnosticsCodec {
 
     private static final String WHAT = "diagnostics";
+    private static final Codec<RecordingDiagnostics> CODEC = RecordCodec.of(RecordingDiagnostics.class);
 
     /** Creates a stateless codec. */
     public RecordingDiagnosticsCodec() {
@@ -31,7 +35,7 @@ public final class RecordingDiagnosticsCodec {
      * @return UTF-8 JSON
      */
     public byte[] encode(RecordingDiagnostics diagnostics) {
-        return Json.encode(Objects.requireNonNull(diagnostics, "diagnostics"));
+        return Json.encode(Objects.requireNonNull(diagnostics, "diagnostics"), CODEC);
     }
 
     /**
@@ -42,7 +46,7 @@ public final class RecordingDiagnosticsCodec {
      * @throws CorruptReplayArtifactException when the JSON is not valid diagnostics
      */
     public RecordingDiagnostics decode(byte[] json) throws CorruptReplayArtifactException {
-        return Json.decode(Json.parse(json, WHAT), RecordingDiagnostics.class, WHAT);
+        return Json.decode(Json.parse(json, WHAT), CODEC, WHAT);
     }
 
     /**

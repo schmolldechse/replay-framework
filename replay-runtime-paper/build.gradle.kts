@@ -18,12 +18,12 @@ dependencies {
     implementation(project(":replay-storage:s3"))
     implementation(project(":replay-storage:sftp"))
     implementation(project(":replay-database:postgresql"))
-    implementation(libs.gson)
     implementation(libs.guice)
     implementation(libs.aws.s3)
     compileOnly(libs.paper.api)
 
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.gson)
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

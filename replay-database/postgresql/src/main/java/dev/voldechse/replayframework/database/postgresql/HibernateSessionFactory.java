@@ -1,9 +1,12 @@
 package dev.voldechse.replayframework.database.postgresql;
 
-import com.google.gson.Gson;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.database.postgresql.entity.MetadataRevisionEntity;
 import dev.voldechse.replayframework.database.postgresql.entity.RecordingLeaseEntity;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
@@ -47,12 +50,10 @@ public final class HibernateSessionFactory implements AutoCloseable {
     public HibernateSessionFactory(
             PostgresModule.Configuration configuration,
             HikariDataSource dataSource,
-            Gson gson,
             @Named(PostgresModule.DATABASE_EXECUTOR) ExecutorService databaseExecutor) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         this.databaseExecutor = Objects.requireNonNull(databaseExecutor, "databaseExecutor");
         Objects.requireNonNull(configuration, "configuration");
-        Objects.requireNonNull(gson, "gson");
 
         try {
             Flyway.configure(HibernateSessionFactory.class.getClassLoader())
@@ -61,7 +62,7 @@ public final class HibernateSessionFactory implements AutoCloseable {
                     .baselineOnMigrate(false)
                     .load()
                     .migrate();
-            this.sessionFactory = buildSessionFactory(dataSource, gson);
+            this.sessionFactory = buildSessionFactory(dataSource);
         } catch (RuntimeException exception) {
             databaseExecutor.shutdownNow();
             dataSource.close();
@@ -136,14 +137,14 @@ public final class HibernateSessionFactory implements AutoCloseable {
         }
     }
 
-    private static SessionFactory buildSessionFactory(HikariDataSource dataSource, Gson gson) {
+    private static SessionFactory buildSessionFactory(HikariDataSource dataSource) {
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting(AvailableSettings.DATASOURCE, dataSource)
                 .applySetting(AvailableSettings.HBM2DDL_AUTO, "validate")
                 .applySetting(AvailableSettings.JDBC_TIME_ZONE, "UTC")
                 .applySetting(AvailableSettings.SHOW_SQL, false)
                 .applySetting(AvailableSettings.FORMAT_SQL, false)
-                .applySetting(AvailableSettings.JSON_FORMAT_MAPPER, new GsonFormatMapper(gson))
+                .applySetting(AvailableSettings.JSON_FORMAT_MAPPER, new DocumentFormatMapper())
                 .build();
         try {
             Metadata metadata = new MetadataSources(registry)
@@ -159,13 +160,13 @@ public final class HibernateSessionFactory implements AutoCloseable {
         }
     }
 
-    /** Minimal Hibernate FormatMapper backed solely by the framework Gson instance. */
-    private static final class GsonFormatMapper implements FormatMapper {
-        private final Gson gson;
-
-        private GsonFormatMapper(Gson gson) {
-            this.gson = gson;
-        }
+    /**
+     * Maps the JSON columns, which hold documents, with the document kit.
+     * Postgres keeps {@code jsonb} parsed, so the text form only has to be
+     * valid JSON.
+     */
+    private static final class DocumentFormatMapper implements FormatMapper {
+        private static final JsonFormat JSON = JsonFormat.standard();
 
         @Override
         public <T> T fromString(
@@ -175,7 +176,18 @@ public final class HibernateSessionFactory implements AutoCloseable {
             if (value == null) {
                 return null;
             }
-            return gson.fromJson(value.toString(), javaType.getJavaType());
+            Class<T> type = javaType.getJavaTypeClass();
+            Node node;
+            try {
+                node = JSON.read(value.toString());
+            } catch (DocumentException exception) {
+                throw new IllegalStateException("a JSON column holds invalid JSON: " + exception.getMessage(),
+                        exception);
+            }
+            if (!type.isInstance(node)) {
+                throw new IllegalStateException("a JSON column holds " + node.kind() + ", not " + type.getSimpleName());
+            }
+            return type.cast(node);
         }
 
         @Override
@@ -183,8 +195,10 @@ public final class HibernateSessionFactory implements AutoCloseable {
             if (value == null) {
                 return null;
             }
-            return gson.toJson(value, javaType.getJavaType());
+            if (!(value instanceof Node node)) {
+                throw new IllegalArgumentException("a JSON column takes documents, not " + value.getClass().getName());
+            }
+            return JSON.write(node, Style.COMPACT);
         }
-
     }
 }

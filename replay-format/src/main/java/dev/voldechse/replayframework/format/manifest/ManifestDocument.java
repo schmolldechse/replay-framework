@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.format.manifest;
 
+import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackKind;
@@ -18,24 +19,29 @@ import static dev.voldechse.replayframework.format.internal.Json.required;
  * the file; {@code null} fields are left out. Mapping to and from
  * {@link ReplayManifest} lives here, so the manifest itself knows nothing
  * of JSON.
+ *
+ * <p>Every scalar field reads an absent value as {@code null}, so that
+ * {@link #toManifest()} reports which field is missing; the codec requires
+ * the lists.</p>
  */
 record ManifestDocument(
-        Integer format,
+        @DocumentNullable Integer format,
         List<String> requiredFeatures,
         List<String> optionalFeatures,
-        String replayId,
-        String adapterId,
-        Integer protocolVersion,
-        String registryFingerprint,
-        Integer payloadVersion,
-        Long durationNanos,
+        @DocumentNullable String replayId,
+        @DocumentNullable String adapterId,
+        @DocumentNullable Integer protocolVersion,
+        @DocumentNullable String registryFingerprint,
+        @DocumentNullable Integer payloadVersion,
+        @DocumentNullable Long durationNanos,
         List<Track> tracks,
         List<File> files) {
 
     private static final String WHAT = "manifest";
 
     /** One track. Subject kind and ID are present together or not at all. */
-    record Track(Integer id, String kind, String world, String subjectKind, String subjectId, String label) {
+    record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
+            @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label) {
 
         static Track of(TrackDescriptor track) {
             return new Track(
@@ -69,7 +75,8 @@ record ManifestDocument(
     }
 
     /** One artifact file; {@code feature} is set exactly for feature files. */
-    record File(String type, String path, Long sizeBytes, String sha256, String feature) {
+    record File(@DocumentNullable String type, @DocumentNullable String path, @DocumentNullable Long sizeBytes,
+            @DocumentNullable String sha256, @DocumentNullable String feature) {
 
         static File of(ReplayManifest.ArtifactFile file) {
             return new File(

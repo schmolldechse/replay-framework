@@ -70,7 +70,7 @@ Using the framework:
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |
-| [Documents](docs/documents.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
+| [Documents](replay-document/README.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
 
 How it is built:
 
@@ -146,6 +146,7 @@ version with `-PminecraftVersion=<version>` (see the
 | Module | Responsibility |
 | --- | --- |
 | `replay-api` | stable public Java API for plugin integrations |
+| `replay-document` | document kit: JSON trees, codecs, schemas, migrations; exported by `replay-api`, used by the format ([documents](replay-document/README.md)) |
 | `replay-runtime-paper` | Paper plugin that composes and publishes the framework |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |

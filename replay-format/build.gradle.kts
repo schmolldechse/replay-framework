@@ -3,8 +3,10 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.gson)
+    implementation(project(":replay-document"))
     implementation(libs.zstd.jni)
+    // Only to compare bytes with what the format wrote before the document kit.
+    testImplementation(libs.gson)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

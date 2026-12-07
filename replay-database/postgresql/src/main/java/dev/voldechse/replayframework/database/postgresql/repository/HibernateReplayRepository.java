@@ -1,14 +1,16 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
-import com.google.gson.Gson;
 import com.google.inject.Inject;
+import dev.voldechse.replayframework.api.document.format.Style;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.query.PostgresReplayQueryCompiler;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,17 +26,14 @@ import org.hibernate.query.Query;
 public final class HibernateReplayRepository implements ReplayRepository {
     private final HibernateSessionFactory sessionFactory;
     private final PostgresReplayQueryCompiler queryCompiler;
-    private final Gson gson;
 
     /** Creates a repository backed by the shared transaction boundary. */
     @Inject
     public HibernateReplayRepository(
             HibernateSessionFactory sessionFactory,
-            PostgresReplayQueryCompiler queryCompiler,
-            Gson gson) {
+            PostgresReplayQueryCompiler queryCompiler) {
         this.sessionFactory = Objects.requireNonNull(sessionFactory, "sessionFactory");
         this.queryCompiler = Objects.requireNonNull(queryCompiler, "queryCompiler");
-        this.gson = Objects.requireNonNull(gson, "gson");
     }
 
     @Override
@@ -242,7 +241,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
             List<PostgresReplayQueryCompiler.Parameter> parameters) {
         for (PostgresReplayQueryCompiler.Parameter parameter : parameters) {
             Object value = parameter.kind() == PostgresReplayQueryCompiler.ParameterKind.JSONB
-                    ? gson.toJson(parameter.value())
+                    ? JsonFormat.standard().write((Node) parameter.value(), Style.COMPACT)
                     : parameter.value();
             statement.setParameter(parameter.name(), value);
         }

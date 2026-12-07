@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.format.manifest;
 
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
@@ -22,6 +25,7 @@ import java.util.Objects;
 public final class ReplayManifestCodec {
 
     private static final String WHAT = "manifest";
+    private static final Codec<ManifestDocument> CODEC = RecordCodec.of(ManifestDocument.class);
 
     /** Creates a stateless codec. */
     public ReplayManifestCodec() {
@@ -34,7 +38,7 @@ public final class ReplayManifestCodec {
      * @return compact canonical JSON bytes
      */
     public byte[] encode(ReplayManifest manifest) {
-        return Json.encode(ManifestDocument.of(Objects.requireNonNull(manifest, "manifest")));
+        return Json.encode(ManifestDocument.of(Objects.requireNonNull(manifest, "manifest")), CODEC);
     }
 
     /**
@@ -47,10 +51,11 @@ public final class ReplayManifestCodec {
      *         when the format version cannot be read
      */
     public ReplayManifest decode(byte[] json) throws CorruptReplayArtifactException {
-        Json.Parsed parsed = Json.parse(json, WHAT);
-        Integer format = Json.integer(parsed.tree(), "format", WHAT);
+        Document document = Json.parse(json, WHAT);
+        Integer format = Json.integer(document, "format", WHAT).orElse(null);
         ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
-        return Json.decode(parsed, ManifestDocument.class, WHAT).toManifest();
+        Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "tracks", "files");
+        return Json.decode(document, CODEC, WHAT).toManifest();
     }
 
     /**

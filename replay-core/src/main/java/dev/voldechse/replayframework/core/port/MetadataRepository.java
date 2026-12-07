@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.port;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import java.time.Instant;
@@ -27,9 +27,9 @@ public interface MetadataRepository {
             String title,
             String description,
             long revision,
-            JsonObject values) {
+            Document values) {
 
-        /** Validates and defensively copies the custom-value JSON object. */
+        /** Validates the values. */
         public MetadataSnapshot {
             Objects.requireNonNull(replayId, "replayId");
             requireNonBlank(title, "title");
@@ -37,13 +37,7 @@ public interface MetadataRepository {
             if (revision < 0) {
                 throw new IllegalArgumentException("revision must not be negative");
             }
-            values = Objects.requireNonNull(values, "values").deepCopy();
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject values() {
-            return values.deepCopy();
+            Objects.requireNonNull(values, "values");
         }
     }
 

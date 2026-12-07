@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.database.postgresql.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
@@ -105,10 +105,10 @@ public class ReplayEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    /** Gson JSON object containing the current custom metadata values. */
+    /** The current custom metadata values. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", nullable = false, columnDefinition = "jsonb")
-    private JsonObject metadata;
+    private Document metadata;
 
     @Column(name = "metadata_revision", nullable = false)
     private long metadataRevision;
@@ -295,11 +295,11 @@ public class ReplayEntity {
         this.completedAt = completedAt;
     }
 
-    public JsonObject getMetadata() {
+    public Document getMetadata() {
         return metadata;
     }
 
-    public void setMetadata(JsonObject metadata) {
+    public void setMetadata(Document metadata) {
         this.metadata = metadata;
     }
 
