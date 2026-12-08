@@ -40,30 +40,23 @@ final class Renderer {
                     .append(cell(canvas.content(), row, spec.contentRowWidth(), Glyphs.CONTENT_BAR, locale, click))
                     .append(space(spec.padding() + 1));
         }
-        // The close button: a gap, the button, and room for the part of it below its line.
-        out.appendNewline().appendNewline()
-                .append(close(canvas.close(), locale, click))
-                .appendNewline();
         return out.build();
     }
 
-    private Component close(Component label, Locale locale,
-            Function<Consumer<ScreenClick>, ClickEvent<?>> click) {
+    /**
+     * The label of the client's button below the panel: our image with the text on it. It is as
+     * wide as the image, so the client centers both on the button.
+     */
+    Component closeLabel(Component label, Locale locale) {
         int width = spec.closeWidth();
         TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET);
         int before = (width - text.width()) / 2;
-        int left = (spec.panelWidth() - width) / 2;
-        Component button = Component.text()
-                .append(Glyphs.of(spec.font(), Glyphs.CLOSE + Glyphs.space(-(width + 1))))
-                .append(Glyphs.of(spec.font(), Glyphs.fill(before)))
-                .append(Component.text().font(DEFAULT_FONT).color(INK).append(text.text()))
-                .append(Glyphs.of(spec.font(), Glyphs.fill(width - before - text.width())))
-                .clickEvent(click.apply(ScreenClick::close))
-                .build();
+        // Two images advance one unit more than they are wide, even with the seam closed.
         return Component.text()
-                .append(space(left))
-                .append(button)
-                .append(space(spec.panelWidth() + 1 - left - width))
+                .append(Glyphs.of(spec.font(), spec.close() + Glyphs.space(-(width + 1))))
+                .append(space(before))
+                .append(Component.text().font(DEFAULT_FONT).color(INK).append(text.text()))
+                .append(space(width - before - text.width()))
                 .build();
     }
 

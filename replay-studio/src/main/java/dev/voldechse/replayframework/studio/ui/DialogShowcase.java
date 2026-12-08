@@ -36,8 +36,12 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
     }
 
     @Override
+    public ComponentLike closeLabel(State state) {
+        return Component.translatable("replay-studio.ui-test.close.item");
+    }
+
+    @Override
     public void render(State state, Canvas canvas, ScreenClick.Actions<State> actions) {
-        canvas.closeLabel(Component.translatable("replay-studio.ui-test.close.item"));
         canvas.menu().header(Component.translatable("replay-studio.ui-test.menu.item"));
         for (int i = 0; i < FILTERS.size(); i++) {
             int filter = i;
@@ -94,9 +98,13 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
         }
 
         @Override
+        public ComponentLike closeLabel(Boolean marked) {
+            return Component.translatable("replay-studio.ui-test.close.item");
+        }
+
+        @Override
         public void render(Boolean marked, Canvas canvas, ScreenClick.Actions<Boolean> actions) {
-            canvas.closeLabel(Component.translatable("replay-studio.ui-test.close.item"));
-            canvas.menu().header(Component.translatable("replay-studio.ui-test.menu.item"))
+                canvas.menu().header(Component.translatable("replay-studio.ui-test.menu.item"))
                     .footer(Component.translatable("replay-studio.ui-test.back.item"), ScreenClick::back);
             canvas.content().header(entry(number))
                     .button(Component.translatable("replay-studio.ui-test.mark.item"), marked, null,

@@ -30,7 +30,8 @@ class DialogPackGeneratorTest {
             manifest.load(input);
         }
         assertEquals("test:dialog", manifest.getProperty("font"));
-        assertEquals("", manifest.getProperty("panel"));
+        assertEquals("\uE000\uE120\uE001", manifest.getProperty("panel"));
+        assertEquals("\uE004\uE120\uE005", manifest.getProperty("close"));
         String font = Files.readString(folder.resolve("out/pack/assets/test/font/dialog.json"));
         assertTrue(font.contains("\\uE000\\uE001"));
         assertTrue(Files.exists(folder.resolve("out/pack/assets/test/textures/font/fill7.png")));
@@ -49,7 +50,7 @@ class DialogPackGeneratorTest {
         image("panel.png", panel, 180);
         image("menu_select.png", menuBar, 16);
         image("row_select.png", rowBar, 16);
-        image("close_button.png", 120, 16);
+        image("close_button.png", 300, 16);
     }
 
     private void image(String name, int width, int height) throws IOException {

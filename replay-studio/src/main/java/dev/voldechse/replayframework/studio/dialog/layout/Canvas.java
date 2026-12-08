@@ -18,7 +18,6 @@ public final class Canvas {
 
     private final Column menu;
     private final Column content;
-    private Component close = Component.text("Close");
 
     Canvas(LayoutSpec spec) {
         menu = new Column(spec.rows());
@@ -31,15 +30,6 @@ public final class Canvas {
 
     public Column content() {
         return content;
-    }
-
-    /** Label of the button below the panel, which closes the screens. */
-    public void closeLabel(ComponentLike label) {
-        close = label.asComponent();
-    }
-
-    Component close() {
-        return close;
     }
 
     /** One row of a column. */

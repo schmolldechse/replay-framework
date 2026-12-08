@@ -17,6 +17,9 @@ public interface Screen<S> {
     /** The dialog's title. */
     ComponentLike title(S state);
 
+    /** The label of the button below the panel, which closes the screens. */
+    ComponentLike closeLabel(S state);
+
     /** Draws the state; called again after every click. */
     void render(S state, Canvas canvas, ScreenClick.Actions<S> actions);
 }

@@ -13,21 +13,21 @@ It has two levels:
 ## Dialogs
 
 ```java
-Dialogs.confirm(Component.text("Delete?"))
-        .text(Component.text("This cannot be undone."))
-        .yes(Button.run(Component.text("Delete"), click -> delete(click.player())))
-        .no(Button.close(Component.text("Cancel")))
+Dialogs.confirm(Component.translatable("myplugin.delete.title"))
+        .text(Component.translatable("myplugin.delete.warning"))
+        .yes(Button.run(Component.translatable("myplugin.delete.confirm"), click -> delete(click.player())))
+        .no(Button.close(Component.translatable("gui.cancel")))
         .show(player);
 ```
 
 A form is a dialog with inputs; the click reads their values:
 
 ```java
-Dialogs.confirm(Component.text("Search"))
-        .textInput("name", Component.text("Name"))
-        .toggle("mine", Component.text("Only mine"), false)
-        .slider("days", Component.text("Days"), 1, 30, 1)
-        .yes(Button.run(Component.text("Search"),
+Dialogs.confirm(Component.translatable("myplugin.search.title"))
+        .textInput("name", Component.translatable("myplugin.search.name"))
+        .toggle("mine", Component.translatable("myplugin.search.mine"), false)
+        .slider("days", Component.translatable("myplugin.search.days"), 1, 30, 1)
+        .yes(Button.run(Component.translatable("myplugin.search.title"),
                 click -> search(click.player(), click.text("name"), click.bool("mine"))))
         .show(player);
 ```
@@ -59,15 +59,19 @@ public final class Counter implements Screen<Integer> {
     }
 
     public ComponentLike title(Integer count) {
-        return Component.text("Counter");
+        return Component.translatable("myplugin.counter.title");
+    }
+
+    public ComponentLike closeLabel(Integer count) {
+        return Component.translatable("myplugin.close");
     }
 
     public void render(Integer count, Canvas canvas, ScreenClick.Actions<Integer> actions) {
-        canvas.menu().header(Component.text("Menu"));
+        canvas.menu().header(Component.translatable("myplugin.counter.menu"));
         canvas.content()
-                .header(Component.text("Count: " + count))
-                .button(Component.text("One more"), actions.change(current -> current + 1))
-                .footer(Component.text("Back"), ScreenClick::back);
+                .header(Component.translatable("myplugin.counter.value", Component.text(count)))
+                .button(Component.translatable("myplugin.counter.more"), actions.change(current -> current + 1))
+                .footer(Component.translatable("myplugin.counter.back"), ScreenClick::back);
     }
 }
 ```
@@ -83,8 +87,9 @@ state as it was. Translatable components are measured in the player's
 language, and rows that are too long are cut.
 
 Limits of the client: pointing at a row shows its tooltip but cannot change
-its look, and the title keeps the vanilla style. The close button below the
-panel is drawn by the kit; set its text with `canvas.closeLabel`.
+its look, and the title keeps the vanilla style. The close button is the
+client's own at the bottom, covered by `close_button.png`: a thin vanilla
+edge and the white hover frame remain.
 
 ## The pack
 
@@ -94,7 +99,7 @@ Put five files into a folder:
 |---|---|
 | `panel.png` | the background; height a multiple of 18 up to 256, width up to 371 |
 | `menu_select.png` | marker of a menu row, `menuWidth - 2 * padding` x 16 |
-| `close_button.png` | the close button, up to the panel width x 16 |
+| `close_button.png` | face of the close button, up to the panel width x 16 |
 | `row_select.png` | marker of a content row, content width minus `2 * padding` x 16 |
 | `layout.properties` | `namespace`, `menuWidth`, `gap`, `padding` |
 

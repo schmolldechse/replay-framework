@@ -22,6 +22,10 @@ final class ScreenStack {
             return screen.title(state);
         }
 
+        ComponentLike closeLabel() {
+            return screen.closeLabel(state);
+        }
+
         void draw(Canvas canvas) {
             screen.render(state, canvas, change -> click -> state = change.apply(state));
         }

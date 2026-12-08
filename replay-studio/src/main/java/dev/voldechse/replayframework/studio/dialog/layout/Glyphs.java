@@ -8,9 +8,8 @@ import net.kyori.adventure.text.format.TextColor;
 /** The characters of the generated font. The pack generator uses the same code points. */
 final class Glyphs {
 
-    static final char MENU_BAR = '';
-    static final char CONTENT_BAR = '';
-    static final char CLOSE = '\uE004';
+    static final char MENU_BAR = '\uE002';
+    static final char CONTENT_BAR = '\uE003';
     static final int FILL = 0xE010;
     static final int FORWARD = 0xE100;
     static final int BACK = 0xE120;

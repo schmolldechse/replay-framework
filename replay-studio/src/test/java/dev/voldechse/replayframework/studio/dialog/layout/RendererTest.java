@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class RendererTest {
 
     private static final LayoutSpec SPEC =
-            new LayoutSpec(Key.key("test", "ui"), 304, 180, 100, 4, 5, 120, "");
+            new LayoutSpec(Key.key("test", "ui"), 304, 180, 100, 4, 5, 300, "\uE004\uE120\uE005", "\uE000\uE020\uE001");
 
     @Test
     void everyRowLineIsOneUnitWiderThanThePanel() {
@@ -37,12 +37,20 @@ class RendererTest {
         StringBuilder text = new StringBuilder();
         flatten(body, text);
         String[] lines = text.toString().split("\n");
-        assertEquals(22, lines.length);
-        assertEquals(305, width(lines[21]), "close button");
-        for (int line = 1; line < 20; line++) {
+        assertEquals(20, lines.length);
+        for (int line = 1; line < lines.length; line++) {
             assertEquals(305, width(lines[line]), "line " + line);
         }
-        assertEquals(4, clicks.size());
+        assertEquals(3, clicks.size());
+    }
+
+    @Test
+    void theCloseLabelIsAsWideAsItsImage() {
+        StringBuilder text = new StringBuilder();
+
+        flatten(new Renderer(SPEC).closeLabel(Component.text("Close"), Locale.US), text);
+
+        assertEquals(300, width(text.toString()));
     }
 
     @Test
@@ -81,8 +89,8 @@ class RendererTest {
                 width += 1 << (c - Glyphs.FORWARD);
             } else if (c >= Glyphs.FILL && c < Glyphs.FILL + 8) {
                 width += (1 << (c - Glyphs.FILL)) + 1;
-            } else if (c == Glyphs.CLOSE) {
-                width += SPEC.closeWidth() + 1;
+            } else if (c == '\uE004' || c == '\uE005') {
+                width += SPEC.closeWidth() / 2 + 1;
             } else if (c == Glyphs.MENU_BAR) {
                 width += SPEC.menuRowWidth() + 1;
             } else if (c == Glyphs.CONTENT_BAR) {

@@ -17,11 +17,12 @@ import net.kyori.adventure.key.Key;
  * @param menuWidth width of the left part of the panel
  * @param gap space between the two parts
  * @param padding space between a part's edge and its rows
- * @param closeWidth width of the close button below the panel
+ * @param closeWidth width of the image of the close button
+ * @param close the glyphs that make up that image
  * @param panel the glyphs that make up the panel
  */
 public record LayoutSpec(Key font, int panelWidth, int panelHeight, int menuWidth, int gap, int padding,
-        int closeWidth, String panel) {
+        int closeWidth, String close, String panel) {
 
     /** Reads the {@code dialog-layout.properties} of the pack generator. */
     public static LayoutSpec load(InputStream manifest) {
@@ -36,6 +37,7 @@ public record LayoutSpec(Key font, int panelWidth, int panelHeight, int menuWidt
                 number(values, "panelWidth"), number(values, "panelHeight"),
                 number(values, "menuWidth"), number(values, "gap"), number(values, "padding"),
                 number(values, "closeWidth"),
+                Objects.requireNonNull(values.getProperty("close"), "close"),
                 Objects.requireNonNull(values.getProperty("panel"), "panel"));
     }
 

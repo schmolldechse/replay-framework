@@ -14,10 +14,10 @@ import net.kyori.adventure.text.ComponentLike;
  * The dialogs the client knows, as fluent builders. None of them needs a resource pack.
  *
  * <pre>{@code
- * Dialogs.confirm(Component.text("Delete?"))
- *         .text(Component.text("This cannot be undone."))
- *         .yes(Button.run(Component.text("Delete"), click -> delete(click.player())))
- *         .no(Button.close(Component.text("Cancel")))
+ * Dialogs.confirm(Component.translatable("myplugin.delete.title"))
+ *         .text(Component.translatable("myplugin.delete.warning"))
+ *         .yes(Button.run(Component.translatable("myplugin.delete.confirm"), click -> delete(click.player())))
+ *         .no(Button.close(Component.translatable("gui.cancel")))
  *         .show(player);
  * }</pre>
  */

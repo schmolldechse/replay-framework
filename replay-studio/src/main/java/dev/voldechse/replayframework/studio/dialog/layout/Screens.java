@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.dialog.layout;
 
+import dev.voldechse.replayframework.studio.dialog.Button;
 import dev.voldechse.replayframework.studio.dialog.DialogBuilder;
 import dev.voldechse.replayframework.studio.dialog.Dialogs;
 import io.papermc.paper.connection.PlayerGameConnection;
@@ -66,9 +67,15 @@ public final class Screens implements Listener, AutoCloseable {
             return ClickEvent.custom(Key.key(namespace, id));
         });
         session.actions = actions;
-        Dialogs.bare(frame.title())
+        // The client keeps 2 units free on each side of a label.
+        Component closeLabel = renderer.closeLabel(frame.closeLabel().asComponent(), player.locale());
+        Dialogs.notice(frame.title())
                 .text(body, spec.panelWidth() + 16)
                 .afterClick(DialogBase.DialogAfterAction.NONE)
+                .button(Button.run(closeLabel, click -> {
+                    sessions.remove(click.player().getUniqueId());
+                    click.close();
+                }).width(spec.closeWidth() + 4))
                 .show(player);
     }
 
