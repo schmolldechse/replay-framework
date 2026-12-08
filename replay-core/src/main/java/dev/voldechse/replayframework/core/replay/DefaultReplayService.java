@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
+import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.replay.ReplayService;
@@ -14,6 +15,7 @@ import dev.voldechse.replayframework.storage.ReplayStorage;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,7 +59,7 @@ public final class DefaultReplayService implements ReplayService {
         Objects.requireNonNull(query, "query");
         return repository.page(query).thenApply(page -> new ReplayPage<>(
                 page.items().stream().map(DefaultReplayService::metadata).toList(),
-                page.nextCursor()));
+                page.nextCursor(), page.totalCount()));
     }
 
     @Override
@@ -65,7 +67,16 @@ public final class DefaultReplayService implements ReplayService {
         Objects.requireNonNull(query, "query");
         return repository.page(query).thenApply(page -> new ReplayPage<>(
                 page.items().stream().map(this::summary).toList(),
-                page.nextCursor()));
+                page.nextCursor(), page.totalCount()));
+    }
+
+    @Override
+    public CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit) {
+        Objects.requireNonNull(key, "key");
+        if (limit <= 0) {
+            throw new IllegalArgumentException("limit must be positive");
+        }
+        return repository.metadataValues(key.key(), limit);
     }
 
     @Override

@@ -9,9 +9,11 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+import net.kyori.adventure.key.Key;
 
 /**
  * Internal asynchronous persistence port for replay catalog rows.
@@ -31,6 +33,9 @@ public interface ReplayRepository {
     CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query);
 
     /** Applies one compare-and-transition lifecycle operation atomically. */
+    /** Different text values of a metadata key among available replays, sorted. */
+    CompletionStage<List<String>> metadataValues(Key key, int limit);
+
     CompletionStage<ReplayRow> transition(ReplayTransition command);
 
     /** Deletes catalog data after the replay has entered {@link RecordingStatus#DELETING}. */

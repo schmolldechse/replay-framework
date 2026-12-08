@@ -17,10 +17,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletionStage;
 import org.hibernate.LockMode;
 import org.hibernate.query.NativeQuery;
 import org.hibernate.query.Query;
+import net.kyori.adventure.key.Key;
 
 /** Hibernate implementation of the internal replay catalog port. */
 public final class HibernateReplayRepository implements ReplayRepository {
@@ -116,8 +118,29 @@ public final class HibernateReplayRepository implements ReplayRepository {
             Optional<String> nextCursor = hasNext && !rows.isEmpty()
                     ? Optional.of(queryCompiler.encodeCursor(query, rows.get(rows.size() - 1)))
                     : Optional.empty();
-            return new ReplayPage<>(rows, nextCursor);
+            OptionalLong total = OptionalLong.empty();
+            if (query.countTotal()) {
+                NativeQuery<Long> count = session.createNativeQuery(
+                        "select count(*) from replay r where 1 = 1" + compiled.filterClause(), Long.class);
+                bindParameters(count, compiled.filterParameters());
+                total = OptionalLong.of(count.getSingleResult());
+            }
+            return new ReplayPage<>(rows, nextCursor, total);
         });
+    }
+
+    @Override
+    public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+        Objects.requireNonNull(key, "key");
+        return sessionFactory.executeAsync(session -> session.createNativeQuery(
+                        "select distinct jsonb_extract_path_text(r.metadata, :key) as entry from replay r"
+                                + " where r.status = cast('AVAILABLE' as replay_status)"
+                                + " and jsonb_typeof(jsonb_extract_path(r.metadata, :key)) = 'string'"
+                                + " order by entry limit :most",
+                        String.class)
+                .setParameter("key", key.asString())
+                .setParameter("most", (long) limit)
+                .getResultList());
     }
 
     @Override

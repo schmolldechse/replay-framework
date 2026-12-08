@@ -57,6 +57,10 @@ public final class PostgresReplayQueryCompiler {
         appendFixedFilters(query, where, parameters);
         appendMetadataFilters(query, where, parameters);
 
+        // what a count of all matches needs: the filters, without sorting and cursor
+        String filter = where.toString();
+        List<Parameter> filterParameters = List.copyOf(parameters);
+
         List<SortTerm> sortTerms = sortTerms(query, parameters);
         query.cursor().ifPresent(cursor -> appendCursor(
                 query, cursor, sortTerms, where, parameters));
@@ -65,7 +69,7 @@ public final class PostgresReplayQueryCompiler {
                 ? DEFAULT_ORDER
                 : sortTerms.stream().map(SortTerm::sql).reduce((left, right) -> left + ", " + right)
                         .orElseThrow();
-        return new CompiledQuery(where.toString(), orderBy, parameters, query.limit());
+        return new CompiledQuery(where.toString(), orderBy, parameters, query.limit(), filter, filterParameters);
     }
 
     /** Encodes the last row of a page as a cursor compatible with the query sort. */
@@ -113,6 +117,20 @@ public final class PostgresReplayQueryCompiler {
         query.titleEquals().ifPresent(title -> {
             where.append(" AND r.title = :title");
             parameters.add(new Parameter("title", title, ParameterKind.TEXT));
+        });
+        query.textContains().ifPresent(text -> {
+            where.append(" AND (r.title ILIKE :text_pattern ESCAPE '!'"
+                    + " OR r.description ILIKE :text_pattern ESCAPE '!')");
+            String literal = text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            parameters.add(new Parameter("text_pattern", '%' + literal + '%', ParameterKind.TEXT));
+        });
+        query.durationAtLeast().ifPresent(duration -> {
+            where.append(" AND r.duration_nanos >= :duration_from");
+            parameters.add(new Parameter("duration_from", duration.toNanos(), ParameterKind.LONG));
+        });
+        query.durationBelow().ifPresent(duration -> {
+            where.append(" AND r.duration_nanos < :duration_to");
+            parameters.add(new Parameter("duration_to", duration.toNanos(), ParameterKind.LONG));
         });
     }
 
@@ -288,7 +306,7 @@ public final class PostgresReplayQueryCompiler {
         }
         tieBranch.append("r.id > :cursor_id)");
         branches.add(tieBranch.toString());
-        where.append(" AND ").append(String.join(" OR ", branches));
+        where.append(" AND (").append(String.join(" OR ", branches)).append(')');
         parameters.add(new Parameter("cursor_id", cursor.id(), ParameterKind.UUID));
     }
 
@@ -589,11 +607,15 @@ public final class PostgresReplayQueryCompiler {
             String whereClause,
             String orderByClause,
             List<Parameter> parameters,
-            int limit) {
+            int limit,
+            String filterClause,
+            List<Parameter> filterParameters) {
         public CompiledQuery {
             Objects.requireNonNull(whereClause, "whereClause");
             Objects.requireNonNull(orderByClause, "orderByClause");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
+            Objects.requireNonNull(filterClause, "filterClause");
+            filterParameters = List.copyOf(Objects.requireNonNull(filterParameters, "filterParameters"));
             if (limit <= 0) {
                 throw new IllegalArgumentException("limit must be positive");
             }
