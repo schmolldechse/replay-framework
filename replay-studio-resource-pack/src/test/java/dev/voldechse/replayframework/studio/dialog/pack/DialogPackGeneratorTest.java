@@ -30,6 +30,7 @@ class DialogPackGeneratorTest {
             manifest.load(input);
         }
         assertEquals("test:dialog", manifest.getProperty("font"));
+        assertEquals("menu:5:90:57408,content:109:190:57409", manifest.getProperty("regions"));
         assertEquals("\uE000\uE120\uE001", manifest.getProperty("panel"));
         assertEquals("\uE004\uE120\uE005", manifest.getProperty("close"));
         String font = Files.readString(folder.resolve("out/pack/assets/test/font/dialog.json"));
@@ -46,7 +47,9 @@ class DialogPackGeneratorTest {
     }
 
     private void source(int panel, int menuBar, int rowBar) throws IOException {
-        Files.writeString(folder.resolve("layout.properties"), "namespace=test\nmenuWidth=100\ngap=4\npadding=5\n");
+        Files.writeString(folder.resolve("layout.properties"), "namespace=test\npadding=5\nregions=menu,content\n"
+                + "menu.x=0\nmenu.width=100\nmenu.marker=menu_select.png\n"
+                + "content.x=104\ncontent.width=200\ncontent.marker=row_select.png\n");
         image("panel.png", panel, 180);
         image("menu_select.png", menuBar, 16);
         image("row_select.png", rowBar, 16);

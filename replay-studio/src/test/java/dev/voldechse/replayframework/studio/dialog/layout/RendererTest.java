@@ -15,21 +15,25 @@ import org.junit.jupiter.api.Test;
 
 class RendererTest {
 
-    private static final LayoutSpec SPEC =
-            new LayoutSpec(Key.key("test", "ui"), 304, 180, 100, 4, 5, 300, "\uE004\uE120\uE005", "\uE000\uE020\uE001");
+    private static final LayoutSpec SPEC = new LayoutSpec(Key.key("test", "ui"), 304, 180,
+            "\uE000\uE120\uE001", 300, "\uE004\uE120\uE005", List.of(
+                    new LayoutSpec.Region("menu", 5, 90, '\uE040'),
+                    new LayoutSpec.Region("content", 109, 190, '\uE041')));
 
     @Test
     void everyRowLineIsOneUnitWiderThanThePanel() {
         Canvas canvas = new Canvas(SPEC);
-        canvas.menu().header(Component.text("Menu"))
-                .button(Component.text("All"), true, null, click -> { })
-                .child(Component.text("Nested entry"), false, click -> { });
-        canvas.content().header(Component.text("A title far too long for its column ".repeat(3)))
-                .text(Component.text("Plain"))
-                .footer(Component.text("Back"), click -> { });
+        canvas.region("menu").header(Component.text("Menu"))
+                .add(Entry.of(Component.text("All"), click -> { }).selected(true),
+                        Entry.of(Component.text("Nested entry"), click -> { }).indented());
+        canvas.region("content").header(Component.text("A title far too long for its region ".repeat(3)))
+                .add(new Text(Component.text("Plain")),
+                        new Toggle(Component.text("Mine"), true, click -> { }),
+                        new Stepper(Component.text("Days"), 7, 1, 30, days -> click -> { }))
+                .footer(new Pager(0, 3, page -> click -> { }));
         List<Object> clicks = new ArrayList<>();
 
-        Component body = new Renderer(SPEC).render(canvas, Locale.US, action -> {
+        Component body = new Renderer(SPEC, Theme.standard()).render(canvas, Locale.US, action -> {
             clicks.add(action);
             return ClickEvent.custom(Key.key("test", "click"));
         });
@@ -41,27 +45,28 @@ class RendererTest {
         for (int line = 1; line < lines.length; line++) {
             assertEquals(305, width(lines[line]), "line " + line);
         }
-        assertEquals(3, clicks.size());
+        // two entries, the toggle's two parts, two of the stepper and two of the pager
+        assertEquals(8, clicks.size());
     }
 
     @Test
     void theCloseLabelIsAsWideAsItsImage() {
         StringBuilder text = new StringBuilder();
 
-        flatten(new Renderer(SPEC).closeLabel(Component.text("Close"), Locale.US), text);
+        flatten(new Renderer(SPEC, Theme.standard()).closeLabel(Component.text("Close"), Locale.US), text);
 
         assertEquals(300, width(text.toString()));
     }
 
     @Test
     void aColumnRefusesMoreRowsThanFit() {
-        Canvas.Column column = new Canvas(SPEC).content();
-        column.footer(Component.text("Back"), click -> { });
-        while (column.remaining() > 0) {
-            column.space();
+        Canvas.Area area = new Canvas(SPEC).region("content");
+        area.footer(Text.empty());
+        while (area.remaining() > 0) {
+            area.add(Text.empty());
         }
 
-        assertThrows(IllegalStateException.class, column::space);
+        assertThrows(IllegalStateException.class, () -> area.add(Text.empty()));
     }
 
     @Test
@@ -91,10 +96,10 @@ class RendererTest {
                 width += (1 << (c - Glyphs.FILL)) + 1;
             } else if (c == '\uE004' || c == '\uE005') {
                 width += SPEC.closeWidth() / 2 + 1;
-            } else if (c == Glyphs.MENU_BAR) {
-                width += SPEC.menuRowWidth() + 1;
-            } else if (c == Glyphs.CONTENT_BAR) {
-                width += SPEC.contentRowWidth() + 1;
+            } else if (c == '\uE040') {
+                width += 91;
+            } else if (c == '\uE041') {
+                width += 191;
             } else {
                 width += TextMetrics.advance(c, false);
             }

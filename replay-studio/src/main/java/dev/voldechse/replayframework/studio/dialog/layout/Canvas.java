@@ -1,120 +1,88 @@
 package dev.voldechse.replayframework.studio.dialog.layout;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.Consumer;
-import net.kyori.adventure.text.Component;
+import java.util.Map;
 import net.kyori.adventure.text.ComponentLike;
 
 /**
- * What a screen draws on: a menu on the left and content on the right, row by row. The first row
- * of each side is its header. Adding more rows than fit fails, so page long lists with
- * {@link Column#remaining()}.
+ * What a screen draws on: the regions of the layout, filled row by row. The first row of each is
+ * its header. Adding more rows than fit fails, so page long lists with {@link Area#remaining()}.
  *
  * <p>Texts are measured on the server: translations must be known to it, so the client's own
  * keys such as {@code gui.back} cannot be used.
  */
 public final class Canvas {
 
-    private final Column menu;
-    private final Column content;
+    private final Map<String, Area> areas = new LinkedHashMap<>();
 
     Canvas(LayoutSpec spec) {
-        menu = new Column(spec.rows());
-        content = new Column(spec.rows());
+        spec.regions().forEach(region -> areas.put(region.name(), new Area(spec.rows())));
     }
 
-    public Column menu() {
-        return menu;
+    /** The region of that name in the layout. */
+    public Area region(String name) {
+        Area area = areas.get(name);
+        if (area == null) {
+            throw new IllegalArgumentException("No region " + name + "; the layout has " + areas.keySet());
+        }
+        return area;
     }
 
-    public Column content() {
-        return content;
-    }
-
-    /** One row of a column. */
-    record Cell(Component text, Component tooltip, boolean selected, int indent, Consumer<ScreenClick> action) {
-    }
-
-    /** One side of the panel. */
-    public static final class Column {
+    /** The rows of one region. */
+    public static final class Area {
 
         private final int rows;
-        private final List<Cell> cells = new ArrayList<>();
-        private Cell header;
-        private Cell footer;
+        private final List<Row> body = new ArrayList<>();
+        private Row header;
+        private Row footer;
 
-        private Column(int rows) {
+        private Area(int rows) {
             this.rows = rows;
         }
 
         /** The title in the header row. */
-        public Column header(ComponentLike text) {
-            header = new Cell(text.asComponent(), null, false, 0, null);
+        public Area header(ComponentLike text) {
+            header = Row.of(Row.Segment.of(text));
             return this;
         }
 
-        /** Plain text. */
-        public Column text(ComponentLike text) {
-            return add(new Cell(text.asComponent(), null, false, 0, null));
-        }
-
-        /** An empty row. */
-        public Column space() {
-            return text(Component.empty());
-        }
-
-        public Column button(ComponentLike text, Consumer<ScreenClick> action) {
-            return button(text, false, null, action);
-        }
-
-        /**
-         * A clickable row.
-         *
-         * @param selected whether the row is marked
-         * @param tooltip shown while pointing at it, or null
-         */
-        public Column button(ComponentLike text, boolean selected, ComponentLike tooltip,
-                Consumer<ScreenClick> action) {
-            return add(new Cell(text.asComponent(), tooltip == null ? null : tooltip.asComponent(),
-                    selected, 0, action));
-        }
-
-        /** A clickable row indented below the one before. */
-        public Column child(ComponentLike text, boolean selected, Consumer<ScreenClick> action) {
-            return add(new Cell(text.asComponent(), null, selected, 8, action));
-        }
-
-        /** A clickable row at the bottom. */
-        public Column footer(ComponentLike text, Consumer<ScreenClick> action) {
-            if (footer == null && remaining() == 0) {
-                throw new IllegalStateException("No row is left for the footer");
+        /** Adds elements below each other. */
+        public Area add(Element... elements) {
+            for (Element element : elements) {
+                List<Row> added = element.rows();
+                if (added.size() > remaining()) {
+                    throw new IllegalStateException("A region holds " + (rows - 1) + " rows below its header");
+                }
+                body.addAll(added);
             }
-            footer = new Cell(text.asComponent(), null, false, 0, action);
+            return this;
+        }
+
+        /** Puts an element of one row at the bottom. */
+        public Area footer(Element element) {
+            List<Row> added = element.rows();
+            if (added.size() != 1 || footer == null && remaining() == 0) {
+                throw new IllegalStateException("The footer is one row, which must be left");
+            }
+            footer = added.getFirst();
             return this;
         }
 
         /** Rows that can still be added. */
         public int remaining() {
-            return rows - 1 - cells.size() - (footer == null ? 0 : 1);
+            return rows - 1 - body.size() - (footer == null ? 0 : 1);
         }
 
-        private Column add(Cell cell) {
-            if (remaining() == 0) {
-                throw new IllegalStateException("A column holds " + (rows - 1) + " rows below its header");
-            }
-            cells.add(cell);
-            return this;
-        }
-
-        Cell row(int index) {
+        Row row(int index) {
             if (index == 0) {
                 return header;
             }
             if (footer != null && index == rows - 1) {
                 return footer;
             }
-            return index <= cells.size() ? cells.get(index - 1) : null;
+            return index <= body.size() ? body.get(index - 1) : null;
         }
     }
 }

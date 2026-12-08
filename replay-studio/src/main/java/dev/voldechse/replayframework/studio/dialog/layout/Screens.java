@@ -41,8 +41,12 @@ public final class Screens implements Listener, AutoCloseable {
     private long clicks;
 
     public Screens(Plugin plugin, LayoutSpec spec) {
+        this(plugin, spec, Theme.standard());
+    }
+
+    public Screens(Plugin plugin, LayoutSpec spec, Theme theme) {
         this.spec = Objects.requireNonNull(spec, "spec");
-        this.renderer = new Renderer(spec);
+        this.renderer = new Renderer(spec, theme);
         this.namespace = plugin.getName().toLowerCase(Locale.ROOT);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }

@@ -67,11 +67,12 @@ public final class Counter implements Screen<Integer> {
     }
 
     public void render(Integer count, Canvas canvas, ScreenClick.Actions<Integer> actions) {
-        canvas.menu().header(Component.translatable("myplugin.counter.menu"));
-        canvas.content()
+        canvas.region("menu").header(Component.translatable("myplugin.counter.menu"));
+        canvas.region("content")
                 .header(Component.translatable("myplugin.counter.value", Component.text(count)))
-                .button(Component.translatable("myplugin.counter.more"), actions.change(current -> current + 1))
-                .footer(Component.translatable("myplugin.counter.back"), ScreenClick::back);
+                .add(Entry.of(Component.translatable("myplugin.counter.more"),
+                        actions.change(current -> current + 1)))
+                .footer(Entry.of(Component.translatable("myplugin.counter.back"), ScreenClick::back));
     }
 }
 ```
@@ -91,17 +92,46 @@ its look, and the title keeps the vanilla style. The close button is the
 client's own at the bottom, covered by `close_button.png`: a thin vanilla
 edge and the white hover frame remain.
 
+### Elements
+
+| Element | What it is |
+|---|---|
+| `Text` | plain text |
+| `Entry` | a clickable row; `selected`, `tooltip`, `indented` |
+| `Toggle` | a switch |
+| `Stepper` | a number with `-` and `+` |
+| `Pager` | previous and next page |
+
+An element of your own implements `Element` and returns `Row`s. A row is a
+list of segments side by side, each with its own width and click.
+
+`new Screens(plugin, spec, new Theme(textColor, clickableColor))` changes the
+colours of texts that name none.
+
 ## The pack
 
-Put five files into a folder:
+Put into a folder:
 
 | File | Content |
 |---|---|
 | `panel.png` | the background; height a multiple of 18 up to 256, width up to 371 |
-| `menu_select.png` | marker of a menu row, `menuWidth - 2 * padding` x 16 |
 | `close_button.png` | face of the close button, up to the panel width x 16 |
-| `row_select.png` | marker of a content row, content width minus `2 * padding` x 16 |
-| `layout.properties` | `namespace`, `menuWidth`, `gap`, `padding` |
+| one marker per region | marks a selected row; `region width - 2 * padding` x 16 |
+| `layout.properties` | `namespace`, `padding`, `regions` and per region `x`, `width`, `marker` |
+
+```properties
+namespace=myplugin
+padding=5
+regions=menu,content
+menu.x=0
+menu.width=100
+menu.marker=menu_select.png
+content.x=104
+content.width=200
+content.marker=row_select.png
+```
+
+Regions are named as you like and lie side by side, from left to right.
 
 The generator is `dev.voldechse.replayframework.studio.dialog.pack.DialogPackGenerator`
 in `replay-studio-resource-pack`; run it with `<folder> <output>`. Add

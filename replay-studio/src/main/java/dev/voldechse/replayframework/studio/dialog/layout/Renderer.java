@@ -17,14 +17,14 @@ import net.kyori.adventure.text.format.TextColor;
 final class Renderer {
 
     private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
-    private static final TextColor INK = TextColor.color(0xF0EFEC);
-    private static final TextColor MUTED = TextColor.color(0x98968F);
     private static final int INSET = 6;
 
     private final LayoutSpec spec;
+    private final Theme theme;
 
-    Renderer(LayoutSpec spec) {
+    Renderer(LayoutSpec spec, Theme theme) {
         this.spec = spec;
+        this.theme = theme;
     }
 
     /** @param click makes the click event that runs an action */
@@ -33,12 +33,14 @@ final class Renderer {
         out.append(Glyphs.of(spec.font(), spec.panel()));
         for (int line = 1; line < spec.panelHeight() / 9; line++) {
             int row = line % 2 == 1 && line / 2 < spec.rows() ? line / 2 : -1;
-            out.appendNewline()
-                    .append(space(spec.padding()))
-                    .append(cell(canvas.menu(), row, spec.menuRowWidth(), Glyphs.MENU_BAR, locale, click))
-                    .append(space(2 * spec.padding() + spec.gap()))
-                    .append(cell(canvas.content(), row, spec.contentRowWidth(), Glyphs.CONTENT_BAR, locale, click))
-                    .append(space(spec.padding() + 1));
+            out.appendNewline();
+            int cursor = 0;
+            for (LayoutSpec.Region region : spec.regions()) {
+                out.append(space(region.x() - cursor))
+                        .append(row(row < 0 ? null : canvas.region(region.name()).row(row), region, locale, click));
+                cursor = region.x() + region.width();
+            }
+            out.append(space(spec.panelWidth() + 1 - cursor));
         }
         return out.build();
     }
@@ -55,7 +57,7 @@ final class Renderer {
         return Component.text()
                 .append(Glyphs.of(spec.font(), spec.close() + Glyphs.space(-(width + 1))))
                 .append(space(before))
-                .append(Component.text().font(DEFAULT_FONT).color(INK).append(text.text()))
+                .append(Component.text().font(DEFAULT_FONT).color(theme.text()).append(text.text()))
                 .append(space(width - before - text.width()))
                 .build();
     }
@@ -64,26 +66,47 @@ final class Renderer {
         return Glyphs.of(spec.font(), Glyphs.space(width));
     }
 
-    private Component cell(Canvas.Column column, int row, int width, char bar, Locale locale,
+    private Component row(Row row, LayoutSpec.Region region, Locale locale,
             Function<Consumer<ScreenClick>, ClickEvent<?>> click) {
-        Canvas.Cell cell = row < 0 ? null : column.row(row);
-        if (cell == null) {
-            return space(width);
+        if (row == null) {
+            return space(region.width());
         }
-        int before = INSET + cell.indent();
-        TextMetrics.Fitted text = TextMetrics.fit(cell.text(), locale, width - before);
         TextComponent.Builder out = Component.text();
-        if (cell.selected()) {
-            out.append(Glyphs.of(spec.font(), bar + Glyphs.space(-(width + 1))));
+        if (row.selected()) {
+            out.append(Glyphs.of(spec.font(), region.marker() + Glyphs.space(-(region.width() + 1))));
         }
-        TextColor color = cell.selected() || cell.action() == null ? INK : MUTED;
-        out.append(Glyphs.of(spec.font(), Glyphs.fill(before)))
+        int before = INSET + row.indent();
+        out.append(Glyphs.of(spec.font(), Glyphs.fill(before)));
+        // The segment without a width, or else the last one, takes what the others leave.
+        int flexible = row.segments().size() - 1;
+        int fixed = 0;
+        for (int i = 0; i < row.segments().size(); i++) {
+            if (row.segments().get(i).width() == 0) {
+                flexible = i;
+            }
+        }
+        for (int i = 0; i < row.segments().size(); i++) {
+            fixed += i == flexible ? 0 : row.segments().get(i).width();
+        }
+        for (int i = 0; i < row.segments().size(); i++) {
+            Row.Segment segment = row.segments().get(i);
+            int width = i == flexible ? region.width() - before - fixed : segment.width();
+            out.append(segment(segment, width, row.selected(), locale, click));
+        }
+        return out.build();
+    }
+
+    private Component segment(Row.Segment segment, int width, boolean selected, Locale locale,
+            Function<Consumer<ScreenClick>, ClickEvent<?>> click) {
+        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width);
+        TextColor color = selected || segment.action() == null ? theme.text() : theme.clickable();
+        TextComponent.Builder out = Component.text()
                 .append(Component.text().font(DEFAULT_FONT).color(color).append(text.text()))
-                .append(Glyphs.of(spec.font(), Glyphs.fill(width - before - text.width())));
-        if (cell.action() != null) {
-            out.clickEvent(click.apply(cell.action()));
-            if (cell.tooltip() != null) {
-                out.hoverEvent(HoverEvent.showText(cell.tooltip()));
+                .append(Glyphs.of(spec.font(), Glyphs.fill(width - text.width())));
+        if (segment.action() != null) {
+            out.clickEvent(click.apply(segment.action()));
+            if (segment.tooltip() != null) {
+                out.hoverEvent(HoverEvent.showText(segment.tooltip()));
             }
         }
         return out.build();

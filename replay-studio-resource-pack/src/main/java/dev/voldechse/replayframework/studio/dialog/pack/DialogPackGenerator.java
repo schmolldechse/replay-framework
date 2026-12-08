@@ -15,9 +15,10 @@ import javax.imageio.ImageIO;
 /**
  * Generates the font of a dialog layout from its images.
  *
- * <p>The source folder holds {@code panel.png}, {@code menu_select.png}, {@code row_select.png},
- * {@code close_button.png} and {@code layout.properties} ({@code namespace}, {@code menuWidth}, {@code gap},
- * {@code padding}). The output holds the assets to put into the resource pack under {@code pack/}
+ * <p>The source folder holds {@code panel.png}, {@code close_button.png}, one marker image per
+ * region and {@code layout.properties}: {@code namespace}, {@code padding}, {@code regions} (names
+ * separated by commas) and for each of them {@code <name>.x}, {@code <name>.width} and
+ * {@code <name>.marker}. The output holds the assets to put into the resource pack under {@code pack/}
  * and the manifest the plugin loads under {@code layout/}.
  */
 public final class DialogPackGenerator {
@@ -43,8 +44,6 @@ public final class DialogPackGenerator {
         }
         String namespace = layout.getProperty("namespace");
         require(namespace != null && namespace.matches("[a-z0-9_.-]+"), "layout.properties needs a namespace");
-        int menuWidth = number(layout, "menuWidth");
-        int gap = number(layout, "gap");
         int padding = number(layout, "padding");
 
         BufferedImage panel = read(source.resolve("panel.png"));
@@ -57,8 +56,28 @@ public final class DialogPackGenerator {
         for (int part = 1; part <= parts; part++) {
             requireRightEdge(panel, part * width / parts - 1, "panel.png");
         }
-        bar(source, "menu_select.png", menuWidth - 2 * padding);
-        bar(source, "row_select.png", width - menuWidth - gap - 2 * padding);
+        String names = layout.getProperty("regions");
+        require(names != null && !names.isBlank(), "layout.properties needs regions");
+        List<String> regions = new ArrayList<>();
+        List<String> markers = new ArrayList<>();
+        int end = 0;
+        for (String name : names.split(",")) {
+            String region = name.trim();
+            int x = number(layout, region + ".x");
+            int regionWidth = number(layout, region + ".width");
+            require(x >= end && x + regionWidth <= width,
+                    "Region " + region + " must lie in the panel, right of the one before it");
+            end = x + regionWidth;
+            String marker = layout.getProperty(region + ".marker");
+            require(marker != null, "layout.properties needs " + region + ".marker");
+            bar(source, marker, regionWidth - 2 * padding);
+            if (!markers.contains(marker)) {
+                markers.add(marker);
+            }
+            // name, left edge of the rows, their width and the marker's code point
+            regions.add(region + ":" + (x + padding) + ":" + (regionWidth - 2 * padding) + ":"
+                    + (0xE040 + markers.indexOf(marker)));
+        }
 
         BufferedImage close = read(source.resolve("close_button.png"));
         require(close.getWidth() <= width && close.getHeight() == BAR_HEIGHT,
@@ -71,15 +90,19 @@ public final class DialogPackGenerator {
 
         Path assets = output.resolve("pack/assets/" + namespace);
         Path textures = Files.createDirectories(assets.resolve("textures/font"));
-        for (String name : List.of("panel.png", "menu_select.png", "row_select.png", "close_button.png")) {
+        List<String> images = new ArrayList<>(markers);
+        images.add("panel.png");
+        images.add("close_button.png");
+        for (String name : images) {
             Files.copy(source.resolve(name), textures.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }
 
         // Code points shared with the layout code of paper-dialogs.
         List<String> providers = new ArrayList<>();
         providers.add(bitmap(namespace, "panel.png", 7, height, parts == 1 ? escape(0xE000) : escape(0xE000) + escape(0xE001)));
-        providers.add(bitmap(namespace, "menu_select.png", 11, BAR_HEIGHT, escape(0xE002)));
-        providers.add(bitmap(namespace, "row_select.png", 11, BAR_HEIGHT, escape(0xE003)));
+        for (int i = 0; i < markers.size(); i++) {
+            providers.add(bitmap(namespace, markers.get(i), 11, BAR_HEIGHT, escape(0xE040 + i)));
+        }
         providers.add(bitmap(namespace, "close_button.png", 11, BAR_HEIGHT,
                 closeParts == 1 ? escape(0xE004) : escape(0xE004) + escape(0xE005)));
         for (int bit = 0; bit < 8; bit++) {
@@ -108,8 +131,8 @@ public final class DialogPackGenerator {
         String closeGlyphs = closeParts == 1 ? escape(0xE004) : escape(0xE004) + escape(0xE120) + escape(0xE005);
         Path manifest = Files.createDirectories(output.resolve("layout")).resolve("dialog-layout.properties");
         Files.writeString(manifest, "font=" + namespace + ":dialog\n"
-                + "panelWidth=" + width + "\npanelHeight=" + height + "\nmenuWidth=" + menuWidth
-                + "\ncloseWidth=" + close.getWidth() + "\nclose=" + closeGlyphs + "\ngap=" + gap + "\npadding=" + padding + "\npanel=" + glyphs + "\n", StandardCharsets.US_ASCII);
+                + "panelWidth=" + width + "\npanelHeight=" + height
+                + "\ncloseWidth=" + close.getWidth() + "\nclose=" + closeGlyphs + "\nregions=" + String.join(",", regions) + "\npanel=" + glyphs + "\n", StandardCharsets.US_ASCII);
     }
 
     private static void bar(Path source, String name, int width) throws IOException {
