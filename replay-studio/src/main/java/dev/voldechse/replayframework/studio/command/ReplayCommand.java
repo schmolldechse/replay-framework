@@ -85,6 +85,7 @@ public final class ReplayCommand implements AutoCloseable {
     private final ReplayEditCommands editCommands;
 
     private final ReplayListCommand listCommand;
+    private final Consumer<Player> showcase;
     private final ReplayInfoCommand infoCommand;
     private final ReplayPlaybackCommands playbackCommands;
     private final ReplayMetadataCommands metadataCommands;
@@ -102,6 +103,16 @@ public final class ReplayCommand implements AutoCloseable {
             JavaPlugin plugin,
             Supplier<Context> contextSupplier,
             Supplier<Optional<ReplayBrowser>> browserSupplier) {
+        this(plugin, contextSupplier, browserSupplier, player -> { });
+    }
+
+    /** Creates a command composer that can also open the dialog test. */
+    public ReplayCommand(
+            JavaPlugin plugin,
+            Supplier<Context> contextSupplier,
+            Supplier<Optional<ReplayBrowser>> browserSupplier,
+            Consumer<Player> showcase) {
+        this.showcase = Objects.requireNonNull(showcase, "showcase");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
         Objects.requireNonNull(browserSupplier, "browserSupplier");
@@ -125,6 +136,15 @@ public final class ReplayCommand implements AutoCloseable {
     public LiteralCommandNode<CommandSourceStack> buildTree() {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT);
         root.then(listCommand.build());
+        // Tries the dialog kit; goes away once the replay list is built with it.
+        root.then(Commands.literal("ui")
+                .requires(permission(LIST_PERMISSION))
+                .executes(command -> {
+                    if (command.getSource().getSender() instanceof Player player) {
+                        showcase.accept(player);
+                    }
+                    return 1;
+                }));
         root.then(infoCommand.build());
         root.then(recordingCommands.build());
         playbackCommands.buildNodes().forEach(root::then);

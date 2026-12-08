@@ -162,9 +162,30 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
     }
 }
 
+val dialogGenerator = configurations.create("dialogGenerator")
+
+dependencies {
+    dialogGenerator(project(":paper-dialogs-pack"))
+}
+
+// The dialog font and its manifest are generated from the images in dialog/.
+val dialogOutput = layout.buildDirectory.dir("generated/dialog")
+val generateDialogAssets = tasks.register<JavaExec>("generateDialogAssets") {
+    val source = layout.projectDirectory.dir("dialog")
+    inputs.dir(source)
+    outputs.dir(dialogOutput)
+    classpath = dialogGenerator
+    mainClass.set("dev.voldechse.dialogs.pack.DialogPackGenerator")
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(source.asFile.absolutePath, dialogOutput.get().asFile.absolutePath)
+    })
+}
+
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     dependsOn(verifyResourcePackAssets)
     from(resourcePackDirectory)
+    from(dialogOutput.map { it.dir("pack") })
+    dependsOn(generateDialogAssets)
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     archiveBaseName.set("replay-studio-resource-pack")
     archiveVersion.set(project.version.toString())
@@ -201,6 +222,14 @@ val resourcePack = configurations.create("resourcePack") {
     isCanBeResolved = false
 }
 
+val dialogLayout = configurations.create("dialogLayout") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
 artifacts {
     add(resourcePack.name, resourcePackZip)
+    add(dialogLayout.name, dialogOutput.map { it.dir("layout") }) {
+        builtBy(generateDialogAssets)
+    }
 }

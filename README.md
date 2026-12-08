@@ -164,6 +164,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
 | `replay-studio` | Replay Studio, our plugin on top of the framework: commands, browser, hotbar, menus and viewer worlds |
 | `replay-studio-resource-pack` | the resource pack of Replay Studio |
+| `paper-dialogs`, `paper-dialogs-pack` | dialog toolkit for Paper and the generator of its pack part, independent of the framework ([paper-dialogs](paper-dialogs/README.md)) |
 
 ## Design principles
 
