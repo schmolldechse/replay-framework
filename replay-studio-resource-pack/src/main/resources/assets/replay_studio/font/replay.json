@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "bitmap",
-      "file": "replay_example:font/replay.png",
+      "file": "replay_studio:font/replay.png",
       "ascent": 12,
       "height": 16,
       "chars": [

@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.resourcepack.ResourcePackSource;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import dev.voldechse.replayframework.studio.ui.StudioItemModels;
 import dev.voldechse.replayframework.studio.ui.PlaybackHotbar;
@@ -20,7 +21,6 @@ import dev.voldechse.replayframework.studio.viewer.snapshot.ItemCodec;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
 import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import java.net.URI;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
@@ -230,15 +230,20 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         FileConfiguration configuration = getConfig();
         StudioResourcePackService packService = null;
         try {
-            URI uri = URI.create(requiredString(configuration, "resource-pack.url"));
-            String sha1 = requiredString(configuration, "resource-pack.sha1")
-                    .toLowerCase(Locale.ROOT);
+            ResourcePackSource pack = ResourcePackSource.resolve(
+                    configuration.getString("resource-pack.url"),
+                    configuration.getString("resource-pack.sha1"),
+                    getResource("resource-pack.properties"));
+            if (pack.published() && getPluginMeta().getVersion().endsWith("-SNAPSHOT")) {
+                getLogger().warning("This development build has no published resource pack."
+                        + " Set resource-pack.url and resource-pack.sha1 in config.yml.");
+            }
             Duration timeout = Duration.ofMillis(
                     configuration.getLong("resource-pack.handshake-timeout-ms", 15_000L));
             Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
             packService = new StudioResourcePackService(
                     this,
-                    new StudioResourcePackService.Configuration(uri, sha1, timeout, prompt));
+                    new StudioResourcePackService.Configuration(pack.uri(), pack.sha1(), timeout, prompt));
 
             ViewerLifecycle environment = new ViewerLifecycle(
                     this,
@@ -294,17 +299,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         }
     }
 
-    private static String requiredString(FileConfiguration configuration, String path) {
-        String value = configuration.getString(path);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Missing Studio configuration: " + path);
-        }
-        return value;
-    }
-
     private static ReplayMetadataKey<String> createCategoryKey() {
         return ReplayMetadataKey.of(
-                Key.key("replay_example", "category"),
+                Key.key("replay_studio", "category"),
                 String.class,
                 QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
     }

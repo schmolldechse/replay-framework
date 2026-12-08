@@ -24,6 +24,7 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportComma
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -241,11 +242,18 @@ public final class ReplayCommand implements AutoCloseable {
             CommandSender sender,
             String failed,
             Throwable failure) {
-        plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
+        Component message = Component.translatable(failed);
+        if (unwrap(failure) instanceof StudioResourcePackService.HandshakeException pack) {
+            // The client's choice or download, not a fault of the server.
+            plugin.getLogger().info(pack.getMessage());
+            message = pack.message();
+        } else {
+            plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
+        }
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        sender.sendMessage(Component.translatable(failed));
+        sender.sendMessage(message);
     }
 
     /** Unwraps CompletionStage wrappers without exposing internal exception text. */

@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "replay_example:item/rewind"
+    "model": "replay_studio:item/play"
   }
 }

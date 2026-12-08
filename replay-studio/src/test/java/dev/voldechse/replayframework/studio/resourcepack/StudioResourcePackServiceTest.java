@@ -40,7 +40,7 @@ class StudioResourcePackServiceTest {
 
             ResourcePackRequest request = sentRequest.get();
             assertNotNull(request);
-            assertTrue(request.required());
+            assertFalse(request.required());
             assertFalse(request.replace());
             UUID packId = request.packs().get(0).id();
 

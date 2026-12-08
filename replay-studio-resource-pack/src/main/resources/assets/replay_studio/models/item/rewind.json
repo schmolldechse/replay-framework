@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "replay_example:item/speed_0_25"
+    "layer0": "replay_studio:item/rewind"
   }
 }

@@ -9,7 +9,7 @@ import net.kyori.adventure.text.Component;
 
 /** Builds the fixed-width ActionBar overlay from normal text and glyph tiles. */
 final class PlaybackStatusLayout {
-    private static final Key STATUS_FONT = Key.key("replay_example", "status");
+    private static final Key STATUS_FONT = Key.key("replay_studio", "status");
     private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
     private static final int PANEL_START = 0xE200;
     private static final int TRACK_EMPTY = 0xE20C;

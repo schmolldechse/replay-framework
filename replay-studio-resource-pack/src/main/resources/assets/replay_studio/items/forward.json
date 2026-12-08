@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "replay_example:item/play"
+    "model": "replay_studio:item/forward"
   }
 }

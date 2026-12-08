@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "bitmap",
-      "file": "replay_example:font/status.png",
+      "file": "replay_studio:font/status.png",
       "ascent": 12,
       "height": 16,
       "chars": [
@@ -11,42 +11,42 @@
     },
     {
       "type": "bitmap",
-      "file": "replay_example:font/status.png",
+      "file": "replay_studio:font/status.png",
       "ascent": 12,
       "height": 16,
       "chars": [""]
     },
     {
       "type": "bitmap",
-      "file": "replay_example:item/pause.png",
+      "file": "replay_studio:item/pause.png",
       "ascent": 12,
       "height": 16,
       "chars": ["\uE20F"]
     },
     {
       "type": "bitmap",
-      "file": "replay_example:item/play.png",
+      "file": "replay_studio:item/play.png",
       "ascent": 12,
       "height": 16,
       "chars": ["\uE210"]
     },
     {
       "type": "bitmap",
-      "file": "replay_example:item/forward.png",
+      "file": "replay_studio:item/forward.png",
       "ascent": 12,
       "height": 16,
       "chars": ["\uE211"]
     },
     {
       "type": "bitmap",
-      "file": "replay_example:item/restart.png",
+      "file": "replay_studio:item/restart.png",
       "ascent": 12,
       "height": 16,
       "chars": ["\uE212"]
     },
     {
       "type": "bitmap",
-      "file": "replay_example:item/leave.png",
+      "file": "replay_studio:item/leave.png",
       "ascent": 12,
       "height": 16,
       "chars": ["\uE213"]

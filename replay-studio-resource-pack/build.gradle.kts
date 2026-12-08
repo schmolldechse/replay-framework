@@ -58,26 +58,26 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
         }
 
         itemAssetNames.forEach { assetName ->
-            val model = root.resolve("assets/replay_example/models/item/$assetName.json")
+            val model = root.resolve("assets/replay_studio/models/item/$assetName.json")
             require(model.isFile) { "Missing item model: ${model.path}" }
-            val itemDefinition = root.resolve("assets/replay_example/items/$assetName.json")
+            val itemDefinition = root.resolve("assets/replay_studio/items/$assetName.json")
             require(itemDefinition.isFile) { "Missing item definition: ${itemDefinition.path}" }
             val itemDefinitionText = itemDefinition.readText(StandardCharsets.UTF_8)
             require(itemDefinitionText.contains("minecraft:model")) {
                 "Item definition does not use minecraft:model: ${itemDefinition.path}"
             }
-            require(itemDefinitionText.contains("replay_example:item/$assetName")) {
+            require(itemDefinitionText.contains("replay_studio:item/$assetName")) {
                 "Item definition does not reference its model: ${itemDefinition.path}"
             }
             val modelText = model.readText(StandardCharsets.UTF_8)
             require(modelText.contains("minecraft:item/generated")) {
                 "Item model does not use minecraft:item/generated: ${model.path}"
             }
-            require(modelText.contains("replay_example:item/$assetName")) {
+            require(modelText.contains("replay_studio:item/$assetName")) {
                 "Item model does not reference its namespaced texture: ${model.path}"
             }
 
-            val texture = readPng(root.resolve("assets/replay_example/textures/item/$assetName.png"))
+            val texture = readPng(root.resolve("assets/replay_studio/textures/item/$assetName.png"))
             require(texture.width == 16 && texture.height == 16) {
                 "Item texture must be 16x16: $assetName"
             }
@@ -86,10 +86,10 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
             }
         }
 
-        val fontDefinition = root.resolve("assets/replay_example/font/replay.json")
+        val fontDefinition = root.resolve("assets/replay_studio/font/replay.json")
         require(fontDefinition.isFile) { "Missing replay font definition: ${fontDefinition.path}" }
         val fontText = fontDefinition.readText(StandardCharsets.UTF_8)
-        require(fontText.contains("replay_example:font/replay.png")) {
+        require(fontText.contains("replay_studio:font/replay.png")) {
             "Replay font does not reference its bitmap"
         }
         expectedFontCodePoints.forEach { codePoint ->
@@ -98,7 +98,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
                 "Replay font is missing codepoint $escapedCodePoint"
             }
         }
-        val fontTexture = readPng(root.resolve("assets/replay_example/textures/font/replay.png"))
+        val fontTexture = readPng(root.resolve("assets/replay_studio/textures/font/replay.png"))
         require(fontTexture.width == 240 && fontTexture.height == 16) {
             "Replay font bitmap must be 240x16"
         }
@@ -106,10 +106,10 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
             "Replay font bitmap must contain an alpha channel"
         }
 
-        val statusDefinition = root.resolve("assets/replay_example/font/status.json")
+        val statusDefinition = root.resolve("assets/replay_studio/font/status.json")
         require(statusDefinition.isFile) { "Missing status font definition: ${statusDefinition.path}" }
         val statusText = statusDefinition.readText(StandardCharsets.UTF_8)
-        require(statusText.contains("replay_example:font/status.png")) {
+        require(statusText.contains("replay_studio:font/status.png")) {
             "Status font does not reference its bitmap"
         }
         require(statusText.contains("\"type\": \"space\"")) {
@@ -130,7 +130,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
                 "Status font is missing native space codepoint $escapedCodePoint"
             }
         }
-        val statusTexture = readPng(root.resolve("assets/replay_example/textures/font/status.png"))
+        val statusTexture = readPng(root.resolve("assets/replay_studio/textures/font/status.png"))
         require(statusTexture.width == 240 && statusTexture.height == 16) {
             "Status font bitmap must be 240x16"
         }
@@ -140,14 +140,14 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
 
         val allowedFiles = buildSet {
             add("pack.mcmeta")
-            add("assets/replay_example/font/replay.json")
-            add("assets/replay_example/textures/font/replay.png")
-            add("assets/replay_example/font/status.json")
-            add("assets/replay_example/textures/font/status.png")
+            add("assets/replay_studio/font/replay.json")
+            add("assets/replay_studio/textures/font/replay.png")
+            add("assets/replay_studio/font/status.json")
+            add("assets/replay_studio/textures/font/status.png")
             itemAssetNames.forEach { assetName ->
-                add("assets/replay_example/items/$assetName.json")
-                add("assets/replay_example/models/item/$assetName.json")
-                add("assets/replay_example/textures/item/$assetName.png")
+                add("assets/replay_studio/items/$assetName.json")
+                add("assets/replay_studio/models/item/$assetName.json")
+                add("assets/replay_studio/textures/item/$assetName.png")
             }
         }
         val actualFiles = Files.walk(root.toPath()).use { paths ->
@@ -193,4 +193,14 @@ tasks.named("assemble") {
 
 tasks.named("check") {
     dependsOn(verifyResourcePackAssets)
+}
+
+// Replay Studio reads the hash of this build's ZIP.
+val resourcePack = configurations.create("resourcePack") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(resourcePack.name, resourcePackZip)
 }

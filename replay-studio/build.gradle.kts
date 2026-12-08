@@ -1,8 +1,15 @@
+import java.security.MessageDigest
+
 plugins {
     `java-library`
 }
 
+val resourcePack = configurations.create("resourcePack") {
+    isCanBeConsumed = false
+}
+
 dependencies {
+    resourcePack(project(":replay-studio-resource-pack", "resourcePack"))
     compileOnly(project(":replay-api"))
     testImplementation(project(":replay-api"))
     compileOnly(libs.paper.api)
@@ -22,4 +29,26 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Where the pack of this version is published, and what it must hash to. The release carries
+// the ZIP of the same build as the plugin.
+val resourcePackProperties = tasks.register("resourcePackProperties") {
+    val archive: FileCollection = resourcePack
+    val packVersion = project.version.toString()
+    val target = layout.buildDirectory.dir("generated/resource-pack")
+    inputs.files(archive)
+    inputs.property("version", packVersion)
+    outputs.dir(target)
+    doLast {
+        val sha1 = MessageDigest.getInstance("SHA-1").digest(archive.singleFile.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        target.get().file("resource-pack.properties").asFile.writeText(
+            "url=https://github.com/schmolldechse/replay-framework/releases/download/" +
+                "v$packVersion/replay-studio-resource-pack-$packVersion.zip\nsha1=$sha1\n")
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(resourcePackProperties)
 }

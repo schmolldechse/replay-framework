@@ -43,16 +43,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class StudioItemModels {
     /** PDC value containing a canonical replay UUID. */
     public static final NamespacedKey BROWSER_REPLAY_ID_KEY =
-            new NamespacedKey("replay_example", "browser_replay_id");
+            new NamespacedKey("replay_studio", "browser_replay_id");
     /** PDC value containing a browser navigation action. */
     public static final NamespacedKey BROWSER_NAVIGATION_KEY =
-            new NamespacedKey("replay_example", "browser_navigation");
+            new NamespacedKey("replay_studio", "browser_navigation");
     /** PDC value containing the profile ID of a recorded player. */
     public static final NamespacedKey RECORDED_PLAYER_ID_KEY =
-            new NamespacedKey("replay_example", "recorded_player_id");
+            new NamespacedKey("replay_studio", "recorded_player_id");
     /** PDC value containing a hotbar control action. */
     public static final NamespacedKey CONTROL_ACTION_KEY =
-            new NamespacedKey("replay_example", "control_action");
+            new NamespacedKey("replay_studio", "control_action");
 
     private static final Set<String> NAVIGATION_VALUES = Set.of("previous", "close", "next");
     private static final Map<String, PlaybackSpeed> SPEED_NAMES = Map.of(
