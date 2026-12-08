@@ -9,10 +9,13 @@ import dev.voldechse.replayframework.studio.dialog.layout.Screen;
 import dev.voldechse.replayframework.studio.dialog.layout.ScreenClick;
 import dev.voldechse.replayframework.studio.dialog.layout.Stepper;
 import dev.voldechse.replayframework.studio.dialog.layout.Toggle;
+import java.net.URI;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
 import net.kyori.adventure.text.minimessage.translation.Argument;
+import org.bukkit.Bukkit;
+import org.bukkit.ServerLinks;
 import org.bukkit.entity.Player;
 
 /** Placeholder screens to try the dialog kit in game; the replay list replaces them. */
@@ -54,6 +57,8 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
                             actions.change(current -> new State(filter, 0, current.mine(), current.days())))
                     .selected(filter == state.filter()));
         }
+        menu.add(Entry.of(Component.translatable("replay-studio.ui-test.native.item"),
+                click -> click.open(new Natives())));
         menu.footer(Entry.of(Component.translatable("replay-studio.ui-test.form.item"),
                 click -> click.show(form())));
 
@@ -94,6 +99,70 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
                                 Argument.string("mine", String.valueOf(click.bool("mine"))),
                                 Argument.string("days", String.valueOf((int) click.number("days")))))))
                 .no(Button.close(Component.translatable("gui.cancel")));
+    }
+
+    /** One entry per kind of dialog the client brings itself. */
+    private static final class Natives implements Screen<Boolean> {
+
+        @Override
+        public Boolean initialState(Player player) {
+            return false;
+        }
+
+        @Override
+        public ComponentLike title(Boolean state) {
+            return Component.translatable("replay-studio.ui-test.native.item");
+        }
+
+        @Override
+        public ComponentLike closeLabel(Boolean state) {
+            return Component.translatable("replay-studio.ui-test.close.item");
+        }
+
+        @Override
+        public void render(Boolean state, Canvas canvas, ScreenClick.Actions<Boolean> actions) {
+            canvas.region("menu").header(Component.translatable("replay-studio.ui-test.menu.item"))
+                    .footer(Entry.of(Component.translatable("replay-studio.ui-test.back.item"), ScreenClick::back));
+            Component notice = Component.translatable("replay-studio.ui-test.native-notice.item");
+            Component confirm = Component.translatable("replay-studio.ui-test.native-confirm.item");
+            Component grid = Component.translatable("replay-studio.ui-test.native-grid.item");
+            Component index = Component.translatable("replay-studio.ui-test.native-index.item");
+            Component links = Component.translatable("replay-studio.ui-test.native-links.item");
+            canvas.region("content")
+                    .header(Component.translatable("replay-studio.ui-test.native.item"))
+                    .add(Entry.of(notice, click -> click.show(Dialogs.notice(notice))),
+                            Entry.of(confirm, click -> click.show(Dialogs.confirm(confirm)
+                                    .yes(choice(Component.translatable("gui.yes")))
+                                    .no(choice(Component.translatable("gui.no"))))),
+                            Entry.of(grid, click -> click.show(Dialogs.menu(grid)
+                                    .columns(3)
+                                    .buttons(List.of(1, 2, 3, 4, 5, 6), number -> choice(entry(number)))
+                                    .exit(Button.close(Component.translatable("gui.back"))))),
+                            Entry.of(index, click -> click.show(Dialogs.index(index)
+                                    .dialog(Dialogs.notice(notice).externalTitle(notice).build())
+                                    .dialog(Dialogs.confirm(confirm).externalTitle(confirm).build())
+                                    .exit(Button.close(Component.translatable("gui.back"))))),
+                            Entry.of(links, click -> {
+                                sendExampleLink(click.player());
+                                click.show(Dialogs.links(links)
+                                        .exit(Button.close(Component.translatable("gui.back"))));
+                            }));
+        }
+
+        /** A button that reports in chat that it was pressed. */
+        private static Button choice(Component label) {
+            return Button.run(label, click -> click.player().sendMessage(
+                    Component.translatable("replay-studio.ui-test.native-chosen.message",
+                            Argument.component("choice", label))));
+        }
+
+        /** The client keeps the link, also in its pause menu, until it reconnects. */
+        private static void sendExampleLink(Player player) {
+            ServerLinks links = Bukkit.getServerLinks().copy();
+            links.addLink(Component.translatable("replay-studio.ui-test.native-link.item"),
+                    URI.create("https://github.com/schmolldechse/replay-framework"));
+            player.sendLinks(links);
+        }
     }
 
     private record Details(int number) implements Screen<Boolean> {
