@@ -37,6 +37,10 @@ import org.bukkit.scheduler.BukkitTask;
 
 /** Paper entry point for the Studio integration. */
 public final class ReplayStudioPlugin extends JavaPlugin {
+
+    /** How long a client has to accept, download and load the resource pack. */
+    private static final Duration PACK_TIMEOUT = Duration.ofSeconds(15);
+
     private static final ReplayMetadataKey<String> CATEGORY_KEY = createCategoryKey();
     private static final long FRAMEWORK_WAIT_TICKS = 20L * 30L;
 
@@ -238,12 +242,10 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                 getLogger().warning("This development build has no published resource pack."
                         + " Set resource-pack.url and resource-pack.sha1 in config.yml.");
             }
-            Duration timeout = Duration.ofMillis(
-                    configuration.getLong("resource-pack.handshake-timeout-ms", 15_000L));
             Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
             packService = new StudioResourcePackService(
                     this,
-                    new StudioResourcePackService.Configuration(pack.uri(), pack.sha1(), timeout, prompt));
+                    new StudioResourcePackService.Configuration(pack.uri(), pack.sha1(), PACK_TIMEOUT, prompt));
 
             ViewerLifecycle environment = new ViewerLifecycle(
                     this,
