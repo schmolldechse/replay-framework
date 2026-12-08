@@ -1,5 +1,14 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.command.argument.MetadataKeyArgument;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.voldechse.replayframework.api.document.node.StringNode;
+import dev.voldechse.replayframework.api.document.node.Node;
+import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
+import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -11,10 +20,8 @@ import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -28,15 +35,18 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayMetadataCommands {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
+    private final MetadataKeyArgument keys;
 
     public ReplayMetadataCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
+            ReplayIdArgument replays,
+            MetadataKeyArgument keys) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
+        this.keys = Objects.requireNonNull(keys, "keys");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
@@ -50,27 +60,23 @@ public final class ReplayMetadataCommands {
     private LiteralArgumentBuilder<CommandSourceStack> buildGet() {
         return Commands.literal("get")
                 .requires(ReplayCommand.permission(ReplayCommand.METADATA_READ_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::executeGetAll)
-                        .then(Commands.argument("key", StringArgumentType.word())
-                                .suggests(suggestions.metadataKeys())
+                        .then(Commands.argument("key", keys)
                                 .executes(this::executeGetKey)));
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> buildHistory() {
         return Commands.literal("history")
                 .requires(ReplayCommand.permission(ReplayCommand.METADATA_READ_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::executeHistory));
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> buildMutation(
             String literal,
             boolean setValue) {
-        var key = Commands.argument("key", StringArgumentType.word())
-                .suggests(suggestions.metadataKeys());
+        var key = Commands.argument("key", keys);
         if (setValue) {
             key.then(Commands.argument("value", StringArgumentType.greedyString())
                     .executes(command -> executeMutation(command, true)));
@@ -79,55 +85,48 @@ public final class ReplayMetadataCommands {
         }
         return Commands.literal(literal)
                 .requires(ReplayCommand.permission(ReplayCommand.METADATA_WRITE_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .then(key));
     }
 
     private int executeGetAll(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.METADATA_READ_PERMISSION);
+            throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata get " + replayId.value(),
+                "replay-studio.metadata.read-failed.error",
                 runtime.framework().metadata().get(replayId),
                 metadata -> sendMetadata(sender, metadata));
         return 1;
     }
 
     private int executeGetKey(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.METADATA_READ_PERMISSION);
+            throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
-        ReplayMetadataKey<?> key = resolveKey(runtime.metadataKeys(), command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
+        ReplayMetadataKey<?> key = command.getArgument("key", ReplayMetadataKey.class);
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata get " + replayId.value(),
+                "replay-studio.metadata.read-failed.error",
                 runtime.framework().metadata().get(replayId),
                 metadata -> sendKey(sender, metadata, key));
         return 1;
     }
 
     private int executeHistory(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.METADATA_READ_PERMISSION);
+            throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Metadata history " + replayId.value(),
+                "replay-studio.metadata.read-failed.error",
                 runtime.framework().metadata().history(replayId),
                 revisions -> sendHistory(sender, revisions));
         return 1;
@@ -135,20 +134,14 @@ public final class ReplayMetadataCommands {
 
     private int executeMutation(
             CommandContext<CommandSourceStack> command,
-            boolean setValue) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
+            boolean setValue) throws CommandSyntaxException {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
-        ReplayMetadataKey<?> key = resolveKey(runtime.metadataKeys(), command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
+        ReplayMetadataKey<?> key = command.getArgument("key", ReplayMetadataKey.class);
         Object parsedValue = null;
         if (setValue) {
             String value = StringArgumentType.getString(command, "value");
-            try {
-                parsedValue = ReplayArguments.parseMetadataValue(key, value);
-            } catch (IllegalArgumentException failure) {
-                throw ReplayCommand.syntax(failure.getMessage());
-            }
+            parsedValue = parseValue(key, value);
         }
         Object finalParsedValue = parsedValue;
         ReplayMetadataService metadataService = runtime.framework().metadata();
@@ -163,42 +156,23 @@ public final class ReplayMetadataCommands {
         ReplayCommand.complete(
                 plugin,
                 command.getSource().getSender(),
-                setValue ? "Metadata set " + replayId.value() : "Metadata remove " + replayId.value(),
+                "replay-studio.metadata.write-failed.error",
                 operation,
-                result -> ReplayCommand.message(
-                        command.getSource().getSender(),
-                        "Metadata updated to revision " + result.revision() + "."));
+                result -> command.getSource().getSender().sendMessage(Component.translatable("replay-studio.metadata.revision-saved.message",
+                        Argument.string("revision", String.valueOf(result.revision())))));
         return 1;
     }
 
-    private static ReplayId parseReplayId(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        try {
-            return ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(command, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
-    }
-
-    private static ReplayMetadataKey<?> resolveKey(
-            Map<String, ReplayMetadataKey<?>> keys,
-            CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        String raw = StringArgumentType.getString(command, "key").toLowerCase(Locale.ROOT);
-        ReplayMetadataKey<?> key = keys.get(raw);
-        if (key == null) {
-            throw ReplayCommand.syntax("Metadata key is not registered by the Studio plugin");
-        }
-        return key;
-    }
-
     private static void sendMetadata(CommandSender sender, ReplayMetadata metadata) {
-        ReplayCommand.message(sender, "Metadata for " + metadata.replayId().value());
-        ReplayCommand.message(sender, "Title: " + metadata.title());
-        ReplayCommand.message(sender, "Description: " + metadata.description());
-        ReplayCommand.message(sender, "Revision: " + metadata.revision());
-        ReplayCommand.message(sender, "Values: " + metadata.values());
+        sender.sendMessage(Component.translatable("replay-studio.metadata.replay-summary.message",
+                Argument.string("title", metadata.title()),
+                StudioArguments.id("id", sender, metadata.replayId().value())));
+        sender.sendMessage(Component.translatable("replay-studio.info.description.message",
+                Argument.string("value", metadata.description())));
+        sender.sendMessage(Component.translatable("replay-studio.info.metadata-revision.message",
+                Argument.string("value", String.valueOf(metadata.revision()))));
+        sender.sendMessage(Component.translatable("replay-studio.info.metadata-values.message",
+                Argument.string("value", String.valueOf(metadata.values()))));
     }
 
     private static void sendKey(
@@ -207,24 +181,50 @@ public final class ReplayMetadataCommands {
             ReplayMetadataKey<?> key) {
         Optional<?> value = metadata.value(key);
         if (value.isEmpty()) {
-            ReplayCommand.message(sender, "Metadata key is not set: " + key.key().asString());
+            sender.sendMessage(Component.translatable("replay-studio.metadata.key-not-set.message",
+                    Argument.string("key", key.key().asString())));
             return;
         }
-        ReplayCommand.message(sender, key.key().asString() + ": " + encodeValue(key, value.get()));
+        sender.sendMessage(Component.translatable("replay-studio.metadata.key-value.message",
+                Argument.string("key", key.key().asString()),
+                Argument.string("value", String.valueOf(encodeValue(key, value.get())))));
     }
 
     private static void sendHistory(CommandSender sender, List<MetadataRevision> revisions) {
         if (revisions.isEmpty()) {
-            ReplayCommand.message(sender, "Metadata history is empty.");
+            sender.sendMessage(Component.translatable("replay-studio.metadata.history-empty.message"));
             return;
         }
         for (MetadataRevision revision : revisions) {
-            ReplayCommand.message(
-                    sender,
-                    "Revision " + revision.revision()
-                            + " | " + revision.timestamp()
-                            + " | " + revision.operation()
-                            + " | " + revision.snapshot().values());
+            sender.sendMessage(Component.translatable("replay-studio.metadata.history-entry.message",
+                    Argument.string("revision", String.valueOf(revision.revision())),
+                    Argument.string("time", String.valueOf(revision.timestamp())),
+                    Argument.string("operation", String.valueOf(revision.operation())),
+                    Argument.string("value", String.valueOf(revision.snapshot().values()))));
+        }
+    }
+
+    /**
+     * Reads the command text as JSON; text that is not JSON, such as {@code pvp}, counts as a
+     * string, so strings and enum names need no quotes. The type depends on the key, so this
+     * cannot be an argument type.
+     */
+    private static Object parseValue(ReplayMetadataKey<?> key, String text) throws CommandSyntaxException {
+        Node node;
+        try {
+            node = JsonFormat.standard().read(text);
+        } catch (DocumentException notJson) {
+            node = StringNode.of(text);
+        }
+        if (node.isNull()) {
+            throw ReplayCommand.syntax("replay-studio.metadata.value-null.error");
+        }
+        try {
+            return key.codec().decode(node);
+        } catch (DocumentException invalid) {
+            throw ReplayCommand.syntax("replay-studio.metadata.value-wrong-type.error",
+                    Argument.string("type", String.valueOf(key.type())),
+                    Argument.string("reason", invalid.getMessage()));
         }
     }
 

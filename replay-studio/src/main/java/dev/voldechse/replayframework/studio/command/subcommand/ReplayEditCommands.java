@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -11,10 +13,9 @@ import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorSession;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
-import dev.voldechse.replayframework.studio.command.ChatText;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -52,18 +53,18 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final DiagnosticsAuditLog audit;
     private final SenderSessions<MetadataEditorSession> sessions;
 
     public ReplayEditCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions,
+            ReplayIdArgument replays,
             DiagnosticsAuditLog audit) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.sessions = new SenderSessions<>(plugin, audit, new EditorVoice());
     }
@@ -76,8 +77,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
                 .then(withCode("apply", this::review))
                 .then(withCode("confirm", this::confirm))
                 .then(withCode("discard", this::discard))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::start));
     }
 
@@ -99,39 +99,36 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
     }
 
     private int start(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         MetadataEditorService editors = runtime.framework().metadataEditor();
         if (!editors.available()) {
-            throw ReplayCommand.syntax(
-                    "The editor is not configured; see editor and relay of the framework configuration");
+            throw ReplayCommand.syntax("replay-studio.editor.not-configured.error");
         }
-        ReplayId replayId = ReplayCommand.replayId(StringArgumentType.getString(command, "replay"));
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
-        boolean player = sender instanceof Player;
         MetadataEditorListener listener = new MetadataEditorListener() {
             @Override
             public void browserConnected(int browsers) {
-                say(sender, connected(replayId, browsers, player));
+                say(sender, connected(replayId, browsers));
             }
 
             @Override
             public void changeProposed() {
-                say(sender, proposed(replayId, player));
+                say(sender, proposed(replayId));
             }
         };
-        boolean opening = sessions.open(sender, "Metadata editor", () -> {
-            ReplayCommand.message(sender, "Opening the metadata of replay " + replayId.value() + " ...");
+        boolean opening = sessions.open(sender, "replay-studio.editor.open-failed.error", () -> {
+            sender.sendMessage(Component.translatable("replay-studio.editor.opening.message",
+                    StudioArguments.id("id", sender, replayId.value())));
             return editors.start(replayId, listener);
         });
         if (!opening) {
-            throw ReplayCommand.syntax("An editor is already being opened");
+            throw ReplayCommand.syntax("replay-studio.editor.already-opening.error");
         }
         return 1;
     }
 
     private int review(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
         CommandSender sender = command.getSource().getSender();
         MetadataEditorSession session = session(sender);
         MetadataProposal proposal = proposal(session, command);
@@ -140,7 +137,6 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
     }
 
     private int confirm(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
         CommandSender sender = command.getSource().getSender();
         MetadataEditorSession session = session(sender);
         MetadataProposal proposal = proposal(session, command);
@@ -148,116 +144,115 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
             if (failure == null) {
                 // Written on this thread: the change is stored, whatever happens to the server now.
                 audit.record(sender, appliedEntry(session.replayId(), written.revision(), proposal));
-                say(sender, line("Metadata of " + session.replayId().value() + " is now at revision "
-                        + written.revision() + ".", sender instanceof Player));
+                say(sender, Component.translatable("replay-studio.editor.revision-saved.message",
+                        StudioArguments.id("id", sender, session.replayId().value()),
+                        Argument.string("revision", String.valueOf(written.revision()))));
             } else {
                 ReplayCommand.onMain(plugin, () -> SenderSessions.refuse(
-                        plugin, sender, "Metadata change", failure));
+                        plugin, sender, "replay-studio.metadata.write-failed.error", failure));
             }
         });
         return 1;
     }
 
     private int discard(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
         CommandSender sender = command.getSource().getSender();
         MetadataEditorSession session = session(sender);
         if (!session.discard(StringArgumentType.getString(command, "code"))) {
-            throw ReplayCommand.syntax("No open proposal has this code");
+            throw ReplayCommand.syntax("replay-studio.editor.proposal-code-unknown.error");
         }
-        SenderSessions.tell(sender, List.of(line("Change discarded.", sender instanceof Player)));
+        sender.sendMessage(Component.translatable("replay-studio.editor.change-discarded.message"));
         return 1;
     }
 
     private int stop(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
-        ReplayCommand.requirePermission(command.getSource(), ReplayCommand.METADATA_WRITE_PERMISSION);
         session(command.getSource().getSender()).close();
         return 1;
     }
 
     private MetadataEditorSession session(CommandSender sender) throws CommandSyntaxException {
-        return sessions.of(sender).orElseThrow(() -> ReplayCommand.syntax("You have no open editor"));
+        return sessions.of(sender).orElseThrow(() -> ReplayCommand.syntax("replay-studio.editor.none-open.error"));
     }
 
     private static MetadataProposal proposal(
             MetadataEditorSession session, CommandContext<CommandSourceStack> command)
             throws CommandSyntaxException {
         return session.proposal(StringArgumentType.getString(command, "code"))
-                .orElseThrow(() -> ReplayCommand.syntax(
-                        "No open proposal has this code; the editor shows the current one"));
+                .orElseThrow(() -> ReplayCommand.syntax("replay-studio.editor.proposal-code-unknown.error"));
     }
 
     private void say(CommandSender sender, Component line) {
         ReplayCommand.onMain(plugin, () -> SenderSessions.tell(sender, List.of(line)));
     }
 
-    private static Component line(String text, boolean player) {
-        Component line = Component.text(text);
-        return player ? ChatText.prefix().append(line) : line;
-    }
-
     static List<Component> chat(ReplayId replayId, URI link) {
-        String about = "Metadata of replay " + replayId.value()
-                + "\nAnyone with the link can read it and propose changes."
-                + "\nNothing is written until you confirm it here.";
-        return List.of(ChatText.prefix()
-                .append(Component.text("Editor open. "))
-                .append(ChatText.button("Open metadata editor", ClickEvent.openUrl(link.toString()), about))
+        return List.of(Component.translatable("replay-studio.editor.ready.message")
                 .append(Component.space())
-                .append(ChatText.button("Stop", ClickEvent.runCommand("/replay edit stop"),
-                        "Ends the editor. Leaving the server ends it too.")));
+                .append(Component.translatable("replay-studio.editor.open-link.button")
+                        .clickEvent(ClickEvent.openUrl(link.toString()))
+                        .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.editor.open-link.hover",
+                                Argument.string("id", String.valueOf(replayId.value()))))))
+                .append(Component.space())
+                .append(Component.translatable("replay-studio.common.session-stop.button")
+                        .clickEvent(ClickEvent.runCommand("/replay edit stop"))
+                        .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.editor.stop.hover")))));
     }
 
     /** The console cannot click, so it gets the link as text, which its log then holds. */
     static List<Component> console(ReplayId replayId, URI link) {
         return List.of(
-                Component.text("Metadata editor of replay " + replayId.value() + " open: " + link),
-                Component.text("The link is now in the server log. Anyone with it can read the metadata"
-                        + " and propose changes until the editor ends (/replay edit stop)."));
+                Component.translatable("replay-studio.editor.link.console",
+                        Argument.string("id", String.valueOf(replayId.value())),
+                        Argument.string("link", String.valueOf(link))),
+                Component.translatable("replay-studio.editor.link-logged.console"));
     }
 
-    static Component connected(ReplayId replayId, int browsers, boolean player) {
-        String text = "A browser connected to your editor of " + replayId.value()
-                + " (" + browsers + " connected). Not you? /replay edit stop";
-        return player ? ChatText.prefix().append(ChatText.warning(text)) : Component.text(text);
+    static Component connected(ReplayId replayId, int browsers) {
+        return Component.translatable("replay-studio.editor.browser-connected.warning",
+                Argument.string("id", String.valueOf(replayId.value())),
+                Argument.string("count", String.valueOf(browsers)));
     }
 
     /** Without the code: whoever confirms is meant to have seen the change in the browser. */
-    static Component proposed(ReplayId replayId, boolean player) {
-        String text = "A browser proposed a change to " + replayId.value()
-                + ". Its editor shows the command to review it. Not you? /replay edit stop";
-        return player ? ChatText.prefix().append(ChatText.warning(text)) : Component.text(text);
+    static Component proposed(ReplayId replayId) {
+        return Component.translatable("replay-studio.editor.change-proposed.warning",
+                Argument.string("id", String.valueOf(replayId.value())));
     }
 
     /** What a proposal would write, with the way to confirm it. */
     static List<Component> review(ReplayId replayId, MetadataProposal proposal, boolean player) {
         List<Component> lines = new ArrayList<>();
-        lines.add(line("Proposed change to " + replayId.value()
-                + " (revision " + proposal.baseRevision() + "):", player));
+        lines.add(Component.translatable("replay-studio.editor.proposal-summary.message",
+                Argument.string("id", String.valueOf(replayId.value())),
+                Argument.string("revision", String.valueOf(proposal.baseRevision()))));
         for (MetadataFieldChange change : proposal.changes()) {
-            lines.add(Component.text("  " + change.field() + ": ")
-                    .append(value(change.before(), "(not set)", player))
-                    .append(Component.text(" → "))
-                    .append(value(change.after(), "(removed)", player)));
+            Component entry = Component.translatable("replay-studio.editor.proposal-field.message",
+                    Argument.string("field", change.field()),
+                    Argument.component("before", value(change.before(), "replay-studio.editor.value-not-set.message", player)),
+                    Argument.component("after", value(change.after(), "replay-studio.editor.value-removed.message", player)));
+            lines.add(entry);
         }
         String confirm = "/replay edit confirm " + proposal.code();
         String discard = "/replay edit discard " + proposal.code();
         lines.add(player
-                ? ChatText.prefix()
-                        .append(ChatText.button("Confirm", ClickEvent.runCommand(confirm),
-                                "Writes the change as a new metadata revision."))
+                ? Component.translatable("replay-studio.common.prefix.message")
+                        .append(Component.translatable("replay-studio.editor.save.button")
+                                .clickEvent(ClickEvent.runCommand(confirm))
+                                .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.editor.save.hover"))))
                         .append(Component.space())
-                        .append(ChatText.button("Discard", ClickEvent.runCommand(discard),
-                                "Drops the change. Nothing is written."))
-                : Component.text("Run " + confirm.substring(1) + " to write it, or "
-                        + discard.substring(1) + " to drop it."));
+                        .append(Component.translatable("replay-studio.editor.discard.button")
+                                .clickEvent(ClickEvent.runCommand(discard))
+                                .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.editor.discard.hover"))))
+                : Component.translatable("replay-studio.editor.review-commands.console",
+                        Argument.string("confirm", confirm.substring(1)),
+                        Argument.string("discard", discard.substring(1))));
         return List.copyOf(lines);
     }
 
     /** Shown as plain text, whatever it holds. The console gets all of it. */
-    private static Component value(Optional<String> value, String absent, boolean player) {
+    private static Component value(Optional<String> value, String absentKey, boolean player) {
         if (value.isEmpty()) {
-            return Component.text(absent);
+            return Component.translatable(absentKey);
         }
         String full = value.get();
         if (!player) {
@@ -265,7 +260,7 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
         }
         String flat = full.replace('\r', ' ').replace('\n', ' ').replace('§', '?');
         if (flat.length() <= SHOWN_CHARACTERS && flat.equals(full)) {
-            return Component.text(flat.isEmpty() ? "(empty)" : flat);
+            return flat.isEmpty() ? Component.translatable("replay-studio.editor.value-empty.message") : Component.text(flat);
         }
         String shortened = flat.length() <= SHOWN_CHARACTERS
                 ? flat
@@ -308,15 +303,9 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
 
         @Override
         public Component ended(MetadataEditorSession session, RemoteSessionEnd end, boolean player) {
-            String why = switch (end.reason()) {
-                case STOPPED -> "stopped";
-                case NO_BROWSER -> "no browser connected";
-                case BROWSERS_GONE -> "the browser left";
-                case IDLE -> "unused for too long";
-                case RELAY_LOST -> "the relay connection broke";
-                case SHUTDOWN -> "the server is shutting down";
-            };
-            return line("Editor of " + session.replayId().value() + " ended: " + why + ".", player);
+            return Component.translatable("replay-studio.editor.closed.message",
+                    Argument.string("id", String.valueOf(session.replayId().value())),
+                    Argument.component("reason", Component.translatable(SessionEndKeys.of(end))));
         }
     }
 }

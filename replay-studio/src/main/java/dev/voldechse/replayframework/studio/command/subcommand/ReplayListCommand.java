@@ -1,5 +1,10 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
@@ -45,8 +50,6 @@ public final class ReplayListCommand {
 
     private int execute(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                context.getSource(), ReplayCommand.LIST_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         CommandSender sender = context.getSource().getSender();
         if (sender instanceof org.bukkit.entity.Player player) {
@@ -63,7 +66,7 @@ public final class ReplayListCommand {
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay list",
+                "replay-studio.list.load-failed.error",
                 runtime.framework().replays().query(query),
                 page -> sendPage(sender, page));
         return 1;
@@ -71,20 +74,21 @@ public final class ReplayListCommand {
 
     private static void sendPage(CommandSender sender, ReplayPage<ReplayMetadata> page) {
         if (page.items().isEmpty()) {
-            ReplayCommand.message(sender, "No available replays found.");
+            sender.sendMessage(Component.translatable("replay-studio.list.no-replays.message"));
             return;
         }
-        ReplayCommand.message(sender, "Available replays:");
+        sender.sendMessage(Component.translatable("replay-studio.list.available-replays.message"));
         for (ReplayMetadata metadata : page.items()) {
-            ReplayCommand.message(
-                    sender,
-                    metadata.replayId().value()
-                            + " | " + metadata.title()
-                            + " | " + metadata.description()
-                            + " | custom keys: " + metadata.values().keySet());
+            Component title = Component.text(metadata.title())
+                    .clickEvent(ClickEvent.runCommand("/replay info " + metadata.replayId().value()))
+                    .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.list.replay-entry.hover")));
+            sender.sendMessage(Component.translatable("replay-studio.list.replay-entry.message",
+                    StudioArguments.id("id", sender, metadata.replayId().value()),
+                    Argument.component("title", title),
+                    Argument.string("description", metadata.description())));
         }
         if (page.hasNext()) {
-            ReplayCommand.message(sender, "More replays are available in the replay browser.");
+            sender.sendMessage(Component.translatable("replay-studio.list.older-replays-omitted.message"));
         }
     }
 }

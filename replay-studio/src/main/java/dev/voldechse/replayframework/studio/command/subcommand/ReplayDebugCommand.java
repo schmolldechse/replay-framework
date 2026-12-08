@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -51,9 +53,7 @@ public final class ReplayDebugCommand {
     private int executeShow(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
         PlaybackSession session = session(command);
         CommandSender sender = command.getSource().getSender();
-        for (String line : lines(session.metrics())) {
-            ReplayCommand.message(sender, line);
-        }
+        lines(session.metrics()).forEach(sender::sendMessage);
         return 1;
     }
 
@@ -67,9 +67,10 @@ public final class ReplayDebugCommand {
             Files.createDirectories(target.getParent());
             Files.write(target, ReplayCommand.requireContext(contextSupplier)
                     .framework().diagnostics().sessionReport(session));
-            ReplayCommand.message(sender, "Playback diagnostics written to " + target);
+            sender.sendMessage(Component.translatable("replay-studio.debug.dump-written.message",
+                    Argument.string("path", String.valueOf(target))));
         } catch (IOException | RuntimeException failure) {
-            ReplayCommand.reportFailure(plugin, sender, "Playback diagnostics dump", failure);
+            ReplayCommand.reportFailure(plugin, sender, "replay-studio.debug.dump-failed.error", failure);
         }
         return 1;
     }
@@ -79,31 +80,49 @@ public final class ReplayDebugCommand {
         Player player = ReplayCommand.requirePlayer(command.getSource());
         return runtime.viewerEnvironment()
                 .flatMap(environment -> environment.playback(player.getUniqueId()))
-                .orElseThrow(() -> ReplayCommand.syntax("The player has no active playback session"));
+                .orElseThrow(() -> ReplayCommand.syntax("replay-studio.playback.none-active.error"));
     }
 
-    static java.util.List<String> lines(PlaybackMetrics metrics) {
+    static java.util.List<Component> lines(PlaybackMetrics metrics) {
         PlaybackMetrics.Buffering buffering = metrics.buffering();
         PlaybackMetrics.Segments segments = metrics.segments();
         PlaybackMetrics.Buffer buffer = metrics.buffer();
         PlaybackMetrics.Scheduler scheduler = metrics.scheduler();
-        return java.util.List.of(
-                "Playback diagnostics, open " + seconds(metrics.open()),
-                "Buffering: " + buffering.stalls() + " stalls of " + buffering.episodes() + " episodes, "
-                        + millis(buffering.total()) + " total, longest " + millis(buffering.longest())
-                        + buffering.current().map(current -> ", now for " + millis(current)).orElse(""),
-                "Segments: " + segments.loads() + " loads (" + segments.fetched() + " fetched), "
-                        + segments.evictions() + " evictions, " + segments.reloadsAfterEviction()
-                        + " reloads after eviction",
-                "  load " + window(segments.load().lastMinute()) + ", decode " + window(segments.decode().lastMinute())
-                        + ", insert " + window(segments.insert().lastMinute()),
-                "Buffer: " + buffer.residentSegments() + " segments, " + buffer.residentFrames() + " frames, "
-                        + mebibytes(buffer.accountedBytes()) + " of " + mebibytes(buffer.budgetBytes()),
-                "Scheduler: " + scheduler.framesEmitted() + " frames sent, "
-                        + String.format(Locale.ROOT, "%.0f", scheduler.framesPerSecond()) + "/s, lag "
-                        + millis(scheduler.lag()) + ", query " + window(scheduler.query().lastTenSeconds()),
-                "Outbound: " + metrics.outbound().depth() + " waiting, peak " + metrics.outbound().peak()
-                        + "; GC: " + metrics.gc().collections() + " collections, " + millis(metrics.gc().pause()));
+        java.util.List<Component> lines = new java.util.ArrayList<>();
+        lines.add(Component.translatable("replay-studio.debug.session-open-time.message",
+                Argument.string("open", String.valueOf(seconds(metrics.open())))));
+        lines.add(Component.translatable("replay-studio.debug.buffering-totals.message",
+                Argument.string("stalls", String.valueOf(buffering.stalls())),
+                Argument.string("episodes", String.valueOf(buffering.episodes())),
+                Argument.string("total", String.valueOf(millis(buffering.total()))),
+                Argument.string("longest", String.valueOf(millis(buffering.longest())))));
+        buffering.current().ifPresent(current -> lines.add(Component.translatable("replay-studio.debug.buffering-current.message",
+                Argument.string("current", String.valueOf(millis(current))))));
+        lines.add(Component.translatable("replay-studio.debug.segment-counts.message",
+                Argument.string("loads", String.valueOf(segments.loads())),
+                Argument.string("fetched", String.valueOf(segments.fetched())),
+                Argument.string("evictions", String.valueOf(segments.evictions())),
+                Argument.string("reloads", String.valueOf(segments.reloadsAfterEviction()))));
+        lines.add(Component.translatable("replay-studio.debug.segment-timings.message",
+                Argument.string("load", String.valueOf(window(segments.load().lastMinute()))),
+                Argument.string("decode", String.valueOf(window(segments.decode().lastMinute()))),
+                Argument.string("insert", String.valueOf(window(segments.insert().lastMinute())))));
+        lines.add(Component.translatable("replay-studio.debug.buffer-usage.message",
+                Argument.string("segments", String.valueOf(buffer.residentSegments())),
+                Argument.string("frames", String.valueOf(buffer.residentFrames())),
+                Argument.string("used", String.valueOf(mebibytes(buffer.accountedBytes()))),
+                Argument.string("budget", String.valueOf(mebibytes(buffer.budgetBytes())))));
+        lines.add(Component.translatable("replay-studio.debug.scheduler.message",
+                Argument.string("frames", String.valueOf(scheduler.framesEmitted())),
+                Argument.string("rate", String.valueOf(String.format(Locale.ROOT, "%.0f", scheduler.framesPerSecond()))),
+                Argument.string("lag", String.valueOf(millis(scheduler.lag()))),
+                Argument.string("query", String.valueOf(window(scheduler.query().lastTenSeconds())))));
+        lines.add(Component.translatable("replay-studio.debug.outbound-and-gc.message",
+                Argument.string("depth", String.valueOf(metrics.outbound().depth())),
+                Argument.string("peak", String.valueOf(metrics.outbound().peak())),
+                Argument.string("collections", String.valueOf(metrics.gc().collections())),
+                Argument.string("pause", String.valueOf(millis(metrics.gc().pause())))));
+        return lines;
     }
 
     private static String window(PlaybackMetrics.Window window) {

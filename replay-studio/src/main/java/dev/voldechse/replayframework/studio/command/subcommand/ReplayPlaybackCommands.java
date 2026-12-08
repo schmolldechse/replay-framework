@@ -1,14 +1,17 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import dev.voldechse.replayframework.studio.command.argument.PlaybackSpeedArgument;
+import dev.voldechse.replayframework.studio.command.argument.DurationArgument;
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
@@ -26,24 +29,24 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayPlaybackCommands {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final Supplier<Optional<ReplayBrowser>> browserSupplier;
 
     public ReplayPlaybackCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
-        this(plugin, contextSupplier, suggestions, Optional::empty);
+            ReplayIdArgument replays) {
+        this(plugin, contextSupplier, replays, Optional::empty);
     }
 
     public ReplayPlaybackCommands(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions,
+            ReplayIdArgument replays,
             Supplier<Optional<ReplayBrowser>> browserSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.browserSupplier = Objects.requireNonNull(browserSupplier, "browserSupplier");
     }
 
@@ -51,8 +54,7 @@ public final class ReplayPlaybackCommands {
         return List.of(
                 Commands.literal("play")
                 .requires(ReplayCommand.permission(ReplayCommand.PLAY_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::executeOpen)),
                 Commands.literal("pause")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
@@ -65,19 +67,19 @@ public final class ReplayPlaybackCommands {
                         .executes(this::executeRestart),
                 Commands.literal("seek")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
-                        .then(Commands.argument("time", StringArgumentType.word())
+                        .then(Commands.argument("time", DurationArgument.position())
                                 .executes(this::executeSeek)),
                 Commands.literal("forward")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
-                        .then(Commands.argument("duration", StringArgumentType.word())
+                        .then(Commands.argument("duration", DurationArgument.length())
                                 .executes(this::executeForward)),
                 Commands.literal("rewind")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
-                        .then(Commands.argument("duration", StringArgumentType.word())
+                        .then(Commands.argument("duration", DurationArgument.length())
                                 .executes(this::executeRewind)),
                 Commands.literal("speed")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
-                        .then(Commands.argument("speed", StringArgumentType.word())
+                        .then(Commands.argument("speed", new PlaybackSpeedArgument())
                                 .executes(this::executeSpeed)),
                 Commands.literal("leave")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
@@ -86,87 +88,64 @@ public final class ReplayPlaybackCommands {
 
     private int executeOpen(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.PLAY_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         ViewerLifecycle environment = requireEnvironment(runtime);
         Player player = ReplayCommand.requirePlayer(command.getSource());
-        ReplayId replayId;
-        try {
-            replayId = ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(command, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         Optional<ReplayBrowser> browser = Optional.ofNullable(browserSupplier.get())
                 .orElse(Optional.empty());
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Playback open " + replayId.value(),
+                "replay-studio.playback.open-failed.error",
                 browser.map(value -> value.openDirect(player, replayId))
                         .orElseGet(() -> environment.open(player, replayId)),
-                session -> ReplayCommand.message(
-                        sender,
-                        "Playback opened for " + session.replayId().value()));
+                session -> sender.sendMessage(Component.translatable("replay-studio.playback.replay-opened.message",
+                        StudioArguments.id("id", sender, session.replayId().value()))));
         return 1;
     }
 
     private int executePause(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
         CommandSender sender = command.getSource().getSender();
         try {
             session.pause();
-            ReplayCommand.message(sender, "Playback paused.");
+            sender.sendMessage(Component.translatable("replay-studio.playback.paused.message"));
         } catch (RuntimeException failure) {
-            ReplayCommand.reportFailure(plugin, sender, "Playback pause", failure);
+            ReplayCommand.reportFailure(plugin, sender, "replay-studio.playback.control-command-failed.error", failure);
         }
         return 1;
     }
 
     private int executeResume(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
         CommandSender sender = command.getSource().getSender();
         try {
             session.play();
-            ReplayCommand.message(sender, "Playback resumed.");
+            sender.sendMessage(Component.translatable("replay-studio.playback.resumed.message"));
         } catch (RuntimeException failure) {
-            ReplayCommand.reportFailure(plugin, sender, "Playback resume", failure);
+            ReplayCommand.reportFailure(plugin, sender, "replay-studio.playback.control-command-failed.error", failure);
         }
         return 1;
     }
 
     private int executeRestart(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
-        completeSnapshot(command.getSource().getSender(), "Playback restart", session.restart());
+        completeSnapshot(command.getSource().getSender(), "replay-studio.playback.restarted.message", session.restart());
         return 1;
     }
 
     private int executeSeek(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
-        Duration position;
-        try {
-            position = ReplayArguments.parseTime(
-                    StringArgumentType.getString(command, "time"), true);
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
+        Duration position = command.getArgument("time", Duration.class);
         completeSnapshot(
                 command.getSource().getSender(),
-                "Playback seek",
+                "replay-studio.playback.position-changed.message",
                 session.seekTo(position));
         return 1;
     }
@@ -184,60 +163,44 @@ public final class ReplayPlaybackCommands {
     private int executeRelative(
             CommandContext<CommandSourceStack> command,
             boolean rewind) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
-        Duration duration;
-        try {
-            duration = ReplayArguments.parseTime(
-                    StringArgumentType.getString(command, "duration"), false);
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
+        Duration duration = command.getArgument("duration", Duration.class);
         if (rewind) {
             duration = duration.negated();
         }
         completeSnapshot(
                 command.getSource().getSender(),
-                rewind ? "Playback rewind" : "Playback forward",
+                "replay-studio.playback.position-changed.message",
                 session.seekBy(duration));
         return 1;
     }
 
     private int executeSpeed(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         PlaybackSession session = activeSession(command);
-        PlaybackSpeed speed;
-        try {
-            speed = ReplayArguments.parseSpeed(StringArgumentType.getString(command, "speed"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
+        PlaybackSpeed speed = command.getArgument("speed", PlaybackSpeed.class);
         CommandSender sender = command.getSource().getSender();
         try {
             session.speed(speed);
-            ReplayCommand.message(sender, "Playback speed set to " + speed + ".");
+            sender.sendMessage(Component.translatable("replay-studio.playback.speed-changed.message",
+                    Argument.string("speed", String.valueOf(speed.multiplier()))));
         } catch (RuntimeException failure) {
-            ReplayCommand.reportFailure(plugin, sender, "Playback speed", failure);
+            ReplayCommand.reportFailure(plugin, sender, "replay-studio.playback.control-command-failed.error", failure);
         }
         return 1;
     }
 
     private int executeLeave(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.CONTROL_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         ViewerLifecycle environment = requireEnvironment(runtime);
         Player player = ReplayCommand.requirePlayer(command.getSource());
         ReplayCommand.complete(
                 plugin,
                 command.getSource().getSender(),
-                "Leave playback",
+                "replay-studio.playback.leave-failed.error",
                 environment.leave(player),
-                ignored -> ReplayCommand.message(command.getSource().getSender(), "Playback left."));
+                ignored -> command.getSource().getSender().sendMessage(Component.translatable("replay-studio.playback.replay-left.message")));
         return 1;
     }
 
@@ -248,7 +211,7 @@ public final class ReplayPlaybackCommands {
         Player player = ReplayCommand.requirePlayer(command.getSource());
         Optional<PlaybackSession> session = environment.playback(player.getUniqueId());
         if (session.isEmpty()) {
-            throw ReplayCommand.syntax("The player has no active playback session");
+            throw ReplayCommand.syntax("replay-studio.playback.none-active.error");
         }
         return session.get();
     }
@@ -257,14 +220,14 @@ public final class ReplayPlaybackCommands {
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         return runtime.viewerEnvironment()
                 .orElseThrow(() -> ReplayCommand.syntax(
-                        "Viewer commands are unavailable until the Studio viewer is configured"));
+                        "replay-studio.playback.viewer-unavailable.error"));
     }
 
     private void completeSnapshot(
             CommandSender sender,
-            String operation,
+            String done,
             java.util.concurrent.CompletionStage<?> stage) {
-        ReplayCommand.complete(plugin, sender, operation, stage, ignored ->
-                ReplayCommand.message(sender, operation + " applied."));
+        ReplayCommand.complete(plugin, sender, "replay-studio.playback.control-command-failed.error", stage,
+                ignored -> sender.sendMessage(Component.translatable(done)));
     }
 }

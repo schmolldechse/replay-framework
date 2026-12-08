@@ -1,13 +1,17 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.security.SecureRandom;
 import java.util.Map;
 import java.util.Objects;
@@ -28,24 +32,23 @@ public final class ReplayDeleteCommand implements AutoCloseable {
 
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
     private final SecureRandom random = new SecureRandom();
     private final Map<SenderKey, PendingDelete> pending = new ConcurrentHashMap<>();
 
     public ReplayDeleteCommand(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
+            ReplayIdArgument replays) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("delete")
                 .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::executeRequest)
                         .then(Commands.literal("confirm")
                                 .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
@@ -60,15 +63,13 @@ public final class ReplayDeleteCommand implements AutoCloseable {
 
     private int executeRequest(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.DELETE_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay delete confirmation " + replayId.value(),
+                "replay-studio.delete.failed.error",
                 runtime.framework().replays().find(replayId),
                 found -> createConfirmation(sender, replayId, found));
         return 1;
@@ -76,10 +77,8 @@ public final class ReplayDeleteCommand implements AutoCloseable {
 
     private int executeConfirm(CommandContext<CommandSourceStack> command)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                command.getSource(), ReplayCommand.DELETE_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId = parseReplayId(command);
+        ReplayId replayId = command.getArgument("replay", ReplayId.class);
         String token = StringArgumentType.getString(command, "token");
         CommandSender sender = command.getSource().getSender();
         SenderKey senderKey = SenderKey.of(sender);
@@ -91,18 +90,19 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             if (confirmation != null && confirmation.expiresAtNanos() <= System.nanoTime()) {
                 pending.remove(senderKey, confirmation);
             }
-            throw ReplayCommand.syntax("The delete confirmation token is invalid or expired");
+            throw ReplayCommand.syntax("replay-studio.delete.confirmation-expired.error");
         }
         if (!pending.remove(senderKey, confirmation)) {
-            throw ReplayCommand.syntax("The delete confirmation token was already used");
+            throw ReplayCommand.syntax("replay-studio.delete.confirmation-already-used.error");
         }
 
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay delete " + replayId.value(),
+                "replay-studio.delete.failed.error",
                 runtime.framework().replays().delete(replayId),
-                ignored -> ReplayCommand.message(sender, "Replay deleted: " + replayId.value()));
+                ignored -> sender.sendMessage(Component.translatable("replay-studio.delete.replay-deleted.message",
+                        StudioArguments.id("id", sender, replayId.value()))));
         return 1;
     }
 
@@ -111,16 +111,25 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             ReplayId replayId,
             Optional<ReplayMetadata> found) {
         if (found.isEmpty()) {
-            ReplayCommand.message(sender, "Replay " + replayId.value() + " was not found.");
+            sender.sendMessage(Component.translatable("replay-studio.common.replay-not-found.error",
+                    StudioArguments.id("id", sender, replayId.value())));
             return;
         }
         String token = nextToken();
         pending.put(
                 SenderKey.of(sender),
                 new PendingDelete(replayId, token, System.nanoTime() + TOKEN_LIFETIME_NANOS));
-        ReplayCommand.message(sender, "Replay deletion is pending for 30 seconds.");
-        ReplayCommand.message(sender, "Run /replay delete " + replayId.value()
-                + " confirm " + token + " to continue.");
+        String command = "/replay delete " + replayId.value() + " confirm " + token;
+        sender.sendMessage(Component.translatable("replay-studio.delete.confirmation-requested.warning",
+                Argument.string("title", found.get().title())));
+        if (sender instanceof Player) {
+            sender.sendMessage(Component.translatable("replay-studio.common.prefix.message").append(Component.translatable("replay-studio.delete.confirm.button")
+                    .clickEvent(ClickEvent.runCommand(command))
+                    .hoverEvent(HoverEvent.showText(Component.translatable("replay-studio.delete.confirm.hover")))));
+        } else {
+            sender.sendMessage(Component.translatable("replay-studio.delete.confirm-command.console",
+                    Argument.string("command", command.substring(1))));
+        }
     }
 
     private String nextToken() {
@@ -129,16 +138,6 @@ public final class ReplayDeleteCommand implements AutoCloseable {
             value.append(TOKEN_ALPHABET[random.nextInt(TOKEN_ALPHABET.length)]);
         }
         return value.toString();
-    }
-
-    private static ReplayId parseReplayId(CommandContext<CommandSourceStack> command)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        try {
-            return ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(command, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
     }
 
     private record PendingDelete(ReplayId replayId, String token, long expiresAtNanos) {

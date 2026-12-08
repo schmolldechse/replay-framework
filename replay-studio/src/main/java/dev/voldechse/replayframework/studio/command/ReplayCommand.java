@@ -1,12 +1,15 @@
 package dev.voldechse.replayframework.studio.command;
 
+import dev.voldechse.replayframework.studio.command.argument.MetadataKeyArgument;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.ComponentLike;
+import io.papermc.paper.command.brigadier.MessageComponentSerializer;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.voldechse.replayframework.api.ReplayFramework;
-import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDeleteCommand;
@@ -20,13 +23,11 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayRecordingCo
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportCommands;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
@@ -104,20 +105,18 @@ public final class ReplayCommand implements AutoCloseable {
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
         Objects.requireNonNull(browserSupplier, "browserSupplier");
         this.recordingCommands = new ReplayRecordingCommands(plugin, contextSupplier);
-        ReplaySuggestions suggestions = new ReplaySuggestions(
-                contextSupplier,
-                recordingCommands::activeSessions);
-        recordingCommands.suggestions(suggestions);
+        ReplayIdArgument replays = new ReplayIdArgument(contextSupplier);
         this.listCommand = new ReplayListCommand(plugin, contextSupplier, browserSupplier);
-        this.infoCommand = new ReplayInfoCommand(plugin, contextSupplier, suggestions);
+        this.infoCommand = new ReplayInfoCommand(plugin, contextSupplier, replays);
         this.playbackCommands = new ReplayPlaybackCommands(
-                plugin, contextSupplier, suggestions, browserSupplier);
-        this.metadataCommands = new ReplayMetadataCommands(plugin, contextSupplier, suggestions);
-        this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, suggestions);
+                plugin, contextSupplier, replays, browserSupplier);
+        this.metadataCommands = new ReplayMetadataCommands(
+                plugin, contextSupplier, replays, new MetadataKeyArgument(contextSupplier));
+        this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, replays);
         DiagnosticsAuditLog audit = new DiagnosticsAuditLog(plugin);
-        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, suggestions, audit);
-        this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, suggestions, audit);
-        this.editCommands = new ReplayEditCommands(plugin, contextSupplier, suggestions, audit);
+        this.reportCommands = new ReplayReportCommands(plugin, contextSupplier, replays, audit);
+        this.inspectCommands = new ReplayInspectCommands(plugin, contextSupplier, replays, audit);
+        this.editCommands = new ReplayEditCommands(plugin, contextSupplier, replays, audit);
         this.debugCommand = new ReplayDebugCommand(plugin, contextSupplier, reportCommands);
     }
 
@@ -158,32 +157,14 @@ public final class ReplayCommand implements AutoCloseable {
                 && source.getSender().hasPermission(node);
     }
 
-    /** Rechecks a branch permission at execution time after Brigadier parsing. */
-    public static void requirePermission(
-            CommandSourceStack source,
-            String node) throws CommandSyntaxException {
-        if (!permission(node).test(source)) {
-            throw syntax("You do not have permission to use this command");
-        }
-    }
-
     /** Resolves the current runtime context or reports that bootstrap is pending. */
     public static Context requireContext(
             Supplier<Context> contextSupplier) throws CommandSyntaxException {
         Context context = contextSupplier.get();
         if (context == null) {
-            throw syntax("Replay Framework is still starting; please try again shortly");
+            throw syntax("replay-studio.common.framework-starting.error");
         }
         return context;
-    }
-
-    /** Reads a replay argument. */
-    public static ReplayId replayId(String value) throws CommandSyntaxException {
-        try {
-            return new ReplayId(UUID.fromString(value));
-        } catch (IllegalArgumentException failure) {
-            throw syntax("Replay ID is not a UUID");
-        }
     }
 
     /** Resolves a player sender without accepting console or command blocks. */
@@ -191,16 +172,17 @@ public final class ReplayCommand implements AutoCloseable {
         CommandSender sender = source.getSender();
         if (sender instanceof Player player) {
             if (!player.isOnline()) {
-                throw syntax("The player is no longer online");
+                throw syntax("replay-studio.common.player-offline.error");
             }
             return player;
         }
-        throw syntax("This command is only available to players");
+        throw syntax("replay-studio.common.players-only.error");
     }
 
-    /** Creates a Brigadier syntax failure with a stable user-facing message. */
-    public static CommandSyntaxException syntax(String message) {
-        return new SimpleCommandExceptionType(new LiteralMessage(message)).create();
+    /** Creates a Brigadier syntax failure with a translated message. */
+    public static CommandSyntaxException syntax(String key, ComponentLike... arguments) {
+        return new SimpleCommandExceptionType(MessageComponentSerializer.message()
+                .serialize(Component.translatable(key, arguments))).create();
     }
 
     /** Completes an asynchronous service operation and returns its result to the Paper thread. */
@@ -249,27 +231,21 @@ public final class ReplayCommand implements AutoCloseable {
         }
     }
 
-    /** Sends a safe technical failure message and logs only stable diagnostics. */
+    /**
+     * Logs an unexpected failure as an error and tells the sender, without its details.
+     *
+     * @param failed translation key of the message that tells what failed
+     */
     public static void reportFailure(
             JavaPlugin plugin,
             CommandSender sender,
-            String operation,
+            String failed,
             Throwable failure) {
-        Throwable cause = unwrap(failure);
-        plugin.getLogger().log(
-                Level.WARNING,
-                operation + " failed",
-                cause
-        );
+        plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        sender.sendMessage(Component.text(operation + " failed. Please try again or check the server log."));
-    }
-
-    /** Sends a neutral success message on the command sender. */
-    public static void message(CommandSender sender, String text) {
-        sender.sendMessage(Component.text(text));
+        sender.sendMessage(Component.translatable(failed));
     }
 
     /** Unwraps CompletionStage wrappers without exposing internal exception text. */

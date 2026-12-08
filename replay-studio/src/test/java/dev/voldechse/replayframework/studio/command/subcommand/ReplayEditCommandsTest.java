@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
+import net.kyori.adventure.translation.GlobalTranslator;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,6 +25,18 @@ import org.junit.jupiter.api.Test;
 
 class ReplayEditCommandsTest {
 
+    private static StudioTranslations translations;
+
+    @BeforeAll
+    static void translate() {
+        translations = StudioTranslations.register();
+    }
+
+    @AfterAll
+    static void forget() {
+        translations.close();
+    }
+
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 1));
     private static final URI LINK = URI.create("https://viewer.example/#/e/session?k=secretkey");
     private static final String LONG = "x".repeat(ReplayEditCommands.SHOWN_CHARACTERS + 1);
@@ -39,7 +55,7 @@ class ReplayEditCommandsTest {
 
     @Test
     void theNoticeOfAProposalDoesNotRevealACode() {
-        Component notice = ReplayEditCommands.proposed(REPLAY, true);
+        Component notice = ReplayEditCommands.proposed(REPLAY);
 
         assertTrue(clicks(notice).isEmpty(), "nothing to confirm from the notice");
         assertFalse(plain(notice).contains(PROPOSAL.code()));
@@ -77,27 +93,39 @@ class ReplayEditCommandsTest {
     }
 
     private static List<ClickEvent> clicks(Component component) {
+        return clicksIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
+    }
+
+    private static List<ClickEvent> clicksIn(Component component) {
         List<ClickEvent> clicks = new ArrayList<>();
         if (component.clickEvent() != null) {
             clicks.add(component.clickEvent());
         }
-        component.children().forEach(child -> clicks.addAll(clicks(child)));
+        component.children().forEach(child -> clicks.addAll(clicksIn(child)));
         return clicks;
     }
 
     private static List<String> hovers(Component component) {
+        return hoversIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
+    }
+
+    private static List<String> hoversIn(Component component) {
         List<String> hovers = new ArrayList<>();
         HoverEvent<?> hover = component.hoverEvent();
         if (hover != null && hover.value() instanceof Component text) {
-            hovers.add(plain(text));
+            hovers.add(plainIn(text));
         }
-        component.children().forEach(child -> hovers.addAll(hovers(child)));
+        component.children().forEach(child -> hovers.addAll(hoversIn(child)));
         return hovers;
     }
 
     private static String plain(Component component) {
+        return plainIn(GlobalTranslator.render(component, java.util.Locale.ENGLISH));
+    }
+
+    private static String plainIn(Component component) {
         StringBuilder text = new StringBuilder(component instanceof TextComponent node ? node.content() : "");
-        component.children().forEach(child -> text.append(plain(child)));
+        component.children().forEach(child -> text.append(plainIn(child)));
         return text.toString();
     }
 }

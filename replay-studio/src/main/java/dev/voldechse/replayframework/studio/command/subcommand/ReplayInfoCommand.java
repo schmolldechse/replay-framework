@@ -1,13 +1,14 @@
 package dev.voldechse.replayframework.studio.command.subcommand;
 
+import dev.voldechse.replayframework.studio.message.StudioArguments;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.command.argument.ReplayArguments;
-import dev.voldechse.replayframework.studio.command.argument.ReplaySuggestions;
+import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -20,42 +21,33 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayInfoCommand {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final ReplaySuggestions suggestions;
+    private final ReplayIdArgument replays;
 
     public ReplayInfoCommand(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            ReplaySuggestions suggestions) {
+            ReplayIdArgument replays) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.suggestions = Objects.requireNonNull(suggestions, "suggestions");
+        this.replays = Objects.requireNonNull(replays, "replays");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("info")
                 .requires(ReplayCommand.permission(ReplayCommand.INFO_PERMISSION))
-                .then(Commands.argument("replay", StringArgumentType.word())
-                        .suggests(suggestions.replayIds())
+                .then(Commands.argument("replay", replays)
                         .executes(this::execute));
     }
 
     private int execute(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ReplayCommand.requirePermission(
-                context.getSource(), ReplayCommand.INFO_PERMISSION);
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
-        ReplayId replayId;
-        try {
-            replayId = ReplayArguments.parseReplayId(
-                    StringArgumentType.getString(context, "replay"));
-        } catch (IllegalArgumentException failure) {
-            throw ReplayCommand.syntax(failure.getMessage());
-        }
+        ReplayId replayId = context.getArgument("replay", ReplayId.class);
         CommandSender sender = context.getSource().getSender();
         ReplayCommand.complete(
                 plugin,
                 sender,
-                "Replay information for " + replayId.value(),
+                "replay-studio.info.load-failed.error",
                 runtime.framework().replays().find(replayId),
                 result -> sendResult(sender, replayId, result));
         return 1;
@@ -66,16 +58,21 @@ public final class ReplayInfoCommand {
             ReplayId replayId,
             Optional<ReplayMetadata> result) {
         if (result.isEmpty()) {
-            ReplayCommand.message(sender, "Replay " + replayId.value() + " was not found.");
+            sender.sendMessage(Component.translatable("replay-studio.common.replay-not-found.error",
+                    StudioArguments.id("id", sender, replayId.value())));
             return;
         }
         ReplayMetadata metadata = result.get();
-        ReplayCommand.message(sender, "Replay " + metadata.replayId().value());
-        ReplayCommand.message(sender, "Title: " + metadata.title());
-        ReplayCommand.message(sender, "Description: " + metadata.description());
-        ReplayCommand.message(sender, "Metadata revision: " + metadata.revision());
+        sender.sendMessage(Component.translatable("replay-studio.info.replay-summary.message",
+                Argument.string("title", metadata.title()),
+                StudioArguments.id("id", sender, metadata.replayId().value())));
+        sender.sendMessage(Component.translatable("replay-studio.info.description.message",
+                Argument.string("value", metadata.description())));
+        sender.sendMessage(Component.translatable("replay-studio.info.metadata-revision.message",
+                Argument.string("value", String.valueOf(metadata.revision()))));
         if (!metadata.values().isEmpty()) {
-            ReplayCommand.message(sender, "Custom metadata: " + metadata.values());
+            sender.sendMessage(Component.translatable("replay-studio.info.metadata-values.message",
+                    Argument.string("value", String.valueOf(metadata.values()))));
         }
     }
 }
