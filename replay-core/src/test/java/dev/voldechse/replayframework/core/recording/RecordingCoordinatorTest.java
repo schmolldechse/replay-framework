@@ -386,6 +386,12 @@ final class RecordingCoordinatorTest {
         }
 
         @Override
+        public CompletionStage<java.util.List<String>> metadataValues(
+                net.kyori.adventure.key.Key key, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
             return CompletableFuture.completedFuture(new ReplayPage<>(List.of(), Optional.empty()));
         }

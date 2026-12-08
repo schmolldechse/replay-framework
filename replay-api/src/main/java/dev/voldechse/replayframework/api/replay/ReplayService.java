@@ -2,8 +2,10 @@ package dev.voldechse.replayframework.api.replay;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
+import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -34,6 +36,16 @@ public interface ReplayService {
      * @return stage completed with one summary page
      */
     CompletionStage<ReplayPage<ReplaySummary>> querySummaries(ReplayQuery query);
+
+    /**
+     * Lists the different values a text metadata key has among available replays, for example
+     * the categories in use.
+     *
+     * @param key metadata key
+     * @param limit most values to return
+     * @return stage completed with the values in alphabetical order
+     */
+    CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit);
 
     /**
      * Deletes a replay and its artifacts asynchronously.
