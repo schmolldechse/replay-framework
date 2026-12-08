@@ -17,38 +17,38 @@
         "action": "TOGGLE_PLAY",
         "slot": 0,
         "material": "CLOCK",
-        "model": "replay_example:pause",
-        "alternateModel": "replay_example:play"
+        "model": "replay_studio:pause",
+        "alternateModel": "replay_studio:play"
       },
       {
         "action": "REWIND",
         "slot": 1,
         "material": "CLOCK",
-        "model": "replay_example:rewind"
+        "model": "replay_studio:rewind"
       },
       {
         "action": "FORWARD",
         "slot": 2,
         "material": "CLOCK",
-        "model": "replay_example:forward"
+        "model": "replay_studio:forward"
       },
       {
         "action": "RESTART",
         "slot": 3,
         "material": "CLOCK",
-        "model": "replay_example:restart"
+        "model": "replay_studio:restart"
       },
       {
         "action": "SPEED_CYCLE",
         "slot": 4,
         "material": "CLOCK",
-        "model": "replay_example:speed_1",
+        "model": "replay_studio:speed_1",
         "speedModels": {
-          "0.25": "replay_example:speed_0_25",
-          "0.5": "replay_example:speed_0_5",
-          "1": "replay_example:speed_1",
-          "2": "replay_example:speed_2",
-          "4": "replay_example:speed_4"
+          "0.25": "replay_studio:speed_0_25",
+          "0.5": "replay_studio:speed_0_5",
+          "1": "replay_studio:speed_1",
+          "2": "replay_studio:speed_2",
+          "4": "replay_studio:speed_4"
         }
       },
       {
@@ -60,7 +60,7 @@
         "action": "LEAVE",
         "slot": 8,
         "material": "BARRIER",
-        "model": "replay_example:leave"
+        "model": "replay_studio:leave"
       }
     ]
   }

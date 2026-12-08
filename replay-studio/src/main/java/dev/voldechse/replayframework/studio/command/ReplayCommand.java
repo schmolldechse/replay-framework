@@ -24,6 +24,7 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportComma
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,6 +85,7 @@ public final class ReplayCommand implements AutoCloseable {
     private final ReplayEditCommands editCommands;
 
     private final ReplayListCommand listCommand;
+    private final Consumer<Player> showcase;
     private final ReplayInfoCommand infoCommand;
     private final ReplayPlaybackCommands playbackCommands;
     private final ReplayMetadataCommands metadataCommands;
@@ -101,6 +103,16 @@ public final class ReplayCommand implements AutoCloseable {
             JavaPlugin plugin,
             Supplier<Context> contextSupplier,
             Supplier<Optional<ReplayBrowser>> browserSupplier) {
+        this(plugin, contextSupplier, browserSupplier, player -> { });
+    }
+
+    /** Creates a command composer that can also open the dialog test. */
+    public ReplayCommand(
+            JavaPlugin plugin,
+            Supplier<Context> contextSupplier,
+            Supplier<Optional<ReplayBrowser>> browserSupplier,
+            Consumer<Player> showcase) {
+        this.showcase = Objects.requireNonNull(showcase, "showcase");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
         Objects.requireNonNull(browserSupplier, "browserSupplier");
@@ -124,6 +136,15 @@ public final class ReplayCommand implements AutoCloseable {
     public LiteralCommandNode<CommandSourceStack> buildTree() {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT);
         root.then(listCommand.build());
+        // Tries the dialog kit; goes away once the replay list is built with it.
+        root.then(Commands.literal("ui")
+                .requires(permission(LIST_PERMISSION))
+                .executes(command -> {
+                    if (command.getSource().getSender() instanceof Player player) {
+                        showcase.accept(player);
+                    }
+                    return 1;
+                }));
         root.then(infoCommand.build());
         root.then(recordingCommands.build());
         playbackCommands.buildNodes().forEach(root::then);
@@ -241,11 +262,18 @@ public final class ReplayCommand implements AutoCloseable {
             CommandSender sender,
             String failed,
             Throwable failure) {
-        plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
+        Component message = Component.translatable(failed);
+        if (unwrap(failure) instanceof StudioResourcePackService.HandshakeException pack) {
+            // The client's choice or download, not a fault of the server.
+            plugin.getLogger().info(pack.getMessage());
+            message = pack.message();
+        } else {
+            plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
+        }
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        sender.sendMessage(Component.translatable(failed));
+        sender.sendMessage(message);
     }
 
     /** Unwraps CompletionStage wrappers without exposing internal exception text. */

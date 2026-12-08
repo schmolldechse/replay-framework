@@ -139,6 +139,12 @@ server plugin. Build Replay Studio with:
 .\gradlew.bat :replay-studio:jar
 ```
 
+Replay Studio's resource pack is downloaded from the release of its version.
+A development build has none: upload
+`replay-studio-resource-pack/build/libs/*.zip` and set `resource-pack.url`
+and `resource-pack.sha1` (the `.sha1` file beside it) in
+`plugins/ReplayStudio/config.yml`.
+
 The `runServer` task starts a local Paper development server; choose the
 version with `-PminecraftVersion=<version>` (see the
 [adapter index](docs/adapters/README.md)).

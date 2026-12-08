@@ -144,6 +144,17 @@ public final class StudioResourcePackService implements AutoCloseable {
         public ResourcePackStatus status() {
             return status;
         }
+
+        /**
+         * Returns what to tell the viewer.
+         *
+         * @return the translatable message
+         */
+        public Component message() {
+            return status == ResourcePackStatus.DECLINED
+                    ? Component.translatable("replay-studio.resource-pack.declined.error")
+                    : Component.translatable("replay-studio.resource-pack.load-failed.error");
+        }
     }
 
     private enum State {
@@ -271,7 +282,7 @@ public final class StudioResourcePackService implements AutoCloseable {
                     configuration.sha1());
             ResourcePackRequest request = ResourcePackRequest.resourcePackRequest()
                     .packs(packInfo)
-                    .required(true)
+                    .required(false)
                     .replace(false)
                     .prompt(configuration.prompt())
                     .callback((packId, status, audience) -> handleStatus(created, packId, status, audience))

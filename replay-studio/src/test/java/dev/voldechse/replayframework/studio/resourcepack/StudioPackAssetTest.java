@@ -21,10 +21,10 @@ class StudioPackAssetTest {
                         .toList());
 
         assertEquals(
-                "replay_example:speed_0_25",
+                "replay_studio:speed_0_25",
                 StudioPackAsset.SPEED_0_25.itemModelKey().orElseThrow());
         assertEquals(
-                "assets/replay_example/textures/item/speed_0_25.png",
+                "assets/replay_studio/textures/item/speed_0_25.png",
                 StudioPackAsset.SPEED_0_25.itemTexturePath().orElseThrow());
         assertFalse(StudioPackAsset.BUFFER_INDICATOR.itemModelKey().isPresent());
         assertFalse(StudioPackAsset.BUFFER_INDICATOR.itemTexturePath().isPresent());

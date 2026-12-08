@@ -8,6 +8,8 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -373,8 +375,10 @@ public final class ReplayBrowser implements AutoCloseable {
         session.pendingReplay = Optional.empty();
         if (failure != null) {
             if (player.isOnline()) {
-                player.sendMessage(Component.text(
-                        "Replay could not be opened. Please try again.", NamedTextColor.RED));
+                player.sendMessage(ReplayCommand.unwrap(failure)
+                        instanceof StudioResourcePackService.HandshakeException pack
+                        ? pack.message()
+                        : Component.text("Replay could not be opened. Please try again.", NamedTextColor.RED));
             }
             return;
         }
