@@ -10,12 +10,15 @@ import net.kyori.adventure.text.ComponentLike;
  * What a screen draws on: a menu on the left and content on the right, row by row. The first row
  * of each side is its header. Adding more rows than fit fails, so page long lists with
  * {@link Column#remaining()}.
+ *
+ * <p>Texts are measured on the server: translations must be known to it, so the client's own
+ * keys such as {@code gui.back} cannot be used.
  */
 public final class Canvas {
 
     private final Column menu;
     private final Column content;
-    private Component close = Component.translatable("gui.back");
+    private Component close = Component.text("Close");
 
     Canvas(LayoutSpec spec) {
         menu = new Column(spec.rows());
@@ -30,7 +33,7 @@ public final class Canvas {
         return content;
     }
 
-    /** Label of the client's own button below the panel, which closes the screen. */
+    /** Label of the button below the panel, which closes the screens. */
     public void closeLabel(ComponentLike label) {
         close = label.asComponent();
     }

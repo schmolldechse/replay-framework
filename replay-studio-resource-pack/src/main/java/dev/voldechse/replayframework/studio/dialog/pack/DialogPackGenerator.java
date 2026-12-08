@@ -15,8 +15,8 @@ import javax.imageio.ImageIO;
 /**
  * Generates the font of a dialog layout from its images.
  *
- * <p>The source folder holds {@code panel.png}, {@code menu_select.png}, {@code row_select.png}
- * and {@code layout.properties} ({@code namespace}, {@code menuWidth}, {@code gap},
+ * <p>The source folder holds {@code panel.png}, {@code menu_select.png}, {@code row_select.png},
+ * {@code close_button.png} and {@code layout.properties} ({@code namespace}, {@code menuWidth}, {@code gap},
  * {@code padding}). The output holds the assets to put into the resource pack under {@code pack/}
  * and the manifest the plugin loads under {@code layout/}.
  */
@@ -60,9 +60,14 @@ public final class DialogPackGenerator {
         bar(source, "menu_select.png", menuWidth - 2 * padding);
         bar(source, "row_select.png", width - menuWidth - gap - 2 * padding);
 
+        BufferedImage close = read(source.resolve("close_button.png"));
+        require(close.getWidth() <= Math.min(width, GLYPH_LIMIT) && close.getHeight() == BAR_HEIGHT,
+                "close_button.png must be at most as wide as the panel and " + BAR_HEIGHT + " high");
+        requireRightEdge(close, close.getWidth() - 1, "close_button.png");
+
         Path assets = output.resolve("pack/assets/" + namespace);
         Path textures = Files.createDirectories(assets.resolve("textures/font"));
-        for (String name : List.of("panel.png", "menu_select.png", "row_select.png")) {
+        for (String name : List.of("panel.png", "menu_select.png", "row_select.png", "close_button.png")) {
             Files.copy(source.resolve(name), textures.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }
 
@@ -71,6 +76,7 @@ public final class DialogPackGenerator {
         providers.add(bitmap(namespace, "panel.png", 7, height, parts == 1 ? escape(0xE000) : escape(0xE000) + escape(0xE001)));
         providers.add(bitmap(namespace, "menu_select.png", 11, BAR_HEIGHT, escape(0xE002)));
         providers.add(bitmap(namespace, "row_select.png", 11, BAR_HEIGHT, escape(0xE003)));
+        providers.add(bitmap(namespace, "close_button.png", 11, BAR_HEIGHT, escape(0xE004)));
         for (int bit = 0; bit < 8; bit++) {
             // Alpha 1: invisible, but a glyph the client lets players click.
             BufferedImage filler = new BufferedImage(1 << bit, BAR_HEIGHT, BufferedImage.TYPE_INT_ARGB);
@@ -97,7 +103,7 @@ public final class DialogPackGenerator {
         Path manifest = Files.createDirectories(output.resolve("layout")).resolve("dialog-layout.properties");
         Files.writeString(manifest, "font=" + namespace + ":dialog\n"
                 + "panelWidth=" + width + "\npanelHeight=" + height + "\nmenuWidth=" + menuWidth
-                + "\ngap=" + gap + "\npadding=" + padding + "\npanel=" + glyphs + "\n", StandardCharsets.US_ASCII);
+                + "\ncloseWidth=" + close.getWidth() + "\ngap=" + gap + "\npadding=" + padding + "\npanel=" + glyphs + "\n", StandardCharsets.US_ASCII);
     }
 
     private static void bar(Path source, String name, int width) throws IOException {

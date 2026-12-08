@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.studio.dialog.layout;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.translation.GlobalTranslator;
@@ -58,6 +59,9 @@ final class TextMetrics {
     private static int width(Component text, boolean inheritedBold) {
         TextDecoration.State own = text.decoration(TextDecoration.BOLD);
         boolean bold = own == TextDecoration.State.NOT_SET ? inheritedBold : own == TextDecoration.State.TRUE;
+        if (text instanceof TranslatableComponent unknown) {
+            throw new IllegalArgumentException("Cannot measure a translation only the client knows: " + unknown.key());
+        }
         int width = text instanceof TextComponent literal
                 ? literal.content().codePoints().map(character -> advance(character, bold)).sum()
                 : 0;

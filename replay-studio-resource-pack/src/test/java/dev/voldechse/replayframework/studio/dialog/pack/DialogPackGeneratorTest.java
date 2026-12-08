@@ -49,6 +49,7 @@ class DialogPackGeneratorTest {
         image("panel.png", panel, 180);
         image("menu_select.png", menuBar, 16);
         image("row_select.png", rowBar, 16);
+        image("close_button.png", 120, 16);
     }
 
     private void image(String name, int width, int height) throws IOException {

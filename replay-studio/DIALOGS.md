@@ -34,6 +34,7 @@ Dialogs.confirm(Component.text("Search"))
 
 | Builder | Dialog |
 |---|---|
+| `Dialogs.bare` | content without any button |
 | `Dialogs.notice` | a message with one button |
 | `Dialogs.confirm` | two buttons |
 | `Dialogs.menu` | a grid of buttons |
@@ -82,17 +83,18 @@ state as it was. Translatable components are measured in the player's
 language, and rows that are too long are cut.
 
 Limits of the client: pointing at a row shows its tooltip but cannot change
-its look, and the title and the button below the panel keep the vanilla
-style.
+its look, and the title keeps the vanilla style. The close button below the
+panel is drawn by the kit; set its text with `canvas.closeLabel`.
 
 ## The pack
 
-Put four files into a folder:
+Put five files into a folder:
 
 | File | Content |
 |---|---|
 | `panel.png` | the background; height a multiple of 18 up to 256, width up to 371 |
 | `menu_select.png` | marker of a menu row, `menuWidth - 2 * padding` x 16 |
+| `close_button.png` | the close button, up to the panel width x 16 |
 | `row_select.png` | marker of a content row, content width minus `2 * padding` x 16 |
 | `layout.properties` | `namespace`, `menuWidth`, `gap`, `padding` |
 

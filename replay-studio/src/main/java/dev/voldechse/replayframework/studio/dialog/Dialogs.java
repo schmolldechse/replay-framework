@@ -26,6 +26,14 @@ public final class Dialogs {
     private Dialogs() {
     }
 
+    /**
+     * A dialog without any button, for content that brings its own. It is a dialog list with no
+     * dialogs; Escape closes it unless that is turned off.
+     */
+    public static Index bare(ComponentLike title) {
+        return new Index(title);
+    }
+
     /** A message with one button. */
     public static Notice notice(ComponentLike title) {
         return new Notice(title);
