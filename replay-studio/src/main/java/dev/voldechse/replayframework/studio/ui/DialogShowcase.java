@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import dev.voldechse.dialogs.Button;
-import dev.voldechse.dialogs.Dialogs;
-import dev.voldechse.dialogs.layout.Canvas;
-import dev.voldechse.dialogs.layout.Screen;
-import dev.voldechse.dialogs.layout.ScreenClick;
+import dev.voldechse.replayframework.studio.dialog.Button;
+import dev.voldechse.replayframework.studio.dialog.Dialogs;
+import dev.voldechse.replayframework.studio.dialog.layout.Canvas;
+import dev.voldechse.replayframework.studio.dialog.layout.Screen;
+import dev.voldechse.replayframework.studio.dialog.layout.ScreenClick;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;

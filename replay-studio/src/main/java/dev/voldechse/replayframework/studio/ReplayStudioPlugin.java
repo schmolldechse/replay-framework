@@ -2,8 +2,8 @@ package dev.voldechse.replayframework.studio;
 
 import dev.voldechse.replayframework.studio.ui.DialogShowcase;
 import org.bukkit.entity.Player;
-import dev.voldechse.dialogs.layout.LayoutSpec;
-import dev.voldechse.dialogs.layout.Screens;
+import dev.voldechse.replayframework.studio.dialog.layout.LayoutSpec;
+import dev.voldechse.replayframework.studio.dialog.layout.Screens;
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;

@@ -12,14 +12,7 @@ val dialogLayout = configurations.create("dialogLayout") {
     isCanBeConsumed = false
 }
 
-// Classes that ship inside the plugin jar.
-val bundled = configurations.create("bundled") {
-    isTransitive = false
-}
-configurations.implementation { extendsFrom(bundled) }
-
 dependencies {
-    bundled(project(":paper-dialogs"))
     dialogLayout(project(":replay-studio-resource-pack", "dialogLayout"))
     resourcePack(project(":replay-studio-resource-pack", "resourcePack"))
     compileOnly(project(":replay-api"))
@@ -64,8 +57,4 @@ val resourcePackProperties = tasks.register("resourcePackProperties") {
 sourceSets.main {
     resources.srcDir(resourcePackProperties)
     resources.srcDir(dialogLayout)
-}
-
-tasks.jar {
-    from(bundled.elements.map { jars -> jars.map { zipTree(it) } })
 }

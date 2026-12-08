@@ -36,8 +36,6 @@ include(
     "replay-storage:sftp",
     "replay-database:postgresql",
     "replay-runtime-paper",
-    "paper-dialogs",
-    "paper-dialogs-pack",
     "replay-studio",
     "replay-studio-resource-pack"
 )

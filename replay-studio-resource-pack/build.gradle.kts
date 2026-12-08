@@ -1,5 +1,6 @@
 import java.awt.image.BufferedImage
 import java.io.DataInputStream
+import java.io.File
 import java.io.FileInputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -9,7 +10,8 @@ import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.tasks.bundling.Zip
 
 plugins {
-    base
+    // The Java code is the dialog generator, which only this build runs.
+    java
 }
 
 val resourcePackDirectory = layout.projectDirectory.dir("src/main/resources")
@@ -29,7 +31,7 @@ val itemAssetNames = listOf(
 val expectedFontCodePoints = (0xE100..0xE10E).toList()
 val expectedStatusCodePoints = (0xE200..0xE213).toList()
 
-fun readPng(path: java.io.File): BufferedImage {
+fun readPng(path: File): BufferedImage {
     require(path.isFile) { "Missing PNG asset: ${path.path}" }
     FileInputStream(path).use { input ->
         DataInputStream(input).use { data ->
@@ -152,7 +154,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
         }
         val actualFiles = Files.walk(root.toPath()).use { paths ->
             paths.filter { Files.isRegularFile(it) }
-                .map { root.toPath().relativize(it).toString().replace(java.io.File.separatorChar, '/') }
+                .map { root.toPath().relativize(it).toString().replace(File.separatorChar, '/') }
                 .toList()
                 .toSet()
         }
@@ -162,10 +164,13 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
     }
 }
 
-val dialogGenerator = configurations.create("dialogGenerator")
-
 dependencies {
-    dialogGenerator(project(":paper-dialogs-pack"))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 // The dialog font and its manifest are generated from the images in dialog/.
@@ -174,8 +179,9 @@ val generateDialogAssets = tasks.register<JavaExec>("generateDialogAssets") {
     val source = layout.projectDirectory.dir("dialog")
     inputs.dir(source)
     outputs.dir(dialogOutput)
-    classpath = dialogGenerator
-    mainClass.set("dev.voldechse.dialogs.pack.DialogPackGenerator")
+    classpath = sourceSets.main.get().output.classesDirs
+    dependsOn(tasks.compileJava)
+    mainClass.set("dev.voldechse.replayframework.studio.dialog.pack.DialogPackGenerator")
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(source.asFile.absolutePath, dialogOutput.get().asFile.absolutePath)
     })
