@@ -1,5 +1,6 @@
 package dev.voldechse.dialogs.layout;
 
+import dev.voldechse.dialogs.DialogBuilder;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import org.bukkit.entity.Player;
@@ -19,6 +20,9 @@ public interface ScreenClick {
     void back();
 
     void close();
+
+    /** Leaves the screens for a dialog, such as a form. */
+    void show(DialogBuilder<?> dialog);
 
     /**
      * Changes the state of the screen being drawn, typed to it.

@@ -44,7 +44,7 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
                     actions.change(current -> new State(filter, 0)));
         }
         canvas.menu().footer(Component.translatable("replay-studio.ui-test.form.item"),
-                click -> form(click.player()));
+                click -> click.show(form()));
 
         canvas.content().header(Component.translatable(FILTERS.get(state.filter())));
         int first = state.page() * PAGE;
@@ -67,8 +67,8 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
     }
 
     /** A form built from the client's own widgets. */
-    private static void form(Player player) {
-        Dialogs.confirm(Component.translatable("replay-studio.ui-test.form.title"))
+    private static Dialogs.Confirm form() {
+        return Dialogs.confirm(Component.translatable("replay-studio.ui-test.form.title"))
                 .textInput("name", Component.translatable("replay-studio.ui-test.form-name.item"))
                 .toggle("mine", Component.translatable("replay-studio.ui-test.filter-mine.item"), false)
                 .slider("days", Component.translatable("replay-studio.ui-test.form-days.item"), 1, 30, 1)
@@ -77,8 +77,7 @@ public final class DialogShowcase implements Screen<DialogShowcase.State> {
                                 Argument.string("name", click.text("name")),
                                 Argument.string("mine", String.valueOf(click.bool("mine"))),
                                 Argument.string("days", String.valueOf((int) click.number("days")))))))
-                .no(Button.close(Component.translatable("gui.cancel")))
-                .show(player);
+                .no(Button.close(Component.translatable("gui.cancel")));
     }
 
     private record Details(int number) implements Screen<Boolean> {

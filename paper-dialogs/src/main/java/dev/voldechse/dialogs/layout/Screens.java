@@ -1,6 +1,7 @@
 package dev.voldechse.dialogs.layout;
 
 import dev.voldechse.dialogs.Button;
+import dev.voldechse.dialogs.DialogBuilder;
 import dev.voldechse.dialogs.Dialogs;
 import io.papermc.paper.connection.PlayerGameConnection;
 import io.papermc.paper.event.player.PlayerCustomClickEvent;
@@ -90,7 +91,7 @@ public final class Screens implements Listener, AutoCloseable {
             return;
         }
         action.accept(new Handled(player, session));
-        // Not shown again when the handler closed it or opened something of its own.
+        // Not drawn again when the handler closed the screens or left them for a dialog.
         if (sessions.get(player.getUniqueId()) == session) {
             show(player, session);
         }
@@ -137,6 +138,12 @@ public final class Screens implements Listener, AutoCloseable {
         public void close() {
             sessions.remove(player.getUniqueId(), session);
             player.closeDialog();
+        }
+
+        @Override
+        public void show(DialogBuilder<?> dialog) {
+            sessions.remove(player.getUniqueId(), session);
+            dialog.show(player);
         }
     }
 }
