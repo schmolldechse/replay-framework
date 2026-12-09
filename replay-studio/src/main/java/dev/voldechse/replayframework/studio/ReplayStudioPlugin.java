@@ -177,7 +177,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         Map<String, ReplayMetadataKey<?>> metadataKeys = registerStudioMetadata(framework);
         Optional<ViewerLifecycle> environment = Optional.empty();
         try {
-            StudioItemModels models = StudioItemModels.load(this);
+            StudioItemModels models = StudioItemModels.create();
             ViewerLifecycle createdEnvironment = createViewerEnvironment(framework, models);
             SubjectMenu createdSubjectMenu = new SubjectMenu(this, createdEnvironment, framework.events());
             subjectMenu = createdSubjectMenu;
