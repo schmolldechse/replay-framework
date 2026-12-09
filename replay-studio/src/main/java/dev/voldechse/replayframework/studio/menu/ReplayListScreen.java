@@ -310,7 +310,10 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         }
         // the icon of the sort sits in front of the label, the hint lines up with it
         Row labels = new Row(tabs, SORT_ICON, List.of());
-        Row top = Row.blank().withBar("tab", labels, chosen);
+        Row top = Row.blank();
+        for (int i = 1; i < tabs.size(); i++) {
+            top = top.withBar(i == chosen ? "tab" : "tabo", labels, i);
+        }
         Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle")))).indented(SORT_ICON);
         canvas.region("sort").add(Block.of(top, labels, hint, Row.blank()));
     }
