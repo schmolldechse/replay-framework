@@ -327,6 +327,6 @@ the cursor value.
 ## Catalog ownership
 
 Use `framework.replays()` for catalog lookup, paged query, summaries, and
-deletion. `delete(replayId)` transitions an available replay through
+deletion. `delete(replayId)` transitions an available or failed replay through
 `DELETING`, removes its artifacts, then removes the catalog entry. Treat the
 operation as asynchronous and do not offer deleted content for playback.

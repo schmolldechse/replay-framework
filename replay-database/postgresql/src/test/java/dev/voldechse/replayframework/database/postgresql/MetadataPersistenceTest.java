@@ -234,6 +234,34 @@ class MetadataPersistenceTest {
         return page.items().stream().map(ReplayRepository.ReplayRow::replayId).toList();
     }
 
+    @Test
+    void deletesAFailedReplayThatKeepsItsFailureWhileDeleting() {
+        replayId = ReplayId.random();
+        Instant createdAt = Instant.parse("2026-12-09T10:00:00Z");
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Failed replay", "", "paper-26_2", 774, 1, 1,
+                ReplayStorageBackend.LOCAL, "integration/" + replayId, createdAt,
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+        replayRepository.transition(new ReplayRepository.ReplayTransition(
+                replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.INITIALIZING,
+                dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.of(new ReplayRepository.FailureDetails(
+                        dev.voldechse.replayframework.api.recording.ReplayFailureCode.STORAGE_ERROR,
+                        "disk full", createdAt.plusSeconds(5))),
+                java.util.Optional.empty())).toCompletableFuture().join();
+
+        var deleting = replayRepository.transition(new ReplayRepository.ReplayTransition(
+                replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
+                dev.voldechse.replayframework.api.recording.RecordingStatus.DELETING,
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.empty())).toCompletableFuture().join();
+
+        assertEquals("disk full", deleting.failureDescription().orElseThrow());
+        replayRepository.delete(replayId).toCompletableFuture().join();
+        assertTrue(replayRepository.find(replayId).toCompletableFuture().join().isEmpty());
+    }
+
     record Kill(String killer, String victim, Duration at) {
     }
 

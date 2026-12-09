@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
+import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
@@ -82,17 +83,25 @@ public final class DefaultReplayService implements ReplayService {
     @Override
     public CompletionStage<Void> delete(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.transition(new ReplayRepository.ReplayTransition(
-                        replayId,
-                        dev.voldechse.replayframework.api.recording.RecordingStatus.AVAILABLE,
-                        dev.voldechse.replayframework.api.recording.RecordingStatus.DELETING,
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty()))
-                .thenCompose(ignored -> storage.delete(replayId))
-                .thenCompose(ignored -> repository.delete(replayId));
+        return repository.find(replayId).thenCompose(found -> {
+            ReplayRepository.ReplayRow row = found.orElseThrow(
+                    () -> new ReplayRepository.ReplayNotFoundException(replayId));
+            // A replay still being recorded or already being deleted is refused by the transition.
+            RecordingStatus expected = row.status() == RecordingStatus.FAILED
+                    ? RecordingStatus.FAILED
+                    : RecordingStatus.AVAILABLE;
+            return repository.transition(new ReplayRepository.ReplayTransition(
+                            replayId,
+                            expected,
+                            RecordingStatus.DELETING,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()))
+                    .thenCompose(ignored -> storage.delete(replayId))
+                    .thenCompose(ignored -> repository.delete(replayId));
+        });
     }
 
     private static ReplayMetadata metadata(ReplayRepository.ReplayRow row) {

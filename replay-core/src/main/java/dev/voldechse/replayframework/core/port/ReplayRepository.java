@@ -160,7 +160,8 @@ public interface ReplayRepository {
                 case FINALIZING -> nextStatus == RecordingStatus.AVAILABLE
                         || nextStatus == RecordingStatus.FAILED;
                 case AVAILABLE -> nextStatus == RecordingStatus.DELETING;
-                case FAILED, DELETING -> false;
+                case FAILED -> nextStatus == RecordingStatus.DELETING;
+                case DELETING -> false;
             };
         }
     }

@@ -48,7 +48,8 @@ public interface ReplayService {
     CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit);
 
     /**
-     * Deletes a replay and its artifacts asynchronously.
+     * Deletes a replay and its artifacts asynchronously. Available and failed replays can be
+     * deleted; for any other the stage fails with a status conflict.
      *
      * @param replayId replay identifier
      * @return stage completed after deletion
