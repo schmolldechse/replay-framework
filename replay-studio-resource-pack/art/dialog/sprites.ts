@@ -33,7 +33,7 @@ for (const [name, fill, edge, y, h] of [["tab", c.accentSubtle, c.accent, 7, 10]
   const bar = (x: number, w: number) => box(x, y, w, h, h / 3, fill, edge);
   sprite(`${name}l`, 4, 18, bar(0, 12));
   sprite(`${name}r`, 4, 18, bar(-8, 12));
-  for (let k = 0; k < 8; k++) sprite(`${name}m${k}`, 1 << k, 18, bar(-4, (1 << k) + 8));
+  for (let k = 0; k < 9; k++) sprite(`${name}m${k}`, 1 << k, 18, bar(-4, (1 << k) + 8));
 }
 sprite("tabd", 1, 18, `<rect x="0" y="9" width="1" height="6" fill="#55555b"/>`);
 

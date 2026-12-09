@@ -141,6 +141,12 @@
       "height": 18
     },
     {
+      "name": "tabm8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 18
+    },
+    {
       "name": "tabol",
       "kind": "sprite",
       "width": 4,
@@ -198,6 +204,12 @@
       "name": "tabom7",
       "kind": "sprite",
       "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabom8",
+      "kind": "sprite",
+      "width": 256,
       "height": 18
     },
     {
@@ -297,21 +309,21 @@
       "height": 16
     },
     {
-      "name": "btn_plain_106",
+      "name": "btn_plain_105",
       "kind": "button",
-      "width": 106,
+      "width": 105,
       "height": 16
     },
     {
-      "name": "btn_primary_106",
+      "name": "btn_primary_105",
       "kind": "button",
-      "width": 106,
+      "width": 105,
       "height": 16
     },
     {
-      "name": "btn_danger_106",
+      "name": "btn_danger_105",
       "kind": "button",
-      "width": 106,
+      "width": 105,
       "height": 16
     }
   ],
@@ -421,7 +433,7 @@
           "lines": 11
         }
       ],
-      "buttonWidth": 106,
+      "buttonWidth": 105,
       "columns": 3
     },
     {

@@ -10,7 +10,7 @@ const styles = {
 } as const;
 
 // every button width a layout asks for (render.ts checks that none is missing)
-for (const width of [472, 326, 106]) {
+for (const width of [472, 326, 105]) {
   for (const [style, [fill, edge]] of Object.entries(styles)) {
     button(`btn_${style}_${width}`, width, box(0, 0, width, BUTTON_HEIGHT, 3, fill, edge));
   }

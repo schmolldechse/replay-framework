@@ -36,7 +36,7 @@ panel("detail", 330, 198, {
 }, frame(0, 0, 330, 198) + tile(8, 5, "replay"));
 
 panel("search", 330, 153, {
-  buttonWidth: 106,   // three buttons next to each other
+  buttonWidth: 105,   // three buttons next to each other: 3 * (105 + 4) + 4 = the panel
   columns: 3,
   regions: { head, body: { x: 14, width: 302, line: 5, lines: 11 } },
 }, frame(0, 0, 330, 153) + tile(8, 5, "search"));

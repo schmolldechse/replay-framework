@@ -79,7 +79,7 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
     public static final int RULE_BITS = 9;
 
     /** Bars of any width are put together from two ends and fills of 2^k units, up to this many bits. */
-    public static final int BAR_BITS = 8;
+    public static final int BAR_BITS = 9;
 
     public Layouts {
         layouts = Map.copyOf(layouts);

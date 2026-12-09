@@ -135,7 +135,17 @@ public final class Renderer {
                     .append(space(-(sprite.x() + image.width() + 1)));
         }
         int before = INSET + row.indent();
-        out.append(glyphs(Glyphs.fill(before)));
+        // The room in front of the first segment belongs to it when it can be clicked, so that a
+        // whole card or bar answers a click and not just its text.
+        TextComponent.Builder gutter = Component.text().append(glyphs(Glyphs.fill(before)));
+        Row.Segment first = row.segments().isEmpty() ? null : row.segments().getFirst();
+        if (first != null && first.action() != null) {
+            gutter.clickEvent(click.apply(first.action()));
+            if (first.tooltip() != null) {
+                gutter.hoverEvent(HoverEvent.showText(first.tooltip()));
+            }
+        }
+        out.append(gutter);
         int[] widths = widths(row, region, locale);
         for (int i = 0; i < widths.length; i++) {
             out.append(segment(row.segments().get(i), widths[i], locale, click));
