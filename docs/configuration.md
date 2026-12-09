@@ -55,7 +55,7 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
 packaged migrations before Hibernate validates the schema. Protect
 `config.json` using normal server filesystem permissions; the database password
-is currently configured as a JSON string.
+is configured as a JSON string.
 
 ## Artifact storage
 

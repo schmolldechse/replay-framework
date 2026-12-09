@@ -29,8 +29,8 @@ Examples: `feat/17-format-versioning`, `fix/16-dense-playback`,
 
 The issue number links the branch to its issue the way a ticket key does in
 Jira or GitLab, without a ticket system of its own. A large issue is an
-[epic](#epics), split into phases in its specification (for example
-[diagnostics](docs/diagnostics.md#order)); each phase is one branch.
+[epic](#epics), split into phases in its specification; each phase is one
+branch.
 
 ## Commits
 

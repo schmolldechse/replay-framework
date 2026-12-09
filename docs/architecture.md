@@ -99,7 +99,7 @@ writes the required index and manifest, verifies integrity, and completes the
 storage publication. Any failure in that chain produces `FAILED` instead of an
 available partial recording.
 
-The central `CaptureRouter` is deliberately lightweight because adapter capture
+The central `CaptureRouter` does little work because adapter capture
 callbacks arrive synchronously on Netty's event loop. It looks up a registered
 clientbound packet descriptor, rejects disallowed packets, creates a defensive
 captured-packet value, and reads an atomic snapshot of active session sinks.

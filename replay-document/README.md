@@ -285,7 +285,7 @@ half of each.
 ## Format and styles
 
 `DocumentFormat` (package `format`) is what every format offers: reading,
-writing in a `Style`, and `ParseOptions`. The one format today is
+writing in a `Style`, and `ParseOptions`. The only format is
 `JsonFormat.standard()` (package `format.json`). It follows RFC 8259
 strictly: no comments, no single quotes, no trailing commas, no `NaN`. A
 leading byte order mark is skipped.
