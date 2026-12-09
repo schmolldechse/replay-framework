@@ -52,8 +52,8 @@ class GuiPackGeneratorTest {
         try (InputStream input = Files.newInputStream(folder.resolve("out/layout/gui-layout.properties"))) {
             manifest.load(input);
         }
-        assertEquals("100:90:90:\uE200", manifest.getProperty("image.panel"));
-        assertTrue(Files.readString(folder.resolve("out/pack/assets/test/font/gui.json")).contains("\"height\": 90"));
+        assertEquals("100:90:45:\uE200\uE120\uE201|\uE202\uE120\uE203", manifest.getProperty("image.panel"));
+        assertTrue(Files.readString(folder.resolve("out/pack/assets/test/font/gui.json")).contains("\"height\": 45"));
     }
 
     @Test

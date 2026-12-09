@@ -33,10 +33,9 @@ import javax.imageio.ImageIO;
  */
 public final class GuiPackGenerator {
 
-    private static final int GLYPH_LIMIT = 256;
+    /** The client cannot draw a glyph larger than this many pixels; its font atlas is that large. */
+    private static final int GLYPH_PIXELS = 256;
     private static final int LINE = 9;
-    /** The tallest tile that is whole lines. */
-    private static final int TALL_TILE = GLYPH_LIMIT / LINE * LINE;
     private static final int BUTTON_HEIGHT = 16;
     private static final int TEXT_ASCENT = 7;
     private static final int BUTTON_ASCENT = 11;
@@ -66,7 +65,10 @@ public final class GuiPackGenerator {
         List<String> layouts = list(layout.getProperty("layouts"));
         require(!layouts.isEmpty(), "layout.properties needs layouts");
         int scale = Integer.parseInt(layout.getProperty("scale", "1"));
-        require(scale >= 1, "scale must be positive");
+        require(scale >= 1 && scale <= GLYPH_PIXELS, "scale must be between 1 and " + GLYPH_PIXELS);
+        // Units a tile may have, and the tallest tile that is whole lines.
+        int limit = GLYPH_PIXELS / scale;
+        int tallTile = Math.max(1, limit / LINE) * LINE;
         for (String name : layouts) {
             String panel = layout.getProperty(name + ".panel");
             require(panel != null, "layout " + name + " needs a panel");
@@ -90,11 +92,11 @@ public final class GuiPackGenerator {
             int unitsHigh = image.getHeight() / scale;
             boolean button = entry.getValue() == BUTTON_ASCENT;
             require(!button || unitsHigh == BUTTON_HEIGHT, name + " must be " + BUTTON_HEIGHT + " high");
-            int columns = (unitsWide + GLYPH_LIMIT - 1) / GLYPH_LIMIT;
-            int rows = unitsHigh <= GLYPH_LIMIT ? 1 : (unitsHigh + TALL_TILE - 1) / TALL_TILE;
+            int columns = (unitsWide + limit - 1) / limit;
+            int rows = unitsHigh <= limit ? 1 : (unitsHigh + tallTile - 1) / tallTile;
             int tileWidth = (unitsWide + columns - 1) / columns;
             int tileHeight = rows == 1 ? unitsHigh : roundUp((unitsHigh + rows - 1) / rows, LINE);
-            require(tileHeight <= GLYPH_LIMIT, name + " is too tall");
+            require(tileHeight <= limit, name + " is too tall");
             List<String> rowGlyphs = new ArrayList<>();
             for (int row = 0; row < rows; row++) {
                 StringBuilder glyphs = new StringBuilder();
