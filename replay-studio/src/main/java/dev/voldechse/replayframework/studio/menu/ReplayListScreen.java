@@ -110,11 +110,11 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
         static State initial(boolean privileged, boolean canPlay) {
             return new State(Period.ALL, Length.ALL, Availability.AVAILABLE, Sort.NEWEST, "", 0,
-                    new ArrayList<>(java.util.Arrays.asList((String) null)), null, false, privileged, canPlay);
+                    new ArrayList<>(List.of("")), null, false, privileged, canPlay);
         }
 
         State filtered(Period p, Length l, Availability a, Sort s, String t) {
-            return new State(p, l, a, s, t, 0, new ArrayList<>(java.util.Arrays.asList((String) null)), null, false,
+            return new State(p, l, a, s, t, 0, new ArrayList<>(List.of("")), null, false,
                     privileged, canPlay);
         }
 
@@ -185,7 +185,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
             query.textContains(state.text());
         }
         String cursor = state.cursors().get(state.page());
-        if (cursor != null) {
+        if (!cursor.isEmpty()) {
             query.cursor(cursor);
         }
         return menus.replays().querySummaries(query.build())
