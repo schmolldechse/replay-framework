@@ -72,13 +72,13 @@
       "name": "option_on",
       "kind": "sprite",
       "width": 128,
-      "height": 9
+      "height": 18
     },
     {
       "name": "option_off",
       "kind": "sprite",
       "width": 128,
-      "height": 9
+      "height": 18
     },
     {
       "name": "tab_on",

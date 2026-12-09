@@ -19,12 +19,13 @@ sprite("play_off", 25, 27, box(0, 1, 25, 17, 4, "#202024", c.line) + icon("play"
 
 sprite("row_line", 306, 27, rule(0, 26, 306, .055));
 
-// a value of a filter: a ring in front of the text, a bar around the chosen one (one line high).
+// a value of a filter: a ring in front of the text, a bar around the chosen one. The image is two
+// lines high and hangs from the line above its value, so that the bar reaches one unit above the value.
 // The unchosen one has a barely visible background, as the client needs a pixel in the last column.
-const ring = (on: boolean) => `<circle cx="7" cy="4.5" r="2.4" fill="none" stroke="${on ? c.accent : c.lineStrong}"/>`
-  + (on ? `<circle cx="7" cy="4.5" r="1.1" fill="${c.accent}"/>` : "");
-sprite("option_on", 128, 9, box(0, 0, 128, 9, 3, c.accentSubtle, c.accent) + ring(true));
-sprite("option_off", 128, 9, `<rect width="128" height="9" rx="3" fill="#fff" fill-opacity=".025"/>` + ring(false));
+const ring = (on: boolean) => `<circle cx="7" cy="12.5" r="2.4" fill="none" stroke="${on ? c.accent : c.lineStrong}"/>`
+  + (on ? `<circle cx="7" cy="12.5" r="1.1" fill="${c.accent}"/>` : "");
+sprite("option_on", 128, 18, box(0, 8, 128, 9, 3, c.accentSubtle, c.accent) + ring(true));
+sprite("option_off", 128, 18, `<rect y="8" width="128" height="9" rx="3" fill="#fff" fill-opacity=".025"/>` + ring(false));
 sprite("tab_on", 48, 20, box(0, 7, 48, 13, 3, c.accentSubtle, c.accent));
 
 // dividers of any width, put together from 2^k units

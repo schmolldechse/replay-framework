@@ -17,6 +17,8 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
@@ -247,24 +249,15 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
     private void filters(State state, Canvas canvas, Navigation.Actions<State> actions) {
         Canvas.Area area = canvas.region("filters");
-        area.add(Heading.of(muted(key("replay-studio.gui.filter-period-section.title"))));
-        for (Period period : Period.values()) {
-            area.add(option(period.key, period == state.period(), actions.change(s -> s.filtered(period, s.length(),
-                    s.availability(), s.sort(), s.text()))));
-        }
+        group(area, "replay-studio.gui.filter-period-section.title", Period.values(), state.period(), p -> p.key,
+                (p, s) -> s.filtered(p, s.length(), s.availability(), s.sort(), s.text()), actions);
         area.skip(1);
-        area.add(Heading.of(muted(key("replay-studio.gui.filter-length-section.title"))));
-        for (Length length : Length.values()) {
-            area.add(option(length.key, length == state.length(), actions.change(s -> s.filtered(s.period(), length,
-                    s.availability(), s.sort(), s.text()))));
-        }
+        group(area, "replay-studio.gui.filter-length-section.title", Length.values(), state.length(), l -> l.key,
+                (l, s) -> s.filtered(s.period(), l, s.availability(), s.sort(), s.text()), actions);
         if (state.privileged()) {
             area.skip(1);
-            area.add(Heading.of(muted(key("replay-studio.gui.filter-status-section.title"))));
-            for (Availability availability : Availability.values()) {
-                area.add(option(availability.key, availability == state.availability(), actions.change(
-                        s -> s.filtered(s.period(), s.length(), availability, s.sort(), s.text()))));
-            }
+            group(area, "replay-studio.gui.filter-status-section.title", Availability.values(), state.availability(),
+                    v -> v.key, (v, s) -> s.filtered(s.period(), s.length(), v, s.sort(), s.text()), actions);
         }
         boolean filtered = state.period() != Period.ALL || state.length() != Length.ALL
                 || state.availability() != Availability.AVAILABLE;
@@ -278,10 +271,22 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         }
     }
 
-    /** One value of a filter: a line with a ring in front, which a bar surrounds while it is chosen. */
-    private static Block option(String valueKey, boolean chosen, Consumer<Navigation> action) {
-        return Block.of(Row.of(Row.Segment.of(key(valueKey).color(chosen ? INK : INK2)).onClick(action))
-                .indented(8).withSprite(chosen ? "option_on" : "option_off", 0));
+    /**
+     * A filter: a heading and a line with a ring for each value, which a bar surrounds while it is chosen.
+     * The bar reaches one unit above its line, as the text sits high in it, so the image hangs from the
+     * line above.
+     */
+    private static <E> void group(Canvas.Area area, String titleKey, E[] values, E chosen,
+            Function<E, String> key, BiFunction<E, State, State> change, Navigation.Actions<State> actions) {
+        List<Row> rows = new ArrayList<>(Heading.of(muted(key(titleKey))).rows());
+        for (E value : values) {
+            boolean on = value.equals(chosen);
+            rows.add(Row.of(Row.Segment.of(key(key.apply(value)).color(on ? INK : INK2))
+                    .onClick(actions.change(s -> change.apply(value, s)))).indented(8));
+            int above = rows.size() - 2;
+            rows.set(above, rows.get(above).withSprite(on ? "option_on" : "option_off", 0));
+        }
+        area.add(() -> rows);
     }
 
     private static <E extends Enum<E>> E next(E[] values, E current) {
