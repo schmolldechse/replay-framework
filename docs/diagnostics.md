@@ -175,9 +175,9 @@ computed only when `metrics()` is called.
 ### Stall monitor
 
 Like spark's `tickmonitor`, the stall monitor reports single events above a
-threshold, once per event, as a warning in the log and as the framework
-event `PlaybackDiagnostic` (`STALL`, `SLOW_SEGMENT_LOAD`,
-`RELOAD_AFTER_EVICTION`):
+threshold, once per event, as the framework event `PlaybackDiagnostic`
+(`STALL`, `SLOW_SEGMENT_LOAD`, `RELOAD_AFTER_EVICTION`). It writes a warning to
+the log only when `playback.diagnostics.logAlerts` is on:
 
 - a stall longer than `stallThreshold` (default 1 s), with the buffer
   state: resident segments and frames, bytes, loads and evictions so far;
@@ -205,6 +205,8 @@ Mission Control.
   `plugins/ReplayStudio/diagnostics/<session>.json` (permission
   `replay.command.debug`), and `/replay debug report` publishes them as a
   [report](#report-links).
+- Crossed thresholds are logged as warnings when
+  `playback.diagnostics.logAlerts` is enabled; the events are raised either way.
 - On session close, a one-line summary is logged when
   `playback.diagnostics.logOnClose` is enabled.
 

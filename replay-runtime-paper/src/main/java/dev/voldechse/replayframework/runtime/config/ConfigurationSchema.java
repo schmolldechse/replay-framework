@@ -249,11 +249,13 @@ final class ConfigurationSchema {
                 POSITIVE_DURATION.field("slowLoadThreshold").withDefault(DEFAULTS.slowLoadThreshold());
         static final Field<Duration> RELOAD_WINDOW =
                 POSITIVE_DURATION.field("reloadWindow").withDefault(DEFAULTS.reloadWindow());
+        static final Field<Boolean> LOG_ALERTS =
+                Codecs.BOOLEAN.field("logAlerts").withDefault(DEFAULTS.logAlerts());
         static final Field<Boolean> LOG_ON_CLOSE =
                 Codecs.BOOLEAN.field("logOnClose").withDefault(DEFAULTS.logOnClose());
 
         static final Schema SCHEMA = Schema.builder().strict()
-                .fields(List.of(STALL_THRESHOLD, SLOW_LOAD_THRESHOLD, RELOAD_WINDOW, LOG_ON_CLOSE)).build();
+                .fields(List.of(STALL_THRESHOLD, SLOW_LOAD_THRESHOLD, RELOAD_WINDOW, LOG_ALERTS, LOG_ON_CLOSE)).build();
 
         private PlaybackDiagnostics() {
         }

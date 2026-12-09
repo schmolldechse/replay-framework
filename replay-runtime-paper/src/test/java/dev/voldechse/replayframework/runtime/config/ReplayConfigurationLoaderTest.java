@@ -126,6 +126,7 @@ class ReplayConfigurationLoaderTest {
                   "stallThreshold": "PT1S",
                   "slowLoadThreshold": "PT0.25S",
                   "reloadWindow": "PT5S",
+                  "logAlerts": false,
                   "logOnClose": false
                 }
               },

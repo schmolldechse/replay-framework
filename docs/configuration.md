@@ -176,6 +176,7 @@ not part of `config.json`. It is set per recording through
       "stallThreshold": "PT1S",
       "slowLoadThreshold": "PT0.25S",
       "reloadWindow": "PT5S",
+      "logAlerts": false,
       "logOnClose": false
     }
   }
@@ -193,9 +194,12 @@ the storage backend and server I/O capacity.
 
 `diagnostics` is optional; every value has the default shown. It sets the
 thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall,
-a segment load or a reload after eviction beyond its threshold is logged as
-a warning and raised as a `PlaybackDiagnostic` event. With `logOnClose`, a
-one-line summary of the session's measurements is logged when it closes.
+a segment load or a reload after eviction beyond its threshold is raised as
+a `PlaybackDiagnostic` event. Nothing is logged unless you ask for it: with
+`logAlerts` every such event is also logged as a warning, which on a slow
+disk can be several lines a second, and with `logOnClose` a one-line summary
+of the session's measurements is logged when it closes. Turn them on while
+you look for a cause and off again afterwards.
 
 ## Viewer and relay
 
