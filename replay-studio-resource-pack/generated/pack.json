@@ -12,7 +12,13 @@
       "name": "panel_detail",
       "kind": "panel",
       "width": 330,
-      "height": 180
+      "height": 144
+    },
+    {
+      "name": "panel_detail_staff",
+      "kind": "panel",
+      "width": 330,
+      "height": 189
     },
     {
       "name": "panel_search",
@@ -544,22 +550,51 @@
           "name": "cards",
           "x": 14,
           "width": 302,
-          "line": 5,
-          "lines": 4
+          "line": 6,
+          "lines": 2
         },
         {
           "name": "facts",
           "x": 14,
           "width": 302,
-          "line": 9,
+          "line": 10,
+          "lines": 5
+        }
+      ],
+      "buttonWidth": 105,
+      "columns": 3
+    },
+    {
+      "name": "detail_staff",
+      "panel": "panel_detail_staff",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "cards",
+          "x": 14,
+          "width": 302,
+          "line": 6,
+          "lines": 2
+        },
+        {
+          "name": "facts",
+          "x": 14,
+          "width": 302,
+          "line": 10,
           "lines": 5
         },
         {
           "name": "admin",
           "x": 14,
           "width": 310,
-          "line": 14,
-          "lines": 5
+          "line": 16,
+          "lines": 4
         }
       ],
       "buttonWidth": 105,

@@ -35,7 +35,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm");
 
     /** Distance between the texts of two cards, which is the distance of their boxes. */
-    private static final int CARD = 103;
+    private static final int CARD = 86;
 
     /** What the viewer may do; the summary does not change while the screen is open. */
     record State(boolean play, boolean delete, boolean inspect) {
@@ -65,7 +65,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
     @Override
     public String layout(State state) {
-        return "detail";
+        return state.inspect() ? "detail_staff" : "detail";
     }
 
     @Override
@@ -87,15 +87,14 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
                         .decorate(TextDecoration.BOLD)), copy)),
                 () -> List.of(Row.of(Row.Segment.of(Component.text(summary.replayId().value().toString()
                         .substring(0, 8)).color(MUTED)), copy)));
-        // Three cards with a line of room above and below their texts.
-        canvas.region("cards").add(Block.of(Row.blank(),
+        // Three cards, the last one wider for the date.
+        canvas.region("cards").add(Block.of(
                 cards(key("replay-studio.gui.detail-duration.item").color(MUTED),
                         key("replay-studio.gui.detail-size.item").color(MUTED),
                         key("replay-studio.gui.detail-created.item").color(MUTED)),
                 cards(strong(MenuText.duration(summary.duration())),
                         strong(MenuText.size(summary.totalBytes())),
-                        strong(SHORT_DATE.format(summary.createdAt().atZone(ZoneId.systemDefault())))),
-                Row.blank()));
+                        strong(SHORT_DATE.format(summary.createdAt().atZone(ZoneId.systemDefault()))))));
         String description = summary.description().strip();
         Component descriptionText = description.isEmpty()
                 ? muted(key("replay-studio.gui.detail-no-description.message"))
@@ -123,7 +122,10 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
             Row box = Row.blank().withSprite(reason ? "admin_box_2" : "admin_box_1", 0);
             List<Row> rows = new ArrayList<>();
             rows.add(box);
-            rows.add(line("replay-studio.gui.detail-id.item", Component.text(summary.replayId().value().toString()).color(INK)));
+            String id = summary.replayId().value().toString();
+            rows.add(new Row(List.of(Row.Segment.of(key("replay-studio.gui.detail-id.item").color(MUTED)).width(24),
+                    Row.Segment.of(Component.text(id).color(INK)).tooltip(key("replay-studio.gui.detail-copy.hover")).copying(id)),
+                    0, List.of()));
             if (reason) {
                 rows.add(line("replay-studio.gui.detail-compatibility.item",
                         Component.text(summary.compatibility().describe()).color(INK)));

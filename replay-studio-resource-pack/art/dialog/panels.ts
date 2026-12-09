@@ -28,17 +28,24 @@ panel("list", 476, 306, {
 
   + iconButton(211, 273, 36, 22, "left", 12) + iconButton(375, 273, 36, 22, "right", 12));
 
-panel("detail", 330, 180, {
-  buttonWidth: 105,   // three buttons next to each other: 3 * (105 + 4) + 4 = the panel and its line
-  columns: 3,
-  regions: {
-    head: { x: 44, width: 276, line: 1, lines: 2 },
-    cards: { x: 14, width: 302, line: 5, lines: 4 },
-    facts: { x: 14, width: 302, line: 9, lines: 5 },
-    admin: { x: 14, width: 310, line: 14, lines: 5 },
-  },
-}, frame(0, 0, 330, 180) + tile(8, 5, "replay") + iconButton(298, 7, 22, 22, "copy", 13)
-  + [14, 117, 220].map(x => box(x, 43, 96, 36, 5, "#1a1a1e", c.line)).join(""));
+// The head band is one line and a half lower than the texts it holds sit, so it is 34 units high
+// and the tile and the button in it sit 1 unit higher to centre them with the two lines.
+const CARDS = [[14, 76], [100, 76], [186, 130]];
+function detail(name: string, lines: number, staff: boolean): void {
+  panel(name, 330, lines * 9, {
+    buttonWidth: 105,   // three buttons next to each other: 3 * (105 + 4) + 4 = the panel and its line
+    columns: 3,
+    regions: {
+      head: { x: 44, width: 276, line: 1, lines: 2 },
+      cards: { x: 14, width: 302, line: 6, lines: 2 },
+      facts: { x: 14, width: 302, line: 10, lines: 5 },
+      ...(staff ? { admin: { x: 14, width: 310, line: 16, lines: 4 } } : {}),
+    },
+  }, frame(0, 0, 330, lines * 9, 34) + tile(8, 4, "replay") + iconButton(298, 6, 22, 22, "copy", 13)
+    + CARDS.map(([x, w]) => box(x, 47, w, 28, 5, "#1a1a1e", c.line)).join(""));
+}
+detail("detail", 16, false);
+detail("detail_staff", 21, true);
 
 panel("search", 420, 171, {
   buttonWidth: 135,   // three buttons next to each other: 3 * (135 + 4) + 4 = the panel and its line

@@ -35,13 +35,13 @@ export function gradient(name: string, from: string, to: string, diagonal = fals
 }
 
 /** A card with a 36 unit header band, as the viewer draws its panels. */
-export function frame(x: number, y: number, w: number, h: number): string {
+export function frame(x: number, y: number, w: number, h: number, bandHeight = 36): string {
   const band = id("band"), clip = id("clip");
   return `<defs>${gradient(band, c.header, c.raised, true)}`
     + `<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/></clipPath></defs>`
     + `<g clip-path="url(#${clip})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c.panel}"/>`
-    + `<rect x="${x}" y="${y}" width="${w}" height="36" fill="url(#${band})"/>`
-    + `<rect x="${x}" y="${y + 36}" width="${w}" height="1" fill="${c.accent}" fill-opacity=".25"/></g>`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${bandHeight}" fill="url(#${band})"/>`
+    + `<rect x="${x}" y="${y + bandHeight}" width="${w}" height="1" fill="${c.accent}" fill-opacity=".25"/></g>`
     + box(x, y, w, h, 6, "none", c.lineStrong);
 }
 
