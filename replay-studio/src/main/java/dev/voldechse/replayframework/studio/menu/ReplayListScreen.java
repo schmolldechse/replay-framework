@@ -311,7 +311,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         // the icon of the sort sits in front of the label, the hint lines up with it
         Row labels = new Row(tabs, SORT_ICON, List.of());
         // one track behind all values, the chosen one set into it, thin dividers between the others
-        Row top = Row.blank().withBar("tabo", labels, 1, tabs.size() - 1, 0).withBar("tab", labels, chosen, chosen, 1);
+        Row top = Row.blank().withBar("tabo", labels, 1, tabs.size() - 1, 0).withBar("tab", labels, chosen, chosen, 0);
         for (int i = 1; i < tabs.size() - 1; i++) {
             if (i != chosen && i + 1 != chosen) {
                 top = top.withMark("tabd", labels, i);
