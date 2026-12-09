@@ -25,6 +25,7 @@ panel("list", 476, 306, {
   + box(6, 261, 128, 36, 5, c.accentSubtle, c.accent) + tile(12, 266, "search")
   // main: header, sort track, pager
   + frame(146, 0, 330, 306) + tile(154, 5, "menu") + iconButton(444, 7, 22, 22, "refresh", 13)
+  + tile(154, 53, "sort", "accent", 20)
 
   + iconButton(211, 273, 36, 22, "left", 12) + iconButton(375, 273, 36, 22, "right", 12));
 

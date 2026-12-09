@@ -293,6 +293,9 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         return values[(current.ordinal() + 1) % values.length];
     }
 
+    /** Units the label of the sort starts further right, for its icon. */
+    private static final int SORT_ICON = 24;
+
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {
         List<Row.Segment> tabs = new ArrayList<>();
         tabs.add(Row.Segment.of(muted(key("replay-studio.gui.sort-label.title"))));
@@ -305,9 +308,10 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
                 chosen = tabs.size() - 1;
             }
         }
-        Row labels = new Row(tabs, 0, List.of());
+        // the icon of the sort sits in front of the label and the hint
+        Row labels = new Row(tabs, SORT_ICON, List.of());
         Row top = Row.blank().withBar("tab", labels, chosen);
-        Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle"))));
+        Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle")))).indented(SORT_ICON);
         canvas.region("sort").add(Block.of(top, labels, hint, Row.blank()));
     }
 
