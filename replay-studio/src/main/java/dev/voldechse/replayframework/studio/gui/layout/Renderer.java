@@ -106,6 +106,16 @@ public final class Renderer {
         }
         TextComponent.Builder out = Component.text();
         for (Row.Sprite sprite : row.sprites()) {
+            if (sprite.under() != null) {
+                int[] under = widths(sprite.under(), region, locale);
+                int x = INSET + sprite.under().indent();
+                for (int i = 0; i < sprite.segment(); i++) {
+                    x += under[i];
+                }
+                int width = under[sprite.segment()];
+                out.append(space(x)).append(bar(sprite.name(), width)).append(space(-(x + width)));
+                continue;
+            }
             Layouts.Image image = layouts.image(sprite.name());
             // The image advances one unit more than it is wide.
             out.append(space(sprite.x()))
@@ -114,14 +124,26 @@ public final class Renderer {
         }
         int before = INSET + row.indent();
         out.append(glyphs(Glyphs.fill(before)));
-        // A natural segment is as wide as its text; the segment without a width, or else the last
-        // one, takes what the others leave.
+        int[] widths = widths(row, region, locale);
+        for (int i = 0; i < widths.length; i++) {
+            out.append(segment(row.segments().get(i), widths[i], locale, click));
+        }
+        return out.build();
+    }
+
+    /**
+     * The widths of the segments of a row. A natural segment is as wide as its text; the segment
+     * without a width, or else the last one, takes what the others leave.
+     */
+    private int[] widths(Row row, Layouts.Region region, Locale locale) {
+        int before = INSET + row.indent();
         int[] widths = new int[row.segments().size()];
         int flexible = widths.length - 1;
         for (int i = 0; i < widths.length; i++) {
             Row.Segment segment = row.segments().get(i);
             widths[i] = segment.width() == Row.NATURAL
                     ? TextMetrics.fit(segment.text(), locale, region.width(), layouts.typefaces()).width()
+                            + 2 * segment.pad()
                     : segment.width();
             if (segment.width() == 0) {
                 flexible = i;
@@ -131,11 +153,24 @@ public final class Renderer {
         for (int i = 0; i < widths.length; i++) {
             fixed += i == flexible ? 0 : widths[i];
         }
-        for (int i = 0; i < widths.length; i++) {
-            int width = i == flexible ? region.width() - before - fixed : widths[i];
-            out.append(segment(row.segments().get(i), width, locale, click));
+        widths[flexible] = region.width() - before - fixed;
+        return widths;
+    }
+
+    /** A bar of the given width: the pack's two ends with fills of 2^k units between them. */
+    private Component bar(String name, int width) {
+        Layouts.Image left = layouts.image(name + "l");
+        Layouts.Image right = layouts.image(name + "r");
+        // An image advances one unit more than it is wide.
+        TextComponent.Builder out = Component.text()
+                .append(glyphs(left.rows().getFirst())).append(space(-1));
+        int length = width - left.width() - right.width();
+        for (int bit = Layouts.BAR_BITS - 1; bit >= 0; bit--) {
+            if ((length >> bit & 1) != 0) {
+                out.append(glyphs(layouts.image(name + "m" + bit).rows().getFirst())).append(space(-1));
+            }
         }
-        return out.build();
+        return out.append(glyphs(right.rows().getFirst())).append(space(-1)).build();
     }
 
     /** Room left empty on both sides of a rule. */
@@ -159,12 +194,13 @@ public final class Renderer {
         if (segment.line()) {
             return rule(width);
         }
-        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width, layouts.typefaces());
+        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width - 2 * segment.pad(),
+                layouts.typefaces());
         TextColor color = segment.action() == null ? theme.text() : theme.clickable();
         int before = switch (segment.align()) {
-            case START -> 0;
+            case START -> segment.pad();
             case CENTER -> (width - text.width()) / 2;
-            case END -> width - text.width();
+            case END -> width - text.width() - segment.pad();
         };
         TextComponent.Builder out = Component.text()
                 .append(glyphs(Glyphs.fill(before)))

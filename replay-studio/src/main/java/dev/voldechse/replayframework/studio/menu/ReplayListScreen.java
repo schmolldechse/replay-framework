@@ -294,21 +294,21 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
     }
 
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {
-        Row top = Row.blank();
         List<Row.Segment> tabs = new ArrayList<>();
-        tabs.add(Row.Segment.of(muted(key("replay-studio.gui.sort-label.title"))).width(110));
-        int index = 0;
+        tabs.add(Row.Segment.of(muted(key("replay-studio.gui.sort-label.title"))));
+        int chosen = 0;
         for (Sort sort : Sort.values()) {
             boolean on = sort == state.sort();
-            if (on) {
-                top = top.withSprite("tab_on", 6 + 110 + index * 49);
-            }
-            tabs.add(Row.Segment.of(key(sort.key).color(on ? ACCENT : MUTED)).width(49).centered()
+            tabs.add(Row.Segment.of(key(sort.key).color(on ? ACCENT : MUTED)).natural().pad(6)
                     .onClick(actions.change(s -> s.filtered(s.period(), s.length(), s.availability(), sort, s.text()))));
-            index++;
+            if (on) {
+                chosen = tabs.size() - 1;
+            }
         }
         Row labels = new Row(tabs, 0, List.of());
-        canvas.region("sort").add(Block.of(top, labels, Row.blank()));
+        Row top = Row.blank().withBar("tab", labels, chosen);
+        Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle"))));
+        canvas.region("sort").add(Block.of(top, labels, hint, Row.blank()));
     }
 
     private void items(State state, Canvas canvas, Navigation.Actions<State> actions) {

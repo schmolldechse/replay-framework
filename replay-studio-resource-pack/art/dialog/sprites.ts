@@ -26,7 +26,12 @@ const ring = (on: boolean) => `<circle cx="7" cy="12.5" r="2.4" fill="none" stro
   + (on ? `<circle cx="7" cy="12.5" r="1.1" fill="${c.accent}"/>` : "");
 sprite("option_on", 128, 18, box(0, 8, 128, 9, 3, c.accentSubtle, c.accent) + ring(true));
 sprite("option_off", 128, 18, `<rect y="8" width="128" height="9" rx="3" fill="#fff" fill-opacity=".025"/>` + ring(false));
-sprite("tab_on", 48, 20, box(0, 7, 48, 13, 3, c.accentSubtle, c.accent));
+// the bar behind the chosen tab, two lines high and hung from the line above its text, so that
+// it reaches two units above the text. Any width is put together from the ends and fills of 2^k.
+const TAB = (x: number, w: number) => box(x, 7, w, 10, 3, c.accentSubtle, c.accent);
+sprite("tabl", 4, 18, TAB(0, 12));
+sprite("tabr", 4, 18, TAB(-8, 12));
+for (let k = 0; k < 8; k++) sprite(`tabm${k}`, 1 << k, 18, TAB(-4, (1 << k) + 8));
 
 // dividers of any width, put together from 2^k units
 for (let k = 0; k < 9; k++) sprite(`rule${k}`, 1 << k, LINE, rule(0, 4, 1 << k, .11));

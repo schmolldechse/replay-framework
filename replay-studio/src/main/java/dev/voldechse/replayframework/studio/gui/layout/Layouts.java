@@ -78,6 +78,9 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
     /** The pack holds rules of 1, 2, 4 ... 2^(RULE_BITS - 1) units, named rule0, rule1 ... */
     public static final int RULE_BITS = 9;
 
+    /** Bars of any width are put together from two ends and fills of 2^k units, up to this many bits. */
+    public static final int BAR_BITS = 8;
+
     public Layouts {
         layouts = Map.copyOf(layouts);
         images = Map.copyOf(images);

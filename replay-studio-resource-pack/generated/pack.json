@@ -81,10 +81,64 @@
       "height": 18
     },
     {
-      "name": "tab_on",
+      "name": "tabl",
       "kind": "sprite",
-      "width": 48,
-      "height": 20
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabr",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabm0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabm1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabm2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabm3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabm4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabm5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabm6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabm7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
     },
     {
       "name": "rule0",
@@ -215,14 +269,14 @@
           "x": 154,
           "width": 314,
           "line": 5,
-          "lines": 3
+          "lines": 4
         },
         {
           "name": "items",
           "x": 152,
           "width": 318,
-          "line": 8,
-          "lines": 22
+          "line": 9,
+          "lines": 21
         },
         {
           "name": "pager",
