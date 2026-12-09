@@ -29,7 +29,7 @@ sprite("option_off", 128, 18, `<rect y="8" width="128" height="9" rx="3" fill="#
 // The sort is one track with a bar set into it for the chosen value and thin dividers between the
 // others. The images are two lines high and hang from the line above the text, so that they reach
 // two units above it. Bars of any width are put together from ends and fills of 2^k units.
-for (const [name, fill, edge, y, h] of [["tab", c.accentSubtle, c.accent, 7, 9], ["tabo", c.sunken, "#55555b", 7, 10]] as const) {
+for (const [name, fill, edge, y, h] of [["tab", c.accentSubtle, c.accent, 8, 9], ["tabo", c.sunken, "#55555b", 7, 10]] as const) {
   const bar = (x: number, w: number) => box(x, y, w, h, h / 3, fill, edge);
   sprite(`${name}l`, 4, 18, bar(0, 12));
   sprite(`${name}r`, 4, 18, bar(-8, 12));
