@@ -52,9 +52,12 @@ public final class Renderer {
                 out.appendNewline();
             }
             int cursor = 0;
-            String tiles = layout.panel().rowAt(line);
-            if (tiles != null) {
-                out.append(glyphs(tiles + Glyphs.space(-width)));
+            if (line == 0) {
+                // Every row of tiles hangs from the first line, so that nothing of the panel is
+                // drawn over what the lines below put on it.
+                for (String tiles : layout.panel().rows()) {
+                    out.append(glyphs(tiles + Glyphs.space(-width)));
+                }
             }
             for (Layouts.Region region : regions) {
                 int own = line - region.line();

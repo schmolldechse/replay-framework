@@ -68,12 +68,6 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
         public Image {
             rows = List.copyOf(rows);
         }
-
-        /** The glyphs of the row of tiles that starts at that line, or null. */
-        public String rowAt(int line) {
-            int each = tileHeight / LINE;
-            return line % each == 0 && line / each < rows.size() ? rows.get(line / each) : null;
-        }
     }
 
     /** Units of a line. */

@@ -111,7 +111,8 @@ public final class GuiPackGenerator {
                     BufferedImage copy = new BufferedImage(width * scale, height * scale, BufferedImage.TYPE_INT_ARGB);
                     copy.getGraphics().drawImage(tile, 0, 0, null);
                     ImageIO.write(copy, "png", textures.resolve(file).toFile());
-                    providers.add(bitmap(namespace, file, entry.getValue(), height, escape(code)));
+                    // A lower row of tiles hangs lower, so that all rows can be drawn on the first line of a panel.
+                    providers.add(bitmap(namespace, file, entry.getValue() - row * tileHeight, height, escape(code)));
                     // Tiles advance one unit more than they are wide; the step back closes the seam.
                     glyphs.append(column > 0 ? escape(0xE120) : "").append(escape(code));
                     code++;
