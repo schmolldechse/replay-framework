@@ -27,10 +27,16 @@
       "height": 90
     },
     {
-      "name": "admin_box",
+      "name": "admin_box_1",
       "kind": "sprite",
       "width": 310,
-      "height": 46
+      "height": 28
+    },
+    {
+      "name": "admin_box_2",
+      "kind": "sprite",
+      "width": 310,
+      "height": 37
     },
     {
       "name": "icon_ok",
@@ -539,21 +545,21 @@
           "x": 14,
           "width": 302,
           "line": 5,
-          "lines": 3
+          "lines": 4
         },
         {
           "name": "facts",
           "x": 14,
           "width": 302,
           "line": 9,
-          "lines": 3
+          "lines": 5
         },
         {
           "name": "admin",
           "x": 14,
           "width": 310,
-          "line": 13,
-          "lines": 6
+          "line": 14,
+          "lines": 5
         }
       ],
       "buttonWidth": 105,

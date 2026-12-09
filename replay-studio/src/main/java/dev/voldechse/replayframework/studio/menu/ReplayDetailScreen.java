@@ -82,20 +82,24 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
         // A click on the corner of the head copies the whole ID.
         Row.Segment copy = Row.Segment.of(Component.empty()).width(26)
                 .tooltip(key("replay-studio.gui.detail-copy.hover")).copying(summary.replayId().value().toString());
-        String description = summary.description().strip();
         canvas.region("head").add(
-                () -> List.of(Row.of(Row.Segment.of(Component.text(summary.title()).color(INK)
+                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.detail-heading.title").color(INK)
                         .decorate(TextDecoration.BOLD)), copy)),
-                () -> List.of(Row.of(Row.Segment.of(description.isEmpty()
-                        ? muted(key("replay-studio.gui.detail-no-description.message"))
-                        : Component.text(description).color(MUTED)), copy)));
-        canvas.region("cards").add(
-                () -> List.of(cards(key("replay-studio.gui.detail-duration.item").color(MUTED),
+                () -> List.of(Row.of(Row.Segment.of(Component.text(summary.replayId().value().toString()
+                        .substring(0, 8)).color(MUTED)), copy)));
+        // Three cards with a line of room above and below their texts.
+        canvas.region("cards").add(Block.of(Row.blank(),
+                cards(key("replay-studio.gui.detail-duration.item").color(MUTED),
                         key("replay-studio.gui.detail-size.item").color(MUTED),
-                        key("replay-studio.gui.detail-created.item").color(MUTED))),
-                () -> List.of(cards(strong(MenuText.duration(summary.duration())),
+                        key("replay-studio.gui.detail-created.item").color(MUTED)),
+                cards(strong(MenuText.duration(summary.duration())),
                         strong(MenuText.size(summary.totalBytes())),
-                        strong(SHORT_DATE.format(summary.createdAt().atZone(ZoneId.systemDefault()))))));
+                        strong(SHORT_DATE.format(summary.createdAt().atZone(ZoneId.systemDefault())))),
+                Row.blank()));
+        String description = summary.description().strip();
+        Component descriptionText = description.isEmpty()
+                ? muted(key("replay-studio.gui.detail-no-description.message"))
+                : Component.text(description).color(INK);
         Component status = switch (summary.status()) {
             case AVAILABLE -> playable() ? key("replay-studio.gui.detail-playable.message").color(ACCENT)
                     : key("replay-studio.gui.row-unplayable.message").color(BAD);
@@ -108,17 +112,24 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
         String bar = playable() ? "tab"
                 : summary.status() == RecordingStatus.AVAILABLE || summary.status() == RecordingStatus.FAILED ? "tabb" : "tabo";
         Row carrier = Row.blank().withBar(bar, statusRow, 1, 1, 0);
-        canvas.region("facts").add(
-                () -> List.of(line("replay-studio.gui.detail-adapter.item", Component.text(summary.adapterId()).color(INK)),
-                        carrier, statusRow));
+        canvas.region("facts").add(Block.of(
+                line("replay-studio.gui.detail-title.item", Component.text(summary.title()).color(INK)),
+                line("replay-studio.gui.detail-description.item", descriptionText),
+                line("replay-studio.gui.detail-adapter.item", Component.text(summary.adapterId()).color(INK)),
+                carrier, statusRow));
         if (state.inspect()) {
-            Row box = Row.blank().withSprite("admin_box", 0);
-            canvas.region("admin").add(
-                    Heading.of(muted(key("replay-studio.gui.detail-technical-section.title"))),
-                    Block.of(box,
-                            line("replay-studio.gui.detail-id.item", Component.text(summary.replayId().value().toString()).color(INK)),
-                            line("replay-studio.gui.detail-compatibility.item", Component.text(summary.compatibility().describe()).color(INK)),
-                            line("replay-studio.gui.detail-bytes.item", Component.text(summary.totalBytes() + " B").color(INK))));
+            // The ID is the one thing only the staff needs; the reason is only worth a line when it is not just "playable".
+            boolean reason = !summary.compatibility().playable();
+            Row box = Row.blank().withSprite(reason ? "admin_box_2" : "admin_box_1", 0);
+            List<Row> rows = new ArrayList<>();
+            rows.add(box);
+            rows.add(line("replay-studio.gui.detail-id.item", Component.text(summary.replayId().value().toString()).color(INK)));
+            if (reason) {
+                rows.add(line("replay-studio.gui.detail-compatibility.item",
+                        Component.text(summary.compatibility().describe()).color(INK)));
+            }
+            canvas.region("admin").add(Heading.of(muted(key("replay-studio.gui.detail-technical-section.title"))),
+                    Block.of(rows.toArray(Row[]::new)));
         }
     }
 
@@ -129,7 +140,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     /** Three cards side by side, each with the width of its box in the panel. */
     private static Row cards(Component first, Component second, Component third) {
         return new Row(List.of(Row.Segment.of(first).width(CARD), Row.Segment.of(second).width(CARD),
-                Row.Segment.of(third)), 0, List.of());
+                Row.Segment.of(third)), 8, List.of());
     }
 
     private static Row line(String label, Component value) {

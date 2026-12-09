@@ -4,8 +4,10 @@ import { palette as c } from "../kit/palette.ts";
 import { box, gradient, rule, tile } from "../kit/shapes.ts";
 import { LINE, sprite } from "../kit/pack.ts";
 
-sprite("admin_box", 310, 46,
-  box(0, 0, 310, 46, 4, c.sunken, c.line) + `<rect x="0" y="0" width="3" height="46" rx="1.5" fill="${c.accent}"/>`);
+for (const [name, height] of [["admin_box_1", 28], ["admin_box_2", 37]] as const) {
+  sprite(name, 310, height,
+    box(0, 0, 310, height, 4, c.sunken, c.line) + `<rect x="0" y="0" width="3" height="${height}" rx="1.5" fill="${c.accent}"/>`);
+}
 
 // status of a replay in the list
 sprite("icon_ok", 20, 20, tile(0, 0, "replay", "accent", 20));
