@@ -117,6 +117,19 @@ class StudioResourcePackServiceTest {
                 timeout);
     }
 
+    @Test
+    void acceptsPlainHttpOnlyToThisMachine() {
+        String hash = "0123456789abcdef0123456789abcdef01234567";
+        net.kyori.adventure.text.Component prompt = net.kyori.adventure.text.Component.text("Load pack");
+        Duration timeout = Duration.ofSeconds(5);
+
+        new StudioResourcePackService.Configuration(URI.create("http://localhost:8099/a.zip"), hash, timeout, prompt);
+        new StudioResourcePackService.Configuration(URI.create("http://127.0.0.1:8099/a.zip"), hash, timeout, prompt);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new StudioResourcePackService.Configuration(
+                        URI.create("http://example.invalid/a.zip"), hash, timeout, prompt));
+    }
+
     private static StudioResourcePackService newService(
             StudioResourcePackService.PackRequestSender sender,
             ScheduledExecutorService scheduler,
