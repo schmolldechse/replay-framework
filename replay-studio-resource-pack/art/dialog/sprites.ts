@@ -39,3 +39,9 @@ sprite("tabd", 1, 18, `<rect x="0" y="9" width="1" height="6" fill="#55555b"/>`)
 
 // dividers of any width, put together from 2^k units
 for (let k = 0; k < 9; k++) sprite(`rule${k}`, 1 << k, LINE, rule(0, 4, 1 << k, .11));
+
+// the icon in front of a setting, two lines high and hung from the line above the text, so that it
+// sits level with it; the faint background keeps the client from dropping the empty last column
+for (const name of ["sort", "period", "length", "status"] as const) {
+  sprite(`ic_${name}`, 10, 18, `<rect width="10" height="18" fill="#fff" fill-opacity=".02"/>` + icon(name, 0.5, 8, 9, c.muted));
+}

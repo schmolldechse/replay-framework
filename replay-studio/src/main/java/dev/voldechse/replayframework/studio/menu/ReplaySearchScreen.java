@@ -7,8 +7,7 @@ import dev.voldechse.replayframework.studio.gui.Navigation;
 import dev.voldechse.replayframework.studio.gui.Row;
 import dev.voldechse.replayframework.studio.gui.Screen;
 import dev.voldechse.replayframework.studio.gui.element.Block;
-import dev.voldechse.replayframework.studio.gui.element.Heading;
-import dev.voldechse.replayframework.studio.gui.element.Track;
+import dev.voldechse.replayframework.studio.gui.element.Setting;
 import dev.voldechse.replayframework.studio.menu.ReplayListScreen.Availability;
 import dev.voldechse.replayframework.studio.menu.ReplayListScreen.Length;
 import dev.voldechse.replayframework.studio.menu.ReplayListScreen.Period;
@@ -33,9 +32,6 @@ import static dev.voldechse.replayframework.studio.menu.MenuText.muted;
 final class ReplaySearchScreen implements Screen<ReplaySearchScreen.Search> {
 
     private static final String FIELD = "query";
-
-    /** Width of what the track of a value fits, from the sides of the panel. */
-    private static final int CONTENT = 296;
 
     /**
      * What the dialog sets.
@@ -100,52 +96,41 @@ final class ReplaySearchScreen implements Screen<ReplaySearchScreen.Search> {
                 () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-dialog.title").color(INK)))),
                 () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-dialog.subtitle").color(MUTED)))));
         Canvas.Area body = canvas.region("body");
-        group(body, "replay-studio.gui.filter-period-section.title", Period.values(), state.period(),
-                p -> p.key, Search::with, actions);
-        body.skip(1);
-        group(body, "replay-studio.gui.filter-length-section.title", Length.values(), state.length(),
-                l -> l.key, Search::with, actions);
+        body.add(setting("period", "replay-studio.gui.filter-period-setting.title", "replay-studio.gui.filter-period-setting.subtitle", Period.values(), state.period(), p -> p.key, Search::with, actions), Block.blank());
+        body.add(setting("length", "replay-studio.gui.filter-length-setting.title", "replay-studio.gui.filter-length-setting.subtitle", Length.values(), state.length(), l -> l.key, Search::with, actions), Block.blank());
         if (state.privileged()) {
-            body.skip(1);
-            group(body, "replay-studio.gui.filter-status-section.title", Availability.values(), state.availability(),
-                    v -> v.key, Search::with, actions);
+            body.add(setting("status", "replay-studio.gui.filter-status-setting.title", "replay-studio.gui.filter-status-setting.subtitle", Availability.values(), state.availability(), v -> v.key, Search::with, actions),
+                    Block.blank());
         }
-        body.skip(1);
-        body.add(() -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-explain.message").color(MUTED)))),
-                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-reset.message").color(MUTED)))));
+        body.add(() -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-explain.message").color(MUTED)))
+                .indented(Setting.ICON)));
     }
 
-    /** A filter: its heading with a track of the values below it, which share the width. */
-    private static <E> void group(Canvas.Area area, String titleKey, E[] values, E chosen,
-            Function<E, String> key, BiFunction<Search, E, Search> change, Navigation.Actions<Search> actions) {
-        List<Row.Segment> segments = new ArrayList<>();
+    /** A filter as a setting: the values share the line of its name. */
+    private static <E> Setting setting(String icon, String titleKey, String subtitleKey, E[] values, E chosen, Function<E, String> key,
+            BiFunction<Search, E, Search> change, Navigation.Actions<Search> actions) {
+        List<Setting.Choice> choices = new ArrayList<>();
         int on = 0;
-        int width = CONTENT / values.length;
         for (int i = 0; i < values.length; i++) {
             E value = values[i];
-            boolean isChosen = value.equals(chosen);
-            on = isChosen ? i : on;
-            segments.add(Row.Segment.of(key(key.apply(value)).color(isChosen ? ACCENT : MUTED))
-                    .width(i == values.length - 1 ? 0 : width).centered()
-                    .onClick(actions.change(s -> change.apply(s, value))));
+            on = value.equals(chosen) ? i : on;
+            choices.add(new Setting.Choice(key(key.apply(value)), actions.change(s -> change.apply(s, value))));
         }
-        Row labels = new Row(segments, 0, List.of());
-        Row heading = Heading.of(muted(key(titleKey))).rows().getFirst();
-        area.add(Block.of(Track.on(heading, labels, 0, on), labels));
+        return new Setting(icon, key(titleKey), muted(key(subtitleKey)), choices, on, ACCENT, MUTED);
     }
 
     @Override
     public void controls(Search state, Controls controls, Navigation.Actions<Search> actions) {
         controls.textInput(FIELD, key("replay-studio.gui.search-field.title"), state.text(), 64)
-                .button(key("replay-studio.gui.search-apply.button"), ButtonStyle.PRIMARY, (click, entered) -> {
+                .button(key("replay-studio.gui.search-apply.button"), ButtonStyle.PRIMARY, "search", (click, entered) -> {
                     click.back();
                     search.apply(new Search(entered.text(FIELD).strip(), state.period(), state.length(),
                             state.availability(), state.privileged())).accept(click);
                 })
-                .button(key("replay-studio.gui.search-clear.button"), ButtonStyle.PLAIN, (click, entered) -> {
+                .button(key("replay-studio.gui.search-clear.button"), ButtonStyle.PLAIN, "reset", (click, entered) -> {
                     click.back();
                     search.apply(state.cleared()).accept(click);
                 })
-                .button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, (click, entered) -> click.back());
+                .button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, "back", (click, entered) -> click.back());
     }
 }

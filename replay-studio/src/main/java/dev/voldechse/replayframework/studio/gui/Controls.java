@@ -16,7 +16,7 @@ import net.kyori.adventure.text.ComponentLike;
 public final class Controls {
 
     /** A button below the panel. */
-    record Action(Component label, ButtonStyle style, BiConsumer<Navigation, Entered> handler) {
+    record Action(Component label, ButtonStyle style, String icon, BiConsumer<Navigation, Entered> handler) {
     }
 
     private final int width;
@@ -41,7 +41,13 @@ public final class Controls {
 
     /** A button that sees the entered values. The screen is drawn again after it. */
     public Controls button(ComponentLike label, ButtonStyle style, BiConsumer<Navigation, Entered> handler) {
-        buttons.add(new Action(label.asComponent(), style, handler));
+        return button(label, style, null, handler);
+    }
+
+    /** The same with an icon of the pack in front of the text, which is the image {@code bi_<icon>}. */
+    public Controls button(ComponentLike label, ButtonStyle style, String icon,
+            BiConsumer<Navigation, Entered> handler) {
+        buttons.add(new Action(label.asComponent(), style, icon, handler));
         return this;
     }
 }

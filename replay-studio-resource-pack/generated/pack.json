@@ -17,8 +17,8 @@
     {
       "name": "panel_search",
       "kind": "panel",
-      "width": 330,
-      "height": 153
+      "width": 420,
+      "height": 171
     },
     {
       "name": "panel_delete",
@@ -273,6 +273,30 @@
       "height": 9
     },
     {
+      "name": "ic_sort",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_period",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_length",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_status",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
       "name": "btn_plain_472",
       "kind": "button",
       "width": 472,
@@ -309,21 +333,39 @@
       "height": 16
     },
     {
-      "name": "btn_plain_105",
+      "name": "btn_plain_135",
       "kind": "button",
-      "width": 105,
+      "width": 135,
       "height": 16
     },
     {
-      "name": "btn_primary_105",
+      "name": "btn_primary_135",
       "kind": "button",
-      "width": 105,
+      "width": 135,
       "height": 16
     },
     {
-      "name": "btn_danger_105",
+      "name": "btn_danger_135",
       "kind": "button",
-      "width": 105,
+      "width": 135,
+      "height": 16
+    },
+    {
+      "name": "bi_search",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_reset",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_back",
+      "kind": "button",
+      "width": 10,
       "height": 16
     }
   ],
@@ -421,19 +463,19 @@
         {
           "name": "head",
           "x": 44,
-          "width": 276,
+          "width": 366,
           "line": 1,
           "lines": 2
         },
         {
           "name": "body",
           "x": 14,
-          "width": 302,
+          "width": 392,
           "line": 5,
-          "lines": 11
+          "lines": 13
         }
       ],
-      "buttonWidth": 105,
+      "buttonWidth": 135,
       "columns": 3
     },
     {

@@ -74,22 +74,31 @@ public final class Renderer {
     }
 
     /**
-     * The label of a client's button below the panel: our image with the text on it. It is as
+     * The label of a client's button below the panel: our image with the text on it, and an icon in
+     * front of the text when there is one. It is as
      * wide as the image, so the client centers both on the button.
      */
-    public Component buttonLabel(ButtonStyle style, Component label, Locale locale) {
+    public Component buttonLabel(ButtonStyle style, String icon, Component label, Locale locale) {
         int width = layout.buttonWidth();
         Layouts.Image image = layouts.image(style.image(width));
-        TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET, layouts.typefaces());
-        int before = (width - text.width()) / 2;
+        Layouts.Image mark = icon == null ? null : layouts.image("bi_" + icon);
+        int markWidth = mark == null ? 0 : mark.width() + BUTTON_ICON_GAP;
+        TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET - markWidth, layouts.typefaces());
+        int before = (width - text.width() - markWidth) / 2;
         // An image advances one unit more than it is wide.
-        return Component.text()
+        TextComponent.Builder out = Component.text()
                 .append(glyphs(image.rows().getFirst() + Glyphs.space(-(width + 1))))
-                .append(space(before))
-                .append(Component.text().font(DEFAULT_FONT).color(theme.text()).append(text.text()))
-                .append(space(width - before - text.width()))
+                .append(space(before));
+        if (mark != null) {
+            out.append(glyphs(mark.rows().getFirst())).append(space(BUTTON_ICON_GAP - 1));
+        }
+        return out.append(Component.text().font(DEFAULT_FONT).color(theme.text()).append(text.text()))
+                .append(space(width - before - markWidth - text.width()))
                 .build();
     }
+
+    /** Room between the icon of a button and its text. */
+    private static final int BUTTON_ICON_GAP = 4;
 
     private Component glyphs(String glyphs) {
         return Glyphs.of(layouts.font(), glyphs);

@@ -133,11 +133,11 @@ public final class Screens implements Listener, AutoCloseable {
         screen.controls(frame.state, controls, frame.actions());
 
         ActionButton close = ActionButton.create(
-                renderer.buttonLabel(ButtonStyle.PLAIN, screen.closeLabel(frame.state).asComponent(), locale), null,
+                renderer.buttonLabel(ButtonStyle.PLAIN, null, screen.closeLabel(frame.state).asComponent(), locale), null,
                 buttonWidth, null);
         List<ActionButton> buttons = new java.util.ArrayList<>();
         for (Controls.Action action : controls.buttons) {
-            buttons.add(ActionButton.create(renderer.buttonLabel(action.style(), action.label(), locale), null,
+            buttons.add(ActionButton.create(renderer.buttonLabel(action.style(), action.icon(), action.label(), locale), null,
                     buttonWidth, DialogAction.customClick((response, audience) -> {
                         if (audience instanceof Player clicked) {
                             press(clicked, session, action, new Entered(response));

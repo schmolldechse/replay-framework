@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.studio.gui.Row;
 import dev.voldechse.replayframework.studio.gui.Screen;
 import dev.voldechse.replayframework.studio.gui.element.Block;
 import dev.voldechse.replayframework.studio.gui.element.Heading;
-import dev.voldechse.replayframework.studio.gui.element.Track;
+import dev.voldechse.replayframework.studio.gui.element.Setting;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -302,26 +302,16 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         return values[(current.ordinal() + 1) % values.length];
     }
 
-    /** Units the label of the sort starts further right, for its icon. */
-    private static final int SORT_ICON = 14;
-
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {
-        List<Row.Segment> tabs = new ArrayList<>();
-        tabs.add(Row.Segment.of(key("replay-studio.gui.sort-label.title").color(INK).decorate(TextDecoration.BOLD)));
-        int chosen = 0;
+        List<Setting.Choice> choices = new ArrayList<>();
         for (Sort sort : Sort.values()) {
-            boolean on = sort == state.sort();
-            tabs.add(Row.Segment.of(key(sort.key).color(on ? ACCENT : MUTED)).natural().pad(6)
-                    .onClick(actions.change(s -> s.filtered(s.period(), s.length(), s.availability(), sort, s.text()))));
-            if (on) {
-                chosen = tabs.size() - 1;
-            }
+            choices.add(new Setting.Choice(key(sort.key),
+                    actions.change(s -> s.filtered(s.period(), s.length(), s.availability(), sort, s.text()))));
         }
-        // the icon of the sort sits in front of the label, the hint lines up with it
-        Row labels = new Row(tabs, SORT_ICON, List.of());
-        Row top = Track.on(Row.blank(), labels, 1, chosen);
-        Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle")))).indented(SORT_ICON);
-        canvas.region("sort").add(Block.of(top, labels, hint, Row.blank()));
+        canvas.region("sort").add(
+                new Setting("sort", key("replay-studio.gui.sort-label.title"),
+                        muted(key("replay-studio.gui.sort-hint.subtitle")), choices, state.sort().ordinal(), ACCENT, MUTED),
+                Block.blank());
     }
 
     private void items(State state, Canvas canvas, Navigation.Actions<State> actions) {
