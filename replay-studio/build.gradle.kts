@@ -8,7 +8,12 @@ val resourcePack = configurations.create("resourcePack") {
     isCanBeConsumed = false
 }
 
+val guiLayout = configurations.create("guiLayout") {
+    isCanBeConsumed = false
+}
+
 dependencies {
+    guiLayout(project(":replay-studio-resource-pack", "guiLayout"))
     resourcePack(project(":replay-studio-resource-pack", "resourcePack"))
     compileOnly(project(":replay-api"))
     testImplementation(project(":replay-api"))
@@ -51,4 +56,5 @@ val resourcePackProperties = tasks.register("resourcePackProperties") {
 
 sourceSets.main {
     resources.srcDir(resourcePackProperties)
+    resources.srcDir(guiLayout)
 }

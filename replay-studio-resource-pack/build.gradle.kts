@@ -10,7 +10,8 @@ import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.tasks.bundling.Zip
 
 plugins {
-    base
+    // The Java code is the generator of the GUI font, which only this build runs.
+    java
 }
 
 val resourcePackDirectory = layout.projectDirectory.dir("src/main/resources")
@@ -163,9 +164,34 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
     }
 }
 
+dependencies {
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+// The GUI font and its manifest are generated from the images in gui/.
+val guiOutput = layout.buildDirectory.dir("generated/gui")
+val generateGuiAssets = tasks.register<JavaExec>("generateGuiAssets") {
+    val source = layout.projectDirectory.dir("gui")
+    inputs.dir(source)
+    outputs.dir(guiOutput)
+    classpath = sourceSets.main.get().output.classesDirs
+    dependsOn(tasks.compileJava)
+    mainClass.set("dev.voldechse.replayframework.studio.gui.pack.GuiPackGenerator")
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(source.asFile.absolutePath, guiOutput.get().asFile.absolutePath)
+    })
+}
+
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     dependsOn(verifyResourcePackAssets)
     from(resourcePackDirectory)
+    from(guiOutput.map { it.dir("pack") })
+    dependsOn(generateGuiAssets)
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     archiveBaseName.set("replay-studio-resource-pack")
     archiveVersion.set(project.version.toString())
@@ -202,6 +228,14 @@ val resourcePack = configurations.create("resourcePack") {
     isCanBeResolved = false
 }
 
+val guiLayout = configurations.create("guiLayout") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
 artifacts {
     add(resourcePack.name, resourcePackZip)
+    add(guiLayout.name, guiOutput.map { it.dir("layout") }) {
+        builtBy(generateGuiAssets)
+    }
 }

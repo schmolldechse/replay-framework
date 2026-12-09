@@ -1,0 +1,150 @@
+package dev.voldechse.replayframework.studio.gui.layout;
+
+import dev.voldechse.replayframework.studio.gui.ButtonStyle;
+import dev.voldechse.replayframework.studio.gui.Canvas;
+import dev.voldechse.replayframework.studio.gui.Navigation;
+import dev.voldechse.replayframework.studio.gui.Row;
+import dev.voldechse.replayframework.studio.gui.Theme;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.TextColor;
+
+/**
+ * Turns a canvas into one message: the first line draws the panel, which hangs behind the lines
+ * that follow. Every line is exactly one unit wider than the panel, as the client centers lines.
+ */
+public final class Renderer {
+
+    private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
+    private static final int INSET = 6;
+
+    private final Layouts layouts;
+    private final Layouts.Layout layout;
+    private final Theme theme;
+
+    public Renderer(Layouts layouts, Layouts.Layout layout, Theme theme) {
+        this.layouts = layouts;
+        this.layout = layout;
+        this.theme = theme;
+    }
+
+    /** Width of every line. */
+    public int lineWidth() {
+        return layout.panel().width() + 1;
+    }
+
+    /** @param click makes the click event that runs an action */
+    public Component render(Canvas canvas, Locale locale, Function<Consumer<Navigation>, ClickEvent<?>> click) {
+        TextComponent.Builder out = Component.text();
+        List<Layouts.Region> regions = layout.regions().stream()
+                .sorted(Comparator.comparingInt(Layouts.Region::x)).toList();
+        int width = lineWidth();
+        for (int line = 0; line < layout.lines(); line++) {
+            if (line > 0) {
+                out.appendNewline();
+            }
+            int cursor = 0;
+            String tiles = layout.panel().rowAt(line);
+            if (tiles != null) {
+                out.append(glyphs(tiles + Glyphs.space(-width)));
+            }
+            for (Layouts.Region region : regions) {
+                int own = line - region.line();
+                if (own < 0 || own >= region.lines()) {
+                    continue;
+                }
+                out.append(space(region.x() - cursor))
+                        .append(row(canvas.region(region.name()).row(own), region, locale, click));
+                cursor = region.x() + region.width();
+            }
+            out.append(space(width - cursor));
+        }
+        return out.build();
+    }
+
+    /**
+     * The label of a client's button below the panel: our image with the text on it. It is as
+     * wide as the image, so the client centers both on the button.
+     */
+    public Component buttonLabel(ButtonStyle style, Component label, Locale locale) {
+        int width = layout.buttonWidth();
+        Layouts.Image image = layouts.image(style.image(width));
+        TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET);
+        int before = (width - text.width()) / 2;
+        // An image advances one unit more than it is wide.
+        return Component.text()
+                .append(glyphs(image.rows().getFirst() + Glyphs.space(-(width + 1))))
+                .append(space(before))
+                .append(Component.text().font(DEFAULT_FONT).color(theme.text()).append(text.text()))
+                .append(space(width - before - text.width()))
+                .build();
+    }
+
+    private Component glyphs(String glyphs) {
+        return Glyphs.of(layouts.font(), glyphs);
+    }
+
+    private Component space(int width) {
+        return glyphs(Glyphs.space(width));
+    }
+
+    private Component row(Row row, Layouts.Region region, Locale locale,
+            Function<Consumer<Navigation>, ClickEvent<?>> click) {
+        if (row == null) {
+            return space(region.width());
+        }
+        TextComponent.Builder out = Component.text();
+        for (Row.Sprite sprite : row.sprites()) {
+            Layouts.Image image = layouts.image(sprite.name());
+            // The image advances one unit more than it is wide.
+            out.append(space(sprite.x()))
+                    .append(glyphs(image.rows().getFirst()))
+                    .append(space(-(sprite.x() + image.width() + 1)));
+        }
+        int before = INSET + row.indent();
+        out.append(glyphs(Glyphs.fill(before)));
+        // The segment without a width, or else the last one, takes what the others leave.
+        int flexible = row.segments().size() - 1;
+        int fixed = 0;
+        for (int i = 0; i < row.segments().size(); i++) {
+            if (row.segments().get(i).width() == 0) {
+                flexible = i;
+            }
+        }
+        for (int i = 0; i < row.segments().size(); i++) {
+            fixed += i == flexible ? 0 : row.segments().get(i).width();
+        }
+        for (int i = 0; i < row.segments().size(); i++) {
+            Row.Segment segment = row.segments().get(i);
+            int width = i == flexible ? region.width() - before - fixed : segment.width();
+            out.append(segment(segment, width, locale, click));
+        }
+        return out.build();
+    }
+
+    private Component segment(Row.Segment segment, int width, Locale locale,
+            Function<Consumer<Navigation>, ClickEvent<?>> click) {
+        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width);
+        TextColor color = segment.action() == null ? theme.text() : theme.clickable();
+        int before = segment.center() ? (width - text.width()) / 2 : 0;
+        TextComponent.Builder out = Component.text()
+                .append(glyphs(Glyphs.fill(before)))
+                .append(Component.text().font(DEFAULT_FONT).color(color).append(text.text()))
+                .append(glyphs(Glyphs.fill(width - before - text.width())));
+        if (segment.action() != null) {
+            out.clickEvent(click.apply(segment.action()));
+            if (segment.tooltip() != null) {
+                out.hoverEvent(HoverEvent.showText(segment.tooltip()));
+            }
+        }
+        return out.build();
+    }
+}

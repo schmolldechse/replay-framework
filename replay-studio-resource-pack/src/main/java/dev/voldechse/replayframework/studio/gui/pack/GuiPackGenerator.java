@@ -1,0 +1,214 @@
+package dev.voldechse.replayframework.studio.gui.pack;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import javax.imageio.ImageIO;
+
+/**
+ * Turns the images of a GUI into the font that draws them and the manifest the plugin reads.
+ *
+ * <p>The source folder holds {@code layout.properties} and the images it names:
+ * <ul>
+ *   <li>{@code namespace}, and {@code layouts}: the names of the layouts;</li>
+ *   <li>per layout {@code <name>.panel} (an image file), {@code <name>.regions}
+ *       ({@code name:x:width:line:lines}, comma separated; a line is 9 units),
+ *       {@code <name>.buttonWidth} and {@code <name>.columns} of the buttons below the panel;</li>
+ *   <li>{@code sprites}: images that rows draw, comma separated, without {@code .png};</li>
+ *   <li>{@code buttons}: images of the labels of the client's buttons, each 16 high.</li>
+ * </ul>
+ * Images larger than one glyph can be are cut into tiles, which the manifest lists so that
+ * the plugin draws them back to back. The output holds the assets for the resource pack under
+ * {@code pack/} and the manifest under {@code layout/}.
+ */
+public final class GuiPackGenerator {
+
+    private static final int GLYPH_LIMIT = 256;
+    private static final int LINE = 9;
+    /** The tallest tile that is whole lines. */
+    private static final int TALL_TILE = GLYPH_LIMIT / LINE * LINE;
+    private static final int BUTTON_HEIGHT = 16;
+    private static final int TEXT_ASCENT = 7;
+    private static final int BUTTON_ASCENT = 11;
+    private static final int FIRST_IMAGE = 0xE200;
+
+    private GuiPackGenerator() {
+    }
+
+    public static void main(String[] arguments) throws IOException {
+        if (arguments.length != 2) {
+            throw new IllegalArgumentException("Usage: <source folder> <output folder>");
+        }
+        generate(Path.of(arguments[0]), Path.of(arguments[1]));
+    }
+
+    /** Generates the font and the manifest. */
+    public static void generate(Path source, Path output) throws IOException {
+        Properties layout = new Properties();
+        try (InputStream input = Files.newInputStream(source.resolve("layout.properties"))) {
+            layout.load(input);
+        }
+        String namespace = layout.getProperty("namespace");
+        require(namespace != null && namespace.matches("[a-z0-9_.-]+"), "layout.properties needs a namespace");
+
+        // image name -> ascent; the order is the order of the code points
+        Map<String, Integer> images = new LinkedHashMap<>();
+        List<String> layouts = list(layout.getProperty("layouts"));
+        require(!layouts.isEmpty(), "layout.properties needs layouts");
+        for (String name : layouts) {
+            String panel = layout.getProperty(name + ".panel");
+            require(panel != null, "layout " + name + " needs a panel");
+            images.put(strip(panel), TEXT_ASCENT);
+        }
+        list(layout.getProperty("sprites")).forEach(name -> images.put(name, TEXT_ASCENT));
+        list(layout.getProperty("buttons")).forEach(name -> images.put(name, BUTTON_ASCENT));
+
+        Path assets = output.resolve("pack/assets/" + namespace);
+        Path textures = Files.createDirectories(assets.resolve("textures/font"));
+        List<String> providers = new ArrayList<>();
+        StringBuilder manifest = new StringBuilder();
+        manifest.append("font=").append(namespace).append(":gui\n");
+        int code = FIRST_IMAGE;
+        for (Map.Entry<String, Integer> entry : images.entrySet()) {
+            String name = entry.getKey();
+            BufferedImage image = read(source.resolve(name + ".png"));
+            boolean button = entry.getValue() == BUTTON_ASCENT;
+            require(!button || image.getHeight() == BUTTON_HEIGHT, name + " must be " + BUTTON_HEIGHT + " high");
+            int columns = (image.getWidth() + GLYPH_LIMIT - 1) / GLYPH_LIMIT;
+            int rows = image.getHeight() <= GLYPH_LIMIT ? 1 : (image.getHeight() + TALL_TILE - 1) / TALL_TILE;
+            int tileWidth = (image.getWidth() + columns - 1) / columns;
+            int tileHeight = rows == 1 ? image.getHeight() : roundUp((image.getHeight() + rows - 1) / rows, LINE);
+            require(tileHeight <= GLYPH_LIMIT, name + " is too tall");
+            List<String> rowGlyphs = new ArrayList<>();
+            for (int row = 0; row < rows; row++) {
+                StringBuilder glyphs = new StringBuilder();
+                for (int column = 0; column < columns; column++) {
+                    int x = column * tileWidth;
+                    int y = row * tileHeight;
+                    int width = Math.min(tileWidth, image.getWidth() - x);
+                    int height = Math.min(tileHeight, image.getHeight() - y);
+                    BufferedImage tile = image.getSubimage(x, y, width, height);
+                    requireRightEdge(tile, name);
+                    String file = name + (columns * rows == 1 ? "" : "_" + row + "_" + column) + ".png";
+                    BufferedImage copy = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                    copy.getGraphics().drawImage(tile, 0, 0, null);
+                    ImageIO.write(copy, "png", textures.resolve(file).toFile());
+                    providers.add(bitmap(namespace, file, entry.getValue(), height, escape(code)));
+                    // Tiles advance one unit more than they are wide; the step back closes the seam.
+                    glyphs.append(column > 0 ? escape(0xE120) : "").append(escape(code));
+                    code++;
+                }
+                rowGlyphs.add(glyphs.toString());
+            }
+            manifest.append("image.").append(name).append('=').append(image.getWidth()).append(':')
+                    .append(image.getHeight()).append(':').append(tileHeight).append(':')
+                    .append(String.join("|", rowGlyphs)).append('\n');
+        }
+        for (String name : layouts) {
+            manifest.append("layout.").append(name).append(".panel=").append(strip(layout.getProperty(name + ".panel")))
+                    .append('\n');
+            manifest.append("layout.").append(name).append(".regions=").append(require(layout, name + ".regions"))
+                    .append('\n');
+            manifest.append("layout.").append(name).append(".buttonWidth=")
+                    .append(require(layout, name + ".buttonWidth")).append('\n');
+            manifest.append("layout.").append(name).append(".columns=")
+                    .append(layout.getProperty(name + ".columns", "1")).append('\n');
+        }
+        providers.addAll(fillers(namespace, textures));
+        List<String> advances = new ArrayList<>();
+        for (int bit = 0; bit < 10; bit++) {
+            advances.add('"' + escape(0xE100 + bit) + "\": " + (1 << bit));
+            advances.add('"' + escape(0xE120 + bit) + "\": " + -(1 << bit));
+        }
+        providers.add("{\"type\": \"space\", \"advances\": {" + String.join(", ", advances) + "}}");
+        Files.writeString(Files.createDirectories(assets.resolve("font")).resolve("gui.json"),
+                "{\"providers\": [\n  " + String.join(",\n  ", providers) + "\n]}\n", StandardCharsets.UTF_8);
+        Files.writeString(Files.createDirectories(output.resolve("layout")).resolve("gui-layout.properties"),
+                manifest, StandardCharsets.US_ASCII);
+    }
+
+    /** Invisible glyphs of 1, 2, 4 ... 128 units, which the client lets players click, unlike spaces. */
+    private static List<String> fillers(String namespace, Path textures) throws IOException {
+        List<String> providers = new ArrayList<>();
+        for (int bit = 0; bit < 8; bit++) {
+            BufferedImage filler = new BufferedImage(1 << bit, BUTTON_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            for (int x = 0; x < filler.getWidth(); x++) {
+                for (int y = 0; y < BUTTON_HEIGHT; y++) {
+                    // Alpha 1: invisible to the eye.
+                    filler.setRGB(x, y, 0x01000000);
+                }
+            }
+            ImageIO.write(filler, "png", textures.resolve("fill" + bit + ".png").toFile());
+            providers.add(bitmap(namespace, "fill" + bit + ".png", BUTTON_ASCENT, BUTTON_HEIGHT, escape(0xE010 + bit)));
+        }
+        return providers;
+    }
+
+    /** The client takes a glyph's width from its last column that is not fully transparent. */
+    private static void requireRightEdge(BufferedImage image, String name) {
+        int column = image.getWidth() - 1;
+        for (int y = 0; y < image.getHeight(); y++) {
+            if (image.getRGB(column, y) >>> 24 != 0) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException(name + " must not be fully transparent in the last column of a tile");
+    }
+
+    private static BufferedImage read(Path file) throws IOException {
+        require(Files.isRegularFile(file), "Missing image: " + file);
+        BufferedImage image = ImageIO.read(file.toFile());
+        require(image != null, "Not an image: " + file);
+        return image;
+    }
+
+    private static String bitmap(String namespace, String file, int ascent, int height, String character) {
+        return "{\"type\": \"bitmap\", \"file\": \"" + namespace + ":font/" + file + "\", \"ascent\": " + ascent
+                + ", \"height\": " + height + ", \"chars\": [\"" + character + "\"]}";
+    }
+
+    /** The character as the six ASCII characters that JSON and properties files both read. */
+    private static String escape(int character) {
+        return String.format("\\u%04X", character);
+    }
+
+    private static List<String> list(String value) {
+        List<String> out = new ArrayList<>();
+        if (value != null) {
+            for (String entry : value.split(",")) {
+                if (!entry.isBlank()) {
+                    out.add(entry.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String strip(String file) {
+        return file.endsWith(".png") ? file.substring(0, file.length() - 4) : file;
+    }
+
+    private static int roundUp(int value, int step) {
+        return (value + step - 1) / step * step;
+    }
+
+    private static String require(Properties values, String name) {
+        String value = values.getProperty(name);
+        require(value != null, "layout.properties needs " + name);
+        return value;
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+}
