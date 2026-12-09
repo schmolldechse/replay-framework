@@ -71,12 +71,16 @@ specification that splits it into phases, and a long-lived integration
 branch. `master` only receives the finished feature, never a half of it.
 
 ```
-epic/<issue>-<description>          epic/17-diagnostics
+epic/<name>                         epic/v1
 ```
+
+An epic that closes several issues is named after what it delivers, such as
+a release. An epic of one issue may carry its number, as in
+`epic/17-diagnostics`.
 
 ```
 master ─────────────────────────────────────────────●── merge commit
-  └─ epic/17-diagnostics ──●──────●──────●───────────┘
+  └─ epic/v1 ───────────────●──────●──────●───────────┘
        ├─ docs/17-diagnostics-spec ┘      │  (squash)
        ├─ feat/17-format-versioning ──────┘  (squash)
        └─ …one branch per phase
