@@ -312,8 +312,8 @@
   "typefaces": [
     {
       "name": "brand",
-      "file": "../art/fonts/Inter-Bold.ttf",
-      "license": "../art/fonts/Inter-LICENSE.txt",
+      "file": "../art/fonts/Outfit-Bold.ttf",
+      "license": "../art/fonts/Outfit-LICENSE.txt",
       "size": 11,
       "oversample": 8,
       "shift": [

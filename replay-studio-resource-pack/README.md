@@ -83,6 +83,10 @@ component that places those glyphs with spaces.
   and it stays translatable.
 - The server must know how wide the text is, to place what follows. The generator measures every
   glyph and writes the widths into the manifest.
+- The client takes a static font. Take the weight you need from a variable font and cut it to the
+  characters in use, which also keeps the pack small (`pip install fonttools`):
+  `python -m fontTools.varLib.instancer Font.ttf wght=700 -o bold.ttf`, then
+  `python -m fontTools.subset bold.ttf --unicodes="U+0020-007E,U+00A0-00FF" --layout-features="" --no-hinting --output-file=Font-Bold.ttf`.
 - Ship the font's license with the pack, and use only fonts whose license allows that (for
   example the SIL Open Font License). System fonts such as Segoe UI or SF Pro may not be shipped.
 
