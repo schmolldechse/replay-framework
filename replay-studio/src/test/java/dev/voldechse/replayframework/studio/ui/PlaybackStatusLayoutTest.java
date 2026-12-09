@@ -44,6 +44,9 @@ class PlaybackStatusLayoutTest {
         for (String name : List.of("pause", "play", "ended", "buffer", "failed")) {
             wanted.add(new String[] {"ovi_" + name, "10"});
         }
+        for (int frame = 0; frame < PlaybackStatusLayout.SPINNER_FRAMES; frame++) {
+            wanted.add(new String[] {"ovs" + frame, "18"});
+        }
         for (String[] image : wanted) {
             int width = Integer.parseInt(image[1]);
             String glyph = new String(Character.toChars(code[0]));
@@ -119,5 +122,21 @@ class PlaybackStatusLayoutTest {
         PlaybackStatusLayout layout = new PlaybackStatusLayout(LAYOUTS);
         layout.component(snapshot(PlaybackStatus.PLAYING, 0), Locale.ENGLISH);
         layout.component(snapshot(PlaybackStatus.ENDED, 206), Locale.ENGLISH);
+    }
+
+    @Test
+    void theSpinnerTurnsThroughAllFramesAndWrapsAround() {
+        PlaybackStatusLayout layout = new PlaybackStatusLayout(LAYOUTS);
+        Strip strip = new Strip(LAYOUTS);
+        java.util.Set<Component> frames = new java.util.HashSet<>();
+        for (int frame = 0; frame < PlaybackStatusLayout.SPINNER_FRAMES; frame++) {
+            Component spinner = layout.spinner(frame);
+            // It moves the cursor past itself, so that the subtitle is centred on it.
+            assertEquals(19, advance(spinner, strip));
+            frames.add(spinner);
+        }
+        assertEquals(PlaybackStatusLayout.SPINNER_FRAMES, frames.size());
+        assertEquals(layout.spinner(0), layout.spinner(PlaybackStatusLayout.SPINNER_FRAMES));
+        assertEquals(layout.spinner(11), layout.spinner(-1));
     }
 }

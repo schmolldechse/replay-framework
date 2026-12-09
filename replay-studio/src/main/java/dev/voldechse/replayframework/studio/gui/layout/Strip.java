@@ -22,6 +22,11 @@ public final class Strip {
         return Glyphs.of(layouts.font(), Glyphs.space(width));
     }
 
+    /** An image of the pack that moves the cursor past it, for a text that is centred as a whole. */
+    public Component inline(String name) {
+        return Glyphs.of(layouts.font(), layouts.image(name).rows().getFirst());
+    }
+
     /** An image of the pack at x, with the cursor left where it was. */
     public Component image(String name, int x) {
         Layouts.Image image = layouts.image(name);

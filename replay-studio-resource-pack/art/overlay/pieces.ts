@@ -42,3 +42,14 @@ for (const [name, glyph, color] of states) {
   overlay(`ovi_${name}`, SIZE, `<rect width="${SIZE}" height="18" fill="#000" fill-opacity=".02"/>`
     + icon(glyph, 0, 1.5, SIZE, color));
 }
+
+// The spinner of a replay that loads: a ring of which an arc turns. Twelve frames of 30 degrees, shown
+// in turn as the subtitle, on a dark disc like the band so that it reads on any ground.
+const FRAMES = 12;
+for (let frame = 0; frame < FRAMES; frame++) {
+  overlay(`ovs${frame}`, 18,
+    `<circle cx="9" cy="9" r="9" fill="#000" fill-opacity="${BAND}"/>`
+    + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-opacity=".25" stroke-width="2"/>`
+    + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-width="2" stroke-linecap="round" `
+    + `stroke-dasharray="14 20.6" transform="rotate(${frame * 360 / FRAMES} 9 9)"/>`);
+}

@@ -679,6 +679,78 @@
       "kind": "overlay",
       "width": 10,
       "height": 18
+    },
+    {
+      "name": "ovs0",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs1",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs2",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs3",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs4",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs5",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs6",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs7",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs8",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs9",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs10",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
+    },
+    {
+      "name": "ovs11",
+      "kind": "overlay",
+      "width": 18,
+      "height": 18
     }
   ],
   "layouts": [

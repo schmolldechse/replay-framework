@@ -57,6 +57,14 @@ final class PlaybackStatusLayout {
                 .build();
     }
 
+    /** Frames of the spinner. */
+    static final int SPINNER_FRAMES = 12;
+
+    /** One frame of the spinner that shows while the replay loads. */
+    Component spinner(int frame) {
+        return strip.inline("ovs" + Math.floorMod(frame, SPINNER_FRAMES));
+    }
+
     private static String icon(PlaybackStatus status) {
         return switch (status) {
             case PLAYING -> "ovi_pause";
