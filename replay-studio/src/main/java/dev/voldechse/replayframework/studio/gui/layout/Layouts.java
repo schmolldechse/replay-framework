@@ -75,6 +75,9 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
     /** Units of a line. */
     public static final int LINE = 9;
 
+    /** The pack holds rules of 1, 2, 4 ... 2^(RULE_BITS - 1) units, named rule0, rule1 ... */
+    public static final int RULE_BITS = 9;
+
     public Layouts {
         layouts = Map.copyOf(layouts);
         images = Map.copyOf(images);

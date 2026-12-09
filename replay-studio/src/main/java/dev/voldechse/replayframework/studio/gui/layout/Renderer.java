@@ -114,30 +114,58 @@ public final class Renderer {
         }
         int before = INSET + row.indent();
         out.append(glyphs(Glyphs.fill(before)));
-        // The segment without a width, or else the last one, takes what the others leave.
-        int flexible = row.segments().size() - 1;
-        int fixed = 0;
-        for (int i = 0; i < row.segments().size(); i++) {
-            if (row.segments().get(i).width() == 0) {
+        // A natural segment is as wide as its text; the segment without a width, or else the last
+        // one, takes what the others leave.
+        int[] widths = new int[row.segments().size()];
+        int flexible = widths.length - 1;
+        for (int i = 0; i < widths.length; i++) {
+            Row.Segment segment = row.segments().get(i);
+            widths[i] = segment.width() == Row.NATURAL
+                    ? TextMetrics.fit(segment.text(), locale, region.width(), layouts.typefaces()).width()
+                    : segment.width();
+            if (segment.width() == 0) {
                 flexible = i;
             }
         }
-        for (int i = 0; i < row.segments().size(); i++) {
-            fixed += i == flexible ? 0 : row.segments().get(i).width();
+        int fixed = 0;
+        for (int i = 0; i < widths.length; i++) {
+            fixed += i == flexible ? 0 : widths[i];
         }
-        for (int i = 0; i < row.segments().size(); i++) {
-            Row.Segment segment = row.segments().get(i);
-            int width = i == flexible ? region.width() - before - fixed : segment.width();
-            out.append(segment(segment, width, locale, click));
+        for (int i = 0; i < widths.length; i++) {
+            int width = i == flexible ? region.width() - before - fixed : widths[i];
+            out.append(segment(row.segments().get(i), width, locale, click));
         }
         return out.build();
     }
 
+    /** Room left empty on both sides of a rule. */
+    private static final int RULE_GAP = 4;
+
+    /** A line of the given width, put together from the rules of 2^k units that the pack holds. */
+    private Component rule(int width) {
+        TextComponent.Builder out = Component.text().append(space(RULE_GAP));
+        int length = width - 2 * RULE_GAP;
+        for (int bit = Layouts.RULE_BITS - 1; bit >= 0; bit--) {
+            if ((length >> bit & 1) != 0) {
+                // An image advances one unit more than it is wide.
+                out.append(glyphs(layouts.image("rule" + bit).rows().getFirst())).append(space(-1));
+            }
+        }
+        return out.append(space(RULE_GAP)).build();
+    }
+
     private Component segment(Row.Segment segment, int width, Locale locale,
             Function<Consumer<Navigation>, ClickEvent<?>> click) {
+        if (segment.line()) {
+            return rule(width);
+        }
         TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width, layouts.typefaces());
         TextColor color = segment.action() == null ? theme.text() : theme.clickable();
-        int before = segment.center() ? (width - text.width()) / 2 : 0;
+        int before = switch (segment.align()) {
+            case START -> 0;
+            case CENTER -> (width - text.width()) / 2;
+            case END -> width - text.width();
+        };
         TextComponent.Builder out = Component.text()
                 .append(glyphs(Glyphs.fill(before)))
                 .append(Component.text().font(DEFAULT_FONT).color(color).append(text.text()))

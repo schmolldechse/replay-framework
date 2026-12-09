@@ -24,36 +24,60 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
     public record Sprite(String name, int x) {
     }
 
+    /** Where a text sits in the width of its segment. */
+    public enum Align {
+        START, CENTER, END
+    }
+
+    /** The width of a segment that is as wide as its text. */
+    public static final int NATURAL = -1;
+
     /**
      * A part of a row.
      *
      * @param text what it shows
-     * @param width its width, or 0 to take what the others leave
+     * @param width its width in units, 0 to take what the others leave, or {@link #NATURAL}
      * @param tooltip shown while pointing at it, or null
      * @param action what a click does, or null
-     * @param center whether the text sits in the middle of the width
+     * @param align where the text sits in the width
+     * @param line whether it is a line across its width instead of a text
      */
     public record Segment(Component text, int width, Component tooltip, Consumer<Navigation> action,
-            boolean center) {
+            Align align, boolean line) {
 
         public static Segment of(ComponentLike text) {
-            return new Segment(text.asComponent(), 0, null, null, false);
+            return new Segment(text.asComponent(), 0, null, null, Align.START, false);
+        }
+
+        /** A thin line across the width it is given, with a little room on both sides. */
+        public static Segment rule() {
+            return new Segment(Component.empty(), 0, null, null, Align.START, true);
         }
 
         public Segment width(int units) {
-            return new Segment(text, units, tooltip, action, center);
+            return new Segment(text, units, tooltip, action, align, line);
+        }
+
+        /** As wide as its text. */
+        public Segment natural() {
+            return width(NATURAL);
         }
 
         public Segment tooltip(ComponentLike value) {
-            return new Segment(text, width, value == null ? null : value.asComponent(), action, center);
+            return new Segment(text, width, value == null ? null : value.asComponent(), action, align, line);
         }
 
         public Segment onClick(Consumer<Navigation> value) {
-            return new Segment(text, width, tooltip, value, center);
+            return new Segment(text, width, tooltip, value, align, line);
         }
 
         public Segment centered() {
-            return new Segment(text, width, tooltip, action, true);
+            return new Segment(text, width, tooltip, action, Align.CENTER, line);
+        }
+
+        /** Right aligned. */
+        public Segment right() {
+            return new Segment(text, width, tooltip, action, Align.END, line);
         }
     }
 
