@@ -25,6 +25,7 @@ import org.bukkit.entity.Player;
 
 import static dev.voldechse.replayframework.studio.menu.MenuText.ACCENT;
 import static dev.voldechse.replayframework.studio.menu.MenuText.BAD;
+import static dev.voldechse.replayframework.studio.menu.MenuText.BRAND;
 import static dev.voldechse.replayframework.studio.menu.MenuText.INK;
 import static dev.voldechse.replayframework.studio.menu.MenuText.MUTED;
 import static dev.voldechse.replayframework.studio.menu.MenuText.key;
@@ -211,6 +212,9 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
     @Override
     public void render(State state, Canvas canvas, Navigation.Actions<State> actions) {
         Consumer<Navigation> refresh = actions.change(State::refreshed);
+        canvas.region("brand").add(
+                Block.blank(),
+                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.list-area.subtitle").color(INK).font(BRAND)))));
         canvas.region("head").add(
                 () -> List.of(Row.of(
                         Row.Segment.of(key("replay-studio.gui.list-heading.title").color(INK)),

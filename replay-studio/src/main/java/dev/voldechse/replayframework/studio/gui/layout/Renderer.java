@@ -80,7 +80,7 @@ public final class Renderer {
     public Component buttonLabel(ButtonStyle style, Component label, Locale locale) {
         int width = layout.buttonWidth();
         Layouts.Image image = layouts.image(style.image(width));
-        TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET);
+        TextMetrics.Fitted text = TextMetrics.fit(label, locale, width - 2 * INSET, layouts.typefaces());
         int before = (width - text.width()) / 2;
         // An image advances one unit more than it is wide.
         return Component.text()
@@ -135,7 +135,7 @@ public final class Renderer {
 
     private Component segment(Row.Segment segment, int width, Locale locale,
             Function<Consumer<Navigation>, ClickEvent<?>> click) {
-        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width);
+        TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width, layouts.typefaces());
         TextColor color = segment.action() == null ? theme.text() : theme.clickable();
         int before = segment.center() ? (width - text.width()) / 2 : 0;
         TextComponent.Builder out = Component.text()

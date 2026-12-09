@@ -18,8 +18,10 @@ import net.kyori.adventure.key.Key;
  * @param font the font of all images and of the spacing glyphs
  * @param layouts the layouts by name
  * @param images the images by name
+ * @param typefaces the TrueType fonts by the font they are set as
  */
-public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> images) {
+public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> images,
+        Map<Key, Typeface> typefaces) {
 
     /**
      * A background with the areas that hold rows, and the buttons below it.
@@ -76,6 +78,7 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
     public Layouts {
         layouts = Map.copyOf(layouts);
         images = Map.copyOf(images);
+        typefaces = Map.copyOf(typefaces);
     }
 
     public Layout layout(String name) {
@@ -128,7 +131,20 @@ public record Layouts(Key font, Map<String, Layout> layouts, Map<String, Image> 
                         Integer.parseInt(require(values, prefix + "columns"))));
             }
         }
-        return new Layouts(Key.key(require(values, "font")), layouts, images);
+        Map<Key, Typeface> typefaces = new HashMap<>();
+        for (String key : values.stringPropertyNames()) {
+            if (key.startsWith("typeface.")) {
+                String[] part = values.getProperty(key).split(":", 3);
+                Key font = Key.key(part[0], part[1]);
+                Map<Integer, Double> advances = new HashMap<>();
+                for (String entry : part[2].split(",")) {
+                    String[] pair = entry.split("=");
+                    advances.put(Integer.parseInt(pair[0], 16), Double.parseDouble(pair[1]));
+                }
+                typefaces.put(font, new Typeface(font, advances));
+            }
+        }
+        return new Layouts(Key.key(require(values, "font")), layouts, images, typefaces);
     }
 
     private static String require(Properties values, String name) {

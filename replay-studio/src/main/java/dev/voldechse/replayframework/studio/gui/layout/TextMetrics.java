@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.studio.gui.layout;
 
 import java.util.Locale;
+import java.util.Map;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.TranslatableComponent;
@@ -38,53 +40,73 @@ public final class TextMetrics {
     record Fitted(Component text, int width) {
     }
 
-    static Fitted fit(Component text, Locale locale, int limit) {
-        Component rendered = known(GlobalTranslator.render(text, locale));
-        int width = width(rendered, false);
+    private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
+
+    /** The width of a character in a font: the pack's fractional widths, else the default font's. */
+    private static double advance(int character, boolean bold, Typeface typeface) {
+        if (typeface == null) {
+            return advance(character, bold);
+        }
+        Double advance = typeface.advance(character);
+        return advance == null ? typeface.advance('?') : advance;
+    }
+
+    static Fitted fit(Component text, Locale locale, int limit, Map<Key, Typeface> typefaces) {
+        Component rendered = known(GlobalTranslator.render(text, locale), null, typefaces);
+        int width = (int) Math.round(width(rendered, false, null, typefaces));
         if (width <= limit) {
             return new Fitted(rendered, width);
         }
         // Cutting keeps the outer style only.
         Style style = rendered.style();
         boolean bold = style.decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE;
+        Typeface typeface = style.font() == null ? null : typefaces.get(style.font());
         StringBuilder plain = new StringBuilder();
         collect(rendered, plain);
-        int used = 3 * advance('.', bold);
+        double used = 3 * advance('.', bold, typeface);
         StringBuilder kept = new StringBuilder();
         for (int character : plain.codePoints().toArray()) {
-            if (used + advance(character, bold) > limit) {
+            if (used + advance(character, bold, typeface) > limit) {
                 break;
             }
-            used += advance(character, bold);
+            used += advance(character, bold, typeface);
             kept.appendCodePoint(character);
         }
-        return new Fitted(Component.text(kept.append("...").toString(), style), used);
+        return new Fitted(Component.text(kept.append("...").toString(), style), (int) Math.round(used));
     }
 
-    private static Component known(Component text) {
+    private static Component known(Component text, Key inherited, Map<Key, Typeface> typefaces) {
+        Key font = text.style().font() != null ? text.style().font() : inherited;
         Component result = text.children().isEmpty()
                 ? text
-                : text.children(text.children().stream().map(TextMetrics::known).toList());
+                : text.children(text.children().stream().map(child -> known(child, font, typefaces)).toList());
         if (!(result instanceof TextComponent literal)) {
             return result;
         }
+        Typeface typeface = font == null ? null : typefaces.get(font);
         StringBuilder content = new StringBuilder();
         literal.content().codePoints().forEach(character -> content.appendCodePoint(
-                character >= ' ' && character <= '~' || BEYOND_ASCII.indexOf(character) >= 0 ? character : '?'));
+                typeface != null
+                        ? (typeface.advance(character) != null ? character : '?')
+                        : character >= ' ' && character <= '~' || BEYOND_ASCII.indexOf(character) >= 0
+                                ? character : '?'));
         return literal.content(content.toString());
     }
 
-    private static int width(Component text, boolean inheritedBold) {
+    private static double width(Component text, boolean inheritedBold, Key inheritedFont,
+            Map<Key, Typeface> typefaces) {
         TextDecoration.State own = text.decoration(TextDecoration.BOLD);
         boolean bold = own == TextDecoration.State.NOT_SET ? inheritedBold : own == TextDecoration.State.TRUE;
+        Key font = text.style().font() != null ? text.style().font() : inheritedFont;
+        Typeface typeface = font == null ? null : typefaces.get(font);
         if (text instanceof TranslatableComponent unknown) {
             throw new IllegalArgumentException("Cannot measure a translation only the client knows: " + unknown.key());
         }
-        int width = text instanceof TextComponent literal
-                ? literal.content().codePoints().map(character -> advance(character, bold)).sum()
+        double width = text instanceof TextComponent literal
+                ? literal.content().codePoints().mapToDouble(character -> advance(character, bold, typeface)).sum()
                 : 0;
         for (Component child : text.children()) {
-            width += width(child, bold);
+            width += width(child, bold, font, typefaces);
         }
         return width;
     }

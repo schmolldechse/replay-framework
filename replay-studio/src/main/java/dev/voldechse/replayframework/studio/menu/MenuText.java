@@ -9,6 +9,8 @@ import net.kyori.adventure.text.ComponentLike;
 /** Colours, translations and formats the menus share. */
 final class MenuText {
 
+    /** The font of the identity: Inter, a TrueType font of the pack. */
+    static final net.kyori.adventure.key.Key BRAND = net.kyori.adventure.key.Key.key("replay_studio", "brand");
     static final TextColor INK = TextColor.color(0xF0EFEC);
     static final TextColor MUTED = TextColor.color(0x98968F);
     static final TextColor ACCENT = TextColor.color(0xA5A0F5);

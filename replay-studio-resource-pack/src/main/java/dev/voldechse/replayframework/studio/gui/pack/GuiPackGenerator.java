@@ -25,7 +25,10 @@ import javax.imageio.ImageIO;
  *       ({@code name:x:width:line:lines}, comma separated; a line is 9 units),
  *       {@code <name>.buttonWidth} and {@code <name>.columns} of the buttons below the panel;</li>
  *   <li>{@code sprites}: images that rows draw, comma separated, without {@code .png};</li>
- *   <li>{@code buttons}: images of the labels of the client's buttons, each 16 high.</li>
+ *   <li>{@code buttons}: images of the labels of the client's buttons, each 16 high;</li>
+ *   <li>{@code typefaces}: names of TrueType fonts, each with {@code <name>.file}, {@code .license},
+ *       {@code .size} (units of the em), {@code .oversample} and {@code .shift} ({@code x,y}; positive
+ *       y moves down). Their glyph widths go into the manifest, as the plugin must know how wide a text is.</li>
  * </ul>
  * Images larger than one glyph can be are cut into tiles, which the manifest lists so that
  * the plugin draws them back to back. The output holds the assets for the resource pack under
@@ -133,6 +136,9 @@ public final class GuiPackGenerator {
             manifest.append("layout.").append(name).append(".columns=")
                     .append(layout.getProperty(name + ".columns", "1")).append('\n');
         }
+        for (String name : list(layout.getProperty("typefaces"))) {
+            typeface(source, assets, output, namespace, layout, name, manifest);
+        }
         providers.addAll(fillers(namespace, textures));
         List<String> advances = new ArrayList<>();
         for (int bit = 0; bit < 10; bit++) {
@@ -144,6 +150,44 @@ public final class GuiPackGenerator {
                 "{\"providers\": [\n  " + String.join(",\n  ", providers) + "\n]}\n", StandardCharsets.UTF_8);
         Files.writeString(Files.createDirectories(output.resolve("layout")).resolve("gui-layout.properties"),
                 manifest, StandardCharsets.US_ASCII);
+    }
+
+    /** Copies a TrueType font into the pack and writes its font and the widths of its glyphs. */
+    private static void typeface(Path source, Path assets, Path output, String namespace, Properties layout,
+            String name, StringBuilder manifest) throws IOException {
+        Path file = source.resolve(require(layout, name + ".file"));
+        double size = Double.parseDouble(require(layout, name + ".size"));
+        double oversample = Double.parseDouble(layout.getProperty(name + ".oversample", "4"));
+        String[] shift = layout.getProperty(name + ".shift", "0,0").split(",");
+        String packFile = name + ".ttf";
+        Path fonts = Files.createDirectories(assets.resolve("font"));
+        Files.copy(file, fonts.resolve(packFile), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Path license = source.resolve(require(layout, name + ".license"));
+        Files.copy(license, Files.createDirectories(output.resolve("pack/licenses")).resolve(name + ".txt"),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Files.writeString(fonts.resolve(name + ".json"), "{\"providers\": [{\"type\": \"ttf\", \"file\": \""
+                + namespace + ':' + packFile + "\", \"size\": " + size + ", \"oversample\": " + oversample
+                + ", \"shift\": [" + shift[0].trim() + ", " + shift[1].trim() + "]}]}" + (char) 10, StandardCharsets.UTF_8);
+        // The same measure the client uses: an em of `size` units, no kerning.
+        System.setProperty("java.awt.headless", "true");
+        java.awt.Font font;
+        try {
+            font = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, file.toFile()).deriveFont((float) size);
+        } catch (java.awt.FontFormatException failure) {
+            throw new IllegalArgumentException("Not a TrueType font: " + file, failure);
+        }
+        java.awt.font.FontRenderContext context = new java.awt.font.FontRenderContext(null, true, true);
+        List<String> advances = new ArrayList<>();
+        for (int character = 0x20; character <= 0xFF; character++) {
+            if (character > 0x7E && character < 0xA0 || !font.canDisplay(character)) {
+                continue;
+            }
+            double advance = font.createGlyphVector(context, new String(Character.toChars(character)))
+                    .getGlyphMetrics(0).getAdvanceX();
+            advances.add(Integer.toHexString(character) + '=' + String.format(java.util.Locale.ROOT, "%.3f", advance));
+        }
+        manifest.append("typeface.").append(name).append('=').append(namespace).append(':').append(name)
+                .append(':').append(String.join(",", advances)).append((char) 10);
     }
 
     /** Invisible glyphs of 1, 2, 4 ... 128 units, which the client lets players click, unlike spaces. */
