@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "../../../server/server";
+import { serve } from "../../../host/server";
 import { simulateServer } from "../../../testing/simulated-server";
 import vectors from "../../../../replay-core/src/test/resources/session-vectors.json";
 import { fromBase64 } from "../bytes";

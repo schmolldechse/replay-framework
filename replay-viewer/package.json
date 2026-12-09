@@ -5,13 +5,13 @@
   "description": "Web viewer for Replay Framework diagnostics reports",
   "type": "module",
   "scripts": {
-    "dev": "bun --bun vite",
-    "build": "bun --bun vite build",
-    "preview": "bun --bun vite preview",
-    "check": "bun scripts/generate.ts --check && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "dev": "bun --bun vite dev",
+    "build": "bun --bun vite build && bun scripts/finish-page.ts",
+    "check": "bun scripts/generate.ts --check && svelte-kit sync && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "bun test",
     "demo": "bun testing/demo.ts",
-    "generate": "bun scripts/generate.ts"
+    "generate": "bun scripts/generate.ts",
+    "preview": "bun --bun vite preview"
   },
   "dependencies": {
     "layerchart": "^2.11.0",
@@ -19,13 +19,14 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
-    "@tsconfig/svelte": "^5.0.9",
     "@types/bun": "^1.3.0",
     "ajv": "^8.20.0",
     "json-schema-to-typescript": "^16.0.0",
     "svelte-check": "^4.7.8",
     "typescript": "~6.0.3",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "@sveltejs/kit": "2.70.3",
+    "@sveltejs/adapter-static": "3.0.10"
   },
   "engines": {
     "bun": ">=1.3"

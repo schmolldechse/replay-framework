@@ -1,6 +1,6 @@
 // A browser's connection to one session: handshake, requests with their
 // answers, and why it ended. What is asked is the protocol's business.
-import { CloseCode } from "../../../server/relay/wire";
+import { CloseCode } from "../../../host/relay/wire";
 import { fromBase64 } from "../bytes";
 import { problem } from "../validate";
 import { ChannelError, FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "./channel";

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "../../../server/server";
+import { serve } from "../../../host/server";
 import { sampleEditor } from "../../../testing/sample-editor";
 import { simulateServer } from "../../../testing/simulated-server";
 import type { SessionEnd } from "../session/client";

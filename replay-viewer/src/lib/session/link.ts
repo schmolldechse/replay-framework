@@ -1,7 +1,7 @@
 // Session links: <viewer>/#/<route>/<session>?k=<key>, the route naming what
 // the session is for. The fragment is never sent to a server. The relay is the
 // viewer's own server, never part of the link.
-import { JOIN_PATH } from "../../../server/relay/wire";
+import { JOIN_PATH } from "../../../host/relay/wire";
 
 export interface SessionLink {
   session: string;

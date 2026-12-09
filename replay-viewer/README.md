@@ -51,7 +51,7 @@ key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). See
 [diagnostics](../docs/diagnostics.md#packet-inspector).
 
 Without containers, `bun run build` writes a static site to `dist/` for any
-web server; add a `viewer-config.json` next to it:
+web server, also below a path; add a `viewer-config.json` next to it:
 
 ```json
 { "bytebinUrl": "https://replay-store.example.org" }
@@ -70,6 +70,15 @@ bun test          # loading, decryption, analysis and the server
 bun run build     # static site in dist/
 ```
 
+The viewer is a SvelteKit app with the hash router, built by `adapter-static`
+into one page: the address after `#` decides what it shows, and a key in it
+never reaches a server. The build ends with `scripts/finish-page.ts`, which
+names the files of that page relative to it and moves its start script into a
+file, because the server of the container allows no inline scripts.
+
+On Windows, SvelteKit's route analysis stops Bun, so build in the container
+(`docker compose build`) or in WSL.
+
 To work on the pages of a session without a Minecraft server, run
 `bun run demo` beside `bun run dev`: it starts a relay on port 8787 with a
 simulated inspector and editor and prints their links. The development server
@@ -85,6 +94,8 @@ week, so a compromised release has time to be noticed and pulled.
 
 | Path | Content |
 |---|---|
+| `src/routes/`, `src/app.html` | the one page of the app and its frame; `App.svelte` reads the hash itself |
+| `svelte.config.js`, `scripts/finish-page.ts` | the hash router and the static adapter; the step after the build |
 | `src/lib/generated/` | types and checks generated from the server's schemas; do not edit |
 | `src/lib/model.ts` | the document types the views use |
 | `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
@@ -95,8 +106,8 @@ week, so a compromised release has time to be noticed and pulled.
 | `src/lib/edit/` | the editor's protocol, its form and the flow of saving and confirming |
 | `src/components/edit/` | the fields, the open change and the history of the editor |
 | `testing/` | the simulated server with a made-up inspector and editor, for the tests and `bun run demo` |
-| `server/` | the web server of the container |
-| `server/relay/` | the relay: sessions and forwarding, and their binding to Bun |
+| `host/` | the web server of the container |
+| `host/relay/` | the relay: sessions and forwarding, and their binding to Bun |
 | `src/lib/analysis.ts` | totals per track kind, the stacked timeline, bursts, segment outliers, packet histograms |
 | `src/lib/format.ts` | durations, sizes, counts and points in time |
 | `src/components/` | logo, card, stat tile, sortable table, legend, status, drop zone |

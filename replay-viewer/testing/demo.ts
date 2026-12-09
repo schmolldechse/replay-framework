@@ -6,7 +6,7 @@
 // in game. DEMO_CONFIRM sets the seconds; with 0 type `confirm`, `discard` or
 // `conflict` (someone else writes first) instead.
 import { join } from "node:path";
-import { serve } from "../server/server";
+import { serve } from "../host/server";
 import { EDITOR } from "../src/lib/edit/client";
 import type { EditorRequest } from "../src/lib/generated/editor";
 import { INSPECTOR } from "../src/lib/inspect/client";
