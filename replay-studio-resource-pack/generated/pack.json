@@ -295,6 +295,24 @@
       "kind": "button",
       "width": 326,
       "height": 16
+    },
+    {
+      "name": "btn_plain_106",
+      "kind": "button",
+      "width": 106,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_106",
+      "kind": "button",
+      "width": 106,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_106",
+      "kind": "button",
+      "width": 106,
+      "height": 16
     }
   ],
   "layouts": [

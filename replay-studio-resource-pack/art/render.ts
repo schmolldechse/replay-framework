@@ -16,6 +16,16 @@ const out = fileURLToPath(new URL("../generated/", import.meta.url));
 const art = fileURLToPath(new URL("./", import.meta.url));
 mkdirSync(out, { recursive: true });
 
+// the plugin looks a button label up by its style and the width its layout gives the buttons
+const known = new Set(images.map(image => image.name));
+for (const layout of layouts) {
+  for (const style of ["plain", "primary", "danger"]) {
+    if (!known.has(`btn_${style}_${layout.buttonWidth}`)) {
+      throw new Error(`Layout ${layout.name} has buttons ${layout.buttonWidth} wide: add that width to dialog/buttons.ts`);
+    }
+  }
+}
+
 for (const image of images) {
   const png = new Resvg(image.svg, {
     fitTo: { mode: "width", value: image.width * SCALE },
