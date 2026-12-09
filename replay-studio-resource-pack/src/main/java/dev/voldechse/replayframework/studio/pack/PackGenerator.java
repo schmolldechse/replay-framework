@@ -71,7 +71,11 @@ public final class PackGenerator {
                 && pixels.getHeight() == image.height() * manifest.scale(),
                 image.name() + ".png does not have the size pack.json declares; run bun run render");
         ImageTiler.Tiled tiled = ImageTiler.cut(image.name(), pixels, manifest.scale());
-        int ascent = image.kind() == PackManifest.Kind.BUTTON ? Glyphs.BUTTON_ASCENT : Glyphs.TEXT_ASCENT;
+        int ascent = switch (image.kind()) {
+            case BUTTON -> Glyphs.BUTTON_ASCENT;
+            case OVERLAY -> Glyphs.OVERLAY_ASCENT;
+            default -> Glyphs.TEXT_ASCENT;
+        };
         boolean single = tiled.count() == 1;
         List<String> rows = new ArrayList<>();
         for (List<ImageTiler.Tile> row : tiled.rows()) {

@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
+import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
     private final JavaPlugin plugin;
     private final ViewerLifecycle environment;
     private final PlaybackHotbar hotbar;
+    private final PlaybackStatusLayout layout;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Map<UUID, PlaybackSessionId> activeSessions = new ConcurrentHashMap<>();
     private final Map<UUID, PlaybackSessionId> readySessions = new ConcurrentHashMap<>();
@@ -38,10 +40,12 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             JavaPlugin plugin,
             ReplayEventPublisher events,
             ViewerLifecycle environment,
-            PlaybackHotbar hotbar) {
+            PlaybackHotbar hotbar,
+            Layouts layouts) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.hotbar = Objects.requireNonNull(hotbar, "hotbar");
+        this.layout = new PlaybackStatusLayout(layouts);
         this.subscription = Objects.requireNonNull(events, "events").subscribe(this::handleEvent);
     }
 
@@ -262,13 +266,13 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
 
     private void render(Player player, PlaybackSnapshot snapshot, Optional<Title> title) {
         try {
-            player.sendActionBar(PlaybackStatusLayout.component(snapshot));
+            player.sendActionBar(layout.component(snapshot, player.locale()));
             hotbar.refresh(player.getUniqueId(), snapshot);
             title.ifPresent(player::showTitle);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Playback status render failed: "
                     + failure.getClass().getSimpleName());
-            player.sendActionBar(PlaybackStatusLayout.component(snapshot));
+            player.sendActionBar(layout.component(snapshot, player.locale()));
         }
     }
 

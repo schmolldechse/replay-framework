@@ -16,6 +16,10 @@ final class Glyphs {
     static final int TEXT_ASCENT = 7;
     /** Ascent that centres a 16 unit image on a dialog button. */
     static final int BUTTON_ASCENT = 11;
+    /** Height of every piece of the playback overlay: a line of text with room above and below. */
+    static final int OVERLAY_HEIGHT = 18;
+    /** Ascent that puts the text of the action bar 3 units below the top of an overlay piece. */
+    static final int OVERLAY_ASCENT = 10;
 
     /** Invisible but clickable glyphs of 2^bit units, bits 0 to 7. */
     static final int FILL = 0xE010;

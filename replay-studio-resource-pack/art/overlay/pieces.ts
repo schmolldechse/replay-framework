@@ -1,0 +1,44 @@
+// The pieces of the playback overlay: a dark band, the icons of the states, and a track with its
+// fill. The plugin puts them together under the text of the action bar. All are 18 units high, the
+// height of the band: the text sits in the upper half, the track below it.
+import { icon } from "../kit/icons.ts";
+import { palette as c } from "../kit/palette.ts";
+import { overlay } from "../kit/pack.ts";
+
+/** Pieces of 1, 2, 4 ... 2^(BITS - 1) units build any width up to 2^BITS - 1. Matches Layouts.BAR_BITS. */
+const BITS = 9;
+/** How dark the band is. 62 % keeps white text above 4.5 : 1 on snow, the brightest ground. */
+const BAND = ".62";
+const RADIUS = 4;
+const TRACK = { top: 13, height: 3 };
+
+// the band: two ends and fills of 2^k units between them, named like the bars of the dialogs
+overlay("ovbl", RADIUS, `<path d="M${RADIUS} 0V18A${RADIUS} ${RADIUS} 0 0 1 0 14V4A${RADIUS} ${RADIUS} 0 0 1 ${RADIUS} 0Z" `
+  + `fill="#000" fill-opacity="${BAND}"/>`);
+overlay("ovbr", RADIUS, `<path d="M0 0A${RADIUS} ${RADIUS} 0 0 1 ${RADIUS} 4V14A${RADIUS} ${RADIUS} 0 0 1 0 18Z" `
+  + `fill="#000" fill-opacity="${BAND}"/>`);
+for (let bit = 0; bit < BITS; bit++) {
+  overlay(`ovbm${bit}`, 1 << bit, `<rect width="${1 << bit}" height="18" fill="#000" fill-opacity="${BAND}"/>`);
+}
+
+// the track and the part of it that has been played
+for (let bit = 0; bit < BITS; bit++) {
+  const w = 1 << bit;
+  overlay(`ovtm${bit}`, w, `<rect y="${TRACK.top}" width="${w}" height="${TRACK.height}" fill="#3b3b42"/>`);
+  overlay(`ovfm${bit}`, w, `<rect y="${TRACK.top}" width="${w}" height="${TRACK.height}" fill="${c.accent}"/>`);
+}
+
+// The icons are 10 units, centred on the text. A faint square keeps the last pixel column from
+// being fully transparent, which the client's font rendering does not allow.
+const SIZE = 10;
+const states: [string, string, string][] = [
+  ["pause", "pause", c.accent],
+  ["play", "play", c.accent],
+  ["ended", "status", c.accent],
+  ["buffer", "warn", c.warn],
+  ["failed", "failed", c.badText],
+];
+for (const [name, glyph, color] of states) {
+  overlay(`ovi_${name}`, SIZE, `<rect width="${SIZE}" height="18" fill="#000" fill-opacity=".02"/>`
+    + icon(glyph, 0, 1.5, SIZE, color));
+}

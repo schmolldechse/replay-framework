@@ -11,6 +11,8 @@ import "./dialog/panels.ts";
 import "./dialog/sprites.ts";
 import "./dialog/buttons.ts";
 import "./dialog/typefaces.ts";
+import "./overlay/pieces.ts";
+import { renderItems } from "./items/items.ts";
 
 const out = fileURLToPath(new URL("../generated/", import.meta.url));
 const art = fileURLToPath(new URL("./", import.meta.url));
@@ -55,4 +57,4 @@ const manifest = {
   })),
 };
 writeFileSync(out + "pack.json", JSON.stringify(manifest, null, 2) + "\n");
-console.log(`${images.length} images, ${layouts.length} layouts, ${typefaces.length} typefaces`);
+console.log(`${images.length} images, ${layouts.length} layouts, ${typefaces.length} typefaces, ${renderItems()} item textures`);

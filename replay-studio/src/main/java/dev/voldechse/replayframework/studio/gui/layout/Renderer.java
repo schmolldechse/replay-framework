@@ -29,11 +29,13 @@ public final class Renderer {
     private final Layouts layouts;
     private final Layouts.Layout layout;
     private final Theme theme;
+    private final Strip strip;
 
     public Renderer(Layouts layouts, Layouts.Layout layout, Theme theme) {
         this.layouts = layouts;
         this.layout = layout;
         this.theme = theme;
+        this.strip = new Strip(layouts);
     }
 
     /** Width of every line. */
@@ -190,18 +192,7 @@ public final class Renderer {
 
     /** A bar of the given width: the pack's two ends with fills of 2^k units between them. */
     private Component bar(String name, int width) {
-        Layouts.Image left = layouts.image(name + "l");
-        Layouts.Image right = layouts.image(name + "r");
-        // An image advances one unit more than it is wide.
-        TextComponent.Builder out = Component.text()
-                .append(glyphs(left.rows().getFirst())).append(space(-1));
-        int length = width - left.width() - right.width();
-        for (int bit = Layouts.BAR_BITS - 1; bit >= 0; bit--) {
-            if ((length >> bit & 1) != 0) {
-                out.append(glyphs(layouts.image(name + "m" + bit).rows().getFirst())).append(space(-1));
-            }
-        }
-        return out.append(glyphs(right.rows().getFirst())).append(space(-1)).build();
+        return strip.bar(name, 0, width).append(space(width));
     }
 
     /** Room left empty on both sides of a rule. */

@@ -28,8 +28,6 @@ val itemAssetNames = listOf(
     "speed_4",
     "leave"
 )
-val expectedFontCodePoints = (0xE100..0xE10E).toList()
-val expectedStatusCodePoints = (0xE200..0xE213).toList()
 
 fun readPng(path: File): BufferedImage {
     require(path.isFile) { "Missing PNG asset: ${path.path}" }
@@ -80,72 +78,16 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
             }
 
             val texture = readPng(root.resolve("assets/replay_studio/textures/item/$assetName.png"))
-            require(texture.width == 16 && texture.height == 16) {
-                "Item texture must be 16x16: $assetName"
+            require(texture.width == 32 && texture.height == 32) {
+                "Item texture must be 32x32: $assetName"
             }
             require(texture.colorModel.hasAlpha()) {
                 "Item texture must contain an alpha channel: $assetName"
             }
         }
 
-        val fontDefinition = root.resolve("assets/replay_studio/font/replay.json")
-        require(fontDefinition.isFile) { "Missing replay font definition: ${fontDefinition.path}" }
-        val fontText = fontDefinition.readText(StandardCharsets.UTF_8)
-        require(fontText.contains("replay_studio:font/replay.png")) {
-            "Replay font does not reference its bitmap"
-        }
-        expectedFontCodePoints.forEach { codePoint ->
-            val escapedCodePoint = "\\u%04X".format(codePoint)
-            require(fontText.contains(escapedCodePoint, ignoreCase = true)) {
-                "Replay font is missing codepoint $escapedCodePoint"
-            }
-        }
-        val fontTexture = readPng(root.resolve("assets/replay_studio/textures/font/replay.png"))
-        require(fontTexture.width == 240 && fontTexture.height == 16) {
-            "Replay font bitmap must be 240x16"
-        }
-        require(fontTexture.colorModel.hasAlpha()) {
-            "Replay font bitmap must contain an alpha channel"
-        }
-
-        val statusDefinition = root.resolve("assets/replay_studio/font/status.json")
-        require(statusDefinition.isFile) { "Missing status font definition: ${statusDefinition.path}" }
-        val statusText = statusDefinition.readText(StandardCharsets.UTF_8)
-        require(statusText.contains("replay_studio:font/status.png")) {
-            "Status font does not reference its bitmap"
-        }
-        require(statusText.contains("\"type\": \"space\"")) {
-            "Status font must use the native space provider"
-        }
-        require(!statusText.contains("NegativeSpaceFont")) {
-            "Status font must not depend on NegativeSpaceFont"
-        }
-        expectedStatusCodePoints.forEach { codePoint ->
-            val escapedCodePoint = "\\u%04X".format(codePoint)
-            require(statusText.contains(escapedCodePoint, ignoreCase = true)) {
-                "Status font is missing codepoint $escapedCodePoint"
-            }
-        }
-        listOf(0xE300, 0xE301, 0xE302, 0xE303, 0xE304, 0xE305, 0xE306).forEach { codePoint ->
-            val escapedCodePoint = "\\u%04X".format(codePoint)
-            require(statusText.contains(escapedCodePoint, ignoreCase = true)) {
-                "Status font is missing native space codepoint $escapedCodePoint"
-            }
-        }
-        val statusTexture = readPng(root.resolve("assets/replay_studio/textures/font/status.png"))
-        require(statusTexture.width == 240 && statusTexture.height == 16) {
-            "Status font bitmap must be 240x16"
-        }
-        require(statusTexture.colorModel.hasAlpha()) {
-            "Status font bitmap must contain an alpha channel"
-        }
-
         val allowedFiles = buildSet {
             add("pack.mcmeta")
-            add("assets/replay_studio/font/replay.json")
-            add("assets/replay_studio/textures/font/replay.png")
-            add("assets/replay_studio/font/status.json")
-            add("assets/replay_studio/textures/font/status.png")
             itemAssetNames.forEach { assetName ->
                 add("assets/replay_studio/items/$assetName.json")
                 add("assets/replay_studio/models/item/$assetName.json")

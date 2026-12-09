@@ -10,8 +10,10 @@ export const SCALE = 2;
 export const LINE = 9;
 /** Height of a label of the client's dialog buttons. */
 export const BUTTON_HEIGHT = 16;
+/** Height of a piece of the playback overlay: a line of text with room above and below. */
+export const OVERLAY_HEIGHT = 18;
 
-export type Kind = "panel" | "sprite" | "button";
+export type Kind = "panel" | "sprite" | "button" | "overlay";
 
 export interface Image { name: string; kind: Kind; width: number; height: number; svg: string }
 
@@ -75,4 +77,9 @@ export function panel(name: string, width: number, height: number,
 /** A font the client draws text in, for text that should not use the Minecraft font. */
 export function typeface(value: Typeface): void {
   typefaces.push(value);
+}
+
+/** A piece of the playback overlay, drawn behind the text of the action bar. */
+export function overlay(name: string, width: number, body: string): void {
+  image(name, "overlay", width, OVERLAY_HEIGHT, body);
 }
