@@ -1,9 +1,6 @@
 package dev.voldechse.replayframework.studio;
 
-import dev.voldechse.replayframework.studio.ui.DialogShowcase;
 import org.bukkit.entity.Player;
-import dev.voldechse.replayframework.studio.dialog.layout.LayoutSpec;
-import dev.voldechse.replayframework.studio.dialog.layout.Screens;
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
@@ -42,7 +39,6 @@ import org.bukkit.scheduler.BukkitTask;
 /** Paper entry point for the Studio integration. */
 public final class ReplayStudioPlugin extends JavaPlugin {
 
-    private Screens screens;
 
     /** How long a client has to accept, download and load the resource pack. */
     private static final Duration PACK_TIMEOUT = Duration.ofSeconds(15);
@@ -77,8 +73,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                 PlayerSnapshots.standard(ItemCodec.paper()),
                 getLogger());
         recovery.start(this);
-        replayCommand = new ReplayCommand(this, commandContext::get, browserReference::get, this::openDialogTest);
-        screens = new Screens(this, LayoutSpec.load(getResource("dialog-layout.properties")));
+        replayCommand = new ReplayCommand(this, commandContext::get, browserReference::get);
         replayCommand.listeners()
                 .forEach(listener -> getServer().getPluginManager().registerEvents(listener, this));
         getLifecycleManager().registerEventHandler(
@@ -93,10 +88,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (screens != null) {
-            screens.close();
-            screens = null;
-        }
         if (!closing.compareAndSet(false, true)) {
             return;
         }
@@ -237,16 +228,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             getLogger().log(java.util.logging.Level.SEVERE, "Studio metadata key registration was rejected", failure);
             return Map.of();
         }
-    }
-
-    private void openDialogTest(Player player) {
-        if (resourcePackService == null) {
-            player.sendMessage(Component.translatable("replay-studio.common.framework-starting.error"));
-            return;
-        }
-        ReplayCommand.complete(this, player, "replay-studio.ui-test.open-failed.error",
-                resourcePackService.request(player),
-                ignored -> screens.open(player, new DialogShowcase()));
     }
 
     private ViewerLifecycle createViewerEnvironment(

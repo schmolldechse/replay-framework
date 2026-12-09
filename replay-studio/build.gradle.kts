@@ -8,12 +8,7 @@ val resourcePack = configurations.create("resourcePack") {
     isCanBeConsumed = false
 }
 
-val dialogLayout = configurations.create("dialogLayout") {
-    isCanBeConsumed = false
-}
-
 dependencies {
-    dialogLayout(project(":replay-studio-resource-pack", "dialogLayout"))
     resourcePack(project(":replay-studio-resource-pack", "resourcePack"))
     compileOnly(project(":replay-api"))
     testImplementation(project(":replay-api"))
@@ -56,5 +51,4 @@ val resourcePackProperties = tasks.register("resourcePackProperties") {
 
 sourceSets.main {
     resources.srcDir(resourcePackProperties)
-    resources.srcDir(dialogLayout)
 }
