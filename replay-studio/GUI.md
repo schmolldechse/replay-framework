@@ -79,3 +79,11 @@ when one is missing.
 4. Add the texts in both languages.
 5. Restart the server after the pack or the plugin changed and wait until the client has loaded
    the pack before opening the dialog; the server reads the pack's hash only at startup.
+
+## Lines outside dialogs
+
+`Strip` puts the images of the pack on one line of text, which is how the playback overlay of the
+action bar is made (`PlaybackStatusLayout`). `image` and `bar` place a piece at an x position from
+the start of the line and leave the cursor where it was, so pieces can lie under a text. The
+pieces of the overlay are the images of the kind `overlay`, 18 units high, so that the text sits
+in their upper half.

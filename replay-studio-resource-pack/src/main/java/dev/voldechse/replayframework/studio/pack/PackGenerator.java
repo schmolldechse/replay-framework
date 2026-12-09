@@ -67,11 +67,16 @@ public final class PackGenerator {
     private static int image(PackManifest manifest, Path source, Path textures, PackManifest.Image image, int code,
             FontFile font, LayoutManifest layout) throws IOException {
         BufferedImage pixels = read(source.resolve(image.name() + ".png"));
-        PackManifest.require(pixels.getWidth() == image.width() * manifest.scale()
-                && pixels.getHeight() == image.height() * manifest.scale(),
+        int scale = image.scale(manifest.scale());
+        PackManifest.require(pixels.getWidth() == image.width() * scale
+                && pixels.getHeight() == image.height() * scale,
                 image.name() + ".png does not have the size pack.json declares; run bun run render");
-        ImageTiler.Tiled tiled = ImageTiler.cut(image.name(), pixels, manifest.scale());
-        int ascent = image.kind() == PackManifest.Kind.BUTTON ? Glyphs.BUTTON_ASCENT : Glyphs.TEXT_ASCENT;
+        ImageTiler.Tiled tiled = ImageTiler.cut(image.name(), pixels, scale);
+        int ascent = switch (image.kind()) {
+            case BUTTON -> Glyphs.BUTTON_ASCENT;
+            case OVERLAY -> Glyphs.OVERLAY_ASCENT;
+            default -> Glyphs.TEXT_ASCENT;
+        };
         boolean single = tiled.count() == 1;
         List<String> rows = new ArrayList<>();
         for (List<ImageTiler.Tile> row : tiled.rows()) {
@@ -81,7 +86,7 @@ public final class PackGenerator {
                 ImageIO.write(tile.pixels(), "png", textures.resolve(file).toFile());
                 // A lower row hangs lower, so that every row can be drawn from the first line of a panel.
                 font.bitmap(manifest.namespace() + ":font/" + file, ascent - tile.y(),
-                        tile.pixels().getHeight() / manifest.scale(), code);
+                        tile.pixels().getHeight() / scale, code);
                 // A glyph advances one unit more than it is wide; stepping back closes the seam.
                 glyphs.append(tile.column() > 0 ? Glyphs.escape(Glyphs.BACK) : "").append(Glyphs.escape(code));
                 code++;

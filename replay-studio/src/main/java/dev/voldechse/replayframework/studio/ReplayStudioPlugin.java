@@ -177,7 +177,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         Map<String, ReplayMetadataKey<?>> metadataKeys = registerStudioMetadata(framework);
         Optional<ViewerLifecycle> environment = Optional.empty();
         try {
-            StudioItemModels models = StudioItemModels.load(this);
+            StudioItemModels models = StudioItemModels.create();
             ViewerLifecycle createdEnvironment = createViewerEnvironment(framework, models);
             SubjectMenu createdSubjectMenu = new SubjectMenu(this, createdEnvironment, framework.events());
             subjectMenu = createdSubjectMenu;
@@ -185,8 +185,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                     this, createdEnvironment, models, createdSubjectMenu);
             PlaybackHotbar hotbar = new PlaybackHotbar(this, createdEnvironment, models, playerMenu);
             playbackHotbar = hotbar;
+            Layouts layouts = Layouts.load(getResource("gui-layout.properties"));
             PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
-                    this, framework.events(), createdEnvironment, hotbar);
+                    this, framework.events(), createdEnvironment, hotbar, layouts);
             statusRenderer = renderer;
             ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
             replayOpener = opener;
@@ -196,7 +197,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             listener.register();
             Screens createdScreens = new Screens(
                     this,
-                    Layouts.load(getResource("gui-layout.properties")),
+                    layouts,
                     new Theme(TextColor.color(0xF0EFEC), TextColor.color(0xC3C2B7)));
             screens = createdScreens;
             ReplayMenus menus = new ReplayMenus(

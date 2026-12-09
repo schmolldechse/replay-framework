@@ -26,14 +26,23 @@ import java.util.Set;
 public record PackManifest(String namespace, int scale, List<Image> images, List<Layout> layouts,
         List<Typeface> typefaces) {
 
-    /** How an image is drawn: a panel behind a dialog, a sprite on a line, or a button's label. */
+    /** How an image is drawn: a panel behind a dialog, a sprite on a line, a button's label, or a piece of the playback overlay. */
     public enum Kind {
         @SerializedName("panel") PANEL,
         @SerializedName("sprite") SPRITE,
-        @SerializedName("button") BUTTON
+        @SerializedName("button") BUTTON,
+        @SerializedName("overlay") OVERLAY
     }
 
-    public record Image(String name, Kind kind, int width, int height) {
+    /**
+     * @param scale pixels per unit of this image when it differs from the manifest's, else null
+     */
+    public record Image(String name, Kind kind, int width, int height, Integer scale) {
+
+        /** Pixels per unit of this image. */
+        public int scale(int fallback) {
+            return scale == null ? fallback : scale;
+        }
     }
 
     public record Region(String name, int x, int width, int line, int lines) {
@@ -80,6 +89,8 @@ public record PackManifest(String namespace, int scale, List<Image> images, List
             require(names.add(image.name()), "image " + image.name() + " is declared twice");
             require(image.kind() != Kind.BUTTON || image.height() == Glyphs.BUTTON_HEIGHT,
                     image.name() + " must be " + Glyphs.BUTTON_HEIGHT + " high");
+            require(image.kind() != Kind.OVERLAY || image.height() == Glyphs.OVERLAY_HEIGHT,
+                    image.name() + " must be " + Glyphs.OVERLAY_HEIGHT + " high");
         }
         for (Layout layout : layouts) {
             Image panel = image(layout.panel());

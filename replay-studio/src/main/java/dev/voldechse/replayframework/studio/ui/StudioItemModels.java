@@ -1,23 +1,12 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonParseException;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.studio.resourcepack.StudioPackAsset;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
@@ -28,14 +17,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Immutable Studio UI configuration and trusted item factories.
+ * The items of the playback hotbar and the factories of trusted items.
  *
  * <p>The framework API does not expose or own these items. This class keeps
- * configuration parsing, resource-pack model validation and PDC recognition
- * in one Studio plugin boundary.</p>
+ * the fixed hotbar, its resource-pack models and PDC recognition in one Studio plugin
+ * boundary.</p>
  */
 public final class StudioItemModels {
     /** PDC value containing the profile ID of a recorded player. */
@@ -45,190 +33,43 @@ public final class StudioItemModels {
     public static final NamespacedKey CONTROL_ACTION_KEY =
             new NamespacedKey("replay_studio", "control_action");
 
-    private static final Map<String, PlaybackSpeed> SPEED_NAMES = Map.of(
-            "0.25", PlaybackSpeed.QUARTER,
-            "0.5", PlaybackSpeed.HALF,
-            "1", PlaybackSpeed.NORMAL,
-            "2", PlaybackSpeed.DOUBLE,
-            "4", PlaybackSpeed.QUADRUPLE);
+    /** Seconds a click on the rewind or forward item seeks. */
+    private static final int SEEK_SECONDS = 10;
 
     private final HotbarConfig hotbar;
     private final Map<HotbarAction, ItemDefinition> items;
 
-    private StudioItemModels(
-            HotbarConfig hotbar,
-            Map<HotbarAction, ItemDefinition> items) {
-        this.hotbar = hotbar;
-        this.items = Map.copyOf(items);
+    private StudioItemModels(List<ItemDefinition> definitions) {
+        Map<HotbarAction, ItemDefinition> byAction = new EnumMap<>(HotbarAction.class);
+        for (ItemDefinition definition : definitions) {
+            byAction.put(definition.action(), definition);
+        }
+        this.items = Map.copyOf(byAction);
+        this.hotbar = new HotbarConfig(SEEK_SECONDS, SEEK_SECONDS, definitions);
     }
 
-    /** Loads and validates the bundled Gson UI configuration. */
-    public static StudioItemModels load(JavaPlugin plugin) {
-        Objects.requireNonNull(plugin, "plugin");
-        InputStream stream = plugin.getResource("studio-config.json");
-        if (stream == null) {
-            throw new IllegalStateException(
-                    "Invalid Studio UI configuration: studio-config.json is missing");
-        }
-        try (InputStream input = stream;
-                Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
-            return parse(reader, "studio-config.json");
-        } catch (IOException failure) {
-            throw new IllegalStateException(
-                    "Invalid Studio UI configuration: studio-config.json could not be read",
-                    failure);
-        }
-    }
-
-    /** Parses one configuration source; package-private for focused configuration tests. */
-    static StudioItemModels parse(String json, String sourcePath) {
-        Objects.requireNonNull(json, "json");
-        Objects.requireNonNull(sourcePath, "sourcePath");
-        try {
-            return parse(new java.io.StringReader(json), sourcePath);
-        } catch (IOException impossible) {
-            throw new AssertionError(impossible);
-        }
-    }
-
-    private static StudioItemModels parse(Reader reader, String sourcePath) throws IOException {
-        try {
-            RawConfiguration raw = new Gson().fromJson(reader, RawConfiguration.class);
-            if (raw == null) {
-                throw invalid(sourcePath, "configuration is empty");
-            }
-            return fromRaw(raw, sourcePath);
-        } catch (JsonParseException | IllegalArgumentException failure) {
-            if (failure instanceof IllegalArgumentException
-                    && failure.getMessage() != null
-                    && failure.getMessage().contains(sourcePath)) {
-                throw failure;
-            }
-            throw invalid(sourcePath, failure.getMessage(), failure);
-        }
-    }
-
-    private static StudioItemModels fromRaw(RawConfiguration raw, String sourcePath) {
-        if (raw.hotbar == null) {
-            throw invalid(sourcePath, "hotbar is missing");
-        }
-        if (raw.hotbar.rewindSeconds <= 0 || raw.hotbar.forwardSeconds <= 0) {
-            throw invalid(sourcePath, "hotbar seek seconds must be positive");
-        }
-        List<RawItemDefinition> rawItems = requiredList(raw.hotbar.items, sourcePath, "hotbar.items");
-        if (rawItems.size() != HotbarAction.values().length) {
-            throw invalid(sourcePath, "hotbar.items must define every action exactly once");
-        }
-        Map<HotbarAction, ItemDefinition> items = new EnumMap<>(HotbarAction.class);
-        Set<Integer> hotbarSlots = new HashSet<>();
-        for (int index = 0; index < rawItems.size(); index++) {
-            RawItemDefinition rawItem = rawItems.get(index);
-            String path = "hotbar.items[" + index + "]";
-            if (rawItem == null) {
-                throw invalid(sourcePath, path + " is missing");
-            }
-            HotbarAction action = parseAction(rawItem.action, sourcePath, path + ".action");
-            validateSlot(rawItem.slot, 0, 8, sourcePath, path + ".slot");
-            if (!hotbarSlots.add(rawItem.slot)) {
-                throw invalid(sourcePath, path + ".slot is duplicated");
-            }
-            Material material;
-            try {
-                material = Material.valueOf(required(rawItem.material, sourcePath, path + ".material")
-                        .toUpperCase(Locale.ROOT));
-            } catch (RuntimeException failure) {
-                throw invalid(sourcePath, path + ".material is invalid", failure);
-            }
-            Optional<StudioPackAsset> model = rawItem.model == null
-                    ? Optional.empty()
-                    : Optional.of(assetForModel(rawItem.model, sourcePath, path + ".model"));
-            Optional<StudioPackAsset> alternateModel = rawItem.alternateModel == null
-                    ? Optional.empty()
-                    : Optional.of(assetForModel(
-                            rawItem.alternateModel, sourcePath, path + ".alternateModel"));
-            Map<PlaybackSpeed, StudioPackAsset> speedModels = new EnumMap<>(PlaybackSpeed.class);
-            if (action == HotbarAction.SPEED_CYCLE) {
-                if (rawItem.speedModels == null || rawItem.speedModels.size() != SPEED_NAMES.size()) {
-                    throw invalid(sourcePath, path + ".speedModels must define all five speeds");
-                }
-                for (Map.Entry<String, PlaybackSpeed> entry : SPEED_NAMES.entrySet()) {
-                    String modelKey = rawItem.speedModels.get(entry.getKey());
-                    if (modelKey == null) {
-                        throw invalid(sourcePath, path + ".speedModels is missing " + entry.getKey());
-                    }
-                    speedModels.put(entry.getValue(), assetForModel(
-                            modelKey, sourcePath, path + ".speedModels." + entry.getKey()));
-                }
-            } else if (rawItem.speedModels != null && !rawItem.speedModels.isEmpty()) {
-                throw invalid(sourcePath, path + ".speedModels is only valid for SPEED_CYCLE");
-            }
-            if (items.put(action, new ItemDefinition(
-                    action, rawItem.slot, material, model, alternateModel, speedModels)) != null) {
-                throw invalid(sourcePath, "hotbar action " + action + " is duplicated");
-            }
-        }
-        for (HotbarAction action : HotbarAction.values()) {
-            if (!items.containsKey(action)) {
-                throw invalid(sourcePath, "hotbar action " + action + " is missing");
-            }
-        }
-
-        return new StudioItemModels(
-                new HotbarConfig(raw.hotbar.rewindSeconds, raw.hotbar.forwardSeconds, items.values().stream().toList()),
-                items);
-    }
-
-    private static HotbarAction parseAction(String value, String sourcePath, String path) {
-        try {
-            return HotbarAction.valueOf(required(value, sourcePath, path));
-        } catch (RuntimeException failure) {
-            throw invalid(sourcePath, path + " is invalid", failure);
-        }
-    }
-
-    private static StudioPackAsset assetForModel(String value, String sourcePath, String path) {
-        String model = required(value, sourcePath, path);
-        StudioPackAsset asset = itemAssetsByModelKey().get(model);
-        if (asset == null) {
-            throw invalid(sourcePath, path + " does not reference an Studio Pack item model: " + model);
-        }
-        return asset;
-    }
-
-    private static Map<String, StudioPackAsset> itemAssetsByModelKey() {
-        Map<String, StudioPackAsset> assets = new HashMap<>();
-        for (StudioPackAsset asset : StudioPackAsset.values()) {
-            asset.itemModelKey().ifPresent(key -> assets.put(key, asset));
-        }
-        return Map.copyOf(assets);
-    }
-
-    private static void validateSlot(int slot, int minimum, int maximum, String sourcePath, String path) {
-        if (slot < minimum || slot > maximum) {
-            throw invalid(sourcePath, path + " is outside the inventory");
-        }
-    }
-
-    private static String required(String value, String sourcePath, String path) {
-        if (value == null || value.isBlank()) {
-            throw invalid(sourcePath, path + " must not be blank");
-        }
-        return value;
-    }
-
-    private static <T> List<T> requiredList(List<T> values, String sourcePath, String path) {
-        if (values == null) {
-            throw invalid(sourcePath, path + " is missing");
-        }
-        return values;
-    }
-
-    private static IllegalArgumentException invalid(String sourcePath, String message) {
-        return new IllegalArgumentException(sourcePath + ": " + message);
-    }
-
-    private static IllegalArgumentException invalid(String sourcePath, String message, Throwable cause) {
-        return new IllegalArgumentException(sourcePath + ": " + message, cause);
+    /** The playback hotbar, which Replay Studio decides and an administrator cannot change. */
+    public static StudioItemModels create() {
+        return new StudioItemModels(List.of(
+                new ItemDefinition(HotbarAction.TOGGLE_PLAY, 0, Material.CLOCK, Optional.of(StudioPackAsset.PAUSE),
+                        Optional.of(StudioPackAsset.PLAY), Map.of()),
+                new ItemDefinition(HotbarAction.REWIND, 1, Material.CLOCK, Optional.of(StudioPackAsset.REWIND),
+                        Optional.empty(), Map.of()),
+                new ItemDefinition(HotbarAction.FORWARD, 2, Material.CLOCK, Optional.of(StudioPackAsset.FORWARD),
+                        Optional.empty(), Map.of()),
+                new ItemDefinition(HotbarAction.RESTART, 3, Material.CLOCK, Optional.of(StudioPackAsset.RESTART),
+                        Optional.empty(), Map.of()),
+                new ItemDefinition(HotbarAction.SPEED_CYCLE, 4, Material.CLOCK, Optional.of(StudioPackAsset.SPEED_1),
+                        Optional.empty(), Map.of(
+                                PlaybackSpeed.QUARTER, StudioPackAsset.SPEED_0_25,
+                                PlaybackSpeed.HALF, StudioPackAsset.SPEED_0_5,
+                                PlaybackSpeed.NORMAL, StudioPackAsset.SPEED_1,
+                                PlaybackSpeed.DOUBLE, StudioPackAsset.SPEED_2,
+                                PlaybackSpeed.QUADRUPLE, StudioPackAsset.SPEED_4)),
+                new ItemDefinition(HotbarAction.PLAYERS, 6, Material.PLAYER_HEAD, Optional.empty(),
+                        Optional.empty(), Map.of()),
+                new ItemDefinition(HotbarAction.LEAVE, 8, Material.BARRIER, Optional.of(StudioPackAsset.LEAVE),
+                        Optional.empty(), Map.of())));
     }
 
     /** Returns immutable hotbar configuration. */
@@ -347,26 +188,7 @@ public final class StudioItemModels {
         return item;
     }
 
-    private static final class RawConfiguration {
-        private RawHotbar hotbar;
-    }
-
-    private static final class RawHotbar {
-        private int rewindSeconds;
-        private int forwardSeconds;
-        private List<RawItemDefinition> items;
-    }
-
-    private static final class RawItemDefinition {
-        private String action;
-        private int slot;
-        private String material;
-        private String model;
-        private String alternateModel;
-        private Map<String, String> speedModels;
-    }
-
-    /** Hotbar configuration. */
+    /** The hotbar: where the items sit and how far a seek goes. */
     public record HotbarConfig(int rewindSeconds, int forwardSeconds, List<ItemDefinition> items) {
         /** Copies item definitions and validates positive seek distances. */
         public HotbarConfig {
@@ -378,7 +200,7 @@ public final class StudioItemModels {
     }
 
     /**
-     * One immutable configured hotbar item. Without a model the item keeps
+     * One immutable hotbar item. Without a model the item keeps
      * the look of its material.
      */
     public record ItemDefinition(

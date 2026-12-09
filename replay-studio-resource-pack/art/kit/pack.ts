@@ -10,10 +10,12 @@ export const SCALE = 2;
 export const LINE = 9;
 /** Height of a label of the client's dialog buttons. */
 export const BUTTON_HEIGHT = 16;
+/** Height of a piece of the playback overlay: a line of text with room above and below. */
+export const OVERLAY_HEIGHT = 18;
 
-export type Kind = "panel" | "sprite" | "button";
+export type Kind = "panel" | "sprite" | "button" | "overlay";
 
-export interface Image { name: string; kind: Kind; width: number; height: number; svg: string }
+export interface Image { name: string; kind: Kind; width: number; height: number; scale?: number; svg: string }
 
 /** An area of a panel that holds rows of text: x and width in units, line and lines in text lines. */
 export interface Region { x: number; width: number; line: number; lines: number }
@@ -38,11 +40,11 @@ export const images: Image[] = [];
 export const layouts: Layout[] = [];
 export const typefaces: Typeface[] = [];
 
-function image(name: string, kind: Kind, width: number, height: number, body: string): void {
+function image(name: string, kind: Kind, width: number, height: number, body: string, scale?: number): void {
   if (images.some(other => other.name === name)) throw new Error(`Image ${name} is declared twice`);
   if (!Number.isInteger(width) || !Number.isInteger(height)) throw new Error(`${name} must be whole units`);
   images.push({
-    name, kind, width, height,
+    name, kind, width, height, scale,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" `
       + `viewBox="0 0 ${width} ${height}">${body}</svg>`,
   });
@@ -75,4 +77,9 @@ export function panel(name: string, width: number, height: number,
 /** A font the client draws text in, for text that should not use the Minecraft font. */
 export function typeface(value: Typeface): void {
   typefaces.push(value);
+}
+
+/** A piece of the playback overlay, drawn behind the text of the action bar. A finer `scale` (pixels per unit) is for pieces that are shown large. */
+export function overlay(name: string, width: number, body: string, scale?: number): void {
+  image(name, "overlay", width, OVERLAY_HEIGHT, body, scale);
 }

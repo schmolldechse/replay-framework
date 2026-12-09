@@ -6,12 +6,15 @@ draws them and the generator that turns them into the pack.
 ```
 art/                  the graphics as code (Bun project)
   kit/                shared by all graphics: palette, icons, shapes, the register (pack.ts)
+  icons/              one SVG file per icon (Lucide), read by kit/icons.ts
   dialog/             the replay dialogs: panels with their text areas, sprites, buttons, typefaces
+  overlay/            the pieces of the playback overlay: band, state icons, track
+  items/              the textures of the playback items, drawn from the icons
   fonts/              TrueType fonts with their licenses
   render.ts           draws everything into generated/
 generated/            the rendered PNG files and pack.json (committed)
 src/main/java/        PackGenerator: generated/ -> fonts of the pack and the plugin's manifest
-src/main/resources/   hand-made assets (item models and textures, the playback font)
+src/main/resources/   item models and item definitions by hand; the item textures are written by render.ts
 ```
 
 ## Workflow
@@ -19,7 +22,8 @@ src/main/resources/   hand-made assets (item models and textures, the playback f
 1. Change or add a graphic in `art/`. Every graphic is declared once, with its size:
    `sprite(name, width, height, svg)`, `button(name, width, svg)`, or
    `panel(name, width, height, { regions, buttonWidth }, svg)` for a dialog background, which names
-   the areas that hold text next to the boxes it draws.
+   the areas that hold text next to the boxes it draws, or `overlay(name, width, svg)` for a piece of
+   the playback overlay (always 18 units high). An icon is a file `icons/<name>.svg`.
 2. In `art/`, run `bun install` once, then `bun run render`. It writes the PNG files and
    `generated/pack.json`. It runs the same on Windows, Linux and macOS: resvg renders the SVG,
    without a browser and without system fonts, so everyone gets the same pixels.

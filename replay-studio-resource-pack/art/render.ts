@@ -11,6 +11,8 @@ import "./dialog/panels.ts";
 import "./dialog/sprites.ts";
 import "./dialog/buttons.ts";
 import "./dialog/typefaces.ts";
+import "./overlay/pieces.ts";
+import { renderItems } from "./items/items.ts";
 
 const out = fileURLToPath(new URL("../generated/", import.meta.url));
 const art = fileURLToPath(new URL("./", import.meta.url));
@@ -28,7 +30,7 @@ for (const layout of layouts) {
 
 for (const image of images) {
   const png = new Resvg(image.svg, {
-    fitTo: { mode: "width", value: image.width * SCALE },
+    fitTo: { mode: "width", value: image.width * (image.scale ?? SCALE) },
     font: { loadSystemFonts: false },
   }).render().asPng();
   writeFileSync(out + `${image.name}.png`, png);
@@ -42,7 +44,7 @@ for (const file of readdirSync(out)) {
 const manifest = {
   namespace: NAMESPACE,
   scale: SCALE,
-  images: images.map(({ name, kind, width, height }) => ({ name, kind, width, height })),
+  images: images.map(({ name, kind, width, height, scale }) => ({ name, kind, width, height, ...(scale ? { scale } : {}) })),
   layouts: layouts.map(layout => ({
     ...layout,
     regions: Object.entries(layout.regions).map(([name, region]) => ({ name, ...region })),
@@ -55,4 +57,4 @@ const manifest = {
   })),
 };
 writeFileSync(out + "pack.json", JSON.stringify(manifest, null, 2) + "\n");
-console.log(`${images.length} images, ${layouts.length} layouts, ${typefaces.length} typefaces`);
+console.log(`${images.length} images, ${layouts.length} layouts, ${typefaces.length} typefaces, ${renderItems()} item textures`);

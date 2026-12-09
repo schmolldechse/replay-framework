@@ -4,7 +4,9 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
+import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,6 +27,9 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
     private final JavaPlugin plugin;
     private final ViewerLifecycle environment;
     private final PlaybackHotbar hotbar;
+    private final PlaybackStatusLayout layout;
+    private static final long SPINNER_FRAME_MILLIS = 100L;
+    private final Set<UUID> spinningViewers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Map<UUID, PlaybackSessionId> activeSessions = new ConcurrentHashMap<>();
     private final Map<UUID, PlaybackSessionId> readySessions = new ConcurrentHashMap<>();
@@ -38,10 +43,12 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             JavaPlugin plugin,
             ReplayEventPublisher events,
             ViewerLifecycle environment,
-            PlaybackHotbar hotbar) {
+            PlaybackHotbar hotbar,
+            Layouts layouts) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.hotbar = Objects.requireNonNull(hotbar, "hotbar");
+        this.layout = new PlaybackStatusLayout(layouts);
         this.subscription = Objects.requireNonNull(events, "events").subscribe(this::handleEvent);
     }
 
@@ -79,7 +86,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             cancelRefreshIfIdle();
             Player player = Bukkit.getPlayer(viewerId);
             if (player != null && player.isOnline()) {
-                player.sendActionBar(Component.empty());
+                clearOverlay(player);
             }
         });
     }
@@ -96,7 +103,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             for (UUID viewerId : activeSessions.keySet()) {
                 Player player = Bukkit.getPlayer(viewerId);
                 if (player != null && player.isOnline()) {
-                    player.sendActionBar(Component.empty());
+                    clearOverlay(player);
                 }
             }
             activeSessions.clear();
@@ -185,7 +192,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             refreshingViewers.remove(pending.viewerId());
             cancelRefreshIfIdle();
             hotbar.clear(pending.viewerId());
-            player.sendActionBar(Component.empty());
+            clearOverlay(player);
             environment.leave(pending.viewerId());
             return;
         }
@@ -212,7 +219,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
                 activeSessions.remove(viewerId, sessionId);
                 refreshingViewers.remove(viewerId);
                 if (player != null && player.isOnline()) {
-                    player.sendActionBar(Component.empty());
+                    clearOverlay(player);
                 }
                 continue;
             }
@@ -262,13 +269,36 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
 
     private void render(Player player, PlaybackSnapshot snapshot, Optional<Title> title) {
         try {
-            player.sendActionBar(PlaybackStatusLayout.component(snapshot));
+            player.sendActionBar(layout.component(snapshot, player.locale()));
             hotbar.refresh(player.getUniqueId(), snapshot);
+            spin(player, snapshot.status());
             title.ifPresent(player::showTitle);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Playback status render failed: "
                     + failure.getClass().getSimpleName());
-            player.sendActionBar(PlaybackStatusLayout.component(snapshot));
+            player.sendActionBar(layout.component(snapshot, player.locale()));
+        }
+    }
+
+    /** Takes the overlay and a spinner off the screen. */
+    private void clearOverlay(Player player) {
+        player.sendActionBar(Component.empty());
+        if (spinningViewers.remove(player.getUniqueId())) {
+            player.clearTitle();
+        }
+    }
+
+    /** While the replay loads a spinner turns in the middle of the screen; it goes when the loading is over. */
+    private void spin(Player player, PlaybackStatus status) {
+        boolean loading = status == PlaybackStatus.PREPARING || status == PlaybackStatus.BUFFERING;
+        if (loading) {
+            spinningViewers.add(player.getUniqueId());
+            // Ten frames a second, and the title outlasts one render so that it never blinks.
+            int frame = (int) (System.currentTimeMillis() / SPINNER_FRAME_MILLIS);
+            player.showTitle(Title.title(Component.empty(), layout.spinner(frame),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ZERO)));
+        } else if (spinningViewers.remove(player.getUniqueId())) {
+            player.clearTitle();
         }
     }
 
@@ -277,15 +307,11 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             return Optional.empty();
         }
         return switch (status) {
-            case PREPARING -> Optional.of(Title.title(
-                    Component.translatable("replay-studio.playback.preparing.title"), Component.translatable("replay-studio.playback.preparing.subtitle")));
-            case BUFFERING -> Optional.of(Title.title(
-                    Component.translatable("replay-studio.playback.buffering.title"), Component.translatable("replay-studio.playback.buffering.subtitle")));
             case ENDED -> Optional.of(Title.title(
                     Component.translatable("replay-studio.playback.ended.title"), Component.translatable("replay-studio.playback.ended.subtitle")));
             case FAILED -> Optional.of(Title.title(
                     Component.translatable("replay-studio.playback.failed.title"), Component.translatable("replay-studio.playback.failed.subtitle")));
-            case PLAYING, PAUSED, CLOSED -> Optional.empty();
+            case PREPARING, BUFFERING, PLAYING, PAUSED, CLOSED -> Optional.empty();
         };
     }
 
