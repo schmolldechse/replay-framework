@@ -162,7 +162,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
-| `replay-studio` | Replay Studio, our plugin on top of the framework: commands, browser, hotbar, menus and viewer worlds |
+| `replay-studio` | Replay Studio, our plugin on top of the framework: commands, dialogs, overlay, hotbar, menus and viewer worlds |
 | `replay-studio-resource-pack` | the resource pack of Replay Studio |
 
 ## Design principles
@@ -186,6 +186,6 @@ version with `-PminecraftVersion=<version>` (see the
 Replay Studio (`replay-studio`) is not part of the runtime contract; it is
 our own integration and the plugin a server installs to use replays. Its plan
 for v1 is in [v1](docs/v1.md). Today it provides a `/replay` command tree,
-an inventory browser, a playback hotbar, a resource pack, one viewer world
+replay dialogs, a playback overlay and hotbar, a resource pack, one viewer world
 per dimension, a players menu that follows a recorded player into any world,
 and an inventory view of players and entities that opens on right-click.
