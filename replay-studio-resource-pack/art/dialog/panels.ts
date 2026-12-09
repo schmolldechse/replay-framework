@@ -14,7 +14,7 @@ panel("list", 476, 306, {
   regions: {
     brand: { x: 36, width: 98, line: 1, lines: 2 },
     filters: { x: 6, width: 128, line: 5, lines: 18 },
-    search: { x: 12, width: 118, line: 29, lines: 4 },
+    search: { x: 6, width: 128, line: 29, lines: 4 },
     head: { x: 189, width: 279, line: 1, lines: 2 },
     sort: { x: 154, width: 314, line: 5, lines: 4 },
     items: { x: 152, width: 318, line: 9, lines: 21 },

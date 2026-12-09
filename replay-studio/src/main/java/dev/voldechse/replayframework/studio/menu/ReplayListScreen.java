@@ -233,13 +233,19 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         pager(state, canvas, actions);
         Component search = state.text().isBlank() ? key("replay-studio.gui.search-hint.subtitle")
                 : Component.text("„" + state.text() + "“");
+        // the whole card opens the search, also the lines around its text and the tile
+        Consumer<Navigation> open = openSearch(state, actions);
+        Row.Segment edge = Row.Segment.of(Component.empty()).onClick(open);
         canvas.region("search").add(
-                Block.blank(),
-                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-heading.title").color(INK)).onClick(openSearch(state, actions)))
-                        .indented(24)),
-                () -> List.of(Row.of(Row.Segment.of(search.color(MUTED)).onClick(openSearch(state, actions)))
-                        .indented(24)));
+                () -> List.of(Row.of(edge)),
+                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.search-heading.title").color(INK)).onClick(open))
+                        .indented(SEARCH_TEXT)),
+                () -> List.of(Row.of(Row.Segment.of(search.color(MUTED)).onClick(open)).indented(SEARCH_TEXT)),
+                () -> List.of(Row.of(edge)));
     }
+
+    /** Units the text of the search card starts further right, for its tile. */
+    private static final int SEARCH_TEXT = 30;
 
     private Consumer<Navigation> openSearch(State state, Navigation.Actions<State> actions) {
         return click -> click.open(new ReplaySearchScreen(state.text(),
