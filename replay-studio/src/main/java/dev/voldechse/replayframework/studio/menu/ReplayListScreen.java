@@ -211,9 +211,6 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
     @Override
     public void render(State state, Canvas canvas, Navigation.Actions<State> actions) {
         Consumer<Navigation> refresh = actions.change(State::refreshed);
-        canvas.region("brand").add(
-                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.list-brand.title").color(INK)))),
-                () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.list-area.subtitle").color(MUTED)))));
         canvas.region("head").add(
                 () -> List.of(Row.of(
                         Row.Segment.of(key("replay-studio.gui.list-heading.title").color(INK)),
