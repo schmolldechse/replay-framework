@@ -34,7 +34,15 @@ public record PackManifest(String namespace, int scale, List<Image> images, List
         @SerializedName("overlay") OVERLAY
     }
 
-    public record Image(String name, Kind kind, int width, int height) {
+    /**
+     * @param scale pixels per unit of this image when it differs from the manifest's, else null
+     */
+    public record Image(String name, Kind kind, int width, int height, Integer scale) {
+
+        /** Pixels per unit of this image. */
+        public int scale(int fallback) {
+            return scale == null ? fallback : scale;
+        }
     }
 
     public record Region(String name, int x, int width, int line, int lines) {

@@ -30,7 +30,7 @@ for (const layout of layouts) {
 
 for (const image of images) {
   const png = new Resvg(image.svg, {
-    fitTo: { mode: "width", value: image.width * SCALE },
+    fitTo: { mode: "width", value: image.width * (image.scale ?? SCALE) },
     font: { loadSystemFonts: false },
   }).render().asPng();
   writeFileSync(out + `${image.name}.png`, png);
@@ -44,7 +44,7 @@ for (const file of readdirSync(out)) {
 const manifest = {
   namespace: NAMESPACE,
   scale: SCALE,
-  images: images.map(({ name, kind, width, height }) => ({ name, kind, width, height })),
+  images: images.map(({ name, kind, width, height, scale }) => ({ name, kind, width, height, ...(scale ? { scale } : {}) })),
   layouts: layouts.map(layout => ({
     ...layout,
     regions: Object.entries(layout.regions).map(([name, region]) => ({ name, ...region })),

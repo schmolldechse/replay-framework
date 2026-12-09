@@ -43,6 +43,10 @@ for (const [name, glyph, color] of states) {
     + icon(glyph, 0, 1.5, SIZE, color));
 }
 
+// The spinner is shown at twice the size of a unit, so it is drawn at 8 pixels per unit: one pixel
+// of the file is a quarter of a screen pixel at GUI scale 2.
+const SPINNER_SCALE = 8;
+
 // The spinner of a replay that loads: a ring of which an arc turns. Twelve frames of 30 degrees, shown
 // in turn as the subtitle, on a dark disc like the band so that it reads on any ground.
 const FRAMES = 12;
@@ -51,5 +55,5 @@ for (let frame = 0; frame < FRAMES; frame++) {
     `<circle cx="9" cy="9" r="9" fill="#000" fill-opacity="${BAND}"/>`
     + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-opacity=".25" stroke-width="2"/>`
     + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-width="2" stroke-linecap="round" `
-    + `stroke-dasharray="14 20.6" transform="rotate(${frame * 360 / FRAMES} 9 9)"/>`);
+    + `stroke-dasharray="14 20.6" transform="rotate(${frame * 360 / FRAMES} 9 9)"/>`, SPINNER_SCALE);
 }

@@ -684,73 +684,85 @@
       "name": "ovs0",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs1",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs2",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs3",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs4",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs5",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs6",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs7",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs8",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs9",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs10",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     },
     {
       "name": "ovs11",
       "kind": "overlay",
       "width": 18,
-      "height": 18
+      "height": 18,
+      "scale": 8
     }
   ],
   "layouts": [
