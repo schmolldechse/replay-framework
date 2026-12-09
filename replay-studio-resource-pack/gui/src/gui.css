@@ -1,0 +1,35 @@
+/* The look of the Replay GUI: the dark palette of the viewer (replay-viewer/src/app.css). */
+:root {
+  --raised: #18181b; --sunken: #09090b; --panel: #131316; --page: #0e0e10;
+  --ink: #f0efec; --ink2: #c3c2b7; --muted: #98968f;
+  --line: #2b2b2e; --line-strong: #3a3a37;
+  --accent: #a5a0f5; --accent-hover: #bcb8f8; --accent-subtle: #26244a;
+  --tile: #171533; --tile-edge: #4a4690;
+  --bad: #d03b3b; --bad-text: #f08080; --warn: #fab219;
+  --button: #1f1f23;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: transparent; overflow: hidden; }
+[data-asset] { position: absolute; left: 0; top: 0; font: 700 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+[data-asset] > * { position: absolute; }
+svg.i { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg.i .fill { fill: currentColor; stroke: none; }
+
+.frame { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.frame::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 36px;
+  background: linear-gradient(100deg, #2f2c5e, var(--raised)); border-bottom: 1px solid rgba(165, 160, 245, .25); }
+.tile { width: 26px; height: 26px; border-radius: 5px; background: var(--tile); border: 1px solid var(--tile-edge);
+  display: grid; place-items: center; color: var(--accent); }
+.tile.bad { background: #2a1618; border-color: #7d2b2b; color: var(--bad-text); }
+.tile svg { width: 16px; height: 16px; }
+.iconbtn { width: 22px; height: 22px; border-radius: 4px; background: var(--button); border: 1px solid var(--line-strong);
+  display: grid; place-items: center; color: var(--ink2); }
+.iconbtn svg { width: 13px; height: 13px; }
+.chev { width: 36px; height: 22px; border-radius: 4px; background: var(--button); border: 1px solid var(--line-strong);
+  display: grid; place-items: center; color: var(--ink2); }
+.chev svg { width: 12px; height: 12px; }
+.card { background: var(--accent-subtle); border: 1px solid var(--accent); border-radius: 5px; }
+.track { background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+.logo { height: 26px; width: 20.3px; }
+.logo .a { stroke: var(--ink); } .logo .b { stroke: var(--accent); }
+.brand { font: 700 13px "Segoe UI", system-ui, sans-serif; color: var(--ink); line-height: 1; }

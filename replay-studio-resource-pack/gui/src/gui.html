@@ -1,0 +1,106 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="gui.css">
+<!-- Icons are from Lucide (ISC); the mark is replay-viewer/src/components/Logo.svelte. -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path class="fill" d="M7 4.5v15a1 1 0 0 0 1.5.9l12.5-7.5a1 1 0 0 0 0-1.8L8.5 3.6A1 1 0 0 0 7 4.5z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path class="fill" d="M10 8.8v6.4a.6.6 0 0 0 .9.5l5.3-3.2a.6.6 0 0 0 0-1l-5.3-3.2a.6.6 0 0 0-.9.5z"/></symbol>
+  <symbol id="mark" viewBox="0 0 100 128" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f0efec" d="M14 10V38M14 90V118M32 10H54C74 10 88 22 88 38C88 54 74 66 54 66H48M58 82L88 118"/>
+    <path stroke="#a5a0f5" d="M40 40L14 64L40 88"/>
+  </symbol>
+</svg>
+
+<div data-asset="panel_list" style="width:476px;height:306px">
+  <div class="frame" style="left:0;top:0;width:140px;height:306px"></div>
+  <svg class="logo" style="left:11px;top:5px" viewBox="0 0 100 128"><use href="#mark"/></svg>
+  <div class="brand" style="left:42px;top:15px">Management</div>
+  <div class="card" style="left:6px;top:261px;width:128px;height:36px"></div>
+  <div class="tile" style="left:12px;top:266px"><svg class="i"><use href="#search"/></svg></div>
+  <div class="frame" style="left:146px;top:0;width:330px;height:306px"></div>
+  <div class="tile" style="left:154px;top:5px"><svg class="i"><use href="#menu"/></svg></div>
+  <div class="iconbtn" style="left:444px;top:7px"><svg class="i"><use href="#refresh"/></svg></div>
+  <div class="track" style="left:270px;top:51px;width:200px;height:16px"></div>
+  <div class="chev" style="left:211px;top:273px"><svg class="i"><use href="#left"/></svg></div>
+  <div class="chev" style="left:375px;top:273px"><svg class="i"><use href="#right"/></svg></div>
+</div>
+
+<div data-asset="panel_detail" style="width:330px;height:198px">
+  <div class="frame" style="left:0;top:0;width:330px;height:198px"></div>
+  <div class="tile" style="left:8px;top:5px"><svg class="i"><use href="#replay"/></svg></div>
+</div>
+<div data-asset="panel_search" style="width:330px;height:81px">
+  <div class="frame" style="left:0;top:0;width:330px;height:81px"></div>
+  <div class="tile" style="left:8px;top:5px"><svg class="i"><use href="#search"/></svg></div>
+</div>
+<div data-asset="panel_delete" style="width:330px;height:90px">
+  <div class="frame" style="left:0;top:0;width:330px;height:90px"></div>
+  <div class="tile bad" style="left:8px;top:5px"><svg class="i"><use href="#warn"/></svg></div>
+</div>
+<div data-asset="admin_box" style="width:310px;height:46px">
+  <div class="track" style="left:0;top:0;width:310px;height:46px"></div>
+  <div style="left:0;top:0;width:3px;height:46px;background:var(--accent);border-radius:2px 0 0 2px"></div>
+</div>
+
+<div data-asset="icon_ok" style="width:20px;height:20px">
+  <div class="tile" style="left:0;top:0;width:20px;height:20px;border-radius:4px"><svg class="i" style="width:13px;height:13px"><use href="#replay"/></svg></div>
+</div>
+<div data-asset="icon_bad" style="width:20px;height:20px">
+  <div class="tile bad" style="left:0;top:0;width:20px;height:20px;border-radius:4px"><svg class="i" style="width:12px;height:12px"><use href="#x"/></svg></div>
+</div>
+<div data-asset="icon_old" style="width:20px;height:20px">
+  <div class="tile" style="left:0;top:0;width:20px;height:20px;border-radius:4px;background:#2a2210;border-color:#805e10;color:var(--warn)"><svg class="i" style="width:13px;height:13px"><use href="#warn"/></svg></div>
+</div>
+<div data-asset="play_on" style="width:25px;height:27px">
+  <div style="left:0;top:1px;width:25px;height:17px;border-radius:4px;background:linear-gradient(var(--accent-hover),var(--accent));border:1px solid var(--accent-hover);display:grid;place-items:center;color:var(--page)"><svg class="i" style="width:10px;height:10px"><use href="#play"/></svg></div>
+</div>
+<div data-asset="play_off" style="width:25px;height:27px">
+  <div style="left:0;top:1px;width:25px;height:17px;border-radius:4px;background:#202024;border:1px solid var(--line);display:grid;place-items:center;color:#4a4a50"><svg class="i" style="width:10px;height:10px"><use href="#play"/></svg></div>
+</div>
+<div data-asset="row_line" style="width:306px;height:27px">
+  <div style="left:0;top:26px;width:306px;height:1px;background:rgba(255,255,255,.055)"></div>
+</div>
+<div data-asset="setting_on" style="width:124px;height:27px">
+  <div class="card" style="left:0;top:0;width:124px;height:19px"></div>
+  <svg class="i" style="left:108px;top:5px;width:9px;height:9px;color:var(--accent)"><use href="#right"/></svg>
+</div>
+<div data-asset="setting_off" style="width:124px;height:27px">
+  <div style="left:0;top:0;width:124px;height:19px;border-radius:4px;background:#1a1a1e;border:1px solid var(--line)"></div>
+  <svg class="i" style="left:108px;top:5px;width:9px;height:9px;color:var(--muted)"><use href="#right"/></svg>
+</div>
+<div data-asset="tab_on" style="width:48px;height:20px">
+  <div class="card" style="left:0;top:7px;width:48px;height:13px;border-radius:3px"></div>
+</div>
+
+<script>
+  // Rules of 2^k units: a line in the middle of a text line, for dividers of any width.
+  for (let k = 0; k < 9; k++) {
+    const d = document.createElement('div');
+    d.dataset.asset = 'rule' + k;
+    d.style.cssText = `width:${1 << k}px;height:9px`;
+    d.innerHTML = '<div style="left:0;top:4px;width:100%;height:1px;background:rgba(255,255,255,.11)"></div>';
+    document.body.append(d);
+  }
+  // Labels of the client's buttons, 16 high.
+  const looks = {
+    plain: 'background:var(--button);border:1px solid var(--line-strong)',
+    primary: 'background:var(--accent);border:1px solid var(--accent-hover)',
+    danger: 'background:var(--bad);border:1px solid #e87070',
+  };
+  for (const w of [472, 326]) for (const [kind, css] of Object.entries(looks)) {
+    const d = document.createElement('div');
+    d.dataset.asset = `btn_${kind}_${w}`;
+    d.style.cssText = `width:${w}px;height:16px`;
+    d.innerHTML = `<div style="left:0;top:0;width:${w}px;height:16px;border-radius:3px;${css}"></div>`;
+    document.body.append(d);
+  }
+  const wanted = new URLSearchParams(location.search).get('asset');
+  document.querySelectorAll('[data-asset]').forEach(e => { if (e.dataset.asset !== wanted) e.remove(); });
+</script>
