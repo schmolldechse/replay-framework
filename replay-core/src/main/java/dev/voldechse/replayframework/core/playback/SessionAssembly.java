@@ -85,10 +85,12 @@ final class SessionAssembly {
         this.listener = measured(Objects.requireNonNull(listener, "listener"));
     }
 
-    /** Reports what crossed a threshold to the log and as a framework event. */
+    /** Reports what crossed a threshold as a framework event, and to the log when {@code logAlerts} is on. */
     private void alert(PlaybackDiagnostic.Kind kind, Duration duration, String detail) {
-        LOGGER.log(System.Logger.Level.WARNING, "playback {0} of replay {1}: {2} after {3} ms; {4}",
-                sessionId.value(), request.replayId().value(), kind, duration.toMillis(), detail);
+        if (services.diagnosticsSettings().logAlerts()) {
+            LOGGER.log(System.Logger.Level.WARNING, "playback {0} of replay {1}: {2} after {3} ms; {4}",
+                    sessionId.value(), request.replayId().value(), kind, duration.toMillis(), detail);
+        }
         services.eventDispatcher().diagnostic(sessionId, request.replayId(), viewerId, kind, duration, detail);
     }
 

@@ -239,6 +239,7 @@ public final class ReplayConfigurationLoader {
                         diagnostics.require(PlaybackDiagnostics.STALL_THRESHOLD),
                         diagnostics.require(PlaybackDiagnostics.SLOW_LOAD_THRESHOLD),
                         diagnostics.require(PlaybackDiagnostics.RELOAD_WINDOW),
+                        diagnostics.require(PlaybackDiagnostics.LOG_ALERTS),
                         diagnostics.require(PlaybackDiagnostics.LOG_ON_CLOSE))));
     }
 
