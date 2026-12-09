@@ -34,10 +34,6 @@ final class MenuText {
         });
     }
 
-    static Component ink(Component text) {
-        return text.color(INK);
-    }
-
     static Component muted(Component text) {
         return text.color(MUTED);
     }

@@ -16,9 +16,4 @@ public final class Entered {
         String value = response.getText(key);
         return value == null ? "" : value;
     }
-
-    /** The value of a toggle, or false. */
-    public boolean bool(String key) {
-        return Boolean.TRUE.equals(response.getBoolean(key));
-    }
 }
