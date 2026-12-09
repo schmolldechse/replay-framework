@@ -141,6 +141,66 @@
       "height": 18
     },
     {
+      "name": "tabol",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabor",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabom0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabom1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabom2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabom3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabom4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabom5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabom6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabom7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
       "name": "rule0",
       "kind": "sprite",
       "width": 1,

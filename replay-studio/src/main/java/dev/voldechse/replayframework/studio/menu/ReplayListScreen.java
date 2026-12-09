@@ -298,7 +298,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {
         List<Row.Segment> tabs = new ArrayList<>();
-        tabs.add(Row.Segment.of(muted(key("replay-studio.gui.sort-label.title")).decorate(TextDecoration.BOLD)));
+        tabs.add(Row.Segment.of(key("replay-studio.gui.sort-label.title").color(INK).decorate(TextDecoration.BOLD)));
         int chosen = 0;
         for (Sort sort : Sort.values()) {
             boolean on = sort == state.sort();

@@ -112,8 +112,10 @@ public final class Renderer {
                 for (int i = 0; i < sprite.segment(); i++) {
                     x += under[i];
                 }
-                int width = under[sprite.segment()];
-                out.append(space(x)).append(bar(sprite.name(), width)).append(space(-(x + width)));
+                // Bars of neighbours leave a little room between them.
+                int width = under[sprite.segment()] - 2 * BAR_GAP;
+                out.append(space(x + BAR_GAP)).append(bar(sprite.name(), width))
+                        .append(space(-(x + BAR_GAP + width)));
                 continue;
             }
             Layouts.Image image = layouts.image(sprite.name());
@@ -172,6 +174,9 @@ public final class Renderer {
         }
         return out.append(glyphs(right.rows().getFirst())).append(space(-1)).build();
     }
+
+    /** Room left empty on both sides of a bar. */
+    private static final int BAR_GAP = 1;
 
     /** Room left empty on both sides of a rule. */
     private static final int RULE_GAP = 4;
