@@ -19,6 +19,8 @@ import javax.imageio.ImageIO;
  * <p>The source folder holds {@code layout.properties} and the images it names:
  * <ul>
  *   <li>{@code namespace}, and {@code layouts}: the names of the layouts;</li>
+ *   <li>{@code scale} (default 1): pixels per unit of the images, so that they can be drawn sharper
+ *       than the 1 pixel per unit the client would otherwise stretch;</li>
  *   <li>per layout {@code <name>.panel} (an image file), {@code <name>.regions}
  *       ({@code name:x:width:line:lines}, comma separated; a line is 9 units),
  *       {@code <name>.buttonWidth} and {@code <name>.columns} of the buttons below the panel;</li>
@@ -63,6 +65,8 @@ public final class GuiPackGenerator {
         Map<String, Integer> images = new LinkedHashMap<>();
         List<String> layouts = list(layout.getProperty("layouts"));
         require(!layouts.isEmpty(), "layout.properties needs layouts");
+        int scale = Integer.parseInt(layout.getProperty("scale", "1"));
+        require(scale >= 1, "scale must be positive");
         for (String name : layouts) {
             String panel = layout.getProperty(name + ".panel");
             require(panel != null, "layout " + name + " needs a panel");
@@ -80,12 +84,16 @@ public final class GuiPackGenerator {
         for (Map.Entry<String, Integer> entry : images.entrySet()) {
             String name = entry.getKey();
             BufferedImage image = read(source.resolve(name + ".png"));
+            require(image.getWidth() % scale == 0 && image.getHeight() % scale == 0,
+                    name + " must be a multiple of " + scale + " pixels in both directions");
+            int unitsWide = image.getWidth() / scale;
+            int unitsHigh = image.getHeight() / scale;
             boolean button = entry.getValue() == BUTTON_ASCENT;
-            require(!button || image.getHeight() == BUTTON_HEIGHT, name + " must be " + BUTTON_HEIGHT + " high");
-            int columns = (image.getWidth() + GLYPH_LIMIT - 1) / GLYPH_LIMIT;
-            int rows = image.getHeight() <= GLYPH_LIMIT ? 1 : (image.getHeight() + TALL_TILE - 1) / TALL_TILE;
-            int tileWidth = (image.getWidth() + columns - 1) / columns;
-            int tileHeight = rows == 1 ? image.getHeight() : roundUp((image.getHeight() + rows - 1) / rows, LINE);
+            require(!button || unitsHigh == BUTTON_HEIGHT, name + " must be " + BUTTON_HEIGHT + " high");
+            int columns = (unitsWide + GLYPH_LIMIT - 1) / GLYPH_LIMIT;
+            int rows = unitsHigh <= GLYPH_LIMIT ? 1 : (unitsHigh + TALL_TILE - 1) / TALL_TILE;
+            int tileWidth = (unitsWide + columns - 1) / columns;
+            int tileHeight = rows == 1 ? unitsHigh : roundUp((unitsHigh + rows - 1) / rows, LINE);
             require(tileHeight <= GLYPH_LIMIT, name + " is too tall");
             List<String> rowGlyphs = new ArrayList<>();
             for (int row = 0; row < rows; row++) {
@@ -93,12 +101,12 @@ public final class GuiPackGenerator {
                 for (int column = 0; column < columns; column++) {
                     int x = column * tileWidth;
                     int y = row * tileHeight;
-                    int width = Math.min(tileWidth, image.getWidth() - x);
-                    int height = Math.min(tileHeight, image.getHeight() - y);
-                    BufferedImage tile = image.getSubimage(x, y, width, height);
+                    int width = Math.min(tileWidth, unitsWide - x);
+                    int height = Math.min(tileHeight, unitsHigh - y);
+                    BufferedImage tile = image.getSubimage(x * scale, y * scale, width * scale, height * scale);
                     requireRightEdge(tile, name);
                     String file = name + (columns * rows == 1 ? "" : "_" + row + "_" + column) + ".png";
-                    BufferedImage copy = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                    BufferedImage copy = new BufferedImage(width * scale, height * scale, BufferedImage.TYPE_INT_ARGB);
                     copy.getGraphics().drawImage(tile, 0, 0, null);
                     ImageIO.write(copy, "png", textures.resolve(file).toFile());
                     providers.add(bitmap(namespace, file, entry.getValue(), height, escape(code)));
@@ -108,8 +116,8 @@ public final class GuiPackGenerator {
                 }
                 rowGlyphs.add(glyphs.toString());
             }
-            manifest.append("image.").append(name).append('=').append(image.getWidth()).append(':')
-                    .append(image.getHeight()).append(':').append(tileHeight).append(':')
+            manifest.append("image.").append(name).append('=').append(unitsWide).append(':')
+                    .append(unitsHigh).append(':').append(tileHeight).append(':')
                     .append(String.join("|", rowGlyphs)).append('\n');
         }
         for (String name : layouts) {

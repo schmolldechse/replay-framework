@@ -41,6 +41,22 @@ class GuiPackGeneratorTest {
     }
 
     @Test
+    void measuresImagesInUnitsWhenTheyAreDrawnSharper() throws IOException {
+        Files.writeString(folder.resolve("layout.properties"), "namespace=test\nscale=4\nlayouts=main\n"
+                + "main.panel=panel.png\nmain.regions=body:10:100:1:3\nmain.buttonWidth=100\n");
+        image("panel.png", 400, 360);
+
+        GuiPackGenerator.generate(folder, folder.resolve("out"));
+
+        Properties manifest = new Properties();
+        try (InputStream input = Files.newInputStream(folder.resolve("out/layout/gui-layout.properties"))) {
+            manifest.load(input);
+        }
+        assertEquals("100:90:90:\uE200", manifest.getProperty("image.panel"));
+        assertTrue(Files.readString(folder.resolve("out/pack/assets/test/font/gui.json")).contains("\"height\": 90"));
+    }
+
+    @Test
     void rejectsATileThatIsFullyTransparentAtItsRightEdge() throws IOException {
         source(300, 90);
         BufferedImage hollow = new BufferedImage(300, 90, BufferedImage.TYPE_INT_ARGB);
