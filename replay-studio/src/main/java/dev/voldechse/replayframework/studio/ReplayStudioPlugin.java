@@ -14,8 +14,12 @@ import dev.voldechse.replayframework.studio.ui.PlaybackHotbar;
 import dev.voldechse.replayframework.studio.ui.RecordedPlayerMenu;
 import dev.voldechse.replayframework.studio.ui.SubjectMenu;
 import dev.voldechse.replayframework.studio.ui.PlaybackStatusRenderer;
-import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
-import dev.voldechse.replayframework.studio.ui.ReplayBrowserListener;
+import dev.voldechse.replayframework.studio.gui.Screens;
+import dev.voldechse.replayframework.studio.gui.Theme;
+import dev.voldechse.replayframework.studio.gui.layout.Layouts;
+import dev.voldechse.replayframework.studio.menu.ReplayMenus;
+import dev.voldechse.replayframework.studio.ui.ReplayOpener;
+import dev.voldechse.replayframework.studio.ui.ReplayViewerListener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.viewer.ViewerRecovery;
 import dev.voldechse.replayframework.studio.viewer.snapshot.ItemCodec;
@@ -31,6 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.GameMode;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -47,7 +52,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private static final long FRAMEWORK_WAIT_TICKS = 20L * 30L;
 
     private final AtomicReference<ReplayCommand.Context> commandContext = new AtomicReference<>();
-    private final AtomicReference<Optional<ReplayBrowser>> browserReference =
+    private final AtomicReference<Optional<ReplayOpener>> openerReference =
+            new AtomicReference<>(Optional.empty());
+    private final AtomicReference<Optional<ReplayMenus>> menusReference =
             new AtomicReference<>(Optional.empty());
     private final AtomicBoolean closing = new AtomicBoolean();
     private ReplayCommand replayCommand;
@@ -58,8 +65,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private PlaybackHotbar playbackHotbar;
     private PlaybackStatusRenderer statusRenderer;
     private SubjectMenu subjectMenu;
-    private ReplayBrowser replayBrowser;
-    private ReplayBrowserListener browserListener;
+    private ReplayOpener replayOpener;
+    private ReplayViewerListener viewerListener;
+    private Screens screens;
     private long frameworkWaitTicks;
     private StudioTranslations translations;
 
@@ -73,7 +81,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
                 PlayerSnapshots.standard(ItemCodec.paper()),
                 getLogger());
         recovery.start(this);
-        replayCommand = new ReplayCommand(this, commandContext::get, browserReference::get);
+        replayCommand = new ReplayCommand(this, commandContext::get, openerReference::get, menusReference::get);
         replayCommand.listeners()
                 .forEach(listener -> getServer().getPluginManager().registerEvents(listener, this));
         getLifecycleManager().registerEventHandler(
@@ -97,11 +105,16 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             initializationTask = null;
         }
         commandContext.set(null);
-        browserReference.set(Optional.empty());
-        ReplayBrowserListener listener = browserListener;
-        browserListener = null;
+        openerReference.set(Optional.empty());
+        menusReference.set(Optional.empty());
+        ReplayViewerListener listener = viewerListener;
+        viewerListener = null;
         if (listener != null) {
             listener.close();
+        }
+        if (screens != null) {
+            screens.close();
+            screens = null;
         }
         PlaybackStatusRenderer renderer = statusRenderer;
         statusRenderer = null;
@@ -113,10 +126,10 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         if (menu != null) {
             menu.close();
         }
-        ReplayBrowser browser = replayBrowser;
-        replayBrowser = null;
-        if (browser != null) {
-            browser.close();
+        ReplayOpener opener = replayOpener;
+        replayOpener = null;
+        if (opener != null) {
+            opener.close();
         }
         PlaybackHotbar hotbar = playbackHotbar;
         playbackHotbar = null;
@@ -175,22 +188,23 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
                     this, framework.events(), createdEnvironment, hotbar);
             statusRenderer = renderer;
-            ReplayBrowser browser = new ReplayBrowser(
-                    this,
-                    framework.replays(),
-                    createdEnvironment,
-                    models,
-                    hotbar,
-                    renderer);
-            replayBrowser = browser;
-            ReplayBrowserListener listener = new ReplayBrowserListener(
-                    this, browser, hotbar, renderer, createdEnvironment, models, playerMenu,
-                    createdSubjectMenu);
-            browserListener = listener;
+            ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
+            replayOpener = opener;
+            ReplayViewerListener listener = new ReplayViewerListener(
+                    this, hotbar, renderer, createdEnvironment, models, playerMenu, createdSubjectMenu);
+            viewerListener = listener;
             listener.register();
+            Screens createdScreens = new Screens(
+                    this,
+                    Layouts.load(getResource("gui-layout.properties")),
+                    new Theme(TextColor.color(0xF0EFEC), TextColor.color(0xC3C2B7)));
+            screens = createdScreens;
+            ReplayMenus menus = new ReplayMenus(
+                    this, createdScreens, framework.replays(), opener::open, resourcePackService);
 
             environment = Optional.of(createdEnvironment);
-            browserReference.set(Optional.of(browser));
+            openerReference.set(Optional.of(opener));
+            menusReference.set(Optional.of(menus));
         } catch (RuntimeException failure) {
             closeUiAfterSetupFailure();
             environment = Optional.empty();
@@ -272,10 +286,15 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     }
 
     private void closeUiAfterSetupFailure() {
-        browserReference.set(Optional.empty());
-        if (browserListener != null) {
-            browserListener.close();
-            browserListener = null;
+        openerReference.set(Optional.empty());
+        menusReference.set(Optional.empty());
+        if (viewerListener != null) {
+            viewerListener.close();
+            viewerListener = null;
+        }
+        if (screens != null) {
+            screens.close();
+            screens = null;
         }
         if (statusRenderer != null) {
             statusRenderer.close();
@@ -285,9 +304,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             subjectMenu.close();
             subjectMenu = null;
         }
-        if (replayBrowser != null) {
-            replayBrowser.close();
-            replayBrowser = null;
+        if (replayOpener != null) {
+            replayOpener.close();
+            replayOpener = null;
         }
         if (playbackHotbar != null) {
             playbackHotbar.close();

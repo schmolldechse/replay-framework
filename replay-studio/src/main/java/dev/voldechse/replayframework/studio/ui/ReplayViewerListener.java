@@ -23,10 +23,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Single Paper event boundary for browser inventories and playback controls. */
-public final class ReplayBrowserListener implements Listener, AutoCloseable {
+/** Single Paper event boundary for the viewer menus and playback controls. */
+public final class ReplayViewerListener implements Listener, AutoCloseable {
     private final JavaPlugin plugin;
-    private final ReplayBrowser browser;
     private final PlaybackHotbar hotbar;
     private final PlaybackStatusRenderer renderer;
     private final ViewerLifecycle environment;
@@ -36,9 +35,8 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
     private final AtomicBoolean registered = new AtomicBoolean();
     private final AtomicBoolean closing = new AtomicBoolean();
 
-    public ReplayBrowserListener(
+    public ReplayViewerListener(
             JavaPlugin plugin,
-            ReplayBrowser browser,
             PlaybackHotbar hotbar,
             PlaybackStatusRenderer renderer,
             ViewerLifecycle environment,
@@ -47,7 +45,6 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
             SubjectMenu subjectMenu) {
         this.subjectMenu = Objects.requireNonNull(subjectMenu, "subjectMenu");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
-        this.browser = Objects.requireNonNull(browser, "browser");
         this.hotbar = Objects.requireNonNull(hotbar, "hotbar");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.environment = Objects.requireNonNull(environment, "environment");
@@ -92,24 +89,6 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
             }
             return;
         }
-        if (!browser.owns(top, player.getUniqueId())) {
-            return;
-        }
-        event.setCancelled(true);
-        int rawSlot = event.getRawSlot();
-        if (rawSlot < 0 || rawSlot >= top.getSize()) {
-            return;
-        }
-        ItemStack item = top.getItem(rawSlot);
-        models.replayId(item).ifPresent(replayId -> browser.openReplay(player, replayId));
-        models.navigation(item).ifPresent(navigation -> {
-            switch (navigation) {
-                case "previous" -> browser.previous(player);
-                case "next" -> browser.next(player);
-                case "close" -> browser.closeFor(player.getUniqueId());
-                default -> { }
-            }
-        });
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
@@ -118,8 +97,7 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
             return;
         }
         Inventory top = event.getView().getTopInventory();
-        if (browser.owns(top, player.getUniqueId()) || playerMenu.owns(top, player.getUniqueId())
-                || subjectMenu.owns(top, player.getUniqueId())) {
+        if (playerMenu.owns(top, player.getUniqueId()) || subjectMenu.owns(top, player.getUniqueId())) {
             event.setCancelled(true);
         }
     }
@@ -164,9 +142,6 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
         if (closing.get() || !(event.getPlayer() instanceof Player player)) {
             return;
         }
-        if (browser.owns(event.getInventory(), player.getUniqueId())) {
-            browser.closeFor(player.getUniqueId());
-        }
         subjectMenu.closed(event.getInventory());
     }
 
@@ -174,7 +149,6 @@ public final class ReplayBrowserListener implements Listener, AutoCloseable {
     public void onPlayerQuit(PlayerQuitEvent event) {
         if (!closing.get()) {
             UUID viewerId = event.getPlayer().getUniqueId();
-            browser.closeFor(viewerId);
             hotbar.clear(viewerId);
             renderer.clear(viewerId);
             // The viewer lifecycle restores a viewer who quits on its own.
