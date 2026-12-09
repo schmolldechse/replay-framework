@@ -29,6 +29,7 @@ import static dev.voldechse.replayframework.studio.menu.MenuText.ACCENT;
 import static dev.voldechse.replayframework.studio.menu.MenuText.BAD;
 import static dev.voldechse.replayframework.studio.menu.MenuText.BRAND;
 import static dev.voldechse.replayframework.studio.menu.MenuText.INK;
+import static dev.voldechse.replayframework.studio.menu.MenuText.INK2;
 import static dev.voldechse.replayframework.studio.menu.MenuText.MUTED;
 import static dev.voldechse.replayframework.studio.menu.MenuText.key;
 import static dev.voldechse.replayframework.studio.menu.MenuText.muted;
@@ -246,43 +247,45 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
     private void filters(State state, Canvas canvas, Navigation.Actions<State> actions) {
         Canvas.Area area = canvas.region("filters");
-        area.add(Heading.of(muted(key("replay-studio.gui.filter-heading.title"))));
-        area.add(setting("replay-studio.gui.filter-period.title", state.period().key, state.period() != Period.ALL,
-                actions.change(s -> s.filtered(next(Period.values(), s.period()), s.length(), s.availability(), s.sort(),
-                        s.text()))));
-        area.add(setting("replay-studio.gui.filter-length.title", state.length().key, state.length() != Length.ALL,
-                actions.change(s -> s.filtered(s.period(), next(Length.values(), s.length()), s.availability(), s.sort(),
-                        s.text()))));
+        area.add(Heading.of(muted(key("replay-studio.gui.filter-period-section.title"))));
+        for (Period period : Period.values()) {
+            area.add(option(period.key, period == state.period(), actions.change(s -> s.filtered(period, s.length(),
+                    s.availability(), s.sort(), s.text()))));
+        }
+        area.skip(1);
+        area.add(Heading.of(muted(key("replay-studio.gui.filter-length-section.title"))));
+        for (Length length : Length.values()) {
+            area.add(option(length.key, length == state.length(), actions.change(s -> s.filtered(s.period(), length,
+                    s.availability(), s.sort(), s.text()))));
+        }
         if (state.privileged()) {
-            area.add(setting("replay-studio.gui.filter-status.title", state.availability().key, state.availability() != Availability.AVAILABLE,
-                    actions.change(s -> s.filtered(s.period(), s.length(), next(Availability.values(), s.availability()),
-                            s.sort(), s.text()))));
+            area.skip(1);
+            area.add(Heading.of(muted(key("replay-studio.gui.filter-status-section.title"))));
+            for (Availability availability : Availability.values()) {
+                area.add(option(availability.key, availability == state.availability(), actions.change(
+                        s -> s.filtered(s.period(), s.length(), availability, s.sort(), s.text()))));
+            }
         }
         boolean filtered = state.period() != Period.ALL || state.length() != Length.ALL
                 || state.availability() != Availability.AVAILABLE;
         if (filtered) {
             Consumer<Navigation> reset = actions.change(s -> s.filtered(Period.ALL, Length.ALL, Availability.AVAILABLE,
                     s.sort(), s.text()));
+            area.skip(1);
             area.add(() -> List.of(Row.of(Row.Segment.of(
                     key("replay-studio.gui.filter-reset.button").color(ACCENT).decorate(TextDecoration.UNDERLINED))
                     .centered().onClick(reset))));
         }
     }
 
-    private static <E extends Enum<E>> E next(E[] values, E current) {
-        return values[(current.ordinal() + 1) % values.length];
+    /** One value of a filter: a line with a ring in front, which a bar surrounds while it is chosen. */
+    private static Block option(String valueKey, boolean chosen, Consumer<Navigation> action) {
+        return Block.of(Row.of(Row.Segment.of(key(valueKey).color(chosen ? INK : INK2)).onClick(action))
+                .indented(8).withSprite(chosen ? "option_on" : "option_off", 0));
     }
 
-    /** A box of three lines: the label on the left, the value on the right, an arrow, all of it clickable. */
-    private static Block setting(String labelKey, String valueKey, boolean active, Consumer<Navigation> action) {
-        Row.Segment label = Row.Segment.of(muted(key(labelKey))).natural().onClick(action);
-        Row.Segment value = Row.Segment.of(key(valueKey).color(active ? ACCENT : INK)).right().onClick(action);
-        Row.Segment arrow = Row.Segment.of(Component.empty()).width(22).onClick(action);
-        Row.Segment whole = Row.Segment.of(Component.empty()).onClick(action);
-        return Block.of(
-                Row.of(whole).indented(2).withSprite(active ? "setting_on" : "setting_off", 2),
-                new Row(List.of(label, value, arrow), 2, List.of()),
-                Row.of(whole).indented(2));
+    private static <E extends Enum<E>> E next(E[] values, E current) {
+        return values[(current.ordinal() + 1) % values.length];
     }
 
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {

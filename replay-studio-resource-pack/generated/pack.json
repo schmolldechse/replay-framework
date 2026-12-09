@@ -69,16 +69,16 @@
       "height": 27
     },
     {
-      "name": "setting_on",
+      "name": "option_on",
       "kind": "sprite",
-      "width": 124,
-      "height": 27
+      "width": 128,
+      "height": 9
     },
     {
-      "name": "setting_off",
+      "name": "option_off",
       "kind": "sprite",
-      "width": 124,
-      "height": 27
+      "width": 128,
+      "height": 9
     },
     {
       "name": "tab_on",
@@ -194,7 +194,7 @@
           "x": 6,
           "width": 128,
           "line": 5,
-          "lines": 11
+          "lines": 18
         },
         {
           "name": "search",

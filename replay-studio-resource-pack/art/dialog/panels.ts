@@ -12,7 +12,7 @@ panel("list", 476, 306, {
   buttonWidth: WIDE,
   regions: {
     brand: { x: 36, width: 98, line: 1, lines: 2 },
-    filters: { x: 6, width: 128, line: 5, lines: 11 },
+    filters: { x: 6, width: 128, line: 5, lines: 18 },
     search: { x: 12, width: 118, line: 29, lines: 4 },
     head: { x: 189, width: 279, line: 1, lines: 2 },
     sort: { x: 154, width: 314, line: 5, lines: 4 },
