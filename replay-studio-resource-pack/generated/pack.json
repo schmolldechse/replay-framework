@@ -201,6 +201,12 @@
       "height": 18
     },
     {
+      "name": "tabd",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
       "name": "rule0",
       "kind": "sprite",
       "width": 1,

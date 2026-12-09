@@ -26,15 +26,16 @@ const ring = (on: boolean) => `<circle cx="7" cy="12.5" r="2.4" fill="none" stro
   + (on ? `<circle cx="7" cy="12.5" r="1.1" fill="${c.accent}"/>` : "");
 sprite("option_on", 128, 18, box(0, 8, 128, 9, 3, c.accentSubtle, c.accent) + ring(true));
 sprite("option_off", 128, 18, `<rect y="8" width="128" height="9" rx="3" fill="#fff" fill-opacity=".025"/>` + ring(false));
-// the bar behind a tab, two lines high and hung from the line above its text, so that it reaches
-// two units above the text: "tab" for the chosen one, "tabo" for the others. Any width is put
-// together from the ends and fills of 2^k units.
-for (const [name, fill, edge] of [["tab", c.accentSubtle, c.accent], ["tabo", "#222226", "#55555b"]]) {
-  const bar = (x: number, w: number) => box(x, 7, w, 10, 3, fill, edge);
+// The sort is one track with a bar set into it for the chosen value and thin dividers between the
+// others. The images are two lines high and hang from the line above the text, so that they reach
+// two units above it. Bars of any width are put together from ends and fills of 2^k units.
+for (const [name, fill, edge, y, h] of [["tab", c.accentSubtle, c.accent, 8, 8], ["tabo", c.sunken, "#55555b", 7, 10]] as const) {
+  const bar = (x: number, w: number) => box(x, y, w, h, h / 3, fill, edge);
   sprite(`${name}l`, 4, 18, bar(0, 12));
   sprite(`${name}r`, 4, 18, bar(-8, 12));
   for (let k = 0; k < 8; k++) sprite(`${name}m${k}`, 1 << k, 18, bar(-4, (1 << k) + 8));
 }
+sprite("tabd", 1, 18, `<rect x="0" y="9" width="1" height="6" fill="#55555b"/>`);
 
 // dividers of any width, put together from 2^k units
 for (let k = 0; k < 9; k++) sprite(`rule${k}`, 1 << k, LINE, rule(0, 4, 1 << k, .11));

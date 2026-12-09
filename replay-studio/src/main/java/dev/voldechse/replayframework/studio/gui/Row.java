@@ -20,13 +20,16 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
      *
      * @param name its name in the manifest
      * @param x left edge, from the region's left edge
-     * @param under for a bar: the row whose segment it goes behind, with its width, or null
-     * @param segment for a bar: the index of that segment
+     * @param under for a bar or a mark: the row whose segments it is set against, or null
+     * @param segment the index of the first of those segments
+     * @param last the index of the last of them, for a bar
+     * @param inset for a bar: units it keeps from the sides of the segments
+     * @param mark whether it is an image at the right edge of the segment instead of a bar behind it
      */
-    public record Sprite(String name, int x, Row under, int segment) {
+    public record Sprite(String name, int x, Row under, int segment, int last, int inset, boolean mark) {
 
         public Sprite(String name, int x) {
-            this(name, x, null, 0);
+            this(name, x, null, 0, 0, 0, false);
         }
     }
 
@@ -114,12 +117,21 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
     }
 
     /**
-     * Puts a bar of the pack behind a segment of another row, which is the line below this one: the
+     * Puts a bar of the pack behind segments of another row, which is the line below this one: the
      * bar reaches above its own line, as the text sits high in a line.
      */
-    public Row withBar(String name, Row under, int segment) {
+    public Row withBar(String name, Row under, int first, int last, int inset) {
+        return with(new Sprite(name, 0, under, first, last, inset, false));
+    }
+
+    /** Puts an image of the pack on the right edge of a segment of the row below. */
+    public Row withMark(String name, Row under, int segment) {
+        return with(new Sprite(name, 0, under, segment, segment, 0, true));
+    }
+
+    private Row with(Sprite sprite) {
         List<Sprite> all = new java.util.ArrayList<>(sprites);
-        all.add(new Sprite(name, 0, under, segment));
+        all.add(sprite);
         return new Row(segments, indent, all);
     }
 
