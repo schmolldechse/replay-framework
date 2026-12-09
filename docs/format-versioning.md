@@ -1,9 +1,5 @@
 # Format versioning
 
-> Introduced with the [diagnostics](diagnostics.md) work (#17). It
-> replaced the single `formatRevision` that the manifest, the adapter
-> descriptor and the catalog shared before.
-
 A replay is written once and never changed. The format around it must still
 evolve: new optional data such as `diagnostics.json`, new binary layouts,
 new adapters. The rules below make sure that such a change never makes an
@@ -203,7 +199,7 @@ released container version, artifact version and payload version, recorded
 by the framework itself. A test reads, verifies and decodes every replay in
 the corpus with the current code and runs the compatibility check. A change
 that breaks one of them fails the build. Large reference recordings, such as
-the dense recording of #16, stay release assets.
+dense reference recordings, stay release assets.
 
 ## Feature registry
 

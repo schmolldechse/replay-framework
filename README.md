@@ -9,8 +9,8 @@ The framework is a library for plugin developers. It provides a public Java
 API for starting recordings, opening playback, querying the catalog and
 inspecting a replay's players, entities and inventories. It does not provide
 a fixed GUI, command tree, hotbar, resource pack or player-state policy.
-[Replay Studio](#replay-studio) is our own plugin that builds them on top of
-the framework. [Getting started](docs/getting-started.md#your-first-integration)
+[Replay Studio](#replay-studio) is a plugin that builds them on top of the
+framework. [Getting started](docs/getting-started.md#your-first-integration)
 builds a first integration step by step.
 
 ## How it works
@@ -162,7 +162,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
-| `replay-studio` | Replay Studio, our plugin on top of the framework: commands, dialogs, overlay, hotbar, menus and viewer worlds |
+| `replay-studio` | Replay Studio, a plugin on top of the framework: commands, dialogs, overlay, hotbar, menus and viewer worlds |
 | `replay-studio-resource-pack` | the resource pack of Replay Studio |
 
 ## Design principles
@@ -183,9 +183,9 @@ version with `-PminecraftVersion=<version>` (see the
 
 ## Replay Studio
 
-Replay Studio (`replay-studio`) is not part of the runtime contract; it is
-our own integration and the plugin a server installs to use replays. Its plan
-for v1 is in [v1](docs/v1.md). Today it provides a `/replay` command tree,
+Replay Studio (`replay-studio`) is not part of the runtime contract. It is
+the plugin a server installs to use replays, and an example of an integration;
+see its [README](replay-studio/README.md). It provides a `/replay` command tree,
 replay dialogs, a playback overlay and hotbar, a resource pack, one viewer world
 per dimension, a players menu that follows a recorded player into any world,
 and an inventory view of players and entities that opens on right-click.

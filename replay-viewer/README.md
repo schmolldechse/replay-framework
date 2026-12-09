@@ -2,8 +2,9 @@
 
 The diagnostics viewer: a static web page that shows a replay report and a
 playback session as charts and tables. It runs entirely in the browser;
-files it opens are never uploaded. The [Viewer](../docs/diagnostics.md#viewer)
-section of the diagnostics specification describes where it is going.
+files it opens are never uploaded. The [views](docs/views.md) and the
+[styleguide](docs/styleguide.md) are described next to it, and
+[diagnostics](../docs/diagnostics.md) describes what the server produces.
 
 ## What it opens
 
@@ -13,11 +14,11 @@ section of the diagnostics specification describes where it is going.
 | `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
 | `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
 | session report | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`) | Playback |
-| inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on | [Packet inspector](../docs/diagnostics.md#inspector-view) |
-| editor link `…/#/e/<id>?k=<key>` | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](../docs/diagnostics.md#editor-view) |
+| inspection link `…/#/i/<session>?k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on | [Packet inspector](docs/views.md#packet-inspector) |
+| editor link `…/#/e/<id>?k=<key>` | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor) |
 
-Drop files on the page, or use **Choose files**. **Open example** loads the
-reference recording of #16 from `src/fixtures/`, with the player name and
+Drop files on the page, or use **Choose files**. **Open example** loads a
+reference recording from `src/fixtures/`, with the player name and
 the UUIDs replaced.
 
 ## Run it
@@ -47,7 +48,7 @@ Minecraft servers, next to `viewerUrl`. The
 viewer's server then relays between them and browsers under `/relay/`; the
 reverse proxy has to pass WebSockets there. What passes is encrypted with a
 key the relay never sees. `RELAY_MAX_SESSIONS` limits the sessions (100). See
-the [specification](../docs/diagnostics.md#packet-inspector).
+[diagnostics](../docs/diagnostics.md#packet-inspector).
 
 Without containers, `bun run build` writes a static site to `dist/` for any
 web server; add a `viewer-config.json` next to it:
