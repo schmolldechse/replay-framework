@@ -18,7 +18,7 @@
       "name": "panel_search",
       "kind": "panel",
       "width": 330,
-      "height": 81
+      "height": 153
     },
     {
       "name": "panel_delete",
@@ -400,11 +400,11 @@
           "x": 14,
           "width": 302,
           "line": 5,
-          "lines": 4
+          "lines": 11
         }
       ],
-      "buttonWidth": 326,
-      "columns": 1
+      "buttonWidth": 106,
+      "columns": 3
     },
     {
       "name": "delete",

@@ -35,10 +35,11 @@ panel("detail", 330, 198, {
   regions: { head, facts: { x: 14, width: 302, line: 5, lines: 12 }, admin: { x: 14, width: 310, line: 17, lines: 5 } },
 }, frame(0, 0, 330, 198) + tile(8, 5, "replay"));
 
-panel("search", 330, 81, {
-  buttonWidth: NARROW,
-  regions: { head, body: { x: 14, width: 302, line: 5, lines: 4 } },
-}, frame(0, 0, 330, 81) + tile(8, 5, "search"));
+panel("search", 330, 153, {
+  buttonWidth: 106,   // three buttons next to each other
+  columns: 3,
+  regions: { head, body: { x: 14, width: 302, line: 5, lines: 11 } },
+}, frame(0, 0, 330, 153) + tile(8, 5, "search"));
 
 panel("delete", 330, 90, {
   buttonWidth: NARROW,

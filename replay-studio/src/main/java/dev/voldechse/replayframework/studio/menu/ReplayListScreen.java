@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.studio.gui.Row;
 import dev.voldechse.replayframework.studio.gui.Screen;
 import dev.voldechse.replayframework.studio.gui.element.Block;
 import dev.voldechse.replayframework.studio.gui.element.Heading;
+import dev.voldechse.replayframework.studio.gui.element.Track;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -248,9 +249,11 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
     private static final int SEARCH_TEXT = 30;
 
     private Consumer<Navigation> openSearch(State state, Navigation.Actions<State> actions) {
-        return click -> click.open(new ReplaySearchScreen(state.text(),
-                text -> actions.change(current -> current.filtered(current.period(), current.length(),
-                        current.availability(), current.sort(), text))));
+        ReplaySearchScreen.Search initial = new ReplaySearchScreen.Search(state.text(), state.period(),
+                state.length(), state.availability(), state.privileged());
+        return click -> click.open(new ReplaySearchScreen(initial,
+                search -> actions.change(current -> current.filtered(search.period(), search.length(),
+                        search.availability(), current.sort(), search.text()))));
     }
 
     private void filters(State state, Canvas canvas, Navigation.Actions<State> actions) {
@@ -316,13 +319,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         }
         // the icon of the sort sits in front of the label, the hint lines up with it
         Row labels = new Row(tabs, SORT_ICON, List.of());
-        // one track behind all values, the chosen one set into it, thin dividers between the others
-        Row top = Row.blank().withBar("tabo", labels, 1, tabs.size() - 1, 0).withBar("tab", labels, chosen, chosen, 0);
-        for (int i = 1; i < tabs.size() - 1; i++) {
-            if (i != chosen && i + 1 != chosen) {
-                top = top.withMark("tabd", labels, i);
-            }
-        }
+        Row top = Track.on(Row.blank(), labels, 1, chosen);
         Row hint = Row.of(Row.Segment.of(muted(key("replay-studio.gui.sort-hint.subtitle")))).indented(SORT_ICON);
         canvas.region("sort").add(Block.of(top, labels, hint, Row.blank()));
     }
