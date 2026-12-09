@@ -29,7 +29,7 @@ sprite("option_off", 128, 18, `<rect y="8" width="128" height="9" rx="3" fill="#
 // the bar behind a tab, two lines high and hung from the line above its text, so that it reaches
 // two units above the text: "tab" for the chosen one, "tabo" for the others. Any width is put
 // together from the ends and fills of 2^k units.
-for (const [name, fill, edge] of [["tab", c.accentSubtle, c.accent], ["tabo", "#1a1a1e", c.line]]) {
+for (const [name, fill, edge] of [["tab", c.accentSubtle, c.accent], ["tabo", "#222226", "#55555b"]]) {
   const bar = (x: number, w: number) => box(x, 7, w, 10, 3, fill, edge);
   sprite(`${name}l`, 4, 18, bar(0, 12));
   sprite(`${name}r`, 4, 18, bar(-8, 12));
