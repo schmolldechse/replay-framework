@@ -212,6 +212,7 @@ flowchart LR
     finalizing -->|"corruption, storage, database,<br/>or finalizer failure"| failed
 
     available -->|"delete requested"| deleting["DELETING"]
+    failed -->|"delete requested"| deleting
 ```
 
 - `INITIALIZING`: catalog creation, scope resolution, and capture preparation.
@@ -220,7 +221,8 @@ flowchart LR
   are produced, artifact integrity is verified, and the artifact is published.
 - `AVAILABLE`: artifact and catalog are ready for playback.
 - `FAILED`: the replay is not playable. Inspect `failureCode()` and the safe
-  diagnostic description.
+  diagnostic description. It can be deleted and keeps its failure while it is
+  `DELETING`.
 - `DELETING`: the catalog entry and artifact are being removed.
 
 Queue overflow, adapter failure, storage failure, database failure, corruption,
