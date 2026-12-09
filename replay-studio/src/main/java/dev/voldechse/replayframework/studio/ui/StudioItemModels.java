@@ -2,16 +2,13 @@ package dev.voldechse.replayframework.studio.ui;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
-import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.api.replay.ReplaySummary;
 import dev.voldechse.replayframework.studio.resourcepack.StudioPackAsset;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,12 +38,6 @@ import org.bukkit.plugin.java.JavaPlugin;
  * in one Studio plugin boundary.</p>
  */
 public final class StudioItemModels {
-    /** PDC value containing a canonical replay UUID. */
-    public static final NamespacedKey BROWSER_REPLAY_ID_KEY =
-            new NamespacedKey("replay_studio", "browser_replay_id");
-    /** PDC value containing a browser navigation action. */
-    public static final NamespacedKey BROWSER_NAVIGATION_KEY =
-            new NamespacedKey("replay_studio", "browser_navigation");
     /** PDC value containing the profile ID of a recorded player. */
     public static final NamespacedKey RECORDED_PLAYER_ID_KEY =
             new NamespacedKey("replay_studio", "recorded_player_id");
@@ -54,7 +45,6 @@ public final class StudioItemModels {
     public static final NamespacedKey CONTROL_ACTION_KEY =
             new NamespacedKey("replay_studio", "control_action");
 
-    private static final Set<String> NAVIGATION_VALUES = Set.of("previous", "close", "next");
     private static final Map<String, PlaybackSpeed> SPEED_NAMES = Map.of(
             "0.25", PlaybackSpeed.QUARTER,
             "0.5", PlaybackSpeed.HALF,
@@ -62,15 +52,12 @@ public final class StudioItemModels {
             "2", PlaybackSpeed.DOUBLE,
             "4", PlaybackSpeed.QUADRUPLE);
 
-    private final BrowserConfig browser;
     private final HotbarConfig hotbar;
     private final Map<HotbarAction, ItemDefinition> items;
 
     private StudioItemModels(
-            BrowserConfig browser,
             HotbarConfig hotbar,
             Map<HotbarAction, ItemDefinition> items) {
-        this.browser = browser;
         this.hotbar = hotbar;
         this.items = Map.copyOf(items);
     }
@@ -122,46 +109,9 @@ public final class StudioItemModels {
     }
 
     private static StudioItemModels fromRaw(RawConfiguration raw, String sourcePath) {
-        if (raw.browser == null) {
-            throw invalid(sourcePath, "browser is missing");
-        }
         if (raw.hotbar == null) {
             throw invalid(sourcePath, "hotbar is missing");
         }
-        String title = required(raw.browser.title, sourcePath, "browser.title");
-        if (raw.browser.size != 54) {
-            throw invalid(sourcePath, "browser.size must be 54");
-        }
-        List<Integer> replaySlots = requiredList(
-                raw.browser.replaySlots, sourcePath, "browser.replaySlots");
-        if (replaySlots.size() != 45) {
-            throw invalid(sourcePath, "browser.replaySlots must contain 45 slots");
-        }
-        validateSlots(replaySlots, 0, 53, sourcePath, "browser.replaySlots");
-        Set<Integer> replaySlotSet = new HashSet<>(replaySlots);
-        if (replaySlotSet.size() != replaySlots.size()) {
-            throw invalid(sourcePath, "browser.replaySlots must be unique");
-        }
-        validateSlot(raw.browser.previousPageSlot, sourcePath, "browser.previousPageSlot");
-        validateSlot(raw.browser.closeSlot, sourcePath, "browser.closeSlot");
-        validateSlot(raw.browser.nextPageSlot, sourcePath, "browser.nextPageSlot");
-        Set<Integer> navigationSlots = Set.of(
-                raw.browser.previousPageSlot,
-                raw.browser.closeSlot,
-                raw.browser.nextPageSlot);
-        if (navigationSlots.size() != 3 || !java.util.Collections.disjoint(replaySlotSet, navigationSlots)) {
-            throw invalid(sourcePath, "browser navigation slots must be unique and separate");
-        }
-        if (raw.browser.loreLineLength <= 0) {
-            throw invalid(sourcePath, "browser.loreLineLength must be positive");
-        }
-        ZoneId zone;
-        try {
-            zone = ZoneId.of(required(raw.browser.serverTimeZone, sourcePath, "browser.serverTimeZone"));
-        } catch (RuntimeException failure) {
-            throw invalid(sourcePath, "browser.serverTimeZone is invalid", failure);
-        }
-
         if (raw.hotbar.rewindSeconds <= 0 || raw.hotbar.forwardSeconds <= 0) {
             throw invalid(sourcePath, "hotbar seek seconds must be positive");
         }
@@ -224,15 +174,6 @@ public final class StudioItemModels {
         }
 
         return new StudioItemModels(
-                new BrowserConfig(
-                        title,
-                        raw.browser.size,
-                        replaySlots,
-                        raw.browser.previousPageSlot,
-                        raw.browser.closeSlot,
-                        raw.browser.nextPageSlot,
-                        zone,
-                        raw.browser.loreLineLength),
                 new HotbarConfig(raw.hotbar.rewindSeconds, raw.hotbar.forwardSeconds, items.values().stream().toList()),
                 items);
     }
@@ -260,20 +201,6 @@ public final class StudioItemModels {
             asset.itemModelKey().ifPresent(key -> assets.put(key, asset));
         }
         return Map.copyOf(assets);
-    }
-
-    private static void validateSlots(
-            List<Integer> slots, int minimum, int maximum, String sourcePath, String path) {
-        for (int index = 0; index < slots.size(); index++) {
-            Integer slot = slots.get(index);
-            if (slot == null || slot < minimum || slot > maximum) {
-                throw invalid(sourcePath, path + "[" + index + "] is outside the inventory");
-            }
-        }
-    }
-
-    private static void validateSlot(int slot, String sourcePath, String path) {
-        validateSlot(slot, 0, 53, sourcePath, path);
     }
 
     private static void validateSlot(int slot, int minimum, int maximum, String sourcePath, String path) {
@@ -304,11 +231,6 @@ public final class StudioItemModels {
         return new IllegalArgumentException(sourcePath + ": " + message, cause);
     }
 
-    /** Returns immutable browser configuration. */
-    public BrowserConfig browser() {
-        return browser;
-    }
-
     /** Returns immutable hotbar configuration. */
     public HotbarConfig hotbar() {
         return hotbar;
@@ -317,36 +239,6 @@ public final class StudioItemModels {
     /** Returns the definition for one configured hotbar action. */
     public ItemDefinition item(HotbarAction action) {
         return items.get(Objects.requireNonNull(action, "action"));
-    }
-
-    /** Returns the navigation value when a browser navigation item is valid. */
-    public Optional<String> navigation(ItemStack item) {
-        if (item == null || item.getType().isAir() || item.getItemMeta() == null) {
-            return Optional.empty();
-        }
-        String value = item.getItemMeta().getPersistentDataContainer().get(
-                BROWSER_NAVIGATION_KEY, PersistentDataType.STRING);
-        return value != null && NAVIGATION_VALUES.contains(value)
-                ? Optional.of(value)
-                : Optional.empty();
-    }
-
-    /** Returns the canonical replay identifier on a valid browser replay item. */
-    public Optional<ReplayId> replayId(ItemStack item) {
-        if (item == null || item.getType() != Material.PAPER || item.getItemMeta() == null) {
-            return Optional.empty();
-        }
-        String value = item.getItemMeta().getPersistentDataContainer().get(
-                BROWSER_REPLAY_ID_KEY, PersistentDataType.STRING);
-        if (value == null) {
-            return Optional.empty();
-        }
-        try {
-            ReplayId replayId = ReplayId.parse(value);
-            return replayId.toString().equals(value) ? Optional.of(replayId) : Optional.empty();
-        } catch (IllegalArgumentException ignored) {
-            return Optional.empty();
-        }
     }
 
     /** Returns the action only for a server-owned configured control item. */
@@ -390,17 +282,6 @@ public final class StudioItemModels {
         return controlAction(item).isPresent();
     }
 
-    /** Creates one replay browser card with only the canonical replay PDC value. */
-    public ItemStack replayItem(
-            ReplaySummary summary, Component displayName, List<Component> lore) {
-        Objects.requireNonNull(summary, "summary");
-        return createItem(Material.PAPER, null, displayName, lore, meta ->
-                meta.getPersistentDataContainer().set(
-                        BROWSER_REPLAY_ID_KEY,
-                        PersistentDataType.STRING,
-                        summary.replayId().toString()));
-    }
-
     /** Returns the recorded player's profile ID on a recorded-player menu item. */
     public Optional<UUID> recordedPlayerId(ItemStack item) {
         if (item == null || item.getType() != Material.PLAYER_HEAD || item.getItemMeta() == null) {
@@ -432,17 +313,6 @@ public final class StudioItemModels {
             meta.getPersistentDataContainer().set(
                     RECORDED_PLAYER_ID_KEY, PersistentDataType.STRING, playerId.toString());
         });
-    }
-
-    /** Creates one browser navigation item. */
-    public ItemStack navigationItem(
-            String navigation, Material material, Component displayName, List<Component> lore) {
-        if (!NAVIGATION_VALUES.contains(navigation)) {
-            throw new IllegalArgumentException("Unknown browser navigation: " + navigation);
-        }
-        return createItem(material, null, displayName, lore, meta ->
-                meta.getPersistentDataContainer().set(
-                        BROWSER_NAVIGATION_KEY, PersistentDataType.STRING, navigation));
     }
 
     /** Creates one configured hotbar item for the current playback state. */
@@ -478,19 +348,7 @@ public final class StudioItemModels {
     }
 
     private static final class RawConfiguration {
-        private RawBrowser browser;
         private RawHotbar hotbar;
-    }
-
-    private static final class RawBrowser {
-        private String title;
-        private int size;
-        private List<Integer> replaySlots;
-        private int previousPageSlot;
-        private int closeSlot;
-        private int nextPageSlot;
-        private String serverTimeZone;
-        private int loreLineLength;
     }
 
     private static final class RawHotbar {
@@ -506,27 +364,6 @@ public final class StudioItemModels {
         private String model;
         private String alternateModel;
         private Map<String, String> speedModels;
-    }
-
-    /** Browser inventory configuration. */
-    public record BrowserConfig(
-            String title,
-            int size,
-            List<Integer> replaySlots,
-            int previousPageSlot,
-            int closeSlot,
-            int nextPageSlot,
-            ZoneId serverTimeZone,
-            int loreLineLength) {
-        /** Copies list values and validates immutable browser bounds. */
-        public BrowserConfig {
-            Objects.requireNonNull(title, "title");
-            replaySlots = List.copyOf(Objects.requireNonNull(replaySlots, "replaySlots"));
-            Objects.requireNonNull(serverTimeZone, "serverTimeZone");
-            if (size != 54 || loreLineLength <= 0) {
-                throw new IllegalArgumentException("invalid browser configuration");
-            }
-        }
     }
 
     /** Hotbar configuration. */
