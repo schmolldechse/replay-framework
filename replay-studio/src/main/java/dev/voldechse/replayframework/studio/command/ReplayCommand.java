@@ -22,7 +22,8 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayPlaybackCom
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayRecordingCommands;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportCommands;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
-import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
+import dev.voldechse.replayframework.studio.menu.ReplayMenus;
+import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.util.List;
@@ -51,6 +52,7 @@ public final class ReplayCommand implements AutoCloseable {
     public static final String ROOT = "replay";
 
     public static final String LIST_PERMISSION = "replay.command.list";
+    public static final String LIST_UNAVAILABLE_PERMISSION = "replay.command.list.unavailable";
     public static final String INFO_PERMISSION = "replay.command.info";
     public static final String PLAY_PERMISSION = "replay.command.play";
     public static final String RECORD_START_PERMISSION = "replay.command.record.start";
@@ -85,7 +87,6 @@ public final class ReplayCommand implements AutoCloseable {
     private final ReplayEditCommands editCommands;
 
     private final ReplayListCommand listCommand;
-    private final Consumer<Player> showcase;
     private final ReplayInfoCommand infoCommand;
     private final ReplayPlaybackCommands playbackCommands;
     private final ReplayMetadataCommands metadataCommands;
@@ -95,33 +96,25 @@ public final class ReplayCommand implements AutoCloseable {
      * while the runtime service is still bootstrapping.
      */
     public ReplayCommand(JavaPlugin plugin, Supplier<Context> contextSupplier) {
-        this(plugin, contextSupplier, () -> Optional.empty());
+        this(plugin, contextSupplier, () -> Optional.empty(), () -> Optional.empty());
     }
 
-    /** Creates a command composer with a late-bound Studio replay browser. */
+    /** Creates a command composer with the late-bound menus and the opener of replays. */
     public ReplayCommand(
             JavaPlugin plugin,
             Supplier<Context> contextSupplier,
-            Supplier<Optional<ReplayBrowser>> browserSupplier) {
-        this(plugin, contextSupplier, browserSupplier, player -> { });
-    }
-
-    /** Creates a command composer that can also open the dialog test. */
-    public ReplayCommand(
-            JavaPlugin plugin,
-            Supplier<Context> contextSupplier,
-            Supplier<Optional<ReplayBrowser>> browserSupplier,
-            Consumer<Player> showcase) {
-        this.showcase = Objects.requireNonNull(showcase, "showcase");
+            Supplier<Optional<ReplayOpener>> openerSupplier,
+            Supplier<Optional<ReplayMenus>> menusSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        Objects.requireNonNull(browserSupplier, "browserSupplier");
+        Objects.requireNonNull(openerSupplier, "openerSupplier");
+        Objects.requireNonNull(menusSupplier, "menusSupplier");
         this.recordingCommands = new ReplayRecordingCommands(plugin, contextSupplier);
         ReplayIdArgument replays = new ReplayIdArgument(contextSupplier);
-        this.listCommand = new ReplayListCommand(plugin, contextSupplier, browserSupplier);
+        this.listCommand = new ReplayListCommand(plugin, contextSupplier, menusSupplier);
         this.infoCommand = new ReplayInfoCommand(plugin, contextSupplier, replays);
         this.playbackCommands = new ReplayPlaybackCommands(
-                plugin, contextSupplier, replays, browserSupplier);
+                plugin, contextSupplier, replays, openerSupplier);
         this.metadataCommands = new ReplayMetadataCommands(
                 plugin, contextSupplier, replays, new MetadataKeyArgument(contextSupplier));
         this.deleteCommand = new ReplayDeleteCommand(plugin, contextSupplier, replays);
@@ -136,15 +129,6 @@ public final class ReplayCommand implements AutoCloseable {
     public LiteralCommandNode<CommandSourceStack> buildTree() {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT);
         root.then(listCommand.build());
-        // Tries the dialog kit; goes away once the replay list is built with it.
-        root.then(Commands.literal("ui")
-                .requires(permission(LIST_PERMISSION))
-                .executes(command -> {
-                    if (command.getSource().getSender() instanceof Player player) {
-                        showcase.accept(player);
-                    }
-                    return 1;
-                }));
         root.then(infoCommand.build());
         root.then(recordingCommands.build());
         playbackCommands.buildNodes().forEach(root::then);

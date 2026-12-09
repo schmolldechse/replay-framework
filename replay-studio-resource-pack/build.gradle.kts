@@ -10,7 +10,7 @@ import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.tasks.bundling.Zip
 
 plugins {
-    // The Java code is the dialog generator, which only this build runs.
+    // The Java code is the generator of the GUI font, which only this build runs.
     java
 }
 
@@ -165,6 +165,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
 }
 
 dependencies {
+    implementation(libs.gson)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
@@ -173,25 +174,28 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// The dialog font and its manifest are generated from the images in dialog/.
-val dialogOutput = layout.buildDirectory.dir("generated/dialog")
-val generateDialogAssets = tasks.register<JavaExec>("generateDialogAssets") {
-    val source = layout.projectDirectory.dir("dialog")
-    inputs.dir(source)
-    outputs.dir(dialogOutput)
-    classpath = sourceSets.main.get().output.classesDirs
-    dependsOn(tasks.compileJava)
-    mainClass.set("dev.voldechse.replayframework.studio.dialog.pack.DialogPackGenerator")
+// The graphics are drawn by art/ (`bun run render`) into generated/, which is committed. This task
+// cuts them into the pack's fonts and writes the manifest the plugin reads; it needs no Bun.
+val guiOutput = layout.buildDirectory.dir("generated/gui")
+val generateGuiAssets = tasks.register<JavaExec>("generateGuiAssets") {
+    val manifest = layout.projectDirectory.file("generated/pack.json")
+    inputs.dir(layout.projectDirectory.dir("generated"))
+    inputs.dir(layout.projectDirectory.dir("art/fonts"))
+    outputs.dir(guiOutput)
+    val outputFolder = guiOutput
+    doFirst { outputFolder.get().asFile.deleteRecursively() }
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.voldechse.replayframework.studio.pack.PackGenerator")
     argumentProviders.add(CommandLineArgumentProvider {
-        listOf(source.asFile.absolutePath, dialogOutput.get().asFile.absolutePath)
+        listOf(manifest.asFile.absolutePath, guiOutput.get().asFile.absolutePath)
     })
 }
 
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     dependsOn(verifyResourcePackAssets)
     from(resourcePackDirectory)
-    from(dialogOutput.map { it.dir("pack") })
-    dependsOn(generateDialogAssets)
+    from(guiOutput.map { it.dir("pack") })
+    dependsOn(generateGuiAssets)
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     archiveBaseName.set("replay-studio-resource-pack")
     archiveVersion.set(project.version.toString())
@@ -228,14 +232,14 @@ val resourcePack = configurations.create("resourcePack") {
     isCanBeResolved = false
 }
 
-val dialogLayout = configurations.create("dialogLayout") {
+val guiLayout = configurations.create("guiLayout") {
     isCanBeConsumed = true
     isCanBeResolved = false
 }
 
 artifacts {
     add(resourcePack.name, resourcePackZip)
-    add(dialogLayout.name, dialogOutput.map { it.dir("layout") }) {
-        builtBy(generateDialogAssets)
+    add(guiLayout.name, guiOutput.map { it.dir("layout") }) {
+        builtBy(generateGuiAssets)
     }
 }

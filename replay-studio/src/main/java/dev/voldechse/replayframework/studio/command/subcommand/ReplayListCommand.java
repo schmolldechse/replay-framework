@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
-import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
+import dev.voldechse.replayframework.studio.menu.ReplayMenus;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -25,7 +25,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayListCommand {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
-    private final Supplier<Optional<ReplayBrowser>> browserSupplier;
+    private final Supplier<Optional<ReplayMenus>> menusSupplier;
 
     public ReplayListCommand(
             JavaPlugin plugin,
@@ -36,10 +36,10 @@ public final class ReplayListCommand {
     public ReplayListCommand(
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
-            Supplier<Optional<ReplayBrowser>> browserSupplier) {
+            Supplier<Optional<ReplayMenus>> menusSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
-        this.browserSupplier = Objects.requireNonNull(browserSupplier, "browserSupplier");
+        this.menusSupplier = Objects.requireNonNull(menusSupplier, "menusSupplier");
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
@@ -53,9 +53,9 @@ public final class ReplayListCommand {
         ReplayCommand.Context runtime = ReplayCommand.requireContext(contextSupplier);
         CommandSender sender = context.getSource().getSender();
         if (sender instanceof org.bukkit.entity.Player player) {
-            Optional<ReplayBrowser> browser = Optional.ofNullable(browserSupplier.get()).orElse(Optional.empty());
-            if (browser.isPresent()) {
-                browser.get().open(player);
+            Optional<ReplayMenus> menus = Optional.ofNullable(menusSupplier.get()).orElse(Optional.empty());
+            if (menus.isPresent()) {
+                menus.get().openList(player);
                 return 1;
             }
         }

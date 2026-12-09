@@ -1,3 +1,11 @@
+/* Outfit, the face of the identity (SIL OFL 1.1), Latin only, for headings and the brand. */
+@font-face {
+  font-family: "Outfit";
+  src: url("./assets/fonts/outfit.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 /* Theme of the viewer. Light by default, dark by the system setting or by
    data-theme="dark"; data-theme="light" forces light. The data colors are
    a categorical palette checked for color vision deficiency on neighbours
@@ -37,6 +45,7 @@
   --shadow-raised: 0 8px 24px rgba(11, 11, 11, 0.12);
   --radius: 8px;
   --radius-lg: 12px;
+  --font-brand: "Outfit", var(--font);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 }
@@ -129,6 +138,7 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .muted { color: var(--ink-muted); }
 .secondary { color: var(--ink-secondary); }
 
+h2, h3 { font-family: var(--font-brand); }
 h2 { font-size: 20px; line-height: 1.2; margin: 0 0 4px; }
 h3 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
 p { margin: 0 0 12px; color: var(--ink-secondary); max-width: 80ch; }

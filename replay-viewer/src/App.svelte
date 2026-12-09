@@ -290,7 +290,7 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px;
     padding: 10px 24px; background: var(--surface-raised); border-bottom: 1px solid var(--line);
   }
-  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 600; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-family: var(--font-brand); }
   nav { display: flex; flex-wrap: wrap; gap: 4px; }
   nav a {
     padding: 6px 12px; border-radius: var(--radius); color: var(--ink-secondary); text-decoration: none; font-weight: 500;

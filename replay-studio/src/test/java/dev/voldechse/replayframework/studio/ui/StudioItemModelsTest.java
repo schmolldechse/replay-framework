@@ -10,11 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class StudioItemModelsTest {
 
     @Test
-    void parsesImmutableBrowserAndHotbarConfiguration() {
+    void parsesImmutableHotbarConfiguration() {
         StudioItemModels models = StudioItemModels.parse(validConfiguration(), "test-config.json");
 
-        assertEquals(54, models.browser().size());
-        assertEquals(45, models.browser().replaySlots().size());
         assertEquals(10, models.hotbar().rewindSeconds());
         assertEquals(
                 "replay_studio:speed_4",
@@ -46,16 +44,6 @@ class StudioItemModelsTest {
     private static String validConfiguration() {
         return """
                 {
-                  "browser": {
-                    "title": "Replay Browser",
-                    "size": 54,
-                    "replaySlots": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44],
-                    "previousPageSlot": 45,
-                    "closeSlot": 49,
-                    "nextPageSlot": 53,
-                    "serverTimeZone": "Europe/Berlin",
-                    "loreLineLength": 45
-                  },
                   "hotbar": {
                     "rewindSeconds": 10,
                     "forwardSeconds": 10,

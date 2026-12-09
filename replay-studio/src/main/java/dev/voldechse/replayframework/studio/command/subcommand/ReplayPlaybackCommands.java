@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
-import dev.voldechse.replayframework.studio.ui.ReplayBrowser;
+import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
 import java.util.Objects;
@@ -30,7 +30,7 @@ public final class ReplayPlaybackCommands {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
     private final ReplayIdArgument replays;
-    private final Supplier<Optional<ReplayBrowser>> browserSupplier;
+    private final Supplier<Optional<ReplayOpener>> openerSupplier;
 
     public ReplayPlaybackCommands(
             JavaPlugin plugin,
@@ -43,11 +43,11 @@ public final class ReplayPlaybackCommands {
             JavaPlugin plugin,
             Supplier<ReplayCommand.Context> contextSupplier,
             ReplayIdArgument replays,
-            Supplier<Optional<ReplayBrowser>> browserSupplier) {
+            Supplier<Optional<ReplayOpener>> openerSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.contextSupplier = Objects.requireNonNull(contextSupplier, "contextSupplier");
         this.replays = Objects.requireNonNull(replays, "replays");
-        this.browserSupplier = Objects.requireNonNull(browserSupplier, "browserSupplier");
+        this.openerSupplier = Objects.requireNonNull(openerSupplier, "openerSupplier");
     }
 
     public List<LiteralArgumentBuilder<CommandSourceStack>> buildNodes() {
@@ -93,13 +93,13 @@ public final class ReplayPlaybackCommands {
         Player player = ReplayCommand.requirePlayer(command.getSource());
         ReplayId replayId = command.getArgument("replay", ReplayId.class);
         CommandSender sender = command.getSource().getSender();
-        Optional<ReplayBrowser> browser = Optional.ofNullable(browserSupplier.get())
+        Optional<ReplayOpener> opener = Optional.ofNullable(openerSupplier.get())
                 .orElse(Optional.empty());
         ReplayCommand.complete(
                 plugin,
                 sender,
                 "replay-studio.playback.open-failed.error",
-                browser.map(value -> value.openDirect(player, replayId))
+                opener.map(value -> value.open(player, replayId))
                         .orElseGet(() -> environment.open(player, replayId)),
                 session -> sender.sendMessage(Component.translatable("replay-studio.playback.replay-opened.message",
                         StudioArguments.id("id", sender, session.replayId().value()))));

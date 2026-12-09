@@ -60,12 +60,13 @@ public final class StudioResourcePackService implements AutoCloseable {
             Objects.requireNonNull(handshakeTimeout, "handshakeTimeout");
             Objects.requireNonNull(prompt, "prompt");
             if (!uri.isAbsolute()
-                    || !"https".equalsIgnoreCase(uri.getScheme())
+                    || !secure(uri)
                     || uri.getHost() == null
                     || uri.getHost().isBlank()
                     || uri.getUserInfo() != null
                     || uri.getFragment() != null) {
-                throw new IllegalArgumentException("Resource-pack URI must be an absolute HTTPS URI without credentials or fragments");
+                throw new IllegalArgumentException("Resource-pack URI must be an absolute HTTPS URI (HTTP only for localhost)"
+                        + " without credentials or fragments");
             }
             if (!sha1.matches("[0-9a-f]{40}")) {
                 throw new IllegalArgumentException("Resource-pack SHA-1 must be lowercase hexadecimal with 40 characters");
@@ -73,6 +74,17 @@ public final class StudioResourcePackService implements AutoCloseable {
             if (handshakeTimeout.isZero() || handshakeTimeout.isNegative()) {
                 throw new IllegalArgumentException("handshakeTimeout must be positive");
             }
+        }
+
+        /** HTTPS, or plain HTTP to this machine, where a local server serves the pack while developing. */
+        private static boolean secure(URI uri) {
+            if ("https".equalsIgnoreCase(uri.getScheme())) {
+                return true;
+            }
+            String host = uri.getHost();
+            return "http".equalsIgnoreCase(uri.getScheme())
+                    && host != null
+                    && (host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1") || host.equals("[::1]"));
         }
 
         /**
