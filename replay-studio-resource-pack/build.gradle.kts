@@ -78,8 +78,8 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
             }
 
             val texture = readPng(root.resolve("assets/replay_studio/textures/item/$assetName.png"))
-            require(texture.width == 32 && texture.height == 32) {
-                "Item texture must be 32x32: $assetName"
+            require(texture.width == 128 && texture.height == 128) {
+                "Item texture must be 128x128: $assetName"
             }
             require(texture.colorModel.hasAlpha()) {
                 "Item texture must contain an alpha channel: $assetName"
