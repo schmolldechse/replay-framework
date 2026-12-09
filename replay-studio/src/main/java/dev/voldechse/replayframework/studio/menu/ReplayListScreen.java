@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.studio.gui.Navigation;
 import dev.voldechse.replayframework.studio.gui.Row;
 import dev.voldechse.replayframework.studio.gui.Screen;
 import dev.voldechse.replayframework.studio.gui.element.Block;
+import dev.voldechse.replayframework.studio.gui.element.Heading;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -20,6 +21,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import org.bukkit.entity.Player;
 
@@ -244,7 +246,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
     private void filters(State state, Canvas canvas, Navigation.Actions<State> actions) {
         Canvas.Area area = canvas.region("filters");
-        area.add(() -> List.of(Row.of(Row.Segment.of(muted(key("replay-studio.gui.filter-heading.title"))))), Block.blank());
+        area.add(Heading.of(muted(key("replay-studio.gui.filter-heading.title"))));
         area.add(setting("replay-studio.gui.filter-period.title", state.period().key, state.period() != Period.ALL,
                 actions.change(s -> s.filtered(next(Period.values(), s.period()), s.length(), s.availability(), s.sort(),
                         s.text()))));
@@ -256,20 +258,31 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
                     actions.change(s -> s.filtered(s.period(), s.length(), next(Availability.values(), s.availability()),
                             s.sort(), s.text()))));
         }
+        boolean filtered = state.period() != Period.ALL || state.length() != Length.ALL
+                || state.availability() != Availability.AVAILABLE;
+        if (filtered) {
+            Consumer<Navigation> reset = actions.change(s -> s.filtered(Period.ALL, Length.ALL, Availability.AVAILABLE,
+                    s.sort(), s.text()));
+            area.add(() -> List.of(Row.of(Row.Segment.of(
+                    key("replay-studio.gui.filter-reset.button").color(ACCENT).decorate(TextDecoration.UNDERLINED))
+                    .centered().onClick(reset))));
+        }
     }
 
     private static <E extends Enum<E>> E next(E[] values, E current) {
         return values[(current.ordinal() + 1) % values.length];
     }
 
+    /** A box of three lines: the label on the left, the value on the right, an arrow, all of it clickable. */
     private static Block setting(String labelKey, String valueKey, boolean active, Consumer<Navigation> action) {
-        ComponentLike label = muted(key(labelKey));
-        ComponentLike shown = key(valueKey).color(active ? ACCENT : INK);
+        Row.Segment label = Row.Segment.of(muted(key(labelKey))).natural().onClick(action);
+        Row.Segment value = Row.Segment.of(key(valueKey).color(active ? ACCENT : INK)).right().onClick(action);
+        Row.Segment arrow = Row.Segment.of(Component.empty()).width(22).onClick(action);
+        Row.Segment whole = Row.Segment.of(Component.empty()).onClick(action);
         return Block.of(
-                Row.of(Row.Segment.of(label).onClick(action)).indented(2)
-                        .withSprite(active ? "setting_on" : "setting_off", 2),
-                Row.of(Row.Segment.of(shown).onClick(action)).indented(2),
-                Row.blank());
+                Row.of(whole).indented(2).withSprite(active ? "setting_on" : "setting_off", 2),
+                new Row(List.of(label, value, arrow), 2, List.of()),
+                Row.of(whole).indented(2));
     }
 
     private void sort(State state, Canvas canvas, Navigation.Actions<State> actions) {
@@ -287,7 +300,13 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
             index++;
         }
         Row labels = new Row(tabs, 0, List.of());
-        canvas.region("sort").add(Block.of(top, labels, Row.blank()));
+        Heading section = Heading.of(muted(key("replay-studio.gui.list-section.title")));
+        if (state.result() != null) {
+            section = section.count(muted(key("replay-studio.gui.list-range.subtitle",
+                    Argument.string("shown", String.valueOf(state.result().items().size())),
+                    Argument.string("total", String.valueOf(state.total())))));
+        }
+        canvas.region("sort").add(Block.of(top, labels, Row.blank()), section);
     }
 
     private void items(State state, Canvas canvas, Navigation.Actions<State> actions) {

@@ -19,9 +19,9 @@ sprite("play_off", 25, 27, box(0, 1, 25, 17, 4, "#202024", c.line) + icon("play"
 
 sprite("row_line", 306, 27, rule(0, 26, 306, .055));
 
-// filter settings: a box of 19 units with the label above it
-sprite("setting_on", 124, 27, box(0, 0, 124, 19, 5, c.accentSubtle, c.accent) + icon("right", 108, 5, 9, c.accent));
-sprite("setting_off", 124, 27, box(0, 0, 124, 19, 4, "#1a1a1e", c.line) + icon("right", 108, 5, 9, c.muted));
+// filter settings: a box of 19 units whose middle is the middle of the text on the second line
+sprite("setting_on", 124, 27, box(0, 3, 124, 19, 5, c.accentSubtle, c.accent) + icon("right", 108, 8, 9, c.accent));
+sprite("setting_off", 124, 27, box(0, 3, 124, 19, 4, "#1a1a1e", c.line) + icon("right", 108, 8, 9, c.muted));
 sprite("tab_on", 48, 20, box(0, 7, 48, 13, 3, c.accentSubtle, c.accent));
 
 // dividers of any width, put together from 2^k units
