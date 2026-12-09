@@ -215,14 +215,14 @@
           "x": 154,
           "width": 314,
           "line": 5,
-          "lines": 4
+          "lines": 3
         },
         {
           "name": "items",
           "x": 152,
           "width": 318,
-          "line": 9,
-          "lines": 21
+          "line": 8,
+          "lines": 22
         },
         {
           "name": "pager",

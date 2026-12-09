@@ -222,10 +222,10 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
                 () -> List.of(Row.of(Row.Segment.of(key("replay-studio.gui.list-area.subtitle").color(INK).font(BRAND)))));
         canvas.region("head").add(
                 () -> List.of(Row.of(
-                        Row.Segment.of(key("replay-studio.gui.list-heading.title").color(INK)),
+                        Row.Segment.of(muted(key("replay-studio.gui.list-heading.title"))),
                         Row.Segment.of(Component.empty()).width(26).tooltip(key("replay-studio.gui.menu-refresh.hover")).onClick(refresh))),
                 () -> List.of(Row.of(
-                        Row.Segment.of(muted(key("replay-studio.gui.list-count.subtitle", Argument.string("count", String.valueOf(state.total()))))),
+                        Row.Segment.of(key("replay-studio.gui.list-count.subtitle", Argument.string("count", String.valueOf(state.total()))).color(INK).decorate(TextDecoration.BOLD)),
                         Row.Segment.of(Component.empty()).width(26).tooltip(key("replay-studio.gui.menu-refresh.hover")).onClick(refresh))));
         filters(state, canvas, actions);
         sort(state, canvas, actions);
@@ -308,13 +308,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
             index++;
         }
         Row labels = new Row(tabs, 0, List.of());
-        Heading section = Heading.of(muted(key("replay-studio.gui.list-section.title")));
-        if (state.result() != null) {
-            section = section.count(muted(key("replay-studio.gui.list-range.subtitle",
-                    Argument.string("shown", String.valueOf(state.result().items().size())),
-                    Argument.string("total", String.valueOf(state.total())))));
-        }
-        canvas.region("sort").add(Block.of(top, labels, Row.blank()), section);
+        canvas.region("sort").add(Block.of(top, labels, Row.blank()));
     }
 
     private void items(State state, Canvas canvas, Navigation.Actions<State> actions) {
