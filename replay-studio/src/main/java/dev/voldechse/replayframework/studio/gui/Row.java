@@ -51,21 +51,22 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
      * @param align where the text sits in the width
      * @param line whether it is a line across its width instead of a text
      * @param pad units of room on both sides of a natural width
+     * @param copy text a click puts on the clipboard, or null
      */
     public record Segment(Component text, int width, Component tooltip, Consumer<Navigation> action,
-            Align align, boolean line, int pad) {
+            Align align, boolean line, int pad, String copy) {
 
         public static Segment of(ComponentLike text) {
-            return new Segment(text.asComponent(), 0, null, null, Align.START, false, 0);
+            return new Segment(text.asComponent(), 0, null, null, Align.START, false, 0, null);
         }
 
         /** A thin line across the width it is given, with a little room on both sides. */
         public static Segment rule() {
-            return new Segment(Component.empty(), 0, null, null, Align.START, true, 0);
+            return new Segment(Component.empty(), 0, null, null, Align.START, true, 0, null);
         }
 
         public Segment width(int units) {
-            return new Segment(text, units, tooltip, action, align, line, pad);
+            return new Segment(text, units, tooltip, action, align, line, pad, copy);
         }
 
         /** As wide as its text. */
@@ -75,24 +76,29 @@ public record Row(List<Segment> segments, int indent, List<Sprite> sprites) {
 
         /** Room on both sides of the text, which counts for a natural width. */
         public Segment pad(int units) {
-            return new Segment(text, width, tooltip, action, align, line, units);
+            return new Segment(text, width, tooltip, action, align, line, units, copy);
+        }
+
+        /** A click puts the text on the clipboard. */
+        public Segment copying(String value) {
+            return new Segment(text, width, tooltip, action, align, line, pad, value);
         }
 
         public Segment tooltip(ComponentLike value) {
-            return new Segment(text, width, value == null ? null : value.asComponent(), action, align, line, pad);
+            return new Segment(text, width, value == null ? null : value.asComponent(), action, align, line, pad, copy);
         }
 
         public Segment onClick(Consumer<Navigation> value) {
-            return new Segment(text, width, tooltip, value, align, line, pad);
+            return new Segment(text, width, tooltip, value, align, line, pad, copy);
         }
 
         public Segment centered() {
-            return new Segment(text, width, tooltip, action, Align.CENTER, line, pad);
+            return new Segment(text, width, tooltip, action, Align.CENTER, line, pad, copy);
         }
 
         /** Right aligned. */
         public Segment right() {
-            return new Segment(text, width, tooltip, action, Align.END, line, pad);
+            return new Segment(text, width, tooltip, action, Align.END, line, pad, copy);
         }
     }
 

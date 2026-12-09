@@ -12,7 +12,7 @@
       "name": "panel_detail",
       "kind": "panel",
       "width": 330,
-      "height": 198
+      "height": 180
     },
     {
       "name": "panel_search",
@@ -213,6 +213,72 @@
       "height": 18
     },
     {
+      "name": "tabbl",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbr",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbm0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabbm1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabbm2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbm3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabbm4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabbm5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabbm6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabbm7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabbm8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 18
+    },
+    {
       "name": "tabd",
       "kind": "sprite",
       "width": 1,
@@ -351,6 +417,24 @@
       "height": 16
     },
     {
+      "name": "btn_plain_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
       "name": "bi_search",
       "kind": "button",
       "width": 10,
@@ -364,6 +448,18 @@
     },
     {
       "name": "bi_back",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_play",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_trash",
       "kind": "button",
       "width": 10,
       "height": 16
@@ -439,22 +535,29 @@
           "lines": 2
         },
         {
-          "name": "facts",
+          "name": "cards",
           "x": 14,
           "width": 302,
           "line": 5,
-          "lines": 12
+          "lines": 3
+        },
+        {
+          "name": "facts",
+          "x": 14,
+          "width": 302,
+          "line": 9,
+          "lines": 3
         },
         {
           "name": "admin",
           "x": 14,
           "width": 310,
-          "line": 17,
-          "lines": 5
+          "line": 13,
+          "lines": 6
         }
       ],
-      "buttonWidth": 326,
-      "columns": 1
+      "buttonWidth": 105,
+      "columns": 3
     },
     {
       "name": "search",

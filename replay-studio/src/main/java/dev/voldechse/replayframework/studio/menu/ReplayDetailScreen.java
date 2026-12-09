@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.studio.gui.Navigation;
 import dev.voldechse.replayframework.studio.gui.Row;
 import dev.voldechse.replayframework.studio.gui.Screen;
 import dev.voldechse.replayframework.studio.gui.element.Block;
+import dev.voldechse.replayframework.studio.gui.element.Heading;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ComponentLike;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.translation.Argument;
 import org.bukkit.entity.Player;
 
@@ -25,11 +27,15 @@ import static dev.voldechse.replayframework.studio.menu.MenuText.BAD;
 import static dev.voldechse.replayframework.studio.menu.MenuText.INK;
 import static dev.voldechse.replayframework.studio.menu.MenuText.MUTED;
 import static dev.voldechse.replayframework.studio.menu.MenuText.key;
+import static dev.voldechse.replayframework.studio.menu.MenuText.muted;
 
 /** What the catalog knows of one replay, with what the player may do with it. */
 final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+    private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("dd.MM.yy HH:mm");
+
+    /** Distance between the texts of two cards, which is the distance of their boxes. */
+    private static final int CARD = 103;
 
     /** What the viewer may do; the summary does not change while the screen is open. */
     record State(boolean play, boolean delete, boolean inspect) {
@@ -73,34 +79,57 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
     @Override
     public void render(State state, Canvas canvas, Navigation.Actions<State> actions) {
+        // A click on the corner of the head copies the whole ID.
+        Row.Segment copy = Row.Segment.of(Component.empty()).width(26)
+                .tooltip(key("replay-studio.gui.detail-copy.hover")).copying(summary.replayId().value().toString());
+        String description = summary.description().strip();
         canvas.region("head").add(
-                () -> List.of(Row.of(Row.Segment.of(Component.text(summary.title()).color(INK)))),
-                () -> List.of(Row.of(Row.Segment.of(Component.text(summary.replayId().value().toString()
-                        .substring(0, 8)).color(MUTED)))));
+                () -> List.of(Row.of(Row.Segment.of(Component.text(summary.title()).color(INK)
+                        .decorate(TextDecoration.BOLD)), copy)),
+                () -> List.of(Row.of(Row.Segment.of(description.isEmpty()
+                        ? muted(key("replay-studio.gui.detail-no-description.message"))
+                        : Component.text(description).color(MUTED)), copy)));
+        canvas.region("cards").add(
+                () -> List.of(cards(key("replay-studio.gui.detail-duration.item").color(MUTED),
+                        key("replay-studio.gui.detail-size.item").color(MUTED),
+                        key("replay-studio.gui.detail-created.item").color(MUTED))),
+                () -> List.of(cards(strong(MenuText.duration(summary.duration())),
+                        strong(MenuText.size(summary.totalBytes())),
+                        strong(SHORT_DATE.format(summary.createdAt().atZone(ZoneId.systemDefault()))))));
         Component status = switch (summary.status()) {
             case AVAILABLE -> playable() ? key("replay-studio.gui.detail-playable.message").color(ACCENT)
                     : key("replay-studio.gui.row-unplayable.message").color(BAD);
             case FAILED -> key("replay-studio.gui.row-failed.message").color(BAD);
             default -> MenuText.progress(summary.status());
         };
-        Canvas.Area facts = canvas.region("facts");
-        fact(facts, "replay-studio.gui.detail-duration.item", Component.text(MenuText.duration(summary.duration())).color(INK));
-        fact(facts, "replay-studio.gui.detail-created.item", Component.text(DATE.format(summary.createdAt().atZone(ZoneId.systemDefault())))
-                .color(INK));
-        fact(facts, "replay-studio.gui.detail-size.item", Component.text(MenuText.size(summary.totalBytes())).color(INK));
-        fact(facts, "replay-studio.gui.detail-adapter.item", Component.text(summary.adapterId()).color(INK));
-        fact(facts, "replay-studio.gui.detail-status.item", status);
+        // The status sits in a bar, red when the replay cannot be played, grey while it is in progress.
+        Row statusRow = new Row(List.of(Row.Segment.of(key("replay-studio.gui.detail-status.item").color(MUTED)).width(86),
+                Row.Segment.of(status).natural().pad(6), Row.Segment.of(Component.empty())), 0, List.of());
+        String bar = playable() ? "tab"
+                : summary.status() == RecordingStatus.AVAILABLE || summary.status() == RecordingStatus.FAILED ? "tabb" : "tabo";
+        Row carrier = Row.blank().withBar(bar, statusRow, 1, 1, 0);
+        canvas.region("facts").add(
+                () -> List.of(line("replay-studio.gui.detail-adapter.item", Component.text(summary.adapterId()).color(INK)),
+                        carrier, statusRow));
         if (state.inspect()) {
             Row box = Row.blank().withSprite("admin_box", 0);
-            canvas.region("admin").add(Block.of(box,
-                    line("replay-studio.gui.detail-id.item", Component.text(summary.replayId().value().toString()).color(INK)),
-                    line("replay-studio.gui.detail-compatibility.item", Component.text(summary.compatibility().describe()).color(INK)),
-                    line("replay-studio.gui.detail-bytes.item", Component.text(summary.totalBytes() + " B").color(INK))));
+            canvas.region("admin").add(
+                    Heading.of(muted(key("replay-studio.gui.detail-technical-section.title"))),
+                    Block.of(box,
+                            line("replay-studio.gui.detail-id.item", Component.text(summary.replayId().value().toString()).color(INK)),
+                            line("replay-studio.gui.detail-compatibility.item", Component.text(summary.compatibility().describe()).color(INK)),
+                            line("replay-studio.gui.detail-bytes.item", Component.text(summary.totalBytes() + " B").color(INK))));
         }
     }
 
-    private static void fact(Canvas.Area area, String name, Component value) {
-        area.add(Block.of(line(name, value), Row.blank()));
+    private static Component strong(String text) {
+        return Component.text(text).color(INK).decorate(TextDecoration.BOLD);
+    }
+
+    /** Three cards side by side, each with the width of its box in the panel. */
+    private static Row cards(Component first, Component second, Component third) {
+        return new Row(List.of(Row.Segment.of(first).width(CARD), Row.Segment.of(second).width(CARD),
+                Row.Segment.of(third)), 0, List.of());
     }
 
     private static Row line(String label, Component value) {
@@ -110,16 +139,16 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     @Override
     public void controls(State state, Controls controls, Navigation.Actions<State> actions) {
         if (state.play() && playable()) {
-            controls.button(key("replay-studio.gui.menu-play.button"), ButtonStyle.PRIMARY, (click, entered) -> {
+            controls.button(key("replay-studio.gui.menu-play.button"), ButtonStyle.PRIMARY, "play", (click, entered) -> {
                 click.close();
                 menus.play(click.player(), summary.replayId());
             });
         }
         boolean deletable = summary.status() == RecordingStatus.AVAILABLE || summary.status() == RecordingStatus.FAILED;
         if (state.delete() && deletable) {
-            controls.button(key("replay-studio.gui.menu-delete.button"), ButtonStyle.DANGER,
+            controls.button(key("replay-studio.gui.menu-delete.button"), ButtonStyle.DANGER, "trash",
                     (click, entered) -> click.open(new ReplayDeleteScreen(menus, summary, refreshList)));
         }
-        controls.button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, (click, entered) -> click.back());
+        controls.button(key("replay-studio.gui.menu-back.button"), ButtonStyle.PLAIN, "back", (click, entered) -> click.back());
     }
 }

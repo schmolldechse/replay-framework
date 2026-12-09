@@ -28,10 +28,17 @@ panel("list", 476, 306, {
 
   + iconButton(211, 273, 36, 22, "left", 12) + iconButton(375, 273, 36, 22, "right", 12));
 
-panel("detail", 330, 198, {
-  buttonWidth: NARROW,
-  regions: { head, facts: { x: 14, width: 302, line: 5, lines: 12 }, admin: { x: 14, width: 310, line: 17, lines: 5 } },
-}, frame(0, 0, 330, 198) + tile(8, 5, "replay"));
+panel("detail", 330, 180, {
+  buttonWidth: 105,   // three buttons next to each other: 3 * (105 + 4) + 4 = the panel and its line
+  columns: 3,
+  regions: {
+    head: { x: 44, width: 276, line: 1, lines: 2 },
+    cards: { x: 14, width: 302, line: 5, lines: 3 },
+    facts: { x: 14, width: 302, line: 9, lines: 3 },
+    admin: { x: 14, width: 310, line: 13, lines: 6 },
+  },
+}, frame(0, 0, 330, 180) + tile(8, 5, "replay") + iconButton(298, 7, 22, 22, "copy", 13)
+  + [14, 117, 220].map(x => box(x, 43, 96, 29, 5, "#1a1a1e", c.line)).join(""));
 
 panel("search", 420, 171, {
   buttonWidth: 135,   // three buttons next to each other: 3 * (135 + 4) + 4 = the panel and its line

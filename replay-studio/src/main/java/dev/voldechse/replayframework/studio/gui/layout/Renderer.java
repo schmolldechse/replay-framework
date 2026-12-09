@@ -227,7 +227,7 @@ public final class Renderer {
         }
         TextMetrics.Fitted text = TextMetrics.fit(segment.text(), locale, width - 2 * segment.pad(),
                 layouts.typefaces());
-        TextColor color = segment.action() == null ? theme.text() : theme.clickable();
+        TextColor color = segment.action() == null && segment.copy() == null ? theme.text() : theme.clickable();
         int before = switch (segment.align()) {
             case START -> segment.pad();
             case CENTER -> (width - text.width()) / 2;
@@ -237,8 +237,9 @@ public final class Renderer {
                 .append(glyphs(Glyphs.fill(before)))
                 .append(Component.text().font(DEFAULT_FONT).color(color).append(text.text()))
                 .append(glyphs(Glyphs.fill(width - before - text.width())));
-        if (segment.action() != null) {
-            out.clickEvent(click.apply(segment.action()));
+        if (segment.action() != null || segment.copy() != null) {
+            out.clickEvent(segment.copy() != null ? ClickEvent.copyToClipboard(segment.copy())
+                    : click.apply(segment.action()));
             if (segment.tooltip() != null) {
                 out.hoverEvent(HoverEvent.showText(segment.tooltip()));
             }
