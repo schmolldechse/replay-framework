@@ -1,8 +1,8 @@
 {
-  "name": "@replay-framework/studio-gui-art",
+  "name": "@replay-framework/studio-pack-art",
   "version": "0.1.0",
   "private": true,
-  "description": "Draws the images of the Replay Studio GUI",
+  "description": "Draws the graphics of the Replay Studio resource pack",
   "type": "module",
   "scripts": {
     "render": "bun render.ts"

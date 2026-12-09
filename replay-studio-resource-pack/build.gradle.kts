@@ -165,6 +165,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
 }
 
 dependencies {
+    implementation(libs.gson)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
@@ -173,17 +174,20 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// The GUI font and its manifest are generated from the images in gui/.
+// The graphics are drawn by art/ (`bun run render`) into generated/, which is committed. This task
+// cuts them into the pack's fonts and writes the manifest the plugin reads; it needs no Bun.
 val guiOutput = layout.buildDirectory.dir("generated/gui")
 val generateGuiAssets = tasks.register<JavaExec>("generateGuiAssets") {
-    val source = layout.projectDirectory.dir("gui")
-    inputs.dir(source)
+    val manifest = layout.projectDirectory.file("generated/pack.json")
+    inputs.dir(layout.projectDirectory.dir("generated"))
+    inputs.dir(layout.projectDirectory.dir("art/fonts"))
     outputs.dir(guiOutput)
-    classpath = sourceSets.main.get().output.classesDirs
-    dependsOn(tasks.compileJava)
-    mainClass.set("dev.voldechse.replayframework.studio.gui.pack.GuiPackGenerator")
+    val outputFolder = guiOutput
+    doFirst { outputFolder.get().asFile.deleteRecursively() }
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.voldechse.replayframework.studio.pack.PackGenerator")
     argumentProviders.add(CommandLineArgumentProvider {
-        listOf(source.asFile.absolutePath, guiOutput.get().asFile.absolutePath)
+        listOf(manifest.asFile.absolutePath, guiOutput.get().asFile.absolutePath)
     })
 }
 

@@ -1,0 +1,325 @@
+{
+  "namespace": "replay_studio",
+  "scale": 2,
+  "images": [
+    {
+      "name": "panel_list",
+      "kind": "panel",
+      "width": 476,
+      "height": 306
+    },
+    {
+      "name": "panel_detail",
+      "kind": "panel",
+      "width": 330,
+      "height": 198
+    },
+    {
+      "name": "panel_search",
+      "kind": "panel",
+      "width": 330,
+      "height": 81
+    },
+    {
+      "name": "panel_delete",
+      "kind": "panel",
+      "width": 330,
+      "height": 90
+    },
+    {
+      "name": "admin_box",
+      "kind": "sprite",
+      "width": 310,
+      "height": 46
+    },
+    {
+      "name": "icon_ok",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "icon_bad",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "icon_old",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "play_on",
+      "kind": "sprite",
+      "width": 25,
+      "height": 27
+    },
+    {
+      "name": "play_off",
+      "kind": "sprite",
+      "width": 25,
+      "height": 27
+    },
+    {
+      "name": "row_line",
+      "kind": "sprite",
+      "width": 306,
+      "height": 27
+    },
+    {
+      "name": "setting_on",
+      "kind": "sprite",
+      "width": 124,
+      "height": 27
+    },
+    {
+      "name": "setting_off",
+      "kind": "sprite",
+      "width": 124,
+      "height": 27
+    },
+    {
+      "name": "tab_on",
+      "kind": "sprite",
+      "width": 48,
+      "height": 20
+    },
+    {
+      "name": "rule0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 9
+    },
+    {
+      "name": "rule1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 9
+    },
+    {
+      "name": "rule2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 9
+    },
+    {
+      "name": "rule3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 9
+    },
+    {
+      "name": "rule4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 9
+    },
+    {
+      "name": "rule5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 9
+    },
+    {
+      "name": "rule6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 9
+    },
+    {
+      "name": "rule7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 9
+    },
+    {
+      "name": "rule8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 9
+    },
+    {
+      "name": "btn_plain_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_plain_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    }
+  ],
+  "layouts": [
+    {
+      "name": "list",
+      "panel": "panel_list",
+      "regions": [
+        {
+          "name": "brand",
+          "x": 36,
+          "width": 98,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "filters",
+          "x": 6,
+          "width": 128,
+          "line": 5,
+          "lines": 11
+        },
+        {
+          "name": "search",
+          "x": 12,
+          "width": 118,
+          "line": 29,
+          "lines": 4
+        },
+        {
+          "name": "head",
+          "x": 189,
+          "width": 279,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "sort",
+          "x": 154,
+          "width": 314,
+          "line": 5,
+          "lines": 3
+        },
+        {
+          "name": "items",
+          "x": 152,
+          "width": 318,
+          "line": 9,
+          "lines": 21
+        },
+        {
+          "name": "pager",
+          "x": 152,
+          "width": 318,
+          "line": 31,
+          "lines": 1
+        }
+      ],
+      "buttonWidth": 472,
+      "columns": 1
+    },
+    {
+      "name": "detail",
+      "panel": "panel_detail",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "facts",
+          "x": 14,
+          "width": 302,
+          "line": 5,
+          "lines": 12
+        },
+        {
+          "name": "admin",
+          "x": 14,
+          "width": 310,
+          "line": 17,
+          "lines": 5
+        }
+      ],
+      "buttonWidth": 326,
+      "columns": 1
+    },
+    {
+      "name": "search",
+      "panel": "panel_search",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "body",
+          "x": 14,
+          "width": 302,
+          "line": 5,
+          "lines": 4
+        }
+      ],
+      "buttonWidth": 326,
+      "columns": 1
+    },
+    {
+      "name": "delete",
+      "panel": "panel_delete",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "body",
+          "x": 14,
+          "width": 302,
+          "line": 5,
+          "lines": 5
+        }
+      ],
+      "buttonWidth": 326,
+      "columns": 1
+    }
+  ],
+  "typefaces": [
+    {
+      "name": "brand",
+      "file": "../art/fonts/Inter-Bold.ttf",
+      "license": "../art/fonts/Inter-LICENSE.txt",
+      "size": 11,
+      "oversample": 8,
+      "shift": [
+        0,
+        -3
+      ]
+    }
+  ]
+}
