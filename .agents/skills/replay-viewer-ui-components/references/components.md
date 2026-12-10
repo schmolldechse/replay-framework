@@ -16,8 +16,8 @@ On every part, not repeated below:
   consumer's own element or component with the part's attributes and handlers
   (`<TooltipTrigger>{#snippet child({ props })}<Button {...props} />{/snippet}</TooltipTrigger>`).
 
-Build order, because later ones use earlier ones: Button, Label, Input, Separator,
-Skeleton, Badge, Checkbox, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
+Build order, because later ones use earlier ones: Button, Label, Input, Checkbox, Separator,
+Skeleton, Badge, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
 Pagination, Table.
 
 ## Button
@@ -134,7 +134,10 @@ Every variant but `neutral` shows an icon, so color is never the only signal.
   a `name`, a hidden native input takes part in forms and `required`.
 - Without `children` it draws the box with `check` or `minus`.
 - A `label` with `for` or around the root names it; otherwise `aria-label`.
-- In a group, `value` identifies the item and the group owns `checked`.
+- In a group, `value` identifies the item and the group owns `checked`. A
+  required group needs one checked item, not all of them.
+- A mixed box becomes checked when pressed.
+- `aria-invalid` colors the line. A `Label` right behind the box dims with it.
 - Space toggles; Enter does nothing. A read-only box is focusable.
 - `data-state="checked|unchecked|indeterminate"`, `data-disabled`,
   `data-readonly`.

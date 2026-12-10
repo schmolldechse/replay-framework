@@ -35,6 +35,20 @@ Controls that are written into are open frames with their name in the top line.
 
 `InputRoot` is the reference.
 
+## The checkbox
+
+Boxes that are ticked are open like fields, not filled and not keys.
+
+- 18px, 1px `--line-control` outline, radius 4px, no fill. The target is 26px,
+  44px with a coarse pointer.
+- Checked or mixed: 2px `--accent` line, `check` or `minus` in `--accent` at
+  12px with a 2.5px stroke, so the mark is stronger than the line around it.
+- Invalid: `--failure` line. Read-only: a faint line, mark in `--ink`.
+  Disabled: opacity 0.45, together with its `Label`.
+- Focus is the global focus ring.
+
+`CheckboxRoot` is the reference.
+
 ## Controls
 
 | Property | Value |
