@@ -101,8 +101,7 @@ Every variant but `neutral` shows an icon, so color is never the only signal.
 | Part | Element | Props |
 |---|---|---|
 | `InputRoot` | `div` | `id`, `disabled`, `readonly`, `required`, `invalid`, `hasDescription` |
-| `InputLabel` | `label` | |
-| `InputControl` | `input` | `value` (bindable), `type`, `onValueChange`, `onFilesChange` |
+| `InputControl` | `input` | `value` (bindable), `type`, `onValueChange`, `onFilesChange`, `dropLabel` |
 | `InputTextarea` | `textarea` | `value` (bindable), `onValueChange` |
 | `InputDescription` | `p` | |
 | `InputError` | `p` | rendered only when invalid |
@@ -112,8 +111,10 @@ Every variant but `neutral` shows an icon, so color is never the only signal.
 - `file` has a drop area, lists the chosen names and calls `onFilesChange`;
   `value` and `onFilesChange` exclude each other in the type.
 - `InputControl` and `InputTextarea` also work without a root.
-- The root creates the ids; control, label, description and error are linked
-  through context. `aria-describedby` merges the consumer's ids.
+- The name is a `Label` placed directly in the root, linked with `for` and the
+  control's `id`. The root draws the top line of the frame around it.
+- The root creates the ids of description and error and links them to the
+  control through context. `aria-describedby` merges the consumer's ids.
 - `data-state="default|invalid|disabled"`, `data-disabled`, `data-readonly`,
   `data-required`, `data-filled`, `data-dragging`,
   `data-value-kind="text|record"` (`record` uses the mono font).

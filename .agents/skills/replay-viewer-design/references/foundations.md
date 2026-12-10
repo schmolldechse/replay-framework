@@ -75,7 +75,7 @@ Siblings are spaced with `gap` on the parent, not with margins on the children.
 | separator, outline | 1px |
 | active tab, current navigation entry | 2px |
 | selected row start rule | 3px |
-| focus ring | 3px `--accent`, offset 2px (set globally; do not override) |
+| focus ring | 3px `--accent`, offset 2px (set globally; only fields replace it) |
 | `--radius-mark` 2px | swatches, checkbox box, chart marks |
 | `--radius-control` 6px | buttons, fields, rows, popovers |
 | `--radius-panel` 10px | panels, dialogs |

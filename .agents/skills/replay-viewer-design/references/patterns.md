@@ -15,8 +15,25 @@ Controls that are pressed are drawn as keys of a playback device.
 - Loading: three 3px ticks before the label light up one after another (0.9s,
   stepped); with reduced motion the first one stays lit.
 
-`Button` is the reference. How fields and other controls relate to it is
-decided with their own mockups.
+`Button` is the reference. How other controls relate to it is decided with
+their own mockups.
+
+## The field
+
+Controls that are written into are open frames with their name in the top line.
+
+- A 1px `--line-control` outline, radius `--radius-control`, no fill: the field
+  takes the surface it lies on.
+- The `Label` (0.75rem, 600) interrupts the top line. The line is drawn in two
+  pieces around it; nothing is painted behind the label.
+- The frame is 36px high like a button and the label reaches 8px above it, so
+  in a row a field and a button align at the bottom.
+- Hover: line `--ink-secondary`. Focus: line and label `--accent`, line 2px.
+  Fields do not get the global focus ring.
+- Invalid: line `--failure`, label `--failure-text`, message below.
+- Read-only: a faint line (`--ink` at 14%). Disabled: opacity 0.45.
+
+`InputRoot` is the reference.
 
 ## Controls
 
@@ -26,7 +43,7 @@ decided with their own mockups.
 | horizontal padding | 14px; small 10px; large 18px |
 | outline | 1px `--line-control` |
 | radius | `--radius-control` |
-| background | `--surface-raised`; fields on a panel use `--surface-page` |
+| background | `--surface-raised`; fields have none |
 
 Only one primary button per region. Order in a row: cancel, then the action.
 
@@ -35,13 +52,13 @@ Only one primary button per region. Order in a row: cancel, then the action.
 | State | Look | Markup |
 |---|---|---|
 | hover | background `--surface-hover` or outline `--ink-muted`; no movement | |
-| focus | global focus ring | `:focus-visible` |
+| focus | global focus ring; fields color their frame instead | `:focus-visible` |
 | pressed / on | `--surface-selected`, weight 600 | `aria-pressed` |
 | selected | `--surface-selected` and 3px `--accent` start rule | `aria-selected` / `aria-pressed` |
 | current page | 2px rule and weight 600 | `aria-current="page"` |
 | disabled | opacity 0.45, `cursor: not-allowed` | `disabled` |
-| read-only | `--surface-sunken` | `readonly` |
-| invalid | 2px `--failure` outline, `circle-alert` and a message | `aria-invalid`, `aria-describedby` |
+| read-only | `--surface-sunken`; fields get a faint line | `readonly` |
+| invalid | `--failure` outline, `circle-alert` and a message | `aria-invalid`, `aria-describedby` |
 | busy | the three ticks and a label such as "Saving"; stays focusable | `aria-busy`, `aria-disabled` |
 
 Transitions: 150ms `ease` on color, background, outline and opacity. Nothing
