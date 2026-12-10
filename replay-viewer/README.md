@@ -103,6 +103,7 @@ bun install
 bun run dev       # http://localhost:5173
 bun run generate  # types and checks from the server's schemas
 bun run check     # generated files up to date, svelte-kit sync, svelte-check
+bun run format    # Prettier
 bun test          # loading, decryption, analysis, the store and the relay
 bun run build     # build/
 bun run start     # runs build/ on port 3000
@@ -138,7 +139,8 @@ so a compromised release has time to be noticed and pulled.
 | `src/lib/components/`                      | logo, card, stat tile, sortable table, legend, status, drop zone, the workbench of views; `inspect/` and `edit/` for the two sessions |
 | `src/lib/views/`                           | one component per view                                                                                                                |
 | `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts                                                            |
-| `src/app.css`                              | theme (light and dark) and the track colors                                                                                           |
+| `src/app.css`                              | the tokens of the dark theme, Tailwind and the base styles                                                                            |
+| `src/styles/`                              | adjustments to the chart library                                                                                                      |
 | `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                                                             |
 | `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`                                            |
 

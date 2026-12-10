@@ -7,27 +7,6 @@
 
 	let { children } = $props();
 
-	// Theme: system by default; the choice is a per-browser convenience.
-	const THEMES = ["system", "light", "dark"] as const;
-	let theme = $state<(typeof THEMES)[number]>("system");
-
-	$effect(() => {
-		const stored = localStorage.getItem("replay-viewer-theme");
-		theme = stored === "light" || stored === "dark" ? stored : "system";
-	});
-
-	function cycle() {
-		theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]!;
-		if (theme === "system") delete document.documentElement.dataset.theme;
-		else document.documentElement.dataset.theme = theme;
-		try {
-			if (theme === "system") localStorage.removeItem("replay-viewer-theme");
-			else localStorage.setItem("replay-viewer-theme", theme);
-		} catch {
-			/* storage unavailable */
-		}
-	}
-
 	// Live sessions take no files.
 	const takesFiles = $derived(!/^\/[ie]\//.test(page.url.pathname));
 	const wide = $derived(page.url.pathname.startsWith("/i/"));
@@ -56,7 +35,6 @@
 	<a class="brand" href="/" aria-label="Replay diagnostics, start">
 		<Logo size={26} label="" /><span>Replay diagnostics</span>
 	</a>
-	<button class="button end" type="button" aria-label="Switch theme" onclick={cycle}>Theme: {theme}</button>
 </header>
 
 <main class:wide>
@@ -96,10 +74,7 @@
 		color: var(--ink);
 		text-decoration: none;
 		font-weight: 600;
-		font-family: var(--font-brand);
-	}
-	.end {
-		margin-left: auto;
+		font-family: var(--font-display);
 	}
 	main {
 		max-width: 1280px;
@@ -120,7 +95,7 @@
 	.drop div {
 		padding: 32px 48px;
 		border: 2px dashed var(--accent);
-		border-radius: var(--radius-lg);
+		border-radius: var(--radius-panel);
 		background: var(--surface-raised);
 		font-size: 18px;
 		font-weight: 600;

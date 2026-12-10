@@ -166,7 +166,7 @@
 		color: var(--ink);
 		background: var(--surface-raised);
 		border: 1px solid var(--line-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		padding: 5px 8px;
 		min-height: 34px;
 	}
@@ -186,7 +186,7 @@
 		border-radius: 999px;
 		background: var(--accent-subtle);
 		color: var(--ink);
-		font: 12px var(--mono);
+		font: 12px var(--font-mono);
 		padding: 3px 10px;
 		cursor: pointer;
 	}
@@ -195,7 +195,7 @@
 		max-height: 260px;
 		overflow: auto;
 		border: 1px solid var(--line);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		padding: 4px;
 	}
 	.type {

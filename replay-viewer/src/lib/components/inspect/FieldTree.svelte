@@ -32,7 +32,7 @@
 <style>
 	summary,
 	.leaf {
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 12.5px;
 		padding: 2px 0;
 		overflow-wrap: anywhere;

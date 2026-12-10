@@ -101,7 +101,7 @@
 		background: var(--surface-raised);
 		margin-bottom: 8px;
 		border: 1px solid var(--line-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		padding: 5px 8px;
 		min-height: 34px;
 	}

@@ -130,7 +130,7 @@
 	td button {
 		all: unset;
 		cursor: pointer;
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 12.5px;
 	}
 	td button:focus-visible {

@@ -26,8 +26,8 @@
 	.tile {
 		background: var(--surface-raised);
 		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow);
+		border-radius: var(--radius-panel);
+		box-shadow: var(--panel-shadow);
 		padding: 16px 18px;
 		min-width: 0;
 	}

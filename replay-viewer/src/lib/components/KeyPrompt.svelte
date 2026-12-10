@@ -64,8 +64,8 @@
 		padding: 24px;
 		background: var(--surface-raised);
 		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow-raised);
+		border-radius: var(--radius-panel);
+		box-shadow: var(--overlay-shadow);
 	}
 	h2 {
 		overflow-wrap: anywhere;
@@ -78,14 +78,14 @@
 		font-weight: 500;
 	}
 	input {
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 13px;
 		padding: 8px 10px;
 		min-height: 38px;
 		color: var(--ink);
 		background: var(--surface-page);
 		border: 1px solid var(--line-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 	}
 	.error {
 		color: var(--failure-text);

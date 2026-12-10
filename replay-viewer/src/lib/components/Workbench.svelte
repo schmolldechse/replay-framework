@@ -89,7 +89,7 @@
 	}
 	nav a {
 		padding: 6px 12px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		color: var(--ink-secondary);
 		text-decoration: none;
 		font-weight: 500;

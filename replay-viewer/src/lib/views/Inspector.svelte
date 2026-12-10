@@ -123,7 +123,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 12px 16px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		border: 1px solid var(--warning);
 		background: var(--surface-raised);
 	}

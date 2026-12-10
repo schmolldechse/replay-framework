@@ -1,11 +1,15 @@
 import adapter from "@sveltejs/adapter-bun";
 import { sveltekit } from "@sveltejs/kit/vite";
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	// The relay of `bun run demo`, or of the one named in RELAY_URL.
 	server: { proxy: { "/relay": { target: process.env.RELAY_URL ?? "http://127.0.0.1:8787", ws: true } } },
+	// No file is inlined as a data: address, which the content security policy would refuse.
+	build: { assetsInlineLimit: 0 },
 	plugins: [
+		tailwindcss(),
 		sveltekit({
 			adapter: adapter(),
 			// Experimental in Svelte and SvelteKit: `await` in components and remote functions.

@@ -30,8 +30,8 @@
 		margin: 0 0 8px;
 		padding: 10px;
 		overflow: auto;
-		font: 12px/1.6 var(--mono);
+		font: 12px/1.6 var(--font-mono);
 		background: var(--surface-sunken);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 	}
 </style>

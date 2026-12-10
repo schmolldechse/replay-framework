@@ -62,7 +62,7 @@
 	}
 	.notice {
 		padding: 8px 12px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		border: 1px solid var(--line-strong);
 		color: var(--ink);
 	}
@@ -85,7 +85,7 @@
 		flex: 1;
 		min-width: 0;
 		padding: 7px 10px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		background: var(--surface-sunken);
 		overflow-wrap: anywhere;
 		user-select: all;

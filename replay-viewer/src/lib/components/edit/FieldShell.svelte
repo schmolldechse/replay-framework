@@ -92,7 +92,7 @@
 		font-size: 13px;
 		cursor: pointer;
 		padding: 4px 8px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 	}
 	.actions :global(button:hover) {
 		background: var(--surface-hover);
@@ -109,7 +109,7 @@
 		width: 100%;
 		min-width: 0;
 		border: 1px solid var(--line-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-control);
 		padding: 6px 10px;
 		min-height: 34px;
 	}
@@ -118,7 +118,7 @@
 	}
 	.field :global(textarea.mono),
 	.field :global(input.mono) {
-		font-family: var(--mono);
+		font-family: var(--font-mono);
 		font-size: 13px;
 	}
 	.field :global(:is(input, textarea)[readonly]),
