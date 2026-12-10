@@ -49,6 +49,12 @@ Boxes that are ticked are open like fields, not filled and not keys.
 
 `CheckboxRoot` is the reference.
 
+## Quiet parts
+
+| Part | Look |
+|---|---|
+| `Separator` | a 1px `--line` rule; vertical, it is as high as its row |
+
 ## Controls
 
 | Property | Value |
