@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "../../../host/server";
+import { serve } from "../../../relay/server";
 import { sampleEditor } from "../../../testing/sample-editor";
 import { simulateServer } from "../../../testing/simulated-server";
 import type { SessionEnd } from "../session/client";
@@ -136,7 +136,7 @@ describe("editor page", () => {
 
 describe("an editor through the relay", () => {
   const token = "a-token-of-the-servers";
-  const relay = serve({ port: 0, dist: import.meta.dir, relay: { token } });
+  const relay = serve({ port: 0, relay: { token } });
   // Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
   afterAll(() => void relay.stop(true));
 

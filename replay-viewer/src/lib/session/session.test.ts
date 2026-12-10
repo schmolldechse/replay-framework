@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "../../../host/server";
+import { serve } from "../../../relay/server";
 import { simulateServer } from "../../../testing/simulated-server";
 import vectors from "../../../../replay-core/src/test/resources/session-vectors.json";
 import { fromBase64 } from "../bytes";
@@ -7,7 +7,7 @@ import type { InspectorRequest, InspectorResponse } from "../generated/inspector
 import { INSPECTOR, InspectorClient } from "../inspect/client";
 import { SecureChannel } from "./channel";
 import { SessionError } from "./client";
-import { parseSessionLink, relayUrl } from "./link";
+import { relayUrl } from "./link";
 
 const handshake = {
   purpose: INSPECTOR.purpose,
@@ -38,17 +38,9 @@ describe("secure channel", () => {
 });
 
 describe("session link", () => {
-  const key = "k".repeat(43);
-
-  test("names the session and the key", () => {
-    expect(parseSessionLink("i", `#/i/${vectors.session}?k=${key}`)).toEqual({ session: vectors.session, key });
-    expect(parseSessionLink("e", `#/i/${vectors.session}?k=${key}`)).toBeUndefined();
-    expect(parseSessionLink("i", `#/i/short?k=${key}`)).toBeUndefined();
-  });
-
-  test("leads to the relay below the viewer", () => {
-    expect(relayUrl("https://viewer.example/replays/#/i/x", vectors.session))
-      .toBe(`wss://viewer.example/replays/relay/join/${vectors.session}`);
+  test("leads to the relay on the origin of the page", () => {
+    expect(relayUrl("https://viewer.example/i/x#k=y", vectors.session))
+      .toBe(`wss://viewer.example/relay/join/${vectors.session}`);
     expect(relayUrl("http://localhost:8080/", vectors.session))
       .toBe(`ws://localhost:8080/relay/join/${vectors.session}`);
   });
@@ -56,7 +48,7 @@ describe("session link", () => {
 
 describe("a session through the relay", () => {
   const token = "a-token-of-the-servers";
-  const relay = serve({ port: 0, dist: import.meta.dir, relay: { token } });
+  const relay = serve({ port: 0, relay: { token } });
   // Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
   afterAll(() => void relay.stop(true));
 

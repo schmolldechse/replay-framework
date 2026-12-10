@@ -1,34 +1,58 @@
-# The viewer and a bytebin store: the one-click report flow.
+# The viewer, the relay of the packet inspector and the metadata editor, a
+# bytebin store for reports, and a Caddy proxy that gives browsers one origin.
 #
-# Both listen on localhost only. Put them behind a reverse proxy with https,
-# each under its own name; browsers decrypt reports only on https. Then set
-# BYTEBIN_PUBLIC_URL below and, on the Minecraft server, in config.json:
+# The proxy listens on 127.0.0.1:8080 over plain http. Browsers decrypt
+# reports only on https and localhost, so for other machines set SITE_ADDRESS
+# to a domain (Caddy then obtains a certificate) or put your own proxy in
+# front. The Minecraft server needs two addresses in its config.json:
 #
 #   "viewerUrl": "https://replay-viewer.example.org",
+#   "relay": { "token": "<RELAY_TOKEN>" },
 #   "diagnostics": {
 #     "publisher": "BYTEBIN",
 #     "bytebinUrl": "https://replay-store.example.org"
 #   }
 #
-# The store only ever holds encrypted reports. Anyone who can reach it can
-# upload to it, so limit who reaches it if that matters to you.
-#
-# For the packet inspector, set RELAY_TOKEN to a random secret, put it into
-# "relay": { "token": "..." } of config.json and let the reverse proxy of the
-# viewer pass WebSockets on /relay/.
-#
-# Block /metrics and /admin at the reverse proxy of the store: bytebin serves
-# its metrics without authentication, and the reports need neither route.
+# The store holds encrypted reports only. Anyone who can reach it can upload
+# to it, so limit who reaches it if that matters to you. Block /metrics and
+# /admin at the proxy of the store: bytebin serves its metrics without
+# authentication, and the reports need neither route.
 services:
-  viewer:
-    build: .
+  proxy:
+    image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      BYTEBIN_URL: ${BYTEBIN_PUBLIC_URL:-http://localhost:8081}
-      # The relay of the packet inspector; empty leaves it off.
-      RELAY_TOKEN: ${RELAY_TOKEN:-}
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${VIEWER_PORT:-8080}:8080"
+    depends_on: [viewer, relay]
+
+  viewer:
+    build:
+      context: .
+      target: viewer
+    restart: unless-stopped
+    environment:
+      BYTEBIN_URL: http://bytebin:8080
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [bytebin]
+
+  relay:
+    build:
+      context: .
+      target: relay
+    restart: unless-stopped
+    environment:
+      # A random secret of at least 16 characters, also in the Minecraft server's config.json.
+      RELAY_TOKEN: ${RELAY_TOKEN:?set RELAY_TOKEN to a random secret}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   bytebin:
     image: ghcr.io/lucko/bytebin
@@ -39,8 +63,9 @@ services:
       - bytebin-content:/opt/bytebin/content
       - bytebin-db:/opt/bytebin/db
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:${STORE_PORT:-8081}:8080"
 
 volumes:
   bytebin-content:
   bytebin-db:
+  caddy-data:

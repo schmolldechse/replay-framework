@@ -2,7 +2,7 @@
 // the viewer and for trying its pages without a server.
 import { fromBase64 } from "../src/lib/bytes";
 import { FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "../src/lib/session/channel";
-import { CLIENT_PREFIX_BYTES, HOST_PATH } from "../host/relay/wire";
+import { CLIENT_PREFIX_BYTES, HOST_PATH } from "../relay/wire";
 
 export interface SimulatedServerOptions<Request, Response> {
   /** Address of the relay, for example ws://127.0.0.1:8080 */

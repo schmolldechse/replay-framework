@@ -1,4 +1,8 @@
-node_modules
-dist
-.env
+.git
 .svelte-kit
+build
+node_modules
+.env*
+*.md
+docs
+testing

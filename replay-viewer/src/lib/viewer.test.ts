@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import report from "../fixtures/report.json";
-import session from "../fixtures/session.json";
+import report from "./fixtures/report.json";
+import session from "./fixtures/session.json";
 import { bursts, kindTotals, packets, segmentRows, timeline, totals } from "./analysis";
 import { bytes, clock, duration } from "./format";
 import { LoadError, parse } from "./load";
