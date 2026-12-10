@@ -1,0 +1,90 @@
+# Patterns
+
+## Controls
+
+| Property | Value |
+|---|---|
+| height | 36px; small 28px; 44px under `@media (pointer: coarse)` |
+| horizontal padding | 12px; small 8px |
+| outline | 1px `--line-control` |
+| radius | `--radius-control` |
+| background | `--surface-raised`; fields on a panel use `--surface-page` |
+
+Only one primary button per region. Order in a row: cancel, then the action.
+
+## States
+
+| State | Look | Markup |
+|---|---|---|
+| hover | background `--surface-hover` or outline `--ink-muted`; no movement | |
+| focus | global focus ring | `:focus-visible` |
+| pressed / on | `--surface-selected`, weight 600 | `aria-pressed` |
+| selected | `--surface-selected` and 3px `--accent` start rule | `aria-selected` / `aria-pressed` |
+| current page | 2px rule and weight 600 | `aria-current="page"` |
+| disabled | opacity 0.55, `cursor: not-allowed` | `disabled` |
+| read-only | `--surface-sunken` | `readonly` |
+| invalid | 2px `--failure` outline, `circle-alert` and a message | `aria-invalid`, `aria-describedby` |
+| busy | `loader-circle` and a label such as "Saving" | `aria-busy` |
+
+Transitions: 150ms `ease` on color, background, outline and opacity. Nothing
+else moves, except the loading icon (1s linear) and the skeleton pulse (1.6s).
+
+## Feedback: where a message goes
+
+| Situation | Use |
+|---|---|
+| a field is wrong | error text under the field |
+| a view or panel cannot show its content | message in place of the content, with the next step |
+| an action finished or failed and the screen stays | toast |
+| something that cannot be undone needs a decision | dialog |
+| content is on its way | skeleton in the shape of the content |
+| nothing to show | one sentence, at most one action |
+
+An error is never only a toast if the user must read it to continue.
+
+## Page layout
+
+- Header: flat, `--surface-raised`, 1px bottom rule; brand left, views next to
+  it, file name right (mono, shortened with the full name in a tooltip).
+- Content column: at most 80rem, 105rem for the packet inspector, 16px gutter
+  (24px from 640px).
+- View order: title and source line, finding, detail, raw data.
+- Breakpoints: 640px (one column below), 1024px (side panels beside content).
+
+## Tables
+
+- Head: 0.75rem, 600, `--ink-muted`, bottom rule `--line-strong`, sticky inside
+  its scroll region.
+- Rows: 1px `--line`, no zebra stripes, hover `--surface-hover`.
+- Text left, numbers right; the head aligns like its column.
+- Missing value: `-` in `--ink-muted`, never `0` or an empty cell.
+- Sortable heads are buttons with an arrow icon; `aria-sort` on the `th`.
+- Long lists show a first part and a button that names the total.
+- A table scrolls sideways in a focusable, named region; the page does not.
+
+## Numbers and time
+
+| Value | Format | Helper in `src/lib/format.ts` |
+|---|---|---|
+| position in a replay | `1:03.250` | `clock` |
+| duration | `3 min 26 s`, `1.05 s` | `duration` |
+| size | `86.5 MiB` | `bytes` |
+| instant | `2026-11-29 17:30:26 UTC` | `dateTime` |
+
+## Charts
+
+- Neutral axes, `--grid` lines, units in the axis title.
+- Label series on the data; a legend only when labels cannot fit.
+- Track colors always come with the track name.
+- Every chart has a table or sentence with the same numbers.
+
+## Interface text
+
+The viewer's interface is English.
+
+| Do | Don't |
+|---|---|
+| name the object: "Download report" | "Submit", "OK" |
+| say what happened and what to do: "The report has expired. Publish it again with /replay report." | "Something went wrong" |
+| sentence case | Title Case, UPPERCASE |
+| "Connecting to the server" | "Please wait..." |

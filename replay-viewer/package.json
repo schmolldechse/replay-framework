@@ -23,6 +23,7 @@
 		"layerchart": "^2.11.0"
 	},
 	"devDependencies": {
+		"@lucide/svelte": "^1.87.0",
 		"@sveltejs/adapter-bun": "^1.0.3",
 		"@sveltejs/kit": "^3.5.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
