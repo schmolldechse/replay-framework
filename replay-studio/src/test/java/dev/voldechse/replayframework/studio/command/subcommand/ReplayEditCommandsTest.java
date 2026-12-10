@@ -38,7 +38,7 @@ class ReplayEditCommandsTest {
     }
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 1));
-    private static final URI LINK = URI.create("https://viewer.example/#/e/session?k=secretkey");
+    private static final URI LINK = URI.create("https://viewer.example/e/session#k=secretkey");
     private static final String LONG = "x".repeat(ReplayEditCommands.SHOWN_CHARACTERS + 1);
     private static final MetadataProposal PROPOSAL = new MetadataProposal("ABCD2345", 3, List.of(
             new MetadataFieldChange("title", Optional.of("Final"), Optional.of(LONG)),

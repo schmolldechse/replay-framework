@@ -64,7 +64,7 @@ class ReportPublishingTest {
     /** The viewer's tests open the same file, so both sides read one format. */
     @Test
     void opensTheFixtureOfTheViewer() throws Exception {
-        Path fixtures = Path.of("..", "replay-viewer", "src", "fixtures");
+        Path fixtures = Path.of("..", "replay-viewer", "src", "lib", "fixtures");
 
         byte[] report = envelope.open(
                 Files.readAllBytes(fixtures.resolve("sample.replayreport")),
@@ -96,7 +96,7 @@ class ReportPublishingTest {
                     .publish(PublishedReport.Kind.SESSION, REPLAY, REPORT).toCompletableFuture().get();
 
             assertEquals("aBc123", published.location());
-            assertEquals(URI.create("https://viewer.example/#/r/aBc123?k=" + published.key()),
+            assertEquals(URI.create("https://viewer.example/r/aBc123#k=" + published.key()),
                     published.link().orElseThrow());
             assertTrue(published.file().isEmpty());
             assertArrayEquals(REPORT, envelope.open(stored.get(), published.key()));

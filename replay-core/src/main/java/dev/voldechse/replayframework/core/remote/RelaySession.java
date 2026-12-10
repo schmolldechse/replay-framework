@@ -82,8 +82,8 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
     synchronized void attach(RelayConnector.Connection opened, URI viewer) {
         this.connection = Objects.requireNonNull(opened, "connection");
         String base = viewer.toString();
-        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + "#/" + protocol.route() + "/" + opened.session()
-                + "?k=" + Base64.getUrlEncoder().withoutPadding().encodeToString(key));
+        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + protocol.route() + "/" + opened.session()
+                + "#k=" + Base64.getUrlEncoder().withoutPadding().encodeToString(key));
         arm();
     }
 

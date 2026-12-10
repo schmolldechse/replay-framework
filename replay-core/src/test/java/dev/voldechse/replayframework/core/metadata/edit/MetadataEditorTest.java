@@ -84,7 +84,7 @@ class MetadataEditorTest {
     void aBrowserProposesAndOnlyTheConfirmationWrites() throws Exception {
         MetadataEditorSession session = start();
         assertTrue(session.link().toString()
-                .startsWith("https://viewer.example/replays/#/e/" + FakeRelay.SESSION + "?k="));
+                .startsWith("https://viewer.example/replays/e/" + FakeRelay.SESSION + "#k="));
         TestBrowser browser = browser(session);
 
         JsonObject overview = browser.ask("{\"type\":\"overview\",\"request\":1}").getAsJsonObject("overview");

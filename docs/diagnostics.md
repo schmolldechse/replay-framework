@@ -231,8 +231,9 @@ server unless the operator configured it.
 /replay report <replayId>      or: /replay debug report
   └─ build report ──► gzip JSON ──► encrypt (AES-256-GCM, random key)
                                       └─ store it ──► location
-chat:     [Open diagnostics report]  https://<viewer>/#/r/<id>?k=<key>
-browser:  the viewer reads the fragment, fetches <store>/<id>, decrypts, renders
+chat:     [Open diagnostics report]  https://<viewer>/r/<id>#k=<key>
+browser:  the page reads the fragment; the viewer's server fetches <store>/<id>;
+          the browser decrypts and renders
 ```
 
 - **In the API.** `ReplayFramework.diagnostics()` builds and publishes
@@ -244,9 +245,11 @@ browser:  the viewer reads the fragment, fetches <store>/<id>, decrypts, renders
   ciphertext; whoever has the link reads the report, whoever has only the
   store does not. The viewer decrypts with the browser's Web Crypto API,
   which browsers offer on https and `localhost` only.
-- **The store's address is the viewer's configuration**, `bytebinUrl` in
-  `viewer-config.json`, and not part of the link, so a link cannot point the
-  viewer at another server.
+- **The store's address is the viewer's configuration**, `BYTEBIN_URL`, and
+  not part of the link, so a link cannot point the viewer at another server.
+  The browser never talks to the store: the viewer's server fetches the
+  encrypted bytes and passes them on, so the store needs no CORS settings and
+  its address stays private.
 - **Publishers**, chosen by [`diagnostics.publisher`](configuration.md#diagnostics-reports):
 
   | Publisher | Where the report goes | Use |
@@ -360,8 +363,8 @@ recordings.
 
 ### Relay
 
-The browser reaches the server through a relay that is part of the viewer
-service. Server and browser both connect outwards, so no Minecraft server
+The browser reaches the server through a relay, a service of its own that
+the reverse proxy of the viewer exposes on the viewer's origin. Server and browser both connect outwards, so no Minecraft server
 needs an open port, also in a network of many dynamic servers. The relay and
 the encrypted session on it are not specific to the inspector: a session
 speaks one protocol, and other browser features can bring their own. The
@@ -370,7 +373,7 @@ server finds the relay in its
 
 ```
 /replay inspect <replay>
-  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/#/i/<session>?k=<key>)
+  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/i/<session>#k=<key>)
 ```
 
 - The relay assigns sessions and forwards messages. It knows no key, reads no
@@ -379,8 +382,10 @@ server finds the relay in its
 - It limits the number of sessions, the size of messages (64 KiB from a
   browser, 4 MiB from a server) and the rate of each browser. It does not
   limit how many browsers join a session.
-- A reverse proxy in front of the viewer has to pass WebSockets on
-  `/relay/`.
+- The reverse proxy in front of the viewer passes `/relay/` to the relay,
+  WebSockets included, and everything else to the viewer. SvelteKit and its
+  Bun adapter have no WebSocket support, which is why the relay runs as its
+  own process.
 - A server serves only the replays its storage reaches; with `LOCAL` storage
   those of its own disk.
 
