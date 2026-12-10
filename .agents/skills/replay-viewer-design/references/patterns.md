@@ -54,6 +54,7 @@ Boxes that are ticked are open like fields, not filled and not keys.
 | Part | Look |
 |---|---|
 | `Separator` | a 1px `--line` rule; vertical, it is as high as its row |
+| `Badge` | the status color as text on 13% of itself, radius `--radius-control`, 12px icon; `neutral` and `info` in `--ink-secondary` |
 
 ## Controls
 
