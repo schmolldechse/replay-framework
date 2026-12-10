@@ -1,5 +1,6 @@
 /* Fonts are served by the viewer itself: the content security policy allows nothing else. */
 @import "@fontsource-variable/outfit/wght.css";
+@import "@fontsource-variable/source-sans-3/wght.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "@fontsource/ibm-plex-mono/600.css";
@@ -83,7 +84,7 @@
 
 /* `static`: components use these with var(), so all of them are always emitted. */
 @theme static {
-	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-sans: "Source Sans 3 Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 	--font-display: "Outfit Variable", var(--font-sans);
 	--font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
@@ -176,99 +177,6 @@
 	code {
 		font-family: var(--font-mono);
 		font-size: 0.92em;
-	}
-}
-
-@layer components {
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 24px;
-	}
-
-	.tiles {
-		display: grid;
-		gap: 16px;
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-	}
-
-	.cards {
-		display: grid;
-		gap: 16px;
-		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-	}
-
-	.button {
-		display: inline-flex;
-		min-height: 34px;
-		align-items: center;
-		gap: 6px;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		background: var(--surface-raised);
-		padding: 6px 14px;
-		color: var(--ink);
-		font-weight: 500;
-	}
-
-	.button:hover {
-		background: var(--surface-hover);
-	}
-
-	.button.primary {
-		border-color: transparent;
-		background: var(--accent);
-		color: var(--ink-on-accent);
-	}
-
-	.button.primary:hover {
-		background: var(--accent-hover);
-	}
-
-	.segmented {
-		display: inline-flex;
-		overflow: hidden;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-	}
-
-	.segmented button {
-		padding: 5px 12px;
-		color: var(--ink-secondary);
-	}
-
-	.segmented button + button {
-		border-left: 1px solid var(--line-strong);
-	}
-
-	.segmented button[aria-pressed="true"] {
-		background: var(--accent-subtle);
-		color: var(--ink);
-		font-weight: 500;
-	}
-
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 12px;
-		margin-bottom: 12px;
-	}
-
-	.toolbar .spacer {
-		flex: 1;
-	}
-
-	/* Fields keep their frame, which Tailwind's reset removes. */
-	input:not([type="checkbox"], [type="radio"], [type="file"]),
-	select,
-	textarea {
-		min-height: 34px;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		background: var(--surface-raised);
-		padding: 5px 8px;
-		color: var(--ink);
 	}
 }
 

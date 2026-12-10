@@ -9,12 +9,13 @@ identity. Its values are in `src/app.css`.
   on an accent tile.
 - **Theme.** Dark only. Surfaces, ink, lines, the accent, status and data
   colors are CSS custom properties, offered to Tailwind through `@theme`.
-- **Type.** Outfit for headings and the brand, IBM Plex Mono for numbers, ids
-  and packet names, the system font for everything else. The fonts are served
-  by the viewer itself.
+- **Type.** Outfit for headings and the brand, Source Sans 3 for the interface,
+  IBM Plex Mono for numbers, ids and packet names. The fonts are served by the
+  viewer itself.
 - **Shape.** Three radii: `mark` (2px), `control` (6px) and `panel` (10px).
-- **Styles.** Tailwind CSS 4 provides the reset and the tokens. Components
-  style themselves in their `<style>` block with `var(--…)`.
+- **Styles.** Tailwind CSS 4 provides the reset and the tokens. `src/app.css`
+  holds tokens, element defaults and a few text helpers; it has no rules for
+  components. They style themselves in their `<style>` block with `var(--…)`.
 - **Data colors.** Track kinds keep one color everywhere, in this order:
   `GLOBAL` blue, `WORLD` orange, `STATE` aqua, `BLOCK_STATE` yellow. The order
   keeps neighbours apart for protanopia and deuteranopia.
