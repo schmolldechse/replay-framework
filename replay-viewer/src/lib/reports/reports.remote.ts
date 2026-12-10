@@ -10,9 +10,9 @@ import { fetchReport } from "#lib/server/store.ts";
  * the store needs no CORS setup and its address stays private.
  */
 export const getReport = query("unchecked", async (id: string) => {
-  if (!isReportId(id)) error(404, "no such report");
-  if (!BYTEBIN_URL) error(404, "no report store is configured");
-  const report = await fetchReport(BYTEBIN_URL, id);
-  if (!report.ok) error(report.status, report.reason);
-  return report.bytes;
+	if (!isReportId(id)) error(404, "no such report");
+	if (!BYTEBIN_URL) error(404, "no report store is configured");
+	const report = await fetchReport(BYTEBIN_URL, id);
+	if (!report.ok) error(report.status, report.reason);
+	return report.bytes;
 });

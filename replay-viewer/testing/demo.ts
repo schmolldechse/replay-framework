@@ -24,31 +24,31 @@ type Answer<Request, Response> = (request: Request) => Response | Promise<Respon
 const editor = sampleEditor();
 let timer: ReturnType<typeof setTimeout> | undefined;
 function answerEditor(request: EditorRequest) {
-  const response = editor.answer(request);
-  if (!(response instanceof Promise) && response.type === "proposal") {
-    console.log(`proposed:    ${response.proposal.code}`);
-    clearTimeout(timer);
-    if (confirmAfter > 0) timer = setTimeout(editor.confirm, confirmAfter * 1000);
-  }
-  return response;
+	const response = editor.answer(request);
+	if (!(response instanceof Promise) && response.type === "proposal") {
+		console.log(`proposed:    ${response.proposal.code}`);
+		clearTimeout(timer);
+		if (confirmAfter > 0) timer = setTimeout(editor.confirm, confirmAfter * 1000);
+	}
+	return response;
 }
 
 /** Puts one simulated server behind the relay and prints the links to its page. */
 async function offer<Request, Response>(route: string, name: string, purpose: string, reply: Answer<Request, Response>) {
-  const key = newKey();
-  const server = await simulateServer({ relay: address, token, key, purpose, answer: reply });
-  console.log(`${name}: http://localhost:5173/${route}/${server.session}#k=${key}`);
+	const key = newKey();
+	const server = await simulateServer({ relay: address, token, key, purpose, answer: reply });
+	console.log(`${name}: http://localhost:5173/${route}/${server.session}#k=${key}`);
 }
 
 await offer("i", "inspector", INSPECTOR.purpose, answer);
 await offer("e", "editor", EDITOR.purpose, answerEditor);
 
 for await (const line of console) {
-  const command = line.trim();
-  if (command === "confirm") editor.confirm();
-  else if (command === "discard") editor.discard();
-  else if (command === "conflict") {
-    editor.interfere();
-    editor.confirm();
-  }
+	const command = line.trim();
+	if (command === "confirm") editor.confirm();
+	else if (command === "discard") editor.discard();
+	else if (command === "conflict") {
+		editor.interfere();
+		editor.confirm();
+	}
 }

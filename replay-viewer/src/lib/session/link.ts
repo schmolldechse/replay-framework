@@ -4,13 +4,13 @@
 import { JOIN_PATH } from "../../../relay/wire";
 
 export interface SessionLink {
-  session: string;
-  key: string;
+	session: string;
+	key: string;
 }
 
 /** The WebSocket address of a session, on the origin of the viewer page. */
 export function relayUrl(page: string, session: string): string {
-  const url = new URL(`${JOIN_PATH}${session}`, page);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  return url.toString();
+	const url = new URL(`${JOIN_PATH}${session}`, page);
+	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+	return url.toString();
 }

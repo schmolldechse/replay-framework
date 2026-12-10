@@ -6,12 +6,12 @@ export const fieldName = (field: string) => (field === TITLE ? "Title" : field =
 
 /** A choice of a select: strings without their quotes. */
 export function display(json: string): string {
-  try {
-    const value: unknown = JSON.parse(json);
-    return typeof value === "string" ? value : json;
-  } catch {
-    return json;
-  }
+	try {
+		const value: unknown = JSON.parse(json);
+		return typeof value === "string" ? value : json;
+	} catch {
+		return json;
+	}
 }
 
 /** The height of a text area that fits what it holds, within bounds. */

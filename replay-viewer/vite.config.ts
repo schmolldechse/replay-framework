@@ -3,31 +3,31 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  // The relay of `bun run demo`, or of the one named in RELAY_URL.
-  server: { proxy: { "/relay": { target: process.env.RELAY_URL ?? "http://127.0.0.1:8787", ws: true } } },
-  plugins: [
-    sveltekit({
-      adapter: adapter(),
-      // Experimental in Svelte and SvelteKit: `await` in components and remote functions.
-      compilerOptions: { experimental: { async: true } },
-      experimental: { remoteFunctions: true },
-      // Scripts and styles of the app itself, nothing from elsewhere. The
-      // browser talks only to its own origin: reports come through a remote
-      // function, so the address of the store never reaches it, and the relay
-      // sits behind the same origin on /relay.
-      csp: {
-        mode: "auto",
-        directives: {
-          "default-src": ["self"],
-          "script-src": ["self"],
-          "style-src": ["self", "unsafe-inline"],
-          "img-src": ["self", "data:"],
-          "connect-src": ["self"],
-          "object-src": ["none"],
-          "base-uri": ["none"],
-          "frame-ancestors": ["none"],
-        },
-      },
-    }),
-  ],
+	// The relay of `bun run demo`, or of the one named in RELAY_URL.
+	server: { proxy: { "/relay": { target: process.env.RELAY_URL ?? "http://127.0.0.1:8787", ws: true } } },
+	plugins: [
+		sveltekit({
+			adapter: adapter(),
+			// Experimental in Svelte and SvelteKit: `await` in components and remote functions.
+			compilerOptions: { experimental: { async: true } },
+			experimental: { remoteFunctions: true },
+			// Scripts and styles of the app itself, nothing from elsewhere. The
+			// browser talks only to its own origin: reports come through a remote
+			// function, so the address of the store never reaches it, and the relay
+			// sits behind the same origin on /relay.
+			csp: {
+				mode: "auto",
+				directives: {
+					"default-src": ["self"],
+					"script-src": ["self"],
+					"style-src": ["self", "unsafe-inline"],
+					"img-src": ["self", "data:"],
+					"connect-src": ["self"],
+					"object-src": ["none"],
+					"base-uri": ["none"],
+					"frame-ancestors": ["none"]
+				}
+			}
+		})
+	]
 });

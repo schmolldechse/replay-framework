@@ -8,14 +8,14 @@ opens are never uploaded. The [views](docs/views.md) and the
 
 ## What it opens
 
-| Input | Made by | Views |
-|---|---|---|
-| report link `/r/<id>#k=<key>` | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher | those of the report |
-| `.replayreport` file, with its key | the same commands with the `FILE` publisher | those of the report |
-| `report.json` | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis` | Overview, Timeline, Segments, Packets |
-| session report | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`) | Playback |
-| inspection link `/i/<session>#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on | [Packet inspector](docs/views.md#packet-inspector) |
-| editor link `/e/<session>#k=<key>` | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor) |
+| Input                                  | Made by                                                                                                            | Views                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| report link `/r/<id>#k=<key>`          | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher                                            | those of the report                                |
+| `.replayreport` file, with its key     | the same commands with the `FILE` publisher                                                                        | those of the report                                |
+| `report.json`                          | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis`                                                      | Overview, Timeline, Segments, Packets              |
+| session report                         | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`)                                           | Playback                                           |
+| inspection link `/i/<session>#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on                                             | [Packet inspector](docs/views.md#packet-inspector) |
+| editor link `/e/<session>#k=<key>`     | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor)   |
 
 Drop files on the page, or use **Choose files**. **Open example** loads a
 reference recording from `src/lib/fixtures/`, with the player name and the
@@ -24,13 +24,13 @@ page closes them.
 
 ## Addresses
 
-| Address | Shows |
-|---|---|
-| `/` | the start page: drop files here |
-| `/overview`, `/timeline`, `/segments`, `/packets`, `/playback` | the views of the files opened in this browser |
-| `/r/<id>/<view>#k=<key>` | the views of a stored report; `<view>` is optional |
-| `/i/<session>#k=<key>`, `/e/<session>#k=<key>` | a live session |
-| `/healthz` | `ok`, for health checks |
+| Address                                                        | Shows                                              |
+| -------------------------------------------------------------- | -------------------------------------------------- |
+| `/`                                                            | the start page: drop files here                    |
+| `/overview`, `/timeline`, `/segments`, `/packets`, `/playback` | the views of the files opened in this browser      |
+| `/r/<id>/<view>#k=<key>`                                       | the views of a stored report; `<view>` is optional |
+| `/i/<session>#k=<key>`, `/e/<session>#k=<key>`                 | a live session                                     |
+| `/healthz`                                                     | `ok`, for health checks                            |
 
 The key is in the fragment, which a browser never sends to a server, so it
 reaches neither the viewer nor the store. An address whose id has the wrong
@@ -85,12 +85,12 @@ Minecraft server uploads with `POST /post`.
 The Dockerfile has two targets, `viewer` and `relay`, both on the distroless
 Bun image as a non-root user with a health check.
 
-| Variable | Service | Meaning |
-|---|---|---|
-| `BYTEBIN_URL` | viewer | the store, as the viewer reaches it, `http` or `https` without credentials, query or fragment. Empty leaves reports off. An invalid value stops the start. |
-| `HOST`, `PORT` | viewer, relay | where to listen (`0.0.0.0`; `3000` and `8787`) |
-| `RELAY_TOKEN` | relay | the shared secret of the Minecraft servers, at least 16 characters, also [`relay.token`](../docs/configuration.md#viewer-and-relay) there |
-| `RELAY_MAX_SESSIONS` | relay | most sessions at once (100) |
+| Variable             | Service       | Meaning                                                                                                                                                    |
+| -------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BYTEBIN_URL`        | viewer        | the store, as the viewer reaches it, `http` or `https` without credentials, query or fragment. Empty leaves reports off. An invalid value stops the start. |
+| `HOST`, `PORT`       | viewer, relay | where to listen (`0.0.0.0`; `3000` and `8787`)                                                                                                             |
+| `RELAY_TOKEN`        | relay         | the shared secret of the Minecraft servers, at least 16 characters, also [`relay.token`](../docs/configuration.md#viewer-and-relay) there                  |
+| `RELAY_MAX_SESSIONS` | relay         | most sessions at once (100)                                                                                                                                |
 
 The viewer's variables are declared in `src/env.ts`.
 
@@ -122,25 +122,25 @@ so a compromised release has time to be noticed and pulled.
 
 ## Layout
 
-| Path | Content |
-|---|---|
-| `src/routes/` | the addresses above; `+layout.svelte` holds the header, drop target and key prompt |
-| `src/params.ts` | matchers of the route parameters |
-| `src/env.ts`, `src/hooks.server.ts` | environment variables; headers of every response |
-| `src/lib/generated/` | types and checks generated from the server's schemas; do not edit |
-| `src/lib/model.ts` | the document types the views use |
-| `src/lib/load.ts`, `src/lib/validate.ts` | recognise and check a file; the first field missing or wrong is named |
-| `src/lib/envelope.ts`, `src/lib/link.ts` | decrypt reports; read the parts of a link |
-| `src/lib/reports/`, `src/lib/server/` | fetching a stored report; the store, server-only |
-| `src/lib/workspace.svelte.ts` | the files opened in this browser |
-| `src/lib/session/` | the browser's side of a session over the relay: link, encryption and client, whatever its protocol |
-| `src/lib/inspect/`, `src/lib/edit/` | the protocols of the inspector and the editor, and the logic of their views |
-| `src/lib/components/` | logo, card, stat tile, sortable table, legend, status, drop zone, the workbench of views; `inspect/` and `edit/` for the two sessions |
-| `src/lib/views/` | one component per view |
-| `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts |
-| `src/app.css` | theme (light and dark) and the track colors |
-| `relay/` | the relay: sessions and forwarding, their binding to Bun, and the service |
-| `testing/` | the simulated server with a made-up inspector and editor, for the tests and `bun run demo` |
+| Path                                       | Content                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes/`                              | the addresses above; `+layout.svelte` holds the header, drop target and key prompt                                                    |
+| `src/params.ts`                            | matchers of the route parameters                                                                                                      |
+| `src/env.ts`, `src/hooks.server.ts`        | environment variables; headers of every response                                                                                      |
+| `src/lib/generated/`                       | types and checks generated from the server's schemas; do not edit                                                                     |
+| `src/lib/model.ts`                         | the document types the views use                                                                                                      |
+| `src/lib/load.ts`, `src/lib/validate.ts`   | recognise and check a file; the first field missing or wrong is named                                                                 |
+| `src/lib/envelope.ts`, `src/lib/link.ts`   | decrypt reports; read the parts of a link                                                                                             |
+| `src/lib/reports/`, `src/lib/server/`      | fetching a stored report; the store, server-only                                                                                      |
+| `src/lib/workspace.svelte.ts`              | the files opened in this browser                                                                                                      |
+| `src/lib/session/`                         | the browser's side of a session over the relay: link, encryption and client, whatever its protocol                                    |
+| `src/lib/inspect/`, `src/lib/edit/`        | the protocols of the inspector and the editor, and the logic of their views                                                           |
+| `src/lib/components/`                      | logo, card, stat tile, sortable table, legend, status, drop zone, the workbench of views; `inspect/` and `edit/` for the two sessions |
+| `src/lib/views/`                           | one component per view                                                                                                                |
+| `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts                                                            |
+| `src/app.css`                              | theme (light and dark) and the track colors                                                                                           |
+| `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                                                             |
+| `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`                                            |
 
 The track colors keep this order everywhere: `GLOBAL` blue, `WORLD` orange,
 `STATE` aqua, `BLOCK_STATE` yellow. A status (healthy, warning, stall,

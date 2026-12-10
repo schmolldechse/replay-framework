@@ -9,100 +9,101 @@ import type { ReplayReport } from "./model";
 const fixture = report as unknown as ReplayReport;
 
 describe("load", () => {
-  test("recognises a replay report and a session dump", () => {
-    expect(parse("report.json", JSON.stringify(report)).kind).toBe("report");
-    expect(parse("dump.json", JSON.stringify(session)).kind).toBe("session");
-  });
+	test("recognises a replay report and a session dump", () => {
+		expect(parse("report.json", JSON.stringify(report)).kind).toBe("report");
+		expect(parse("dump.json", JSON.stringify(session)).kind).toBe("session");
+	});
 
-  test("rejects other documents with a reason", () => {
-    expect(() => parse("x", "not json")).toThrow(LoadError);
-    expect(() => parse("x", "[]")).toThrow("JSON object");
-    expect(() => parse("x", "{}")).toThrow("neither");
-    expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
-    expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow('tracks[0].id');
-  });
+	test("rejects other documents with a reason", () => {
+		expect(() => parse("x", "not json")).toThrow(LoadError);
+		expect(() => parse("x", "[]")).toThrow("JSON object");
+		expect(() => parse("x", "{}")).toThrow("neither");
+		expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
+		expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow("tracks[0].id");
+	});
 });
 
 describe("load refuses incomplete documents", () => {
-  const broken = (source: object, change: (copy: any) => void) => {
-    const copy = structuredClone(source);
-    change(copy);
-    return () => parse("x", JSON.stringify(copy));
-  };
+	const broken = (source: object, change: (copy: any) => void) => {
+		const copy = structuredClone(source);
+		change(copy);
+		return () => parse("x", JSON.stringify(copy));
+	};
 
-  test("a report that lacks what a view reads", () => {
-    expect(broken(report, (r) => delete r.replay.files)).toThrow("replay.files");
-    expect(broken(report, (r) => delete r.tracks[0].packets[0].name)).toThrow("tracks[0].packets[0].name");
-    expect(broken(report, (r) => delete r.tracks[1].segments[0].frames)).toThrow("tracks[1].segments[0].frames");
-    expect(broken(report, (r) => (r.tracks[0].kind = "OTHER"))).toThrow("tracks[0].kind");
-    expect(broken(report, (r) => delete r.recording.timeline)).toThrow("recording.timeline");
-    expect(broken(report, (r) => delete r.verification.checkpoints)).toThrow("verification.checkpoints");
-  });
+	test("a report that lacks what a view reads", () => {
+		expect(broken(report, (r) => delete r.replay.files)).toThrow("replay.files");
+		expect(broken(report, (r) => delete r.tracks[0].packets[0].name)).toThrow("tracks[0].packets[0].name");
+		expect(broken(report, (r) => delete r.tracks[1].segments[0].frames)).toThrow("tracks[1].segments[0].frames");
+		expect(broken(report, (r) => (r.tracks[0].kind = "OTHER"))).toThrow("tracks[0].kind");
+		expect(broken(report, (r) => delete r.recording.timeline)).toThrow("recording.timeline");
+		expect(broken(report, (r) => delete r.verification.checkpoints)).toThrow("verification.checkpoints");
+	});
 
-  test("a session dump that lacks what the view reads", () => {
-    expect(broken(session, (s) => delete s.metrics.outbound)).toThrow("metrics.outbound");
-    expect(broken(session, (s) => delete s.metrics.segments.load)).toThrow("metrics.segments.load");
-    expect(broken(session, (s) => delete s.metrics.scheduler.query.lastMinute.p95)).toThrow(
-      "metrics.scheduler.query.lastMinute.p95");
-  });
+	test("a session dump that lacks what the view reads", () => {
+		expect(broken(session, (s) => delete s.metrics.outbound)).toThrow("metrics.outbound");
+		expect(broken(session, (s) => delete s.metrics.segments.load)).toThrow("metrics.segments.load");
+		expect(broken(session, (s) => delete s.metrics.scheduler.query.lastMinute.p95)).toThrow(
+			"metrics.scheduler.query.lastMinute.p95"
+		);
+	});
 
-  test("times that would allocate without bound", () => {
-    expect(broken(report, (r) => (r.bucketNanos = 0))).toThrow("bucketNanos");
-    expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = 1e30))).toThrow("startNanos");
-    expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = -1))).toThrow("startNanos");
-  });
+	test("times that would allocate without bound", () => {
+		expect(broken(report, (r) => (r.bucketNanos = 0))).toThrow("bucketNanos");
+		expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = 1e30))).toThrow("startNanos");
+		expect(broken(report, (r) => (r.tracks[0].density[0].startNanos = -1))).toThrow("startNanos");
+	});
 
-  test("values the server omits stay optional", () => {
-    expect(broken(report, (r) => delete r.recording)).not.toThrow();
-    expect(broken(report, (r) => delete r.recording.timeline[0].msptMedian)).not.toThrow();
-    expect(broken(report, (r) => delete r.tracks[0].segments[0].decodeMicros)).not.toThrow();
-  });
+	test("values the server omits stay optional", () => {
+		expect(broken(report, (r) => delete r.recording)).not.toThrow();
+		expect(broken(report, (r) => delete r.recording.timeline[0].msptMedian)).not.toThrow();
+		expect(broken(report, (r) => delete r.tracks[0].segments[0].decodeMicros)).not.toThrow();
+	});
 });
 
 describe("analysis of the #16 reference recording", () => {
-  test("track kinds add up to the replay", () => {
-    const sums = kindTotals(fixture);
-    expect(sums.map((kind) => kind.kind)).toEqual(["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"]);
-    expect(sums.reduce((all, kind) => all + kind.frames, 0)).toBe(totals(fixture).frames);
-    expect(sums.reduce((all, kind) => all + kind.tracks, 0)).toBe(fixture.tracks.length);
-  });
+	test("track kinds add up to the replay", () => {
+		const sums = kindTotals(fixture);
+		expect(sums.map((kind) => kind.kind)).toEqual(["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"]);
+		expect(sums.reduce((all, kind) => all + kind.frames, 0)).toBe(totals(fixture).frames);
+		expect(sums.reduce((all, kind) => all + kind.tracks, 0)).toBe(fixture.tracks.length);
+	});
 
-  test("the timeline holds every frame once", () => {
-    const rows = timeline(fixture, "frames");
-    expect(rows.reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
-    for (const row of rows) {
-      expect(row.GLOBAL + row.WORLD + row.STATE + row.BLOCK_STATE).toBe(row.total);
-    }
-  });
+	test("the timeline holds every frame once", () => {
+		const rows = timeline(fixture, "frames");
+		expect(rows.reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
+		for (const row of rows) {
+			expect(row.GLOBAL + row.WORLD + row.STATE + row.BLOCK_STATE).toBe(row.total);
+		}
+	});
 
-  test("finds the TNT burst", () => {
-    const found = bursts(timeline(fixture, "frames"));
-    expect(found.length).toBeGreaterThan(0);
-    const widest = found.reduce((a, b) => (b.toSeconds - b.fromSeconds > a.toSeconds - a.fromSeconds ? b : a));
-    expect(widest.peak).toBeGreaterThan(10_000);
-  });
+	test("finds the TNT burst", () => {
+		const found = bursts(timeline(fixture, "frames"));
+		expect(found.length).toBeGreaterThan(0);
+		const widest = found.reduce((a, b) => (b.toSeconds - b.fromSeconds > a.toSeconds - a.fromSeconds ? b : a));
+		expect(widest.peak).toBeGreaterThan(10_000);
+	});
 
-  test("flags segments that are slow to decode", () => {
-    const rows = segmentRows(fixture);
-    expect(rows.length).toBe(totals(fixture).segments);
-    expect(rows.some((row) => row.slow)).toBe(true);
-    expect(rows.every((row) => row.durationNanos >= 0)).toBe(true);
-  });
+	test("flags segments that are slow to decode", () => {
+		const rows = segmentRows(fixture);
+		expect(rows.length).toBe(totals(fixture).segments);
+		expect(rows.some((row) => row.slow)).toBe(true);
+		expect(rows.every((row) => row.durationNanos >= 0)).toBe(true);
+	});
 
-  test("merges packets by name, largest first", () => {
-    const rows = packets(fixture.tracks, "frames");
-    expect(rows.reduce((all, row) => all + row.frames, 0)).toBe(totals(fixture).frames);
-    for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.frames).toBeGreaterThanOrEqual(rows[i]!.frames);
-  });
+	test("merges packets by name, largest first", () => {
+		const rows = packets(fixture.tracks, "frames");
+		expect(rows.reduce((all, row) => all + row.frames, 0)).toBe(totals(fixture).frames);
+		for (let i = 1; i < rows.length; i++) expect(rows[i - 1]!.frames).toBeGreaterThanOrEqual(rows[i]!.frames);
+	});
 });
 
 describe("format", () => {
-  test("durations, clock and sizes", () => {
-    expect(duration(400_000)).toBe("0.40 ms");
-    expect(duration(1_048_494_800)).toBe("1.05 s");
-    expect(duration(206_045_620_100)).toBe("3 min 26 s");
-    expect(clock(206_045_620_100)).toBe("3:26");
-    expect(bytes(90_658_013)).toBe("86.5 MiB");
-    expect(bytes(512)).toBe("512 B");
-  });
+	test("durations, clock and sizes", () => {
+		expect(duration(400_000)).toBe("0.40 ms");
+		expect(duration(1_048_494_800)).toBe("1.05 s");
+		expect(duration(206_045_620_100)).toBe("3 min 26 s");
+		expect(clock(206_045_620_100)).toBe("3:26");
+		expect(bytes(90_658_013)).toBe("86.5 MiB");
+		expect(bytes(512)).toBe("512 B");
+	});
 });

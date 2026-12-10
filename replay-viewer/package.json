@@ -1,39 +1,44 @@
 {
-  "name": "replay-viewer",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Web viewer for Replay Framework diagnostics reports",
-  "type": "module",
-  "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
-    "start": "bun ./build",
-    "relay": "bun relay/server.ts",
-    "check": "bun scripts/generate.ts --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "bun test",
-    "demo": "bun testing/demo.ts",
-    "generate": "bun scripts/generate.ts"
-  },
-  "dependencies": {
-    "layerchart": "^2.11.0"
-  },
-  "devDependencies": {
-    "@sveltejs/adapter-bun": "^1.0.3",
-    "@sveltejs/kit": "^3.5.2",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "@types/bun": "^1.4.5",
-    "ajv": "^8.20.0",
-    "json-schema-to-typescript": "^16.0.0",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
-    "typescript": "~6.0.3",
-    "vite": "^8.4.2"
-  },
-  "engines": {
-    "bun": ">=1.4"
-  },
-  "imports": {
-    "#lib": "./src/lib/index.ts",
-    "#lib/*": "./src/lib/*"
-  }
+	"name": "replay-viewer",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Web viewer for Replay Framework diagnostics reports",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"start": "bun ./build",
+		"relay": "bun relay/server.ts",
+		"check": "bun scripts/generate.ts --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test": "bun test",
+		"demo": "bun testing/demo.ts",
+		"generate": "bun scripts/generate.ts",
+		"format": "prettier --write .",
+		"lint": "prettier --check ."
+	},
+	"dependencies": {
+		"layerchart": "^2.11.0"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-bun": "^1.0.3",
+		"@sveltejs/kit": "^3.5.2",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@types/bun": "^1.4.5",
+		"ajv": "^8.20.0",
+		"json-schema-to-typescript": "^16.0.0",
+		"prettier": "^3.10.2",
+		"prettier-plugin-svelte": "^4.2.0",
+		"prettier-plugin-tailwindcss": "^0.8.1",
+		"svelte": "^5.60.2",
+		"svelte-check": "^4.7.9",
+		"typescript": "~6.0.3",
+		"vite": "^8.4.2"
+	},
+	"engines": {
+		"bun": ">=1.4"
+	},
+	"imports": {
+		"#lib": "./src/lib/index.ts",
+		"#lib/*": "./src/lib/*"
+	}
 }

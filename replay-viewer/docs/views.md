@@ -8,12 +8,12 @@ what the document is. [README](../README.md) lists the inputs.
 A report is a replay report (`report.json`) or a session report. Both are
 described in [diagnostics](../../docs/diagnostics.md#report-content).
 
-| View | Content |
-|---|---|
-| Overview | environment, limits, compatibility, tracks |
-| Timeline | frames, bytes and MSPT over recording time, per track, with the bursts marked; zoom from the whole replay to single ticks |
-| Segments | sortable table with frames, sizes, peak frames per tick and decode time; outliers are highlighted |
-| Packets | histogram per track and per segment |
+| View     | Content                                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Overview | environment, limits, compatibility, tracks                                                                                          |
+| Timeline | frames, bytes and MSPT over recording time, per track, with the bursts marked; zoom from the whole replay to single ticks           |
+| Segments | sortable table with frames, sizes, peak frames per tick and decode time; outliers are highlighted                                   |
+| Packets  | histogram per track and per segment                                                                                                 |
 | Playback | for a session report: buffering episodes on the timeline, segment residency over time (loads, evictions, reloads), windowed metrics |
 
 Files that are opened never leave the browser. The viewer checks each document

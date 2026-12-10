@@ -1,19 +1,9 @@
 {
-  "extends": "$app/tsconfig",
-  "compilerOptions": {
-    "noUncheckedIndexedAccess": true,
-    "types": [
-      "bun",
-      "$app/types"
-    ],
-    "skipLibCheck": true
-  },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.svelte",
-    "scripts/**/*.ts",
-    "relay/**/*.ts",
-    "testing/**/*.ts",
-    "*.ts"
-  ]
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"noUncheckedIndexedAccess": true,
+		"types": ["bun", "$app/types"],
+		"skipLibCheck": true
+	},
+	"include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "relay/**/*.ts", "testing/**/*.ts", "*.ts"]
 }

@@ -11,23 +11,21 @@ export const SESSION_ID = /^[A-Za-z0-9_-]{22}$/;
 export const CLIENT_PREFIX_BYTES = 4;
 
 export const CloseCode = {
-  normal: 1000,
-  unsupported: 1003,
-  tooLarge: 1009,
-  /** There is no such session, or it has ended. */
-  unknownSession: 4404,
-  /** The server of the session left the relay. */
-  hostGone: 4410,
-  /** A limit of the relay: too many sessions or messages. */
-  limit: 4429,
-  /** The server of the session closed this browser's connection. */
-  rejected: 4403,
+	normal: 1000,
+	unsupported: 1003,
+	tooLarge: 1009,
+	/** There is no such session, or it has ended. */
+	unknownSession: 4404,
+	/** The server of the session left the relay. */
+	hostGone: 4410,
+	/** A limit of the relay: too many sessions or messages. */
+	limit: 4429,
+	/** The server of the session closed this browser's connection. */
+	rejected: 4403
 } as const;
 
 /** Text frames between relay and host. */
 export type RelayToHost =
-  | { type: "session"; id: string }
-  | { type: "joined"; client: number }
-  | { type: "left"; client: number };
+	{ type: "session"; id: string } | { type: "joined"; client: number } | { type: "left"; client: number };
 
 export type HostToRelay = { type: "disconnect"; client: number };

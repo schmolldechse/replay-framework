@@ -1,6 +1,6 @@
 <script lang="ts">
-  import DropZone from "#lib/components/DropZone.svelte";
-  import { workspace } from "#lib/workspace.svelte.ts";
+	import DropZone from "#lib/components/DropZone.svelte";
+	import { workspace } from "#lib/workspace.svelte.ts";
 </script>
 
 <svelte:head><title>Replay diagnostics</title></svelte:head>
