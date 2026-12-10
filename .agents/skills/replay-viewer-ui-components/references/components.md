@@ -148,12 +148,14 @@ Every variant but `neutral` shows an icon, so color is never the only signal.
 
 | Part | Props |
 |---|---|
-| `ToggleGroupRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange`, `selectionRequired`, `disabled`, `orientation`, `loop` (true), `rovingFocus` (true), `semanticRole="group"\|"toolbar"`, `aria-label` or `aria-labelledby` (required) |
-| `ToggleGroupItem` | `value`, `disabled`, `children: Snippet<[{ pressed: boolean }]>` |
+| `ToggleGroupRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange`, `selectionRequired`, `disabled`, `orientation`, `loop` (true), `rovingFocus` (true), `semanticRole="group"\|"toolbar"`, `size="default"\|"compact"`, `child`, `ref`, `aria-label` or `aria-labelledby` (required) |
+| `ToggleGroupItem` | `value`, `disabled`, `iconOnly` (needs `aria-label`), `children: Snippet<[{ pressed: boolean }]>`, `child`, `ref` |
 
-Items are buttons with `aria-pressed`, `data-state="on|off"`, `data-value`,
-`data-orientation`, `data-disabled`. Arrow keys move along the orientation,
-Home and End jump; Space and Enter toggle.
+A single value is `string | undefined`, a multiple one `string[]` in the order
+of the items. Items are buttons with `aria-pressed`, `data-state="on|off"`,
+`data-value`, `data-orientation`, `data-disabled`. Arrow keys move along the
+orientation (mirrored right-to-left), Home and End jump; Space and Enter toggle.
+The tab stop is the last focused item, else the first pressed, else the first.
 
 ## Tabs
 

@@ -49,6 +49,21 @@ Boxes that are ticked are open like fields, not filled and not keys.
 
 `CheckboxRoot` is the reference.
 
+## Toggle group
+
+A row of keys, joined like on a tape deck. Pressed keys stay down.
+
+- Keys share their outlines; only the ends of the group are rounded
+  (`--radius-control`). 36px, compact 28px, 44px with a coarse pointer.
+- Released: `--surface-raised`, `--line-control`, 3px lower edge.
+- Pressed: 2px lower with a 1px edge, `--accent-subtle`, `--accent-edge`,
+  text in `--accent`. Height tells it apart, not color alone.
+- Vertical: the same keys stacked; a pressed one only loses its edge.
+- Keys that do not fit move to the next line; words are not split.
+- Disabled: opacity 0.45.
+
+`ToggleGroupRoot` and `ToggleGroupItem` are the reference.
+
 ## Quiet parts
 
 | Part | Look |
