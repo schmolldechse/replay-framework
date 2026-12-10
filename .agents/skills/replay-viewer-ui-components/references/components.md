@@ -191,6 +191,8 @@ and `aria-current`), not tabs.
 | `TooltipContentStatic` | the same without floating props; rendered in place |
 | `TooltipArrow` | `width`, `height` |
 
+- The page keeps scrolling while a tooltip is open, and a tap opens none.
+- `sideOffset` defaults to `4`, which keeps the arrow clear of a focus ring.
 - `createTether<Payload>()` connects triggers and a root that are not nested,
   so one tooltip serves many triggers.
 - Opens on hover after the delay and at once on keyboard focus; closes on

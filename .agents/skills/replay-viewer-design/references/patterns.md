@@ -77,6 +77,21 @@ Plain text standing on a line, like segments of a timeline.
 
 `ui/tabs/` is the reference.
 
+## Tooltip
+
+A light label, like a strip stuck onto the dark surface, so that it is never
+taken for a control.
+
+- `--ink` background, `--surface-page` text, 600 12px, `--radius-control`,
+  at most 15rem wide.
+- A 10 by 5px arrow points at the trigger; the content keeps 4px more.
+- Fades over 150ms, not with reduced motion.
+- One or two short lines, or a small list of values; a shortcut goes into
+  `kbd`. Never a control, and never the only name of anything: it does not
+  exist on touch screens.
+
+`ui/tooltip/` is the reference.
+
 ## Quiet parts
 
 | Part | Look |
