@@ -16,8 +16,8 @@ On every part, not repeated below:
   consumer's own element or component with the part's attributes and handlers
   (`<TooltipTrigger>{#snippet child({ props })}<Button {...props} />{/snippet}</TooltipTrigger>`).
 
-Build order, because later ones use earlier ones: Button, Separator, Skeleton,
-Badge, Input, Checkbox, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
+Build order, because later ones use earlier ones: Button, Label, Input, Separator,
+Skeleton, Badge, Checkbox, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
 Pagination, Table.
 
 ## Button
@@ -80,6 +80,19 @@ screen-reader label. The pulse stops with reduced motion.
 
 Every variant but `neutral` shows an icon, so color is never the only signal.
 `serious` uses `--stall`; `info` uses `--ink-secondary`. Not interactive.
+
+## Label
+
+`Label.svelte`. Archive: no counterpart. Bits UI: `label`.
+
+| Element | Props |
+|---|---|
+| `label` | `for`, `ref`, `children`, `child` |
+
+- A double click does not select the words; a consumer's `onmousedown` still
+  runs.
+- It knows nothing of the controls it names: fields, checkboxes and others
+  style or place it themselves.
 
 ## Input
 
