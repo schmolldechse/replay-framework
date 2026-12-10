@@ -10,7 +10,11 @@
 	let { id, key, view, suffix }: { id: string; key: string; view?: ViewId; suffix: string } = $props();
 
 	const loaded = $derived(parse(`report ${id}`, await openEnvelope(await getReport(id), key)));
-	const documents = $derived(loaded.kind === "report" ? { report: { name: loaded.name, report: loaded.report } } : {});
+	const documents = $derived(
+		loaded.kind === "report"
+			? { report: { name: loaded.name, report: loaded.report } }
+			: { session: { name: loaded.name, session: loaded.session } }
+	);
 </script>
 
 <Workbench {documents} {view} base={`/r/${id}`} {suffix} />
