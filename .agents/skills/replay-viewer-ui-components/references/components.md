@@ -165,14 +165,18 @@ The tab stop is the last focused item, else the first pressed, else the first.
 |---|---|
 | `TabsRoot` | `value` (bindable), `onValueChange`, `orientation`, `activationMode="automatic"\|"manual"`, `loop` (true), `disabled` |
 | `TabsList` | `aria-label` or `aria-labelledby` (required) |
-| `TabsTrigger` | `value`, `disabled`, `children: Snippet<[{ selected: boolean }]>` |
-| `TabsPanel` | `value`, `forceMount` |
+| `TabsTrigger` | `value`, `disabled`, `iconOnly` (needs `aria-label`), `children: Snippet<[{ selected: boolean }]>` |
+| `TabsPanel` | `value`, `forceMount`, `children: Snippet<[{ selected: boolean }]>` |
 
-Roles `tablist`, `tab`, `tabpanel`; only the active trigger is in the tab order.
+Roles `tablist`, `tab`, `tabpanel`; only one trigger is in the tab order.
 `data-state="active|inactive"`, `data-value`, `data-orientation`,
-`data-disabled`. Tabs switch panels; a choice that only changes what one panel
-measures is a Toggle Group. The header's view links are navigation (`nav` and
-`aria-current`), not tabs.
+`data-disabled`. Without a usable `value` the first enabled tab is shown and
+`value` stays untouched. Panels stay in the document, hidden; their content is
+rendered only while shown, unless `forceMount`. A panel is a tab stop unless its
+content starts with one. In development, tabs and panels that do not match are
+reported in the console. Tabs switch panels; a choice that only changes what one
+panel measures is a Toggle Group. The header's view links are navigation (`nav`
+and `aria-current`), not tabs.
 
 ## Tooltip
 

@@ -64,6 +64,19 @@ A row of keys, joined like on a tape deck. Pressed keys stay down.
 
 `ToggleGroupRoot` and `ToggleGroupItem` are the reference.
 
+## Tabs
+
+Plain text standing on a line, like segments of a timeline.
+
+- The list has a 1px `--line` rule; the selected tab a 3px `--accent` bar on
+  it, 8px in from both sides. Hover shows the bar in `--line-control`.
+- Text `--ink-secondary`, selected `--ink`. 36px, 44px with a coarse pointer.
+- A trigger takes an icon (16px) with text, or alone with `iconOnly`.
+- Vertical: line and bar run along the right side of the list.
+- Tabs that do not fit scroll sideways; the focus ring sits inside the tab.
+
+`ui/tabs/` is the reference.
+
 ## Quiet parts
 
 | Part | Look |
