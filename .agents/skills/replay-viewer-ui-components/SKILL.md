@@ -85,6 +85,10 @@ cannot or should not be built, propose that first; agreed cases are listed in
 - Component files: `PascalCase.svelte`. Folders and other files: lowercase
   kebab-case.
 - A single-file component declares its types in its `<script>`; no folder.
+- A component that needs a helper, an attachment, a context or any other file
+  beside it is not single-file: it gets its folder with `types.ts`,
+  `helpers.ts` and `index.ts`, also when it has no child components. Helpers
+  never lie loose in `ui/`.
 - Components of different kinds do not share code, even if it looks alike:
   Select and Tooltip each have their own positioning in their own folder.
   Parts of one family, or components of the same kind, may share a file.

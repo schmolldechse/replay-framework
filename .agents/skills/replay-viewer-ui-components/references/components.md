@@ -57,7 +57,7 @@ Decorative: `role="none"`, `aria-hidden`. Otherwise `role="separator"` with
 
 ## Skeleton
 
-`Skeleton.svelte`. Archive: `Skeleton.svelte`.
+`skeleton/`. Archive: `Skeleton.svelte`.
 
 | Prop | Type | Default |
 |---|---|---|
