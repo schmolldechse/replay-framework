@@ -5,5 +5,13 @@
 		"types": ["bun", "$app/types"],
 		"skipLibCheck": true
 	},
-	"include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "relay/**/*.ts", "testing/**/*.ts", "*.ts"]
+	"include": [
+		"src/**/*.ts",
+		"src/**/*.svelte",
+		"scripts/**/*.ts",
+		"relay/**/*.ts",
+		"testing/**/*.ts",
+		".storybook/*.ts",
+		"*.ts"
+	]
 }

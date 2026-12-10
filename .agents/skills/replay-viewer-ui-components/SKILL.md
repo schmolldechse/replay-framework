@@ -130,8 +130,11 @@ attachments, so that server rendering works.
 - Variants name a purpose (`primary`, `critical`), not a look (`purple`).
 - Root elements carry `data-component="<name>"`; states appear as `data-state`,
   `data-disabled=""`, `data-variant`, `data-size`, `data-orientation`.
-- Styles are scoped in the component's `<style>`, read tokens with `var(...)`
-  and set no outer margin or position. Layout belongs to the consumer.
+- Styles live in the component's `<style>`, read tokens with `var(...)` and set
+  no outer margin or position. Layout belongs to the consumer.
+- Rules for an element that `child` can replace are written as
+  `:global([data-component="<name>"])`: scoped classes would not reach the
+  consumer's element. Everything else stays scoped.
 - A missing parent throws; a missing accessible name is a type error where
   TypeScript can express it.
 

@@ -28,11 +28,15 @@
 
 	--line: rgb(255 255 255 / 10%);
 	--line-strong: #3a3a37;
+	/* Outlines of controls: 3 : 1 against both surfaces. */
+	--line-control: #6b6a64;
 	--grid: #2c2c2a;
 
 	--accent: #a5a0f5;
 	--accent-hover: #bcb8f8;
 	--accent-subtle: #26244a;
+	/* The lower edge of an accent-filled key. */
+	--accent-edge: #6a64bd;
 
 	/* Status colors are reserved; the -text variants are readable as text. */
 	--healthy: #0ca30c;
@@ -64,10 +68,12 @@
 	--color-ink-on-accent: var(--ink-on-accent);
 	--color-line: var(--line);
 	--color-line-strong: var(--line-strong);
+	--color-line-control: var(--line-control);
 	--color-grid: var(--grid);
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
 	--color-accent-subtle: var(--accent-subtle);
+	--color-accent-edge: var(--accent-edge);
 	--color-healthy: var(--healthy);
 	--color-healthy-text: var(--healthy-text);
 	--color-warning: var(--warning);

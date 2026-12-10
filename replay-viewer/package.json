@@ -14,7 +14,9 @@
 		"demo": "bun testing/demo.ts",
 		"generate": "bun scripts/generate.ts",
 		"format": "prettier --write .",
-		"lint": "prettier --check ."
+		"lint": "prettier --check .",
+		"storybook": "storybook dev -p 6006",
+		"build:storybook": "storybook build"
 	},
 	"dependencies": {
 		"@fontsource-variable/outfit": "^5.3.0",
@@ -24,6 +26,8 @@
 	},
 	"devDependencies": {
 		"@lucide/svelte": "^1.87.0",
+		"@storybook/addon-docs": "^11.0.0",
+		"@storybook/sveltekit": "^11.0.0",
 		"@sveltejs/adapter-bun": "^1.0.3",
 		"@sveltejs/kit": "^3.5.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
@@ -34,6 +38,7 @@
 		"prettier": "^3.10.2",
 		"prettier-plugin-svelte": "^4.2.0",
 		"prettier-plugin-tailwindcss": "^0.8.1",
+		"storybook": "^11.0.0",
 		"svelte": "^5.60.2",
 		"svelte-check": "^4.7.9",
 		"tailwindcss": "^4.3.5",

@@ -2,9 +2,9 @@
 
 ## Setup
 
-Set up with the first component. Packages (dev): `storybook`,
-`@storybook/sveltekit` and `@storybook/addon-docs` in version 11 (supports
-SvelteKit 3), `@storybook/addon-svelte-csf` 5.
+Packages (dev): `storybook`, `@storybook/sveltekit` and `@storybook/addon-docs`
+in version 11 (supports SvelteKit 3). Svelte CSF is part of the framework
+package; `@storybook/addon-svelte-csf` must not be installed.
 
 `.storybook/main.ts`:
 
@@ -13,15 +13,16 @@ import type { StorybookConfig } from "@storybook/sveltekit";
 
 const config: StorybookConfig = {
 	stories: ["../src/stories/**/*.stories.svelte"],
-	addons: ["@storybook/addon-docs", "@storybook/addon-svelte-csf"],
-	framework: "@storybook/sveltekit"
+	addons: ["@storybook/addon-docs"],
+	framework: "@storybook/sveltekit",
+	core: { disableTelemetry: true }
 };
 
 export default config;
 ```
 
-`.storybook/preview.ts` imports `../src/app.css`, sets `layout: "padded"` and a
-dark canvas. No theme addon: there is one theme.
+`.storybook/preview.ts` imports `../src/app.css`, sets `layout: "padded"` and the
+dark docs theme. No theme addon: there is one theme. Telemetry stays off.
 
 Scripts: `"storybook": "storybook dev -p 6006"`,
 `"build:storybook": "storybook build"`.
@@ -61,7 +62,7 @@ feature text, no `play` functions.
 
 ```svelte
 <script module lang="ts">
-	import { defineMeta } from "@storybook/addon-svelte-csf";
+	import { defineMeta } from "@storybook/sveltekit";
 	import Button from "#lib/components/ui/Button.svelte";
 
 	const { Story } = defineMeta({

@@ -1,4 +1,5 @@
 build/
+storybook-static/
 .svelte-kit/
 bun.lock
 src/lib/generated/

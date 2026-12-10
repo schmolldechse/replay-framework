@@ -1,11 +1,29 @@
 # Patterns
 
+## The key
+
+Controls that are pressed are drawn as keys of a playback device.
+
+- A face with a 1px outline and a 3px lower edge, radius `--radius-control`.
+- Pressed, the face drops by 2px and the edge shrinks to 1px. The control keeps
+  its size, so nothing around it moves.
+- Variants change face and edge: `primary` is filled with `--accent` and edged
+  with `--accent-edge`; `secondary` is raised with `--line-control`; `critical`
+  is raised with `--failure` and labelled `--failure-text`; `text` has neither
+  until hovered.
+- Disabled: opacity 0.45.
+- Loading: three 3px ticks before the label light up one after another (0.9s,
+  stepped); with reduced motion the first one stays lit.
+
+`Button` is the reference. How fields and other controls relate to it is
+decided with their own mockups.
+
 ## Controls
 
 | Property | Value |
 |---|---|
-| height | 36px; small 28px; 44px under `@media (pointer: coarse)` |
-| horizontal padding | 12px; small 8px |
+| height | 36px; small 28px; large 44px; at least 44px under `@media (pointer: coarse)` |
+| horizontal padding | 14px; small 10px; large 18px |
 | outline | 1px `--line-control` |
 | radius | `--radius-control` |
 | background | `--surface-raised`; fields on a panel use `--surface-page` |
@@ -21,13 +39,14 @@ Only one primary button per region. Order in a row: cancel, then the action.
 | pressed / on | `--surface-selected`, weight 600 | `aria-pressed` |
 | selected | `--surface-selected` and 3px `--accent` start rule | `aria-selected` / `aria-pressed` |
 | current page | 2px rule and weight 600 | `aria-current="page"` |
-| disabled | opacity 0.55, `cursor: not-allowed` | `disabled` |
+| disabled | opacity 0.45, `cursor: not-allowed` | `disabled` |
 | read-only | `--surface-sunken` | `readonly` |
 | invalid | 2px `--failure` outline, `circle-alert` and a message | `aria-invalid`, `aria-describedby` |
-| busy | `loader-circle` and a label such as "Saving" | `aria-busy` |
+| busy | the three ticks and a label such as "Saving"; stays focusable | `aria-busy`, `aria-disabled` |
 
 Transitions: 150ms `ease` on color, background, outline and opacity. Nothing
-else moves, except the loading icon (1s linear) and the skeleton pulse (1.6s).
+else moves, except the face of a pressed key, the loading ticks and the
+skeleton pulse (1.6s).
 
 ## Feedback: where a message goes
 

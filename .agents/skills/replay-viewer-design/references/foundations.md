@@ -19,18 +19,13 @@
 | `--accent` | `#a5a0f5` | primary action, links, focus, current place | status |
 | `--accent-hover` | `#bcb8f8` | hover of the above | |
 | `--accent-subtle` | `#26244a` | filled accent background behind `--ink` | |
+| `--accent-edge` | `#6a64bd` | outline and lower edge of an accent-filled key | text |
+| `--line-control` | `#6b6a64` | outlines of controls (3.5 : 1 on page, 3.3 : 1 on raised) | separators |
 | `--healthy` / `--healthy-text` | `#0ca30c` / `#3fc23f` | success: shape / text | actions |
 | `--warning` | `#fab219` | needs attention | |
 | `--stall` | `#ec835a` | serious: playback stalls | |
 | `--failure` / `--failure-text` | `#d03b3b` / `#f08080` | failed: shape / text | `--failure` as text |
 | `--track-*` | blue, orange, green, amber | GLOBAL, WORLD, STATE, BLOCK_STATE, in this order | anything but tracks |
-
-Control outlines need 3 : 1 against both surfaces. Add this token to `app.css`
-together with the first form control:
-
-```css
---line-control: #6b6a64; /* 3.5 : 1 on the page, 3.3 : 1 on raised */
-```
 
 Measured contrast on page / raised: `ink` 16.8 / 15.4, `ink-secondary`
 10.8 / 9.9, `ink-muted` 6.5 / 6.0, `accent` 8.2 / 7.6, `failure-text`
@@ -124,7 +119,7 @@ into the module graph and slows the dev server and the type check.
 | sort ascending / descending / none | `arrow-up`, `arrow-down`, `arrow-up-down` |
 | open list / expanded | `chevron-down` |
 | collapsed | `chevron-right` |
-| loading | `loader-circle` |
+| loading | no icon: the three ticks of [patterns.md](patterns.md#the-key) |
 | search / filter | `search`, `list-filter` |
 
 The brand mark (`Logo.svelte`) and chart marks are the only hand-drawn SVGs.

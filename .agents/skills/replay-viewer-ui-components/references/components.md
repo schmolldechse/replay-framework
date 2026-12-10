@@ -35,9 +35,12 @@ Pagination, Table.
 | `loadingLabel` | `string` | `"Loading"` |
 
 - `data-element="button|anchor"`, `data-state="idle|loading|disabled"`.
-- A loading or disabled button ignores clicks; a disabled link loses its `href`
-  and gets `aria-disabled="true"`.
-- Loading shows `loader-circle` and the label, and sets `aria-busy`.
+- A loading or disabled button ignores clicks and does not submit its form.
+  A loading button stays focusable (`aria-disabled`, not `disabled`).
+- An inactive link has no `href` and gets `aria-disabled="true"`.
+- Loading shows the ticks and `loadingLabel` (hidden on `size="icon"`), and
+  sets `aria-busy`.
+- `child` receives `{ props, loading, loadingLabel, disabled }`.
 - `size="icon"` requires `aria-label` in the type.
 
 ## Separator
