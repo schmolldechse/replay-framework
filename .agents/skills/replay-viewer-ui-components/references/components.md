@@ -18,7 +18,7 @@ On every part, not repeated below:
 
 Build order, because later ones use earlier ones: Button, Label, Input, Checkbox, Separator,
 Skeleton, Badge, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
-Pagination, Table.
+Pagination, Table, Combobox.
 
 ## Button
 
@@ -233,6 +233,42 @@ selects; Escape closes and returns focus to the trigger; Tab closes. Content is
 `data-highlighted`, `data-selected`, `data-disabled`, `data-placeholder`,
 `data-value`, `data-label`.
 
+## Combobox
+
+`combobox/`. Archive: no counterpart. Bits UI: `combobox`.
+
+| Part | Props |
+|---|---|
+| `ComboboxRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange(value, source)`, `open` (bindable), `onOpenChange`, `onOpenChangeComplete`, `inputValue` (bindable), `onInputValueChange`, `items`, `disabled`, `readonly`, `required`, `invalid`, `hasDescription`, `name`, `loop`, `scrollAlignment="nearest"\|"center"`, `closeOnSelect`, `allowDeselect` (true) |
+| `ComboboxLabel`, `ComboboxDescription`, `ComboboxError` | |
+| `ComboboxControl` | the field around tokens, input and trigger; the list is placed under it |
+| `ComboboxTokens` | the chosen values; `removeLabel`, `children: Snippet<[{ value, label, remove }]>` |
+| `ComboboxInput` | `defaultValue`, `clearOnDeselect` |
+| `ComboboxTrigger` | opens and closes; the chevron without content |
+| `ComboboxContent`, `ComboboxContentStatic` | as of the Select, with `matchAnchorWidth` (true) |
+| `ComboboxViewport` | the scrolling `listbox` |
+| `ComboboxEmpty` | shown while no item is rendered |
+| `ComboboxScrollUpButton`, `ComboboxScrollDownButton`, `ComboboxArrow` | as of the Select |
+| `ComboboxGroup`, `ComboboxGroupHeading` | |
+| `ComboboxItem` | `value`, `label`, `disabled`, `onHighlight`, `onUnhighlight`, `children: Snippet<[{ selected, highlighted, disabled }]>` |
+
+Beyond the model: `Label`, `Description`, `Error`, `Control`, `Tokens`,
+`Empty`, `readonly` and `invalid`.
+
+- The component filters nothing: render the items that match `inputValue`. The
+  list stays in the document while closed.
+- The focus stays on the input (`role="combobox"`,
+  `aria-activedescendant`). Typed text is dropped when the list closes; a single
+  combobox then shows the label of its value.
+- A multiple value keeps the order of choosing.
+- With `name`, a hidden native `select` takes part in forms and `required`.
+- `data-state`, `data-highlighted`, `data-selected`, `data-disabled`,
+  `data-readonly`, `data-value`, `data-label`.
+
+Keyboard: ArrowDown and ArrowUp open and move, Enter chooses, Home and End move
+the caret, Escape closes and then empties the field, Alt+ArrowUp and Tab close,
+Backspace in an empty field removes the last value.
+
 ## Dialog
 
 `dialog/`. Archive: `dialog/`. Bits UI: `dialog`.
@@ -384,7 +420,7 @@ collide with the `$state` rune.
 
 ## Floating content
 
-Select, Tooltip, anchored Toast and Dialog at its trigger place content next to
+Select, Combobox, Tooltip, anchored Toast and Dialog at its trigger place content next to
 an element. Each component has its own positioning code in its own folder; they
 are different kinds of component and do not share it.
 

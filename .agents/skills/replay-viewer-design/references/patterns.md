@@ -121,6 +121,20 @@ A field like the input, whose list floats under it.
 
 `ui/select/` is the reference.
 
+## Combobox
+
+The field of the input around flat tokens and a text to type into.
+
+- The same open frame with the name in the top line. An icon before the tokens
+  says what is searched. The field grows by a line when the tokens need it.
+- A token is `--accent-subtle`, `--radius-control`, 12px mono, with an `x`.
+  Read-only, it has none.
+- The list is that of the Select: raised, highlighted option with a faint fill,
+  an `--accent` check at the end of a chosen one. "No type matches." stands in
+  it when nothing does.
+
+`ui/combobox/` is the reference.
+
 ## Dialog
 
 Three zones: a head, a body and a bar of actions.
