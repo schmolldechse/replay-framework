@@ -195,10 +195,11 @@ public final class Paper26_3SubjectStates {
     }
 
     private static CaptureSubject subject(Entity entity) {
-        String label = entity.getCustomName() != null
-                ? entity.getCustomName().getString()
-                : BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
-        return new CaptureSubject(TrackSubject.entity(entity.getUUID()), label);
+        String label = entity.getCustomName() != null ? entity.getCustomName().getString() : "";
+        return new CaptureSubject(
+                TrackSubject.entity(entity.getUUID()),
+                label,
+                Optional.of(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()));
     }
 
     private static long signature(List<ItemStack> items) {

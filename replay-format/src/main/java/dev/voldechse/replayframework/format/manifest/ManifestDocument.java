@@ -41,7 +41,8 @@ record ManifestDocument(
 
     /** One track. Subject kind and ID are present together or not at all. */
     record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
-            @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label) {
+            @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label,
+            @DocumentNullable String type) {
 
         static Track of(TrackDescriptor track) {
             return new Track(
@@ -50,7 +51,8 @@ record ManifestDocument(
                     track.world().orElse(null),
                     track.subject().map(subject -> subject.kind().name()).orElse(null),
                     track.subject().map(subject -> subject.id().toString()).orElse(null),
-                    track.label());
+                    track.label(),
+                    track.type().orElse(null));
         }
 
         TrackDescriptor toDescriptor() throws CorruptReplayArtifactException {
@@ -67,7 +69,8 @@ record ManifestDocument(
                         : Optional.of(new TrackSubject(
                                 TrackSubject.Kind.valueOf(subjectKind), canonicalUuid(subjectId)));
                 return new TrackDescriptor(
-                        trackId, TrackKind.valueOf(trackKind), Optional.ofNullable(world), subject, trackLabel);
+                        trackId, TrackKind.valueOf(trackKind), Optional.ofNullable(world), subject, trackLabel,
+                        Optional.ofNullable(type));
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw new CorruptReplayArtifactException(what + " values are invalid", exception);
             }

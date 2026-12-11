@@ -2,17 +2,14 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackSubject;
-import java.util.HashMap;
+import dev.voldechse.replayframework.format.track.TrackNames;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The labels a report shows for the tracks: those of
- * {@link RecordingDiagnostics#trackLabel}, with the entities that lost their
- * custom name numbered in track order so they stay apart. The numbers mean
- * nothing outside one report. Applied to the recording diagnostics as well,
- * which may have been written with the custom names.
+ * The names a report shows for the tracks, from {@link TrackNames}. Applied to
+ * the recording diagnostics as well, so the report names a track the same way
+ * wherever it appears.
  */
 final class TrackLabels {
 
@@ -23,19 +20,7 @@ final class TrackLabels {
     }
 
     static TrackLabels of(List<TrackDescriptor> tracks) {
-        Map<Integer, String> labels = new HashMap<>();
-        int unnamed = 0;
-        for (TrackDescriptor track : tracks) {
-            String label = RecordingDiagnostics.trackLabel(track);
-            boolean entity = track.subject()
-                    .map(subject -> subject.kind() == TrackSubject.Kind.ENTITY)
-                    .orElse(false);
-            if (entity && label.equals(RecordingDiagnostics.UNNAMED_ENTITY)) {
-                label = label + " " + ++unnamed;
-            }
-            labels.put(track.id(), label);
-        }
-        return new TrackLabels(labels);
+        return new TrackLabels(TrackNames.of(tracks));
     }
 
     String label(int trackId) {

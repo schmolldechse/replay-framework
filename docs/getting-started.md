@@ -50,7 +50,7 @@ afterwards. Paper downloads from its mirror of Maven Central. A server that
 should use another mirror sets `PAPER_DEFAULT_CENTRAL_REPOSITORY`.
 
 Libraries that Paper ships itself, in the same or a newer version (Netty,
-Guava, Gson, SLF4J and zstd-jni), are used from the server and not loaded a
+Guava, Gson and SLF4J), are used from the server and not loaded a
 second time. The list of libraries and their versions is generated from the
 version catalog when the plugin is built (`replay-libraries.txt` in the JAR).
 

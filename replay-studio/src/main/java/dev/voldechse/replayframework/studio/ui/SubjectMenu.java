@@ -72,7 +72,10 @@ public final class SubjectMenu implements AutoCloseable {
                 && entity.subject().get().kind() == RecordedSubject.Kind.PLAYER;
         if (customName.isPresent() || !player) {
             open(viewer, session, entity.id(), entity.subject(),
-                    customName.<Component>map(Component::text).orElseGet(() -> typeName("entity", entity.type())));
+                    customName
+                            .<Component>map(name -> Component.text(name + " (")
+                                    .append(typeName("entity", entity.type())).append(Component.text(")")))
+                            .orElseGet(() -> typeName("entity", entity.type())));
             return;
         }
         session.recordedPlayers().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {

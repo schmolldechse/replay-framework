@@ -141,18 +141,19 @@ class ReplayAnalyzerTest {
     private static final List<TrackDescriptor> SUBJECTS = List.of(
             TrackDescriptor.world(1, "myserver:arena"),
             TrackDescriptor.state(2, TrackSubject.player(PLAYER_ID), "Steve"),
-            TrackDescriptor.state(3, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin"),
-            TrackDescriptor.state(4, TrackSubject.entity(NAMED_ID), "Steve's mule"),
-            TrackDescriptor.state(5, TrackSubject.entity(SECOND_NAMED_ID), "Bank of Steve"));
+            TrackDescriptor.state(3, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""),
+            TrackDescriptor.state(4, TrackSubject.entity(NAMED_ID), "minecraft:mule", "Steve's mule"),
+            TrackDescriptor.state(5, TrackSubject.entity(SECOND_NAMED_ID), "minecraft:donkey", "Bank of Steve"));
 
     @Test
-    void keepsPlayerAndWorldNamesButNoUuidsOrEntityNames() throws Exception {
+    void namesTheTracksButNeverShowsAUuid() throws Exception {
         TestReplay.write(root, SUBJECTS);
 
         ReplayReport report = analyze();
         String json = new String(new ReplayReportCodec().encode(report), StandardCharsets.UTF_8);
 
-        assertEquals(List.of("", "myserver:arena", "Steve", "minecraft:piglin", "Entity 1", "Entity 2"),
+        assertEquals(List.of("Global", "myserver:arena", "Steve", "Piglin", "Steve's mule (Mule)",
+                        "Bank of Steve (Donkey)"),
                 report.tracks().stream().map(ReplayReport.TrackReport::label).toList());
         assertEquals(Arrays.asList(null, null, "PLAYER", "ENTITY", "ENTITY", "ENTITY"),
                 report.tracks().stream().map(ReplayReport.TrackReport::subjectKind).toList());
@@ -160,17 +161,16 @@ class ReplayAnalyzerTest {
         for (UUID id : List.of(PLAYER_ID, PIGLIN_ID, NAMED_ID, SECOND_NAMED_ID)) {
             assertFalse(json.contains(id.toString()), json);
         }
-        assertFalse(json.contains("mule"), json);
-        assertFalse(json.contains("Bank of"), json);
     }
 
     @Test
-    void aPlayerCalledEntityKeepsTheName() throws Exception {
+    void numbersEntitiesOfOneTypeThatNobodyNamed() throws Exception {
         TestReplay.write(root, List.of(
-                TrackDescriptor.state(1, TrackSubject.player(PLAYER_ID), "Entity"),
-                TrackDescriptor.state(2, TrackSubject.entity(NAMED_ID), "Bank of Steve")));
+                TrackDescriptor.state(1, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""),
+                TrackDescriptor.state(2, TrackSubject.entity(NAMED_ID), "minecraft:piglin", ""),
+                TrackDescriptor.state(3, TrackSubject.entity(SECOND_NAMED_ID), "minecraft:mule", "")));
 
-        assertEquals(List.of("", "Entity", "Entity 1"),
+        assertEquals(List.of("Global", "Piglin 1", "Piglin 2", "Mule"),
                 analyze().tracks().stream().map(ReplayReport.TrackReport::label).toList());
     }
 
@@ -182,9 +182,8 @@ class ReplayAnalyzerTest {
         ReplayReport report = analyze();
         String json = new String(new ReplayReportCodec().encode(report), StandardCharsets.UTF_8);
 
-        assertEquals(List.of("myserver:arena", "Steve", "minecraft:piglin", "Entity 1", "Entity 2"),
+        assertEquals(List.of("myserver:arena", "Steve", "Piglin", "Steve's mule (Mule)", "Bank of Steve (Donkey)"),
                 report.recording().tracks().stream().map(RecordingDiagnostics.TrackStatistics::label).toList());
-        assertFalse(json.contains("mule"), json);
     }
 
     @Test
