@@ -210,13 +210,20 @@ An error is never only a toast if the user must read it to continue.
 
 ## Tables
 
+- A data table is one closed panel (`--line-strong`, panel radius): tools and
+  the selected count at the head, rows on `--surface-page`, paging at the foot
+  on `--surface-raised`, with the table edge between rows and foot. Do not put
+  it into another framed card.
+- The line that counts the selected rows is always there, so that selecting a
+  first row moves nothing.
 - Head: 0.75rem, 600, `--ink-muted`, bottom rule `--line-strong`, sticky inside
   its scroll region.
 - Rows: 1px `--line`, no zebra stripes, hover `--surface-hover`.
 - Text left, numbers right; the head aligns like its column.
 - Missing value: `-` in `--ink-muted`, never `0` or an empty cell.
 - Sortable heads are buttons with an arrow icon; `aria-sort` on the `th`.
-- Long lists show a first part and a button that names the total.
+- Long lists show a first part and a button that names the total; a data table
+  pages instead.
 - A table scrolls sideways in a focusable, named region; the page does not.
 
 ## Numbers and time

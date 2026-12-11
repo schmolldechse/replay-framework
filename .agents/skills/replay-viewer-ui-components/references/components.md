@@ -363,12 +363,19 @@ toast.promise(save(), { loading: "Saving", success: "Saved", error: "Not saved" 
 | `actions: Snippet<[{ state, selectedIds, selectedRows }]>` | toolbar actions |
 | `loading`, `error` | Skeleton rows or an error message |
 | `emptyContent`, `errorContent` | snippets; empty differs from no results |
+| `playhead` | lets the edge under the rows be dragged through the pages |
 | `tableAttributes` | native attributes of the `table` |
 
 A column is `{ id, label, align?, valueKind?, cell?, getValue?, sort?,
 searchable?, filter? }` with `sort: "text" | "number" | (left, right) => number`
 and `filter: { type: "text" } | { type: "select", options }`. A column without
 `getValue` only displays and needs `cell`.
+
+Behaviour: a head cycles through ascending, descending and the order of the
+data; rows without a value sort last in both directions. Search and filters go
+back to the first page and clear the selection, so that no unseen row stays
+selected. The footer is the Pagination with its table edge. `onStateChange` is
+called once per change by the user, not while loading or after an error.
 
 Sorting, search, filters, paging and selection are pure code in
 `data-table-model.ts` with `bun test` tests. Inside the component the `state`
