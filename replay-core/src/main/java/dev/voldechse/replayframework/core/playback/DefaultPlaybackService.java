@@ -264,6 +264,13 @@ final class DefaultPlaybackService implements PlaybackService {
                 // A close may race a failure: the final status decides, and
                 // only a FAILED session carries a reason FAILED and a code.
                 boolean failed = snapshot.status() == PlaybackStatus.FAILED;
+                if (failed) {
+                    System.getLogger(DefaultPlaybackService.class.getName()).log(
+                            System.Logger.Level.WARNING,
+                            "playback " + sessionId + " of replay " + replayId + " failed at "
+                                    + snapshot.position(),
+                            failure);
+                }
                 PlaybackEndReason endReason = failed
                         ? PlaybackEndReason.FAILED
                         : reason == PlaybackEndReason.FAILED ? PlaybackEndReason.CLOSED : reason;
