@@ -61,3 +61,24 @@ export interface ShellActionProps {
 	loading?: boolean;
 	loadingLabel?: string;
 }
+
+export interface PageErrorProps {
+	/** The HTTP status, shown very large. Without one the logo stands there. */
+	status?: number;
+	/** What could not be loaded, in the general sentence. */
+	subject?: "page" | "report";
+	/** Replaces the general sentence, where trying later would not help. */
+	description?: string;
+	/** Where one was, for the identity. */
+	area?: string;
+	/** The id the server logged an unexpected error with. */
+	incident?: string;
+	/** Whether "Try again" is offered; by default from status 500 on. */
+	retry?: boolean;
+}
+
+export interface ViewErrorProps {
+	title?: string;
+	/** What to do now. */
+	description?: string;
+}

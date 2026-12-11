@@ -17,6 +17,8 @@
 </script>
 
 <script lang="ts">
+	import Mark from "./Mark.svelte";
+
 	let {
 		area,
 		layout = "auto",
@@ -40,11 +42,7 @@
 	data-size={size}
 	data-area={area ? "" : undefined}
 >
-	<!-- The mark: an R whose stem breaks for a rewind chevron. -->
-	<svg data-identity-mark viewBox="0 0 100 128" aria-hidden="true">
-		<path d="M14 10V38M14 90V118M32 10H54C74 10 88 22 88 38C88 54 74 66 54 66H48M58 82L88 118" />
-		<path data-identity-chevron d="M40 40L14 64L40 88" />
-	</svg>
+	<Mark />
 	<span data-identity-words>
 		<span data-identity-brand>Replay</span>
 		{#if area}
@@ -74,30 +72,19 @@
 		color: var(--ink);
 	}
 
-	[data-identity-mark] {
+	:global([data-component="identity"] [data-mark]) {
 		width: 1.25rem;
 		height: 1.6rem;
-		flex: none;
-		fill: none;
-		stroke: var(--ink);
-		stroke-width: 12;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	[data-identity-chevron] {
-		stroke: var(--accent);
-		transition: translate 180ms ease;
 	}
 
 	/* The chevron rewinds a little. */
 	@media (hover: hover) {
-		:global([data-component="identity"]:hover) [data-identity-chevron] {
+		:global([data-component="identity"]:hover [data-mark-chevron]) {
 			translate: -7px 0;
 		}
 	}
 
-	:global([data-component="identity"]:focus-visible) [data-identity-chevron] {
+	:global([data-component="identity"]:focus-visible [data-mark-chevron]) {
 		translate: -7px 0;
 	}
 
@@ -156,7 +143,7 @@
 
 	/* Beside two lines the mark reaches from the cap height of the wordmark to the
 	   baseline of the area. The margin makes up for where the lines sit in their boxes. */
-	:global([data-component="identity"][data-layout="stack"][data-area]) [data-identity-mark] {
+	:global([data-component="identity"][data-layout="stack"][data-area] [data-mark]) {
 		width: 1.367em;
 		height: 1.75em;
 		margin-block-end: 0.106em;
@@ -186,7 +173,7 @@
 			font-weight: 600;
 		}
 
-		:global([data-component="identity"][data-layout="auto"][data-area]) [data-identity-mark] {
+		:global([data-component="identity"][data-layout="auto"][data-area] [data-mark]) {
 			width: 1.367em;
 			height: 1.75em;
 			margin-block-end: 0.106em;
@@ -198,25 +185,21 @@
 		font-size: 2.25rem;
 	}
 
-	:global([data-component="identity"][data-size="large"]) [data-identity-mark] {
+	:global([data-component="identity"][data-size="large"] [data-mark]) {
 		width: 2.15rem;
 		height: 2.75rem;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		[data-identity-chevron] {
-			transition: none;
-		}
-
-		:global([data-component="identity"]:hover) [data-identity-chevron],
-		:global([data-component="identity"]:focus-visible) [data-identity-chevron] {
+		:global([data-component="identity"]:hover [data-mark-chevron]),
+		:global([data-component="identity"]:focus-visible [data-mark-chevron]) {
 			translate: none;
 		}
 	}
 
 	@media (forced-colors: active) {
-		[data-identity-mark],
-		[data-identity-chevron] {
+		:global([data-component="identity"] [data-mark]),
+		:global([data-component="identity"] [data-mark] [data-mark-chevron]) {
 			stroke: LinkText;
 		}
 

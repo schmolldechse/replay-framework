@@ -233,6 +233,17 @@ Every page stands in `AppShell` (`src/lib/components/shell/`):
 - View order: title and source line, finding, detail, raw data.
 - Breakpoints: 640px (one column below), 1024px (side panels beside content).
 
+## Errors
+
+| What failed | Use |
+|---|---|
+| a page or a whole report | `PageError`: the status very large (without one the logo), a rule, "An error occurred", one general sentence, the way back; "Try again" from status 500 on |
+| one view or panel | `ViewError`: in place of the content, a `--failure` start rule, an icon, what failed and what to do |
+
+The general sentence is replaced only where trying later cannot help, such as a
+link without its key. An unexpected server error shows the id it was logged
+with.
+
 ## Tables
 
 - A data table is one closed panel (`--line-strong`, panel radius): tools and
