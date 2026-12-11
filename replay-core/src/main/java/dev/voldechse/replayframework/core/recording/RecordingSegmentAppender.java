@@ -169,6 +169,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private void processPacket(CapturedPacket captured) throws IOException {
+        if (predatesRecording(captured)) {
+            return;
+        }
         appendPacket(captured);
 
         Optional<CheckpointEncoder.CheckpointRequest> periodic =
@@ -178,6 +181,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
 
     /** Appends one ordered delta without recursively scheduling a checkpoint. */
     private void appendPacket(CapturedPacket captured) throws IOException {
+        if (predatesRecording(captured)) {
+            return;
+        }
         RawPacketFrame frame = toFrame(captured);
         validateOrder(frame);
         TrackWriter track = tracks.track(TrackKeys.of(captured.context().route(), frame.world()));
@@ -268,6 +274,14 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 || (packet.captureTimeNanos() == point.captureTimeNanos()
                 && packet.serverTick() == point.serverTick()
                 && packet.sequence() > point.sequence());
+    }
+
+    /**
+     * A packet captured before the recording became active but queued after.
+     * The recording starts at its start time, so it has no place for it.
+     */
+    private boolean predatesRecording(CapturedPacket captured) {
+        return captured.captureTimeNanos() < recordingStartCaptureTimeNanos;
     }
 
     private RawPacketFrame toFrame(CapturedPacket captured) {
