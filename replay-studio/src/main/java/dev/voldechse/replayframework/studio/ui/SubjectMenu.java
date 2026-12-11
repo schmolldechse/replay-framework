@@ -187,7 +187,8 @@ public final class SubjectMenu implements AutoCloseable {
     /** What the menu shows for a state: equipment and info in row 1, the sections below. */
     private static ItemStack[] layout(Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         ItemStack[] slots = new ItemStack[SIZE];
-        Map<EquipmentSlot, ItemStack> equipment = state.map(SubjectState::equipment)
+        Map<EquipmentSlot, ItemStack> equipment = state.flatMap(known -> known.aspect(SubjectState.EQUIPMENT))
+                .map(SubjectState.Equipment::items)
                 .filter(worn -> !worn.isEmpty())
                 .or(() -> entity.map(RecordedEntity::equipment))
                 .orElse(Map.of());
@@ -199,8 +200,8 @@ public final class SubjectMenu implements AutoCloseable {
         if (state.isEmpty()) {
             return slots;
         }
-        Optional<SubjectState.Section> hotbar = state.get().section(SubjectState.HOTBAR);
-        Optional<SubjectState.Section> main = state.get().section(SubjectState.INVENTORY);
+        Optional<SubjectState.Section> hotbar = state.get().aspect(SubjectState.HOTBAR);
+        Optional<SubjectState.Section> main = state.get().aspect(SubjectState.INVENTORY);
         if (hotbar.isPresent() && main.isPresent()) {
             place(slots, 9, main.get().items(), 27);
             place(slots, 36, hotbar.get().items(), 9);
@@ -246,14 +247,14 @@ public final class SubjectMenu implements AutoCloseable {
             }
         });
         state.ifPresent(known -> {
-            known.vitals().ifPresent(vitals -> {
+            known.aspect(SubjectState.VITALS).ifPresent(vitals -> {
                 lore.add(line(viewer, "replay-studio.subject-menu.health.item",
                         Argument.string("value", String.valueOf(format(vitals.health())))));
                 lore.add(line(viewer, "replay-studio.subject-menu.food.item",
                         Argument.string("value", String.valueOf(vitals.food())),
                         Argument.string("saturation", String.valueOf(format(vitals.saturation())))));
             });
-            known.experience().ifPresent(xp -> lore.add(line(viewer, "replay-studio.subject-menu.level.item",
+            known.aspect(SubjectState.EXPERIENCE).ifPresent(xp -> lore.add(line(viewer, "replay-studio.subject-menu.level.item",
                     Argument.string("value", String.valueOf(xp.level())),
                     Argument.string("progress", String.valueOf(Math.round(xp.progress() * 100))))));
         });

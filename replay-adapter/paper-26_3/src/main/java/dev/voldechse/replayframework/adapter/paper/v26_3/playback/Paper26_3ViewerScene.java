@@ -85,7 +85,8 @@ final class Paper26_3ViewerScene implements ViewerScene {
         for (RawPacketFrame frame : frames) {
             packets.add(codec.decode(frame));
         }
-        return Paper26_3SubjectStateDecoder.decode(subject, packets);
+        return dev.voldechse.replayframework.adapter.paper.v26_3.state.Paper26_3StateAspects.ALL
+                .decode(subject.kind(), packets);
     }
 
     @Override

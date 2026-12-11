@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
+package dev.voldechse.replayframework.adapter.paper.v26_3.state;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -16,7 +16,7 @@ import net.minecraft.world.item.Items;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-class Paper26_3SubjectStatesTest {
+class Paper26_3InventoryAspectTest {
 
     private static final int MENU_SLOTS = 46;
 
@@ -27,13 +27,13 @@ class Paper26_3SubjectStatesTest {
     }
 
     @Test
-    void aPlayerReadingChangesOnlyTheSlotsThatDiffer() {
+    void anInventoryChangesOnlyTheSlotsThatDiffer() {
         List<ItemStack> before = empty();
         List<ItemStack> after = empty();
         after.set(36, item(Items.DIAMOND, 3));
         after.set(5, item(Items.NETHERITE_HELMET, 1));
 
-        List<Object> changes = reading(after, 0).changesSince(reading(before, 0));
+        List<Object> changes = changes(reading(before, 0), reading(after, 0));
 
         assertEquals(2, changes.size());
         ClientboundContainerSetSlotPacket helmet = assertInstanceOf(ClientboundContainerSetSlotPacket.class, changes.get(0));
@@ -50,7 +50,7 @@ class Paper26_3SubjectStatesTest {
         List<ItemStack> after = empty();
         after.set(36, item(Items.DIAMOND, 2));
 
-        List<Object> changes = reading(after, 0).changesSince(reading(before, 0));
+        List<Object> changes = changes(reading(before, 0), reading(after, 0));
 
         assertEquals(1, changes.size());
         assertEquals(2, ((ClientboundContainerSetSlotPacket) changes.get(0)).getItem().getCount());
@@ -58,7 +58,7 @@ class Paper26_3SubjectStatesTest {
 
     @Test
     void aNewSelectedSlotIsAChange() {
-        List<Object> changes = reading(empty(), 4).changesSince(reading(empty(), 0));
+        List<Object> changes = changes(reading(empty(), 0), reading(empty(), 4));
 
         assertEquals(1, changes.size());
         assertEquals(4, assertInstanceOf(ClientboundSetHeldSlotPacket.class, changes.get(0)).slot());
@@ -67,11 +67,11 @@ class Paper26_3SubjectStatesTest {
     @Test
     void manyChangedSlotsAreSentAsTheWholeWindow() {
         List<ItemStack> after = empty();
-        for (int slot = 9; slot < 9 + Paper26_3SubjectStates.MAX_SLOT_CHANGES + 1; slot++) {
+        for (int slot = 9; slot < 9 + Paper26_3InventoryAspect.MAX_SLOT_CHANGES + 1; slot++) {
             after.set(slot, item(Items.STONE, 64));
         }
 
-        List<Object> changes = reading(after, 0).changesSince(reading(empty(), 0));
+        List<Object> changes = changes(reading(empty(), 0), reading(after, 0));
 
         assertEquals(1, changes.size());
         ClientboundContainerSetContentPacket content =
@@ -81,15 +81,20 @@ class Paper26_3SubjectStatesTest {
 
     @Test
     void theFirstReadingCarriesTheCompleteState() {
-        List<Object> packets = reading(empty(), 2).packets();
+        List<Object> packets = new Paper26_3InventoryAspect().packets(reading(empty(), 2));
 
-        assertEquals(4, packets.size());
+        assertEquals(2, packets.size());
         assertInstanceOf(ClientboundContainerSetContentPacket.class, packets.get(0));
         assertEquals(2, assertInstanceOf(ClientboundSetHeldSlotPacket.class, packets.get(1)).slot());
     }
 
-    private static Paper26_3SubjectStates.PlayerReading reading(List<ItemStack> items, int selected) {
-        return new Paper26_3SubjectStates.PlayerReading(1, items, selected, 20.0F, 20, 5.0F, 0.0F, 0, 0);
+    private static Paper26_3InventoryAspect.Reading reading(List<ItemStack> items, int selected) {
+        return new Paper26_3InventoryAspect.Reading(1, items, selected);
+    }
+
+    private static List<Object> changes(
+            Paper26_3InventoryAspect.Reading before, Paper26_3InventoryAspect.Reading now) {
+        return new Paper26_3InventoryAspect().changes(before, now);
     }
 
     private static List<ItemStack> empty() {
