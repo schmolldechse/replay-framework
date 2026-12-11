@@ -20,6 +20,15 @@ final class Glyphs {
     static final int OVERLAY_HEIGHT = 18;
     /** Ascent that puts the text of the action bar 3 units below the top of an overlay piece. */
     static final int OVERLAY_ASCENT = 10;
+    /** Height of a spinner frame: 18 units of drawing and 3 empty ones, so that the ascent fits. */
+    static final int SPINNER_HEIGHT = 21;
+    /**
+     * Ascent that puts the drawing in the middle of the screen when the frame is the subtitle of a
+     * title. The client draws a subtitle at twice the size, 5 units below the middle, so the top of
+     * the 18 units must be 9 units above it: 5 + {@link #TEXT_ASCENT} - 21 = -9. An ascent may not
+     * exceed the height of its image.
+     */
+    static final int SPINNER_ASCENT = 21;
 
     /** Invisible but clickable glyphs of 2^bit units, bits 0 to 7. */
     static final int FILL = 0xE010;

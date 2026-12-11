@@ -75,6 +75,7 @@ public final class PackGenerator {
         int ascent = switch (image.kind()) {
             case BUTTON -> Glyphs.BUTTON_ASCENT;
             case OVERLAY -> Glyphs.OVERLAY_ASCENT;
+            case SPINNER -> Glyphs.SPINNER_ASCENT;
             default -> Glyphs.TEXT_ASCENT;
         };
         boolean single = tiled.count() == 1;

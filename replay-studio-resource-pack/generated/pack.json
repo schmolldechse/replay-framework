@@ -682,86 +682,86 @@
     },
     {
       "name": "ovs0",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs1",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs2",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs3",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs4",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs5",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs6",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs7",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs8",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs9",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs10",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     },
     {
       "name": "ovs11",
-      "kind": "overlay",
+      "kind": "spinner",
       "width": 18,
-      "height": 18,
+      "height": 21,
       "scale": 8
     }
   ],

@@ -86,4 +86,5 @@ when one is missing.
 action bar is made (`PlaybackStatusLayout`). `image` and `bar` place a piece at an x position from
 the start of the line and leave the cursor where it was, so pieces can lie under a text. The
 pieces of the overlay are the images of the kind `overlay`, 18 units high, so that the text sits
-in their upper half.
+in their upper half. The frames of the loading spinner are the images of the kind `spinner`: a
+title shows one as its subtitle, and their ascent puts the drawing in the middle of the screen.

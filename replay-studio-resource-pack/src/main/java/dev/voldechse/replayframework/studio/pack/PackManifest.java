@@ -26,12 +26,13 @@ import java.util.Set;
 public record PackManifest(String namespace, int scale, List<Image> images, List<Layout> layouts,
         List<Typeface> typefaces) {
 
-    /** How an image is drawn: a panel behind a dialog, a sprite on a line, a button's label, or a piece of the playback overlay. */
+    /** How an image is drawn: a panel behind a dialog, a sprite on a line, a button's label, a piece of the playback overlay, or a frame of the spinner in the middle of the screen. */
     public enum Kind {
         @SerializedName("panel") PANEL,
         @SerializedName("sprite") SPRITE,
         @SerializedName("button") BUTTON,
-        @SerializedName("overlay") OVERLAY
+        @SerializedName("overlay") OVERLAY,
+        @SerializedName("spinner") SPINNER
     }
 
     /**
@@ -91,6 +92,8 @@ public record PackManifest(String namespace, int scale, List<Image> images, List
                     image.name() + " must be " + Glyphs.BUTTON_HEIGHT + " high");
             require(image.kind() != Kind.OVERLAY || image.height() == Glyphs.OVERLAY_HEIGHT,
                     image.name() + " must be " + Glyphs.OVERLAY_HEIGHT + " high");
+            require(image.kind() != Kind.SPINNER || image.height() == Glyphs.SPINNER_HEIGHT,
+                    image.name() + " must be " + Glyphs.SPINNER_HEIGHT + " high");
         }
         for (Layout layout : layouts) {
             Image panel = image(layout.panel());
