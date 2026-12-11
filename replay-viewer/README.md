@@ -137,6 +137,7 @@ so a compromised release has time to be noticed and pulled.
 | `src/lib/session/`                         | the browser's side of a session over the relay: link, encryption and client, whatever its protocol                                                 |
 | `src/lib/inspect/`, `src/lib/edit/`        | the protocols of the inspector and the editor, and the logic of their views                                                                        |
 | `src/lib/components/brand/`                | the identity: logo, wordmark and area                                                                                                              |
+| `src/lib/components/shell/`                | the frame of the pages: header, views and content                                                                                                  |
 | `src/lib/components/ui/`                   | the reusable components, each with its stories in `src/stories/`                                                                                   |
 | `src/lib/legacy/`                          | components and views of the pages not yet rebuilt; nothing new imports them                                                                        |
 | `src/lib/views/`                           | the list of views and what each one shows                                                                                                          |

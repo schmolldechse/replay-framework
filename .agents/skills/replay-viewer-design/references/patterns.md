@@ -215,8 +215,19 @@ An error is never only a toast if the user must read it to continue.
 
 ## Page layout
 
-- Header: flat, `--surface-raised`, 1px bottom rule; brand left, views next to
-  it, file name right (mono, shortened with the full name in a tooltip).
+Every page stands in `AppShell` (`src/lib/components/shell/`):
+
+- Header: flat, `--surface-raised`, 1px bottom rule, 56px; the identity left;
+  right of it what is open (`ShellFile`: mono, shortened, whole in a tooltip,
+  copied by a press), its state (`ShellStatus`) and the actions
+  (`ShellAction`).
+- Views: a second row of links with icons, marked like tabs. It stays at the
+  top while the page scrolls; without views the header stays.
+- Below 640px the views share the width, icon above word; actions are icons;
+  with views the state is its icon, without views what is open has a line of
+  its own under the header.
+- Below 360px, with views, only the copy mark is left of the file. The
+  identity never shrinks.
 - Content column: at most 80rem, 105rem for the packet inspector, 16px gutter
   (24px from 640px).
 - View order: title and source line, finding, detail, raw data.

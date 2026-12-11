@@ -32,7 +32,8 @@ Scripts: `"storybook": "storybook dev -p 6006"`,
 - `src/stories/Button.stories.svelte`
 - A story that needs more than one file: `src/stories/table/`.
 - Title `Components/<Name>` for `ui`, `Brand/<Name>` for `components/brand`
-  (stories in `src/stories/brand/`). Everything in English.
+  (stories in `src/stories/brand/`), `Shell/<Name>` for `components/shell`
+  (stories in `src/stories/shell/`). Everything in English.
 
 ## What a story file shows
 
