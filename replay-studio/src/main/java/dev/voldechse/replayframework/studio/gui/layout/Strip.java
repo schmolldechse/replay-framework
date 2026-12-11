@@ -35,6 +35,13 @@ public final class Strip {
                 .append(space(-(x + image.width() + 1)));
     }
 
+    /** A white image of the pack at x in a colour, with the cursor left where it was. */
+    public Component tinted(String name, int x, net.kyori.adventure.text.format.TextColor color) {
+        Layouts.Image image = layouts.image(name);
+        return space(x).append(Glyphs.of(layouts.font(), image.rows().getFirst(), color))
+                .append(space(-(x + image.width() + 1)));
+    }
+
     /** A bar of the given width at x: the pack's two ends with fills of 2^k units between them. */
     public Component bar(String name, int x, int width) {
         Layouts.Image left = layouts.image(name + "l");

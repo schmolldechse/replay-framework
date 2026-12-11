@@ -89,12 +89,18 @@ public final class ReplayOpener implements AutoCloseable {
             try {
                 hotbar.install(player, playback);
                 renderer.renderInitial(player, playback.snapshot());
+                renderer.loadMarkers(player, playback.replayId());
                 result.complete(playback);
             } catch (Throwable installFailure) {
                 environment.leave(player.getUniqueId());
                 result.completeExceptionally(installFailure);
             }
         }));
+    }
+
+    /** The markers of the replays the viewers watch. */
+    public PlaybackMarkers markers() {
+        return renderer.markers();
     }
 
     @Override

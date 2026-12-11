@@ -46,6 +46,11 @@ final class Glyphs {
     }
 
     static Component of(Key font, String glyphs) {
-        return Component.text(glyphs).font(font).color(WHITE).shadowColor(ShadowColor.none());
+        return of(font, glyphs, WHITE);
+    }
+
+    /** Glyphs of a white image, which the client multiplies with the colour. */
+    static Component of(Key font, String glyphs, TextColor color) {
+        return Component.text(glyphs).font(font).color(color).shadowColor(ShadowColor.none());
     }
 }

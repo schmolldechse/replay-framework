@@ -28,6 +28,8 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
     private final ViewerLifecycle environment;
     private final PlaybackHotbar hotbar;
     private final PlaybackStatusLayout layout;
+    private final PlaybackMarkers markers;
+    private final boolean markersInOverlay;
     private static final long SPINNER_FRAME_MILLIS = 100L;
     private final Set<UUID> spinningViewers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -44,7 +46,11 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
             ReplayEventPublisher events,
             ViewerLifecycle environment,
             PlaybackHotbar hotbar,
-            Layouts layouts) {
+            Layouts layouts,
+            PlaybackMarkers markers,
+            boolean markersInOverlay) {
+        this.markers = Objects.requireNonNull(markers, "markers");
+        this.markersInOverlay = markersInOverlay;
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");
         this.hotbar = Objects.requireNonNull(hotbar, "hotbar");
@@ -72,12 +78,37 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         });
     }
 
+    /** The markers of the replays the viewers watch. */
+    public PlaybackMarkers markers() {
+        return markers;
+    }
+
+    /** Loads the markers of the viewer's replay and draws them as soon as they are there. */
+    public void loadMarkers(Player player, dev.voldechse.replayframework.api.id.ReplayId replayId) {
+        UUID viewerId = player.getUniqueId();
+        markers.load(viewerId, replayId, ticks -> {
+            if (markersInOverlay && !ticks.isEmpty()) {
+                onMain(() -> environment.playback(viewerId).ifPresent(session -> {
+                    if (player.isOnline() && !isTerminal(session.snapshot().status())) {
+                        render(player, session.snapshot(), Optional.empty());
+                    }
+                }));
+            }
+        });
+    }
+
+    private Component overlay(Player player, PlaybackSnapshot snapshot) {
+        return layout.component(snapshot, player.locale(),
+                markersInOverlay ? markers.get(player.getUniqueId()) : java.util.List.of());
+    }
+
     /** Clears status for a viewer that left the browser or playback environment. */
     public void clear(UUID viewerId) {
         if (viewerId == null) {
             return;
         }
         onMain(() -> {
+            markers.clear(viewerId);
             pendingRenders.remove(viewerId);
             scheduledRenders.remove(viewerId);
             activeSessions.remove(viewerId);
@@ -269,14 +300,14 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
 
     private void render(Player player, PlaybackSnapshot snapshot, Optional<Title> title) {
         try {
-            player.sendActionBar(layout.component(snapshot, player.locale()));
+            player.sendActionBar(overlay(player, snapshot));
             hotbar.refresh(player.getUniqueId(), snapshot);
             spin(player, snapshot.status());
             title.ifPresent(player::showTitle);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Playback status render failed: "
                     + failure.getClass().getSimpleName());
-            player.sendActionBar(layout.component(snapshot, player.locale()));
+            player.sendActionBar(overlay(player, snapshot));
         }
     }
 

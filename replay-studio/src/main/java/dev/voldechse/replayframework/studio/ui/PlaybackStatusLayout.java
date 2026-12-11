@@ -5,9 +5,13 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.gui.layout.Strip;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextColor;
 
 /**
@@ -24,6 +28,8 @@ final class PlaybackStatusLayout {
     private static final int ICON = 10;
     private static final int TEXT_X = INSET + ICON + 5;
     private static final int TRACK_WIDTH = WIDTH - 2 * INSET;
+    /** Width of a marker tick. */
+    private static final int TICK = 2;
 
     private static final TextColor INK = TextColor.color(0xF0EFEC);
     private static final TextColor INK2 = TextColor.color(0xC3C2B7);
@@ -37,7 +43,12 @@ final class PlaybackStatusLayout {
     }
 
     Component component(PlaybackSnapshot snapshot, Locale locale) {
+        return component(snapshot, locale, List.of());
+    }
+
+    Component component(PlaybackSnapshot snapshot, Locale locale, List<PlaybackMarkers.Tick> ticks) {
         Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(ticks, "ticks");
         Component time = strip.render(Component.text(formatTime(snapshot.position()) + " / "
                 + formatTime(snapshot.duration()), INK), locale);
         Component note = strip.render(note(snapshot), locale);
@@ -50,11 +61,29 @@ final class PlaybackStatusLayout {
                 .append(strip.image(icon(snapshot.status()), INSET))
                 .append(strip.fill("ovt", INSET, TRACK_WIDTH))
                 .append(strip.fill("ovf", INSET, filled))
+                .append(ticks(snapshot.duration(), ticks))
                 .append(strip.space(TEXT_X)).append(time)
                 .append(strip.space(noteX - TEXT_X - timeWidth)).append(note)
                 // The bar ends at its width, so that the action bar centres it.
                 .append(strip.space(WIDTH - noteX - noteWidth))
                 .build();
+    }
+
+    /** One tick on the track for each marker; of two markers on the same column the first wins. */
+    private Component ticks(Duration duration, List<PlaybackMarkers.Tick> ticks) {
+        if (ticks.isEmpty() || duration.isZero()) {
+            return Component.empty();
+        }
+        TextComponent.Builder out = Component.text();
+        Set<Integer> drawn = new HashSet<>();
+        for (PlaybackMarkers.Tick tick : ticks) {
+            double progress = tick.marker().at().toNanos() / (double) duration.toNanos();
+            int x = INSET + (int) Math.round(Math.max(0.0D, Math.min(1.0D, progress)) * (TRACK_WIDTH - TICK));
+            if (drawn.add(x)) {
+                out.append(strip.tinted("ovk", x, tick.color()));
+            }
+        }
+        return out.build();
     }
 
     /** Frames of the spinner. */

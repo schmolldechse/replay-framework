@@ -651,6 +651,12 @@
       "height": 18
     },
     {
+      "name": "ovk",
+      "kind": "overlay",
+      "width": 2,
+      "height": 18
+    },
+    {
       "name": "ovi_pause",
       "kind": "overlay",
       "width": 10,

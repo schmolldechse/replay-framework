@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.studio.ui.StudioItemModels;
 import dev.voldechse.replayframework.studio.ui.PlaybackHotbar;
 import dev.voldechse.replayframework.studio.ui.RecordedPlayerMenu;
 import dev.voldechse.replayframework.studio.ui.SubjectMenu;
+import dev.voldechse.replayframework.studio.ui.PlaybackMarkers;
 import dev.voldechse.replayframework.studio.ui.PlaybackStatusRenderer;
 import dev.voldechse.replayframework.studio.gui.Screens;
 import dev.voldechse.replayframework.studio.gui.Theme;
@@ -180,7 +181,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             playbackHotbar = hotbar;
             Layouts layouts = Layouts.load(getResource("gui-layout.properties"));
             PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
-                    this, framework.events(), createdEnvironment, hotbar, layouts);
+                    this, framework.events(), createdEnvironment, hotbar, layouts,
+                    new PlaybackMarkers(framework.metadata()),
+                    getConfig().getBoolean("playback.markers-in-overlay", true));
             statusRenderer = renderer;
             ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
             replayOpener = opener;

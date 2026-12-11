@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
+import dev.voldechse.replayframework.studio.ui.PlaybackMarkers;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import java.time.Duration;
@@ -69,6 +70,11 @@ public final class ReplayPlaybackCommands {
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
                         .then(Commands.argument("time", DurationArgument.position())
                                 .executes(this::executeSeek)),
+                Commands.literal("marker")
+                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .then(Commands.argument("number", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+                                .suggests(this::suggestMarkers)
+                                .executes(this::executeMarker)),
                 Commands.literal("forward")
                         .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
                         .then(Commands.argument("duration", DurationArgument.length())
@@ -147,6 +153,44 @@ public final class ReplayPlaybackCommands {
                 command.getSource().getSender(),
                 "replay-studio.playback.position-changed.message",
                 session.seekTo(position));
+        return 1;
+    }
+
+    private List<PlaybackMarkers.Tick> markersOf(java.util.UUID viewerId) {
+        return openerSupplier.get().map(opener -> opener.markers().get(viewerId)).orElse(List.of());
+    }
+
+    private java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestMarkers(
+            CommandContext<CommandSourceStack> command,
+            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        if (command.getSource().getSender() instanceof Player player) {
+            List<PlaybackMarkers.Tick> markers = markersOf(player.getUniqueId());
+            for (int index = 0; index < markers.size(); index++) {
+                PlaybackMarkers.Tick tick = markers.get(index);
+                long seconds = tick.marker().at().toSeconds();
+                builder.suggest(index + 1, io.papermc.paper.command.brigadier.MessageComponentSerializer.message()
+                        .serialize(Component.text(String.format(java.util.Locale.ROOT, "%d:%02d  %s",
+                                seconds / 60, seconds % 60, tick.marker().type().asString()))));
+            }
+        }
+        return builder.buildFuture();
+    }
+
+    private int executeMarker(CommandContext<CommandSourceStack> command)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        PlaybackSession session = activeSession(command);
+        Player player = ReplayCommand.requirePlayer(command.getSource());
+        int number = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(command, "number");
+        List<PlaybackMarkers.Tick> markers = markersOf(player.getUniqueId());
+        if (number > markers.size()) {
+            throw ReplayCommand.syntax("replay-studio.playback.marker-unknown.error",
+                    Argument.string("number", String.valueOf(number)),
+                    Argument.string("count", String.valueOf(markers.size())));
+        }
+        completeSnapshot(
+                command.getSource().getSender(),
+                "replay-studio.playback.position-changed.message",
+                session.seekTo(markers.get(number - 1).marker().at()));
         return 1;
     }
 

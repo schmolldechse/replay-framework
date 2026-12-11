@@ -266,6 +266,10 @@ Do not assume overlapping seek requests will all take effect. A newer seek can
 supersede an in-flight seek; treat a failed or cancelled seek stage as a normal
 control-race outcome and use the latest `snapshot()` for the current state.
 
+Seek to a marker by reading the markers of the replay
+([Mark points in time](recording.md#mark-points-in-time)) and passing
+`marker.at()` to `seekTo(...)`.
+
 ## Worlds and recorded players
 
 A recording can span several worlds, each stored in a

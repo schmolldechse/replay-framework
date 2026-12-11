@@ -33,7 +33,7 @@ The resource pack is built by `replay-studio-resource-pack`; see its
 | Command | Permission |
 |---|---|
 | `/replay list`, `info` | `replay.command.list`, `replay.command.info` |
-| `/replay play`, `pause`, `resume`, `restart`, `seek`, `forward`, `rewind`, `speed`, `leave` | `replay.command.play`, `replay.command.control` |
+| `/replay play`, `pause`, `resume`, `restart`, `seek`, `marker`, `forward`, `rewind`, `speed`, `leave` | `replay.command.play`, `replay.command.control` |
 | `/replay record start`, `stop` | `replay.command.record.start`, `replay.command.record.stop` |
 | `/replay delete` | `replay.command.delete` |
 | `/replay metadata get`, `history`, `set`, `remove` | `replay.command.metadata.read`, `replay.command.metadata.write` |
@@ -102,6 +102,18 @@ recorded players and leave. The slots, items, models and the seek distance
 (10 seconds) are fixed in `StudioItemModels`; they cannot be configured. The
 textures are drawn at 128 by 128 pixels from the icon files of the resource
 pack and can be replaced by PNG files.
+
+## Markers
+
+The markers of a replay ([Mark points in time](../docs/recording.md#mark-points-in-time))
+show as ticks on the track of the playback overlay, in the colour of their
+style or white. Two markers on the same column draw one tick.
+
+- `playback.markers-in-overlay` in `config.yml` turns all ticks on (default)
+  or off.
+- `/replay playback marker <number>` seeks to a marker. Numbers follow the
+  order of time; the suggestions show the time and kind of each. It needs the
+  `replay.command.control` permission, like the other playback commands.
 
 ## Resource pack
 
