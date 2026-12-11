@@ -302,7 +302,8 @@ once (`AmbientValue`): how it is read, and which packets give a client that
 value. When a world joins a recording every value is written completely;
 afterwards a value is written when it changes. The world clocks are written
 once per second like the server does, and at once when a command sets one or
-its rate changes. Checkpoints store the same packets. In playback the
+its rate changes. Checkpoints store the same packets, so a seek also
+restores the weather. In playback the
 viewer's clocks stand and the recording sets them, so the time of day follows
 a pause and the playback speed. Copies of these packets that players receive are
 dropped (`RecipientCopies.deliveredByScene`).

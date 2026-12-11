@@ -285,7 +285,7 @@ generated from the definitions' declarations.
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
 | 37 | `minecraft:add_transient_block` | world | ephemeral | replayed | no | eye, broadcast | new in 26.3: a falling block that cannot place itself shows its state briefly |
 | 38 | `minecraft:forget_level_chunk` | world | stateful | replayed | yes | eye, membership |  |
-| 39 | `minecraft:game_event` | world | ephemeral | replayed | no | ears, from Argus, copies dropped | weather and other game events; weather is sampled by Argus |
+| 39 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 40 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
 | 41 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 42 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |

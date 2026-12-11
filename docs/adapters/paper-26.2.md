@@ -260,7 +260,7 @@ generated from the definitions' declarations.
 | 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
 | 37 | `minecraft:forget_level_chunk` | world | stateful | replayed | yes | eye, membership |  |
-| 38 | `minecraft:game_event` | world | ephemeral | replayed | no | ears, from Argus, copies dropped | weather and other game events; weather is sampled by Argus |
+| 38 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 39 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
 | 40 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 41 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |
