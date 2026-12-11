@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.api.document.codec;
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.Field;
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
 import java.util.ArrayList;
@@ -109,6 +110,14 @@ public final class ObjectCodec<T> implements Codec<T> {
     @Override
     public String describe() {
         return description;
+    }
+
+    @Override
+    public Shape shape() {
+        return new Shape.Structure(this, description, () -> bindings.stream()
+                .map(binding -> new Shape.Property(
+                        binding.field.name(), !binding.field.hasDefault(), binding.field.codec().shape()))
+                .toList());
     }
 
     private record Binding<T, V>(Field<V> field, Function<? super T, ? extends V> getter) {

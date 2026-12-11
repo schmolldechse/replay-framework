@@ -46,7 +46,7 @@ final class InspectorProtocol implements SessionProtocol {
 
     @Override
     public String route() {
-        return "i";
+        return "inspect";
     }
 
     @Override

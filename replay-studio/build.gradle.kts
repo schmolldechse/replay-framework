@@ -58,3 +58,11 @@ sourceSets.main {
     resources.srcDir(resourcePackProperties)
     resources.srcDir(guiLayout)
 }
+
+tasks.processResources {
+    val frameworkVersion = project.version.toString()
+    inputs.property("frameworkVersion", frameworkVersion)
+    filesMatching("paper-plugin.yml") {
+        expand("frameworkVersion" to frameworkVersion)
+    }
+}

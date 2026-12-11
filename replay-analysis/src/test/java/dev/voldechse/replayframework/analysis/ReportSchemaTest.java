@@ -47,7 +47,7 @@ class ReportSchemaTest {
     /** The example of the viewer is a real recording, with every part filled. */
     @Test
     void theExampleOfTheViewerFitsTheSchema() throws Exception {
-        byte[] example = Files.readAllBytes(Path.of("..", "replay-viewer", "src", "fixtures", "report.json"));
+        byte[] example = Files.readAllBytes(Path.of("..", "replay-viewer", "src", "lib", "fixtures", "report.json"));
 
         assertEquals(Set.of(), validate("replay-report.schema.json", example));
     }

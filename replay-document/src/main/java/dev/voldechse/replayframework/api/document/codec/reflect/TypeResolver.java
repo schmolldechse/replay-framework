@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.api.document.codec.reflect;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.Field;
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.node.ArrayNode;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -177,12 +178,14 @@ final class TypeResolver {
             return Codecs.mapOf(value);
         }
         if (keyType == UUID.class) {
-            return Codecs.mapOf(UUID::toString, UUID::fromString, value);
+            return Codecs.mapOf(UUID::toString, UUID::fromString, value)
+                    .shaped(() -> new Shape.Dictionary(Shape.text(Shape.Format.UUID), value.shape()));
         }
         if (keyType instanceof Class<?> keyClass && keyClass.isEnum()) {
             Codec<?> enumCodec = Codecs.enumOf((Class) keyClass);
             return Codecs.mapOf(key -> ((Enum<?>) key).name(),
-                    name -> enumCodec.decode(StringNode.of(name)), value);
+                    name -> enumCodec.decode(StringNode.of(name)), value)
+                    .shaped(() -> new Shape.Dictionary(enumCodec.shape(), value.shape()));
         }
         throw new IllegalArgumentException("unsupported map key type " + keyType.getTypeName()
                 + "; use String, UUID or an enum");
@@ -304,6 +307,11 @@ final class TypeResolver {
         @Override
         public String describe() {
             return description;
+        }
+
+        @Override
+        public Shape shape() {
+            return target.shape();
         }
     }
 }

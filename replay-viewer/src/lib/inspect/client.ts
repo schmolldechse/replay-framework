@@ -1,12 +1,12 @@
 // The questions of the inspector, asked in a session.
 import type {
-  InspectionOverview,
-  InspectorRequest,
-  InspectorResponse,
-  PacketDetail,
-  PacketPage,
-  PacketQuery,
-  PacketRef,
+	InspectionOverview,
+	InspectorRequest,
+	InspectorResponse,
+	PacketDetail,
+	PacketPage,
+	PacketQuery,
+	PacketRef
 } from "../generated/inspector";
 import { inspectorResponse } from "../generated/validators";
 import { type ConnectOptions, type Protocol, SessionClient, type SessionEnd } from "../session/client";
@@ -20,30 +20,30 @@ type Question = InspectorRequest extends infer R ? (R extends InspectorRequest ?
 const question = (asked: Question) => asked;
 
 export class InspectorClient {
-  private constructor(private readonly session: SessionClient) {}
+	private constructor(private readonly session: SessionClient) {}
 
-  static async connect(link: SessionLink, options: ConnectOptions): Promise<InspectorClient> {
-    return new InspectorClient(await SessionClient.connect(link, INSPECTOR, options));
-  }
+	static async connect(link: SessionLink, options: ConnectOptions): Promise<InspectorClient> {
+		return new InspectorClient(await SessionClient.connect(link, INSPECTOR, options));
+	}
 
-  /** Settles once, when the connection has ended for whatever reason. */
-  get ended(): Promise<SessionEnd> {
-    return this.session.ended;
-  }
+	/** Settles once, when the connection has ended for whatever reason. */
+	get ended(): Promise<SessionEnd> {
+		return this.session.ended;
+	}
 
-  async overview(): Promise<InspectionOverview> {
-    return (await this.session.ask<Answer<"overview">>(question({ type: "overview" }), "overview")).overview;
-  }
+	async overview(): Promise<InspectionOverview> {
+		return (await this.session.ask<Answer<"overview">>(question({ type: "overview" }), "overview")).overview;
+	}
 
-  async packets(query: PacketQuery): Promise<PacketPage> {
-    return (await this.session.ask<Answer<"packets">>(question({ type: "packets", query }), "packets")).page;
-  }
+	async packets(query: PacketQuery): Promise<PacketPage> {
+		return (await this.session.ask<Answer<"packets">>(question({ type: "packets", query }), "packets")).page;
+	}
 
-  async packet(ref: PacketRef): Promise<PacketDetail> {
-    return (await this.session.ask<Answer<"packet">>(question({ type: "packet", ref }), "packet")).packet;
-  }
+	async packet(ref: PacketRef): Promise<PacketDetail> {
+		return (await this.session.ask<Answer<"packet">>(question({ type: "packet", ref }), "packet")).packet;
+	}
 
-  close(): void {
-    this.session.close();
-  }
+	close(): void {
+		this.session.close();
+	}
 }

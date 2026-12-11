@@ -1,16 +1,17 @@
 {
-  "extends": "@tsconfig/svelte/tsconfig.json",
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "resolveJsonModule": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "types": ["bun", "svelte", "vite/client"]
-  },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "scripts/**/*.ts", "server/**/*.ts", "testing/**/*.ts", "vite.config.ts"]
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"noUncheckedIndexedAccess": true,
+		"types": ["bun", "$app/types"],
+		"skipLibCheck": true
+	},
+	"include": [
+		"src/**/*.ts",
+		"src/**/*.svelte",
+		"scripts/**/*.ts",
+		"relay/**/*.ts",
+		"testing/**/*.ts",
+		".storybook/*.ts",
+		"*.ts"
+	]
 }

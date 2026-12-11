@@ -1,0 +1,127 @@
+[data-component="dialog-content"] {
+	--dialog-width: 28rem;
+	width: min(var(--dialog-width), calc(100% - 24px));
+	max-width: none;
+	max-height: min(80dvh, calc(100% - 24px));
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-panel);
+	background: var(--surface-raised);
+	box-shadow: var(--overlay-shadow);
+	padding: 0;
+	color: var(--ink);
+	font: 400 0.875rem/1.5 var(--font-sans);
+	text-align: start;
+	overflow: auto;
+	transition:
+		opacity 150ms ease,
+		translate 150ms ease,
+		scale 150ms ease;
+}
+
+[data-component="dialog-content"][open] {
+	display: flex;
+	flex-direction: column;
+}
+
+/* A form around body and actions keeps their layout. */
+[data-component="dialog-content"] > form {
+	display: flex;
+	min-height: 0;
+	flex: 1 1 auto;
+	flex-direction: column;
+	margin: 0;
+}
+
+[data-component="dialog-content"]:focus {
+	outline: none;
+}
+
+[data-component="dialog-content"]:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+
+[data-component="dialog-content"][data-size="small"] {
+	--dialog-width: 20rem;
+}
+
+[data-component="dialog-content"][data-size="large"] {
+	--dialog-width: 40rem;
+}
+
+[data-component="dialog-content"][data-size="viewport"] {
+	--dialog-width: 100%;
+}
+
+[data-component="dialog-content"][data-position="viewport"] {
+	position: fixed;
+	inset: 0;
+	height: fit-content;
+	margin: auto;
+}
+
+[data-component="dialog-content"][data-position="viewport"][data-size="viewport"] {
+	height: calc(100% - 24px);
+	max-height: none;
+}
+
+[data-component="dialog-content"][data-position="trigger"] {
+	position: fixed;
+	inset: 0 auto auto 0;
+	margin: 0;
+}
+
+/* Not in the top layer, so it has to be raised above the page. */
+[data-component="dialog-content"][data-modal="false"] {
+	z-index: 30;
+}
+
+[data-component="dialog-content"]::backdrop {
+	background: color-mix(in srgb, var(--surface-page) 80%, transparent);
+	transition: opacity 150ms ease;
+}
+
+/* The one below is darkened already. */
+[data-component="dialog-content"][data-nested]::backdrop {
+	background: color-mix(in srgb, var(--surface-page) 50%, transparent);
+}
+
+[data-component="dialog-content"][data-position="trigger"]::backdrop {
+	background: transparent;
+}
+
+/* Steps back behind a dialog that is opened inside it. */
+[data-component="dialog-content"][data-nested-open] {
+	scale: 0.96;
+}
+
+[data-component="dialog-content"][data-unplaced] {
+	opacity: 0;
+}
+
+[data-component="dialog-content"][data-starting-style],
+[data-component="dialog-content"][data-ending-style] {
+	translate: 0 8px;
+	opacity: 0;
+}
+
+[data-component="dialog-content"][data-starting-style],
+[data-component="dialog-content"][data-starting-style]::backdrop {
+	transition: none;
+}
+
+[data-component="dialog-content"][data-starting-style]::backdrop,
+[data-component="dialog-content"][data-ending-style]::backdrop {
+	opacity: 0;
+}
+
+[data-component="dialog-content"][data-ending-style] {
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-component="dialog-content"],
+	[data-component="dialog-content"]::backdrop {
+		transition: none;
+	}
+}

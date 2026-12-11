@@ -1,0 +1,101 @@
+/* A light label, like a strip stuck onto the dark surface. */
+[data-component="tooltip-content"] {
+	width: max-content;
+	max-width: min(15rem, var(--tooltip-content-available-width, 15rem));
+	border: 0;
+	border-radius: var(--radius-control);
+	background: var(--ink);
+	padding: 5px 9px;
+	color: var(--surface-page);
+	font: 600 0.75rem/1.45 var(--font-sans);
+	overflow-wrap: anywhere;
+	visibility: hidden;
+	transition: opacity 150ms ease;
+}
+
+/* Undoes what the browser gives a popover. */
+[data-component="tooltip-content"][popover] {
+	right: auto;
+	bottom: auto;
+	margin: 0;
+	overflow: visible;
+}
+
+[data-component="tooltip-content"][data-placed] {
+	visibility: visible;
+}
+
+[data-component="tooltip-content"][data-starting-style],
+[data-component="tooltip-content"][data-ending-style] {
+	opacity: 0;
+}
+
+/* A tooltip on its way out is not in the way. */
+[data-component="tooltip-content"][data-ending-style] {
+	pointer-events: none;
+}
+
+/* Jumps to transparent, so that there is something to fade in from. */
+[data-component="tooltip-content"][data-starting-style] {
+	transition: none;
+}
+
+[data-component="tooltip-content"]:not([data-hoverable]) {
+	pointer-events: none;
+}
+
+/* Covers the gap to the trigger, so that the pointer can cross it. */
+[data-component="tooltip-content"][data-hoverable]::before {
+	position: absolute;
+	content: "";
+}
+
+[data-component="tooltip-content"][data-hoverable][data-side="top"]::before {
+	inset: 100% 0 auto;
+	height: var(--tooltip-bridge);
+}
+
+[data-component="tooltip-content"][data-hoverable][data-side="bottom"]::before {
+	inset: auto 0 100%;
+	height: var(--tooltip-bridge);
+}
+
+[data-component="tooltip-content"][data-hoverable][data-side="left"]::before {
+	inset: 0 auto 0 100%;
+	width: var(--tooltip-bridge);
+}
+
+[data-component="tooltip-content"][data-hoverable][data-side="right"]::before {
+	inset: 0 100% 0 auto;
+	width: var(--tooltip-bridge);
+}
+
+[data-component="tooltip-content"] kbd {
+	margin-inline-start: 4px;
+	border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+	border-radius: 4px;
+	padding: 0 4px;
+	font: 400 0.75rem var(--font-mono);
+}
+
+@media (forced-colors: active) {
+	[data-component="tooltip-content"] {
+		border: 1px solid CanvasText;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-component="tooltip-content"] {
+		transition: none;
+	}
+}
+
+/* TooltipContentStatic stays where it is written. */
+[data-component="tooltip-content"][data-static] {
+	position: relative;
+	margin-block: 0;
+}
+
+[data-component="tooltip-content"][data-static][hidden] {
+	display: none;
+}

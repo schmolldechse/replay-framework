@@ -53,8 +53,8 @@ class RelaySessionTest {
     void aBrowserWithTheKeyOfTheLinkIsAnswered() throws Exception {
         RemoteSession session = start(PATIENT);
         assertTrue(session.link().toString()
-                .startsWith("https://viewer.example/replays/#/e/" + FakeRelay.SESSION + "?k="));
-        assertFalse(session.toString().contains("?k="));
+                .startsWith("https://viewer.example/replays/edit/" + FakeRelay.SESSION + "#k="));
+        assertFalse(session.toString().contains("#k="));
 
         TestBrowser browser = browser(session);
         assertEquals(List.of(), announced, "reaching the session proves nothing");
@@ -239,7 +239,7 @@ class RelaySessionTest {
 
         @Override
         public String route() {
-            return "e";
+            return "edit";
         }
 
         @Override

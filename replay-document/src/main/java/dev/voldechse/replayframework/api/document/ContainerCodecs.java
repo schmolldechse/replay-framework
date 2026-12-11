@@ -44,7 +44,7 @@ final class ContainerCodecs {
                 }
             }
             return Collections.unmodifiableList(values);
-        });
+        }).shaped(() -> new Shape.Sequence(element.shape(), false));
     }
 
     static <T> Codec<Set<T>> set(Codec<T> element) {
@@ -60,7 +60,7 @@ final class ContainerCodecs {
                         }
                     }
                     return Collections.unmodifiableSet(set);
-                });
+                }).shaped(() -> new Shape.Sequence(element.shape(), true));
     }
 
     static <K, T> Codec<Map<K, T>> map(Function<? super K, String> writeKey,
@@ -100,6 +100,6 @@ final class ContainerCodecs {
                 }
             });
             return Collections.unmodifiableMap(map);
-        });
+        }).shaped(() -> new Shape.Dictionary(Shape.text(Shape.Format.PLAIN), value.shape()));
     }
 }

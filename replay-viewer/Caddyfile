@@ -1,0 +1,13 @@
+# One origin for the browser: the relay's WebSockets on /relay/, the app on
+# everything else. A site address with a domain gets https from Caddy itself.
+{$SITE_ADDRESS::8080} {
+	encode zstd gzip
+
+	handle /relay/* {
+		reverse_proxy relay:8787
+	}
+
+	handle {
+		reverse_proxy viewer:3000
+	}
+}

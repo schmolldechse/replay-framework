@@ -43,7 +43,7 @@ public final class TestBrowser {
         this.number = number;
         this.schema = schema;
         String address = link.toString();
-        byte[] key = Base64.getUrlDecoder().decode(address.substring(address.indexOf("?k=") + 3));
+        byte[] key = Base64.getUrlDecoder().decode(address.substring(address.indexOf("#k=") + 3));
         byte[] salt = new byte[SecureChannel.SALT_BYTES];
         salt[0] = (byte) number;
         relay.events.joined(number);

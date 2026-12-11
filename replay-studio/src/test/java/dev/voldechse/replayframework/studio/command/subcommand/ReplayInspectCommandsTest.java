@@ -34,7 +34,7 @@ class ReplayInspectCommandsTest {
     }
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 1));
-    private static final URI LINK = URI.create("https://viewer.example/#/i/session?k=secretkey");
+    private static final URI LINK = URI.create("https://viewer.example/inspect/session#k=secretkey");
 
     @Test
     void aPlayerOpensTheInspectorByAClickAndCanStopIt() {

@@ -57,7 +57,7 @@ class ReplayReportCommandsTest {
 
         assertEquals(1, lines.size());
         assertTrue(clicks(lines.getFirst()).contains(
-                ClickEvent.openUrl("https://viewer.example/#/r/abc123?k=" + KEY)));
+                ClickEvent.openUrl("https://viewer.example/report/abc123#k=" + KEY)));
         assertFalse(plain(lines.getFirst()).contains(KEY), "the key is only in the link");
     }
 
@@ -75,7 +75,7 @@ class ReplayReportCommandsTest {
 
     private static PublishedReport uploaded() {
         return new PublishedReport(PublishedReport.Kind.REPLAY, REPLAY, "abc123", KEY,
-                Optional.of(URI.create("https://viewer.example/#/r/abc123?k=" + KEY)),
+                Optional.of(URI.create("https://viewer.example/report/abc123#k=" + KEY)),
                 Optional.empty(), Optional.empty());
     }
 

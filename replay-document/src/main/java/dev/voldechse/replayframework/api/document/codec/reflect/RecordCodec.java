@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.api.document.codec.reflect;
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.Field;
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.node.ArrayNode;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -184,6 +185,17 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
     @Override
     public String describe() {
         return type.getSimpleName();
+    }
+
+    @Override
+    public Shape shape() {
+        return new Shape.Structure(this, type.getSimpleName(), () -> components.stream()
+                .filter(component -> component.field != null)
+                .map(component -> new Shape.Property(
+                        component.field.name(),
+                        !component.nullable && !component.field.hasDefault(),
+                        component.field.codec().shape()))
+                .toList());
     }
 
     @Override

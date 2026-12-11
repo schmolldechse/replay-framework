@@ -13,7 +13,7 @@ export function rule(x: number, y: number, w: number, opacity: number): string {
   return `<rect x="${x}" y="${y}" width="${w}" height="1" fill="#fff" fill-opacity="${opacity}"/>`;
 }
 
-/** The mark of replay-viewer/src/components/Logo.svelte: an R whose stem breaks for a rewind chevron. */
+/** The mark of replay-viewer/src/lib/components/Logo.svelte: an R whose stem breaks for a rewind chevron. */
 export function logo(x: number, y: number, height: number): string {
   return `<g transform="translate(${x} ${y}) scale(${height / 128})" fill="none" stroke-width="12" `
     + `stroke-linecap="round" stroke-linejoin="round">`

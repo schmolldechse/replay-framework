@@ -133,6 +133,23 @@ An exception thrown in `xmap` or `text` becomes an `INVALID` error with its
 path. Lists, sets and maps add the index or key to the path of a failing
 element. Sets reject duplicates.
 
+### Shapes
+
+`Codec.shape()` tells what the nodes of a codec look like, so that a tool can
+build an input for a value without knowing its Java type. The metadata editor
+of the viewer does this. The ready-made codecs, records, unions and containers
+tell their shape; `xmap`, `validate` and `optional` keep it.
+
+A codec made with `Codec.of` or written by hand says `Shape.any()`, for which
+a tool offers raw JSON. `shaped` adds the shape:
+
+```java
+Codec<Colour> colour = Codec.<Colour>of("colour", Colour::toNode, Colour::fromNode)
+        .shaped(() -> Shape.text(Shape.Format.PLAIN));
+```
+
+A shape guides and does not validate: the codec stays the judge of a value.
+
 ## Records
 
 `RecordCodec` maps a record through its components:
