@@ -295,11 +295,14 @@ for particles, 64 for level events and explosions).
 
 Eyes therefore stay unlisted, and ambient packets come from two sources.
 
-**Sampled state.** Time and weather are read from the level on the server
-thread and emitted as native packets: the time once per second like the
-server does, rain and thunder level and weather start and stop when they
-change. This works with no player online. Copies of these packets that
-players receive are dropped (`RecipientCopies.deliveredByScene`).
+**Ambient values.** State of a world that the server only sends to listed
+players is read on the server thread and emitted as native packets. This
+works with no player online. Each value, such as the weather, is described
+once (`AmbientValue`): how it is read, and which packets give a client that
+value. When a world joins a recording every value is written completely;
+afterwards a value is written when it changes, and the game time once per
+second like the server does. Copies of these packets that players receive are
+dropped (`RecipientCopies.deliveredByScene`).
 
 **Ears.** Everything else is captured from the connections of real players:
 sounds, entity sounds, particles, level events, block events, block-break
@@ -405,12 +408,13 @@ Everything except the eye itself is shared by all adapters.
 | `SceneObservation`, `CaptureOrigin` | `replay-adapter:api` | core boundary: open and close a watch per recording; tag where a packet was observed |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
 | `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `AmbientSource` | `paper-common` | writes the ambient values of a world when they change |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
 | `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
-| `ArgusPlatform`, `ArgusEye`, `AmbientSource` | `paper-common` | the interfaces one Minecraft version implements |
+| `ArgusPlatform`, `ArgusEye`, `AmbientValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
-| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientSource`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
+| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
 the recording leaves the capture route. Eyes open on the next server tick.

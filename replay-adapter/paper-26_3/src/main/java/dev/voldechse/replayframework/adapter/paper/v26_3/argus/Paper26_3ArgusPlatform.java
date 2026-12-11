@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.argus.AmbientSource;
+import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
@@ -88,8 +88,8 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public AmbientSource ambient(String world) {
-        return new Paper26_3AmbientSource(level(world));
+    public List<AmbientValue<?>> ambient(String world) {
+        return Paper26_3AmbientValues.of(level(world));
     }
 
     @Override

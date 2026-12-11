@@ -37,7 +37,7 @@ exposes it to adapter discovery.
 | Package | Owns |
 |---|---|
 | `packet` | protocol discovery (`Paper26_2ProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `Paper26_2PacketRegistry` validates it with the shared `PaperPacketRegistry` against the 26.2 catalog), the native codec and every packet definition, split into `packet.clientbound` and `packet.serverbound` |
-| `argus` | the eye (`Paper26_2ArgusEye`), sampled time and weather (`Paper26_2AmbientSource`), sampled entity state (`Paper26_2SubjectStates`) and the platform queries Argus needs |
+| `argus` | the eye (`Paper26_2ArgusEye`), sampled ambient values such as time and weather (`Paper26_2AmbientValues`), sampled entity state (`Paper26_2SubjectStates`) and the platform queries Argus needs |
 | `actor` | effects the server sends to everyone except the acting player, derived from serverbound packets |
 | `capture` | `Paper26_2CaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook, the serverbound identifier and the actor effects |
 | `checkpoint` | `Paper26_2SnapshotProvider` and `Paper26_2NativePacketCodec`, the version half of the shared `CheckpointAssembler`: snapshots of a coverage, the capture barrier that separates them from later frames, and their encoding |
@@ -52,7 +52,7 @@ Definition naming and placement follow
 flowchart LR
     subgraph serverthread["Server thread"]
         eye["Paper26_2ArgusEye<br/>Connection.send"]
-        amb["Paper26_2AmbientSource"]
+        amb["Paper26_2AmbientValues"]
         subj["Paper26_2SubjectStates"]
         actor["Actor effects<br/>before and after reads"]
     end

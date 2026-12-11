@@ -40,8 +40,8 @@ public interface ArgusPlatform {
      */
     int trackingRangeBlocks(String world);
 
-    /** Opens the sampled time and weather source of a world. */
-    AmbientSource ambient(String world);
+    /** The values of a world that Argus samples because no eye receives them. */
+    List<AmbientValue<?>> ambient(String world);
 
     /** Returns every online player, read on the server thread. */
     List<PlayerAnchor> players();

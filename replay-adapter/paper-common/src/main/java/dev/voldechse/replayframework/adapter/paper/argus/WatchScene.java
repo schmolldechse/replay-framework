@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /**
  * The merged scene of one watch in one world: its eyes, their reference
- * counts and the world's sampled time and weather.
+ * counts and the world's sampled ambient values.
  *
  * <p>Not thread-safe; used on the server thread only.</p>
  */
@@ -29,7 +29,7 @@ final class WatchScene {
         this.services = services;
         this.observationId = observationId;
         this.world = world;
-        this.ambient = services.platform().ambient(world);
+        this.ambient = new AmbientSource(services.platform().ambient(world));
     }
 
     String world() {
