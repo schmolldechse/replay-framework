@@ -115,7 +115,7 @@ framework.recordings().start(request);
 
 // later, in a playback session
 session.state(RecordedSubject.player(runnerId)).thenAccept(state ->
-        state.ifPresent(found -> found.vitals().ifPresent(vitals -> { /* health, food */ })));
+        state.ifPresent(found -> found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food */ })));
 ```
 
 Every operation that can perform I/O returns a `CompletionStage`. Do not

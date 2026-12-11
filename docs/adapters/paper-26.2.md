@@ -136,7 +136,7 @@ flowchart TB
 | `Paper26_2ViewerScene` | the shared `SceneModel` with the 26.2 scene decoder, the state decoders and the observer anchors of a viewer |
 | `Paper26_2ViewResetter` | removes replay-owned boss bars, tab entries, entities and block cracks on reset and close |
 | `Paper26_2SceneDecoder` | turns played frames into the changes of the shared `SceneModel`, which keeps type, position, name, health, equipment, effects and flags of every replay entity and the containers with recorded contents |
-| `Paper26_2SubjectStateDecoder` | decodes a state track's packets into a `SubjectState` |
+| `Paper26_2StateAspects` | the aspects of the state of a subject (inventory, vitals, experience, container); each reads its state from the server when recording and rebuilds it from its packets in `SubjectState` when playing back |
 | `Paper26_2BlockStateDecoder` | builds a container's contents from the block state track |
 | `ReplayEntityInteractions` | consumes `interact` and `attack` packets aimed at replay entities and `use_item_on` packets aimed at recorded containers |
 

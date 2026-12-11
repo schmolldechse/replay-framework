@@ -54,7 +54,7 @@ class Paper26_3BlockStateDecoderTest {
 
         SubjectState state = decode(LEFT, frames).orElseThrow();
 
-        List<org.bukkit.inventory.ItemStack> items = state.section(SubjectState.CONTAINER).orElseThrow().items();
+        List<org.bukkit.inventory.ItemStack> items = state.aspect(SubjectState.CONTAINER).orElseThrow().items();
         assertEquals(5, items.size());
         assertEquals(org.bukkit.Material.DIAMOND, items.get(0).getType());
     }
@@ -77,7 +77,7 @@ class Paper26_3BlockStateDecoderTest {
 
         for (BlockPos clicked : List.of(LEFT, RIGHT)) {
             List<org.bukkit.inventory.ItemStack> items = decode(clicked, frames).orElseThrow()
-                    .section(SubjectState.CONTAINER).orElseThrow().items();
+                    .aspect(SubjectState.CONTAINER).orElseThrow().items();
             assertEquals(54, items.size());
             assertEquals(org.bukkit.Material.DIAMOND, items.get(0).getType());
             assertEquals(org.bukkit.Material.STONE, items.get(27).getType());

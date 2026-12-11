@@ -81,11 +81,10 @@ final class Paper26_2BlockStateDecoder {
             items.addAll(block.get().items(registries));
             other.ifPresent(half -> items.addAll(half.items(registries)));
         }
-        return Optional.of(new SubjectState(
-                Map.of(),
-                List.of(new SubjectState.Section(SubjectState.CONTAINER, items, OptionalInt.empty())),
-                Optional.empty(),
-                Optional.empty()));
+        return Optional.of(SubjectState.builder()
+                .put(SubjectState.CONTAINER,
+                        new SubjectState.Section(SubjectState.CONTAINER.id(), items, OptionalInt.empty()))
+                .build());
     }
 
     /** The block of a frame; empty when there is none or it is gone. */
