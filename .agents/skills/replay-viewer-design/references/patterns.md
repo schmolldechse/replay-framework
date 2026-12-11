@@ -5,6 +5,8 @@
 - Logo, wordmark "Replay" and area. In one line: wordmark, a slanted rule in
   `--line-control`, the area in `--accent`. In two lines: the wordmark small in
   `--ink-muted` above the area in `--ink`.
+- Beside two lines the mark grows: it reaches from the cap height of the
+  wordmark to the baseline of the area.
 - Under the pointer and on keyboard focus the chevron of the logo moves a
   little to the left, like a rewind. Not with reduced motion.
 - It is `src/lib/components/brand/Identity.svelte`, not a `ui` component:

@@ -154,6 +154,14 @@
 		font-weight: 600;
 	}
 
+	/* Beside two lines the mark reaches from the cap height of the wordmark to the
+	   baseline of the area. The margin makes up for where the lines sit in their boxes. */
+	:global([data-component="identity"][data-layout="stack"][data-area]) [data-identity-mark] {
+		width: 1.367em;
+		height: 1.75em;
+		margin-block-end: 0.106em;
+	}
+
 	@media (max-width: 40rem) {
 		:global([data-component="identity"][data-layout="auto"]) [data-identity-words] {
 			display: grid;
@@ -176,6 +184,12 @@
 		:global([data-component="identity"][data-layout="auto"]) [data-identity-area] {
 			color: var(--ink);
 			font-weight: 600;
+		}
+
+		:global([data-component="identity"][data-layout="auto"][data-area]) [data-identity-mark] {
+			width: 1.367em;
+			height: 1.75em;
+			margin-block-end: 0.106em;
 		}
 	}
 
