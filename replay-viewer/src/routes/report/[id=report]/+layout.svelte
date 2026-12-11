@@ -20,7 +20,7 @@
 	const local = $derived(params.id === LOCAL_REPORT);
 	// The route, not the address: the opened files are rerouted to these pages.
 	const view = $derived(
-		(["timeline", "segments", "packets"] as const).find((id) => page.route.id?.endsWith(`/${id}`)) ?? "overview"
+		(["timeline", "segments", "packets", "playback"] as const).find((id) => page.route.id?.endsWith(`/${id}`)) ?? "overview"
 	);
 	const key = $derived(keyOf(page.url.hash));
 

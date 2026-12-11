@@ -263,6 +263,12 @@ color per type: pointing or clicking marks one type with `--accent` in both
 bars and its row. The track select sits in the table's toolbar and applies to
 the whole view.
 
+The playback view answers whether a session kept up and where it was held up:
+one sentence on the stalls, the position with what was buffered, then the way of
+the data as four stations (storage, decoding, buffer, sending), each with one
+figure and its values. Only a station that holds playback up is marked in
+`--stall`. From 60rem the stations run across, below it down the page.
+
 ## Start page
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two

@@ -8,13 +8,13 @@ what the document is. [README](../README.md) lists the inputs.
 A report is a replay report (`report.json`) or a session report. Both are
 described in [diagnostics](../../docs/diagnostics.md#report-content).
 
-| View     | Content                                                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Overview | environment, limits, compatibility, tracks                                                                                          |
-| Timeline | frames or bytes over recording time by track kind and the tick time on the same axis; bursts are marked and zoomed to               |
-| Segments | slow and dense segments on a lane per track over recording time, and every segment in a sortable table                              |
-| Packets  | packet types of all tracks or one: how count and bytes divide, and every type with both and its average size                        |
-| Playback | for a session report: buffering episodes on the timeline, segment residency over time (loads, evictions, reloads), windowed metrics |
+| View     | Content                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------- |
+| Overview | environment, limits, compatibility, tracks                                                                            |
+| Timeline | frames or bytes over recording time by track kind and the tick time on the same axis; bursts are marked and zoomed to |
+| Segments | slow and dense segments on a lane per track over recording time, and every segment in a sortable table                |
+| Packets  | packet types of all tracks or one: how count and bytes divide, and every type with both and its average size          |
+| Playback | for a session report: stalls, the position and what was buffered, and the values from storage to the viewer           |
 
 Files that are opened never leave the browser. The viewer checks each document
 against its schema before it shows it and names the first field that is

@@ -1,7 +1,7 @@
 // Derived views of a replay report: totals per track kind, the stacked
 // timeline, bursts, segment outliers and packet histograms. Pure functions,
 // so the tests run them on the fixtures.
-import type { ReplayReport, SegmentReport, TrackKind, TrackReport } from "./model";
+import type { ReplayReport, SegmentReport, TrackKind, TrackReport, SessionDump } from "./model";
 
 /** Track kinds in palette order; the order is part of the color assignment. */
 export const KINDS: readonly TrackKind[] = ["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"];
@@ -201,6 +201,21 @@ export function segmentLanes(rows: SegmentRow[]): SegmentLane[] {
 			segments: segments.toSorted((a, b) => Number(a.slow || a.dense) - Number(b.slow || b.dense))
 		}))
 		.sort((a, b) => LANE_ORDER.indexOf(a.kind) - LANE_ORDER.indexOf(b.kind));
+}
+
+/**
+ * Which stations of a session's way from storage to the viewer need a look.
+ * Loading covers decoding, so storage is only meant where decoding is not what
+ * makes a load slow.
+ */
+export function playbackProblems({ metrics }: SessionDump) {
+	const slow = (nanos: number) => nanos >= SLOW_DECODE_MICROS * 1000;
+	const decoding = slow(metrics.segments.decode.lastMinute.p95);
+	return {
+		storage: !decoding && slow(metrics.segments.load.lastMinute.p95),
+		decoding,
+		buffer: metrics.segments.reloadsAfterEviction > 0
+	};
 }
 
 export interface PacketRow {

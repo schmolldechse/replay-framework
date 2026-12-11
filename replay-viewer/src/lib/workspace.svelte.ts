@@ -66,11 +66,6 @@ export class Workspace {
 		await this.show();
 	}
 
-	close(kind: "report" | "session") {
-		const { [kind]: _closed, ...rest } = this.documents;
-		this.documents = rest;
-	}
-
 	private show() {
 		const { report, session } = this.documents;
 		return report || session ? goto(report ? "/files" : "/files/playback") : Promise.resolve();

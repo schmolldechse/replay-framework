@@ -13,9 +13,10 @@ import {
 	windowsWithin,
 	segmentLanes,
 	type SegmentRow,
-	packetParts
+	packetParts,
+	playbackProblems
 } from "./analysis";
-import { bytes, clock, duration, share } from "./format";
+import { bytes, clock, duration, share, preciseDuration } from "./format";
 import { LoadError, parse } from "./load";
 import type { ReplayReport } from "./model";
 
@@ -199,5 +200,28 @@ describe("packet parts", () => {
 
 	test("writes shares with one decimal", () => {
 		expect([share(712, 1000), share(1, 10_000), share(0, 10), share(1, 0)]).toEqual(["71.2%", "<0.1%", "0.0%", "–"]);
+	});
+});
+
+describe("playback", () => {
+	const dump = (load: number, decode: number, reloads: number) =>
+		({
+			metrics: {
+				segments: {
+					load: { lastMinute: { p95: load } },
+					decode: { lastMinute: { p95: decode } },
+					reloadsAfterEviction: reloads
+				}
+			}
+		}) as unknown as Parameters<typeof playbackProblems>[0];
+
+	test("blames storage only where decoding does not explain a slow load", () => {
+		expect(playbackProblems(dump(900e6, 870e6, 1))).toEqual({ storage: false, decoding: true, buffer: true });
+		expect(playbackProblems(dump(900e6, 20e6, 0))).toEqual({ storage: true, decoding: false, buffer: false });
+		expect(playbackProblems(dump(30e6, 20e6, 0))).toEqual({ storage: false, decoding: false, buffer: false });
+	});
+
+	test("writes short durations in their own unit", () => {
+		expect([800, 95_200, 31_104_100].map(preciseDuration)).toEqual(["800 ns", "95.2 µs", "31.1 ms"]);
 	});
 });

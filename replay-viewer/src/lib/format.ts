@@ -40,6 +40,13 @@ export function duration(nanos: number): string {
 	return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/** Like `duration`, for what can be far shorter than a millisecond: 800 ns, 95.2 µs. */
+export function preciseDuration(nanos: number): string {
+	if (nanos < 1e3) return `${integer.format(nanos)} ns`;
+	if (nanos < 1e6) return `${one(nanos / 1e3)} µs`;
+	return duration(nanos);
+}
+
 /** A position on the replay's timeline: 0:04, 3:26, 1:02:03. */
 export function clock(nanos: number): string {
 	const total = Math.max(0, Math.floor(nanos / 1e9));
