@@ -86,6 +86,24 @@ class TrackRecordingTest {
     }
 
     @Test
+    void leavesOutAPacketCapturedBeforeTheRecordingStarted(@TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(900L, 0, Optional.of(OVERWORLD), false));
+        queue.enqueue(packet(1_100L, 1, Optional.of(OVERWORLD), false));
+        queue.closeForEnqueue();
+
+        RecordingSegmentAppender appender = appender(
+                workspace, queue, new ReplayCheckpoint(0, 0L, List.of()), 1_000L);
+        appender.runWriterLoop();
+        List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
+
+        assertEquals(List.of(1), sequences(tracks.stream()
+                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .findFirst()
+                .orElseThrow()));
+    }
+
+    @Test
     void keepsTheStateOfASubjectInItsOwnTrackWithoutAWorld(@TempDir Path workspace) throws Exception {
         TrackSubject alex = TrackSubject.player(java.util.UUID.fromString("00000000-0000-0000-0000-00000000000a"));
         SessionPacketQueue queue = new SessionPacketQueue(1024);
@@ -173,6 +191,11 @@ class TrackRecordingTest {
 
     private static RecordingSegmentAppender appender(
             Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial) {
+        return appender(workspace, queue, initial, 0L);
+    }
+
+    private static RecordingSegmentAppender appender(
+            Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial, long recordingStart) {
         CheckpointEncoder encoder = request -> CompletableFuture.completedFuture(
                 new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
         CheckpointScheduler scheduler = new CheckpointScheduler(
@@ -184,7 +207,7 @@ class TrackRecordingTest {
         return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
-                0L,
+                recordingStart,
                 queue,
                 initial,
                 ReplayBudget.builder().maxSegmentBytes(1024).build(),
