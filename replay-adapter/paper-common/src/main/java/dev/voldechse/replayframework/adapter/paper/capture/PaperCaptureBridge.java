@@ -10,17 +10,17 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.RecipientCopy;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.actor.ActorEffects;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
-import dev.voldechse.replayframework.adapter.paper.channel.ServerboundTap;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import io.netty.channel.Channel;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,10 +42,9 @@ import org.bukkit.scheduler.BukkitTask;
  * Session filtering remains in the core router.
  *
  * <p>Every player connection gets a {@link ClientboundTap} that sees each
- * packet object the player is sent, before it is encoded, and a
- * {@link ServerboundTap} that hands each packet the player sends to its
- * serverbound definition. Argus delivers the scene of its eyes on the server
- * thread. Every packet passes its definition for its capture context and is
+ * packet object the player is sent, before it is encoded. Argus delivers the
+ * scene of its eyes on the server thread, and {@link ServerSends} what the
+ * server sends around a position. Every packet passes its definition for its capture context and is
  * published through one {@link CaptureOrder}, so time, tick and sequence
  * form one order across all sources.</p>
  *
@@ -59,28 +58,13 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private final CaptureStateIndex captureState = new CaptureStateIndex();
     private final CaptureOrder captureOrder;
     private final Argus argus;
-    private final ActorEffects actorEffects;
     private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
     private final AtomicBoolean failureReported = new AtomicBoolean();
     private final Object handlerStateLock = new Object();
-    private final CaptureHooks.CaptureCallbacks callbacks = new CaptureHooks.CaptureCallbacks() {
-        @Override
-        public boolean recording() {
-            return hasActiveRecording();
-        }
-
-        @Override
-        public void publishActorEffect(Object packet, UUID actor) {
-            PaperCaptureBridge.this.publishActorEffect(packet, actor);
-        }
-
-        @Override
-        public void fail(Throwable failure) {
-            PaperCaptureBridge.this.fail(failure);
-        }
-    };
 
     private volatile BukkitTask argusTask;
+    /** Absent when the server could not be hooked. */
+    private volatile ServerSends serverSends;
     /** Installs the handlers on connections that opened before Paper's connection hook was watched. */
     private final Listener joinListener = new Listener() {
     };
@@ -96,7 +80,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
         this.hooks = Objects.requireNonNull(hooks, "hooks");
         this.registry = Objects.requireNonNull(hooks.registry(), "registry");
         this.captureOrder = new CaptureOrder(System::nanoTime, hooks::serverTick);
-        this.actorEffects = Objects.requireNonNull(hooks.actorEffects(callbacks), "actorEffects");
         this.argus = new Argus(
                 hooks.argus(),
                 new ArgusPublisher() {
@@ -155,6 +138,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         try {
             seedOnlineConnections();
             installChannelHandlers();
+            listenToServerSends();
             argusTask = Bukkit.getScheduler().runTaskTimer(owner, argus::tick, 1L, 1L);
         } catch (Throwable failure) {
             fail(failure);
@@ -173,6 +157,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
         // UNINSTALLED is an expected lifecycle end, not an integrity failure.
         uninstallChannelHandlers();
+        silenceServerSends();
         closeArgus();
         captureState.clear();
     }
@@ -311,19 +296,86 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
     }
 
-    /** Publishes an effect the server sent everyone except its actor, rebuilt for the recording. */
-    private void publishActorEffect(Object packet, UUID actorConnectionId) {
-        CaptureBridge.PacketSink currentSink = sink;
-        if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
-            return;
+    private void listenToServerSends() {
+        try {
+            ServerSends sends = ServerSends.open();
+            sends.listen(this::publishBroadcast, this::publishDestruction);
+            serverSends = sends;
+            owner.getLogger().info("Recording sounds and effects where the server sends them");
+        } catch (IOException | RuntimeException failure) {
+            owner.getLogger().warning("The server could not be hooked, so sounds and effects are only recorded"
+                    + " when a player in range receives them: " + failure.getMessage());
         }
+    }
+
+    private void silenceServerSends() {
+        ServerSends sends = serverSends;
+        serverSends = null;
+        if (sends != null) {
+            sends.silence();
+        }
+    }
+
+    private void publishBroadcast(Object dimension, Object packet) {
+        if (recordingNow()) {
+            try {
+                publishSent(hooks.dimensionKey(dimension), packet);
+            } catch (Throwable failure) {
+                fail(failure);
+            }
+        }
+    }
+
+    private void publishDestruction(Object level, Object[] progress) {
+        if (recordingNow()) {
+            try {
+                publishSent(hooks.levelKey(level),
+                        hooks.blockDestruction((int) progress[0], progress[1], (int) progress[2]));
+            } catch (Throwable failure) {
+                fail(failure);
+            }
+        }
+    }
+
+    private boolean recordingNow() {
+        CaptureBridge.PacketSink currentSink = sink;
+        return state.get() == State.INSTALLED && currentSink != null && currentSink.hasActiveSinks();
+    }
+
+    /**
+     * Records one packet the server sends around a position. The server is one
+     * more recipient that gets every such packet once, so the copies players
+     * receive are merged with it like copies of several players.
+     */
+    private void publishSent(String world, Object packet) {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
+        if (!registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
+            return;
+        }
         ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
-        captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
-                point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                PacketPhase.PLAY, encoded.packetId(), encoded.payload(),
-                definition.captureContext(packet, descriptor, actorConnectionId, captureState, point.serverTick()))));
+        if (definition.distribution().observable()
+                || !definition.recordedFromPlayers()
+                || definition.recipientCopies().fromSceneOnly()) {
+            return;
+        }
+        UUID server = UUID.nameUUIDFromBytes(("replay:server-sends:" + world).getBytes(StandardCharsets.UTF_8));
+        captureState.world(server, world);
+        CaptureBridge.PacketSink currentSink = sink;
+        captureOrder.publish(point -> {
+            CaptureContext context = definition.captureContext(
+                    packet, descriptor, server, captureState, point.serverTick());
+            if (definition.worldWide()) {
+                context = context.asWorldWide();
+            }
+            Optional<Object> identity = definition.recipientCopies().identity(packet, encoded.payload());
+            if (identity.isPresent()) {
+                context = context.asRecipientCopy(new RecipientCopy(server, identity.get()));
+            }
+            currentSink.accept(new CaptureBridge.CapturePacket(
+                    point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                    PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context));
+        });
     }
 
     private PacketDescriptor descriptor(int packetId) {
@@ -389,9 +441,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     message -> capture(channel, message),
                     () -> hooks.player(channel).ifPresent(player -> captureState.removeConnection(player.id())),
                     this::fail));
-            ServerboundTap.install(channel.pipeline(), new ServerboundTap(
-                    this::installed, hooks::serverboundIdentifier, hooks.serverboundDefinitions(),
-                    actorEffects, this::fail));
         } catch (Throwable failure) {
             fail(failure);
         }
@@ -408,7 +457,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
                         if (channel.pipeline().get(PipelineNames.CLIENTBOUND_TAP) != null) {
                             channel.pipeline().remove(PipelineNames.CLIENTBOUND_TAP);
                         }
-                        ServerboundTap.uninstall(channel.pipeline());
                     } catch (Throwable ignored) {
                         // Handlers left on closing connections pass every packet through.
                     }
@@ -417,11 +465,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
         } catch (Throwable ignored) {
             // Handlers left on closing connections pass every packet through.
         }
-    }
-
-    private boolean hasActiveRecording() {
-        CaptureBridge.PacketSink currentSink = sink;
-        return state.get() == State.INSTALLED && currentSink != null && currentSink.hasActiveSinks();
     }
 
     /** Seeds context for connections already online when capture is installed. */
@@ -454,6 +497,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
 
         uninstallChannelHandlers();
+        silenceServerSends();
         closeArgus();
         captureState.clear();
 
