@@ -107,6 +107,21 @@ A field like the input, whose list floats under it.
 
 `ui/select/` is the reference.
 
+## Dialog
+
+Three zones: a head, a body and a bar of actions.
+
+- A `--surface-raised` panel with a `--line-strong` outline, `--radius-panel`
+  and `--overlay-shadow`; the backdrop is `--surface-page` at 80%.
+- The head is 52px with the title in the display face, a cross at its end and a
+  rule below.
+- The body scrolls; head and actions stay.
+- The actions sit at the end of a `--surface-page` bar, the main one last.
+- Widths: 20rem, 28rem, 40rem or the viewport, never closer than 12px to it.
+- A dialog behind a nested one steps back to 96%.
+
+`ui/dialog/` is the reference.
+
 ## Quiet parts
 
 | Part | Look |

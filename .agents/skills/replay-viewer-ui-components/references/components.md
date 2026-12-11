@@ -240,11 +240,12 @@ selects; Escape closes and returns focus to the trigger; Tab closes. Content is
 | Part | Props |
 |---|---|
 | `DialogRoot` | `open` (bindable), `modal` (true), `onOpenChange(open, reason)`, `onOpenChangeComplete` |
-| `DialogTrigger` | `disabled` |
+| `DialogTrigger` | a `Button` and its props |
 | `DialogContent` | `size="small"\|"medium"\|"large"\|"viewport"`, `position="viewport"\|"trigger"` with `side`, `align`, `sideOffset`, `collisionPadding`; `closeOnEscape`, `closeOnOutsidePointer`, `onEscapeKeydown`, `escapeKeydownBehavior`, `onInteractOutside`, `onFocusOutside`, `interactOutsideBehavior`, `initialFocus`, `returnFocus`, `restoreFocus`, `onOpenAutoFocus`, `onCloseAutoFocus`, `preventScroll`, `restoreScrollDelay`, `preventOverflowTextSelection`, `forceMount` |
 | `DialogTitle` | `level` (2 to 6) |
 | `DialogDescription`, `DialogActions` | |
-| `DialogClose` | `disabled` |
+| `DialogBody` | the scrolling part between title and actions |
+| `DialogClose` | a `Button`; without content the cross in the corner |
 
 - The native `dialog`: modal uses `showModal()` (focus stays inside, the rest
   of the page is inert, `::backdrop` is the overlay), non-modal uses `show()`.
@@ -253,7 +254,15 @@ selects; Escape closes and returns focus to the trigger; Tab closes. Content is
   `--dialog-nested-count`. Escape closes the top one.
 - `data-state="open|closed"`, `data-modal`, `data-size`, `data-position`,
   `data-side`.
-- A title is required.
+- A title or an `aria-label` is required.
+- The content is rendered while the dialog is open, or always with
+  `forceMount`.
+- The first focused element is `initialFocus`, then `autofocus`, then the first
+  control that is not the cross.
+- A press on the backdrop closes a modal dialog; one that is not modal needs
+  `closeOnOutsidePointer`.
+- With `position="trigger"`, a dialog that fits on neither side of the trigger
+  goes below or above it.
 
 ## Toast
 
