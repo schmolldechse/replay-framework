@@ -50,13 +50,13 @@ tasks.processResources {
 }
 
 // Paper ships these libraries on the server class path, in the same version
-// or a newer one. Bundling a second copy only adds weight, and for Netty it
+// or a newer one. zstd-jni is not one of them: the server has it, but plugins
+// do not see it. Bundling a second copy only adds weight, and for Netty it
 // would put two major versions into one process.
 val providedByPaper = listOf(
     "io.netty",
     "com.google.guava",
     "com.google.code.gson",
-    "com.github.luben",
     "org.slf4j",
     "org.checkerframework",
 )
@@ -75,6 +75,7 @@ val pluginLibraries = listOf(
     libs.postgresql,
     libs.aws.s3,
     libs.sshj,
+    libs.zstd.jni,
 ).map { it.get() }
 
 val runtimeClasspath = configurations.runtimeClasspath
