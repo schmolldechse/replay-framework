@@ -23,8 +23,8 @@ schema.
 
 1. Build the runtime with `.\gradlew.bat :replay-runtime-paper:jar` or obtain
    its corresponding runtime JAR.
-2. Copy the bundled JAR from `replay-runtime-paper/build/libs/` into the
-   server's `plugins/` directory.
+2. Copy the JAR from `replay-runtime-paper/build/libs/` into the server's
+   `plugins/` directory.
 3. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
 4. Stop the server, configure PostgreSQL and the desired storage backend, then
@@ -38,6 +38,21 @@ On successful bootstrap, the runtime registers `ReplayFramework` with Paper's
 `ServicesManager` and installs `ReplayFrameworkProvider` as a convenience
 fallback. Bootstrap occurs asynchronously, so the service may not exist during
 the first instant of another plugin's `onEnable` method.
+
+### Libraries
+
+The plugin JAR is a few megabytes. Paper resolves the libraries it needs
+(Hibernate, Flyway, PostgreSQL, the connection pool, Guice, the S3 and SFTP
+clients and what they depend on) from Maven when the server starts, through
+the plugin's loader (`ReplayPluginLoader`). The first start therefore needs
+network access; Paper keeps the files in the server's `libraries/` folder
+afterwards. Paper downloads from its mirror of Maven Central. A server that
+should use another mirror sets `PAPER_DEFAULT_CENTRAL_REPOSITORY`.
+
+Libraries that Paper ships itself, in the same or a newer version (Netty,
+Guava, Gson, SLF4J and zstd-jni), are used from the server and not loaded a
+second time. The list of libraries and their versions is generated from the
+version catalog when the plugin is built (`replay-libraries.txt` in the JAR).
 
 ## Add the API to a plugin project
 

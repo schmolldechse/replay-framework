@@ -10,7 +10,7 @@ dependencies {
     implementation(libs.hibernate.core)
     implementation(libs.flyway.core)
     compileOnly(libs.paper.api)
-    runtimeOnly("org.flywaydb:flyway-database-postgresql:13.3.0")
+    runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql)
     testCompileOnly(libs.paper.api)
     testImplementation(libs.junit.jupiter)

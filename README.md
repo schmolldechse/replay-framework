@@ -132,8 +132,9 @@ runtime with:
 .\gradlew.bat :replay-runtime-paper:jar
 ```
 
-Use the bundled artifact from `replay-runtime-paper/build/libs/` as the
-server plugin. Build Replay Studio with:
+Use the artifact from `replay-runtime-paper/build/libs/` as the server
+plugin. It holds only the framework's own code; the libraries it uses are
+resolved by the server at startup ([libraries](docs/getting-started.md#libraries)). Build Replay Studio with:
 
 ```powershell
 .\gradlew.bat :replay-studio:jar
@@ -153,7 +154,7 @@ version with `-PminecraftVersion=<version>` (see the
 | --- | --- |
 | `replay-api` | stable public Java API for plugin integrations |
 | `replay-document` | document kit: JSON trees, codecs, schemas, migrations; exported by `replay-api`, used by the format ([documents](replay-document/README.md)) |
-| `replay-runtime-paper` | Paper plugin that composes and publishes the framework |
+| `replay-runtime-paper` | Paper plugin that composes and publishes the framework, and loads its libraries at startup |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |
 | `replay-adapter:server-hook` | a Java agent that hooks the two server methods which send sounds, level events and block-breaking progress; the plugin loads it ([server sends](docs/virtual-observer.md#server-sends)) |
