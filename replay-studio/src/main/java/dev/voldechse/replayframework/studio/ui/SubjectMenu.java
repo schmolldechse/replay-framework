@@ -239,7 +239,11 @@ public final class SubjectMenu implements AutoCloseable {
                 lore.add(line(viewer, "replay-studio.subject-menu.health.item",
                         Argument.string("value", String.valueOf(format(seen.health().getAsDouble()) + max))));
             }
-            for (PotionEffect effect : seen.effects()) {
+            // A player's own effects are recorded with its state; the scene has them only in checkpoints.
+            List<PotionEffect> effects = state.flatMap(known -> known.aspect(SubjectState.EFFECTS))
+                    .map(SubjectState.Effects::effects)
+                    .orElse(seen.effects());
+            for (PotionEffect effect : effects) {
                 lore.add(line(viewer, "replay-studio.subject-menu.effect.item",
                         Argument.component("effect", Component.translatable(effect.getType().translationKey())),
                         Argument.string("level", String.valueOf(effect.getAmplifier() + 1)),

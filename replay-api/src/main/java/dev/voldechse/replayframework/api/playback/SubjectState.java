@@ -11,6 +11,7 @@ import java.util.OptionalInt;
 import net.kyori.adventure.key.Key;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
 
 /**
  * The state of a subject at the playback position: what a client knows
@@ -37,6 +38,9 @@ public final class SubjectState {
     public static final Aspect<Vitals> VITALS = new Aspect<>(Key.key("minecraft:vitals"), Vitals.class);
     /** Experience. */
     public static final Aspect<Experience> EXPERIENCE = new Aspect<>(Key.key("minecraft:experience"), Experience.class);
+
+    /** The status effects, as they were last sent to the subject. */
+    public static final Aspect<Effects> EFFECTS = new Aspect<>(Key.key("minecraft:effects"), Effects.class);
 
     private final Map<Key, Object> aspects;
 
@@ -138,6 +142,17 @@ public final class SubjectState {
      * @param saturation saturation level
      */
     public record Vitals(double health, int food, float saturation) {
+    }
+
+    /**
+     * Status effects.
+     *
+     * @param effects the active effects; each holds the time it had left when it was last sent
+     */
+    public record Effects(List<PotionEffect> effects) {
+        public Effects {
+            effects = List.copyOf(Objects.requireNonNull(effects, "effects"));
+        }
     }
 
     /**

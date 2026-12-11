@@ -312,6 +312,7 @@ recorded for it:
 | `SubjectState.CONTAINER` | `Section` | villagers, piglins, allays, minecarts, chest boats, chested animals | the items the subject carries |
 | `SubjectState.VITALS` | `Vitals` | players | health, food and saturation |
 | `SubjectState.EXPERIENCE` | `Experience` | players | level, progress and total |
+| `SubjectState.EFFECTS` | `Effects` | players | active status effects; the server tells only the player about them, so they are sampled every tick |
 
 `sections()` lists the item sections the subject has, in order. The result
 is empty when the subject is not part of the recording at the current

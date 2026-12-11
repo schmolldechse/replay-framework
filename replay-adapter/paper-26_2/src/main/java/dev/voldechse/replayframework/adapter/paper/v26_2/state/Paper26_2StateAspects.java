@@ -12,6 +12,7 @@ public final class Paper26_2StateAspects {
             new Paper26_2InventoryAspect(),
             new Paper26_2VitalsAspect(),
             new Paper26_2ExperienceAspect(),
+            new Paper26_2EffectsAspect(),
             new Paper26_2ContainerAspect()));
 
     private Paper26_2StateAspects() {
