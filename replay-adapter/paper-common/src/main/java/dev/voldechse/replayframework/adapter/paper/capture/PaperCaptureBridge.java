@@ -21,6 +21,8 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientC
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import io.netty.channel.Channel;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -81,6 +83,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
     };
 
     private volatile BukkitTask argusTask;
+    /** Absent when the server could not be hooked; actor effects are derived then. */
+    private volatile ServerSends serverSends;
     /** Installs the handlers on connections that opened before Paper's connection hook was watched. */
     private final Listener joinListener = new Listener() {
     };
@@ -155,6 +159,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         try {
             seedOnlineConnections();
             installChannelHandlers();
+            listenToServerSends();
             argusTask = Bukkit.getScheduler().runTaskTimer(owner, argus::tick, 1L, 1L);
         } catch (Throwable failure) {
             fail(failure);
@@ -173,6 +178,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
         // UNINSTALLED is an expected lifecycle end, not an integrity failure.
         uninstallChannelHandlers();
+        silenceServerSends();
         closeArgus();
         captureState.clear();
     }
@@ -311,8 +317,93 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
     }
 
+    private void listenToServerSends() {
+        try {
+            ServerSends sends = ServerSends.open();
+            sends.listen(this::publishBroadcast, this::publishDestruction);
+            serverSends = sends;
+            owner.getLogger().info("Recording sounds and effects where the server sends them");
+        } catch (IOException | RuntimeException failure) {
+            owner.getLogger().warning("The server could not be hooked, so sounds and effects are only recorded"
+                    + " when a player receives them: " + failure.getMessage());
+        }
+    }
+
+    private void silenceServerSends() {
+        ServerSends sends = serverSends;
+        serverSends = null;
+        if (sends != null) {
+            sends.silence();
+        }
+    }
+
+    private void publishBroadcast(Object dimension, Object packet) {
+        if (recordingNow()) {
+            try {
+                publishSent(hooks.dimensionKey(dimension), packet);
+            } catch (Throwable failure) {
+                fail(failure);
+            }
+        }
+    }
+
+    private void publishDestruction(Object level, Object[] progress) {
+        if (recordingNow()) {
+            try {
+                publishSent(hooks.levelKey(level),
+                        hooks.blockDestruction((int) progress[0], progress[1], (int) progress[2]));
+            } catch (Throwable failure) {
+                fail(failure);
+            }
+        }
+    }
+
+    private boolean recordingNow() {
+        CaptureBridge.PacketSink currentSink = sink;
+        return state.get() == State.INSTALLED && currentSink != null && currentSink.hasActiveSinks();
+    }
+
+    /**
+     * Records one packet the server sends around a position. The server is one
+     * more recipient that gets every such packet once, so the copies players
+     * receive are merged with it like copies of several players.
+     */
+    private void publishSent(String world, Object packet) {
+        PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
+        PacketDescriptor descriptor = descriptor(encoded.packetId());
+        if (!registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
+            return;
+        }
+        ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
+        if (definition.distribution().observable()
+                || !definition.recordedFromPlayers()
+                || definition.recipientCopies().fromSceneOnly()) {
+            return;
+        }
+        UUID server = UUID.nameUUIDFromBytes(("replay:server-sends:" + world).getBytes(StandardCharsets.UTF_8));
+        captureState.world(server, world);
+        CaptureBridge.PacketSink currentSink = sink;
+        captureOrder.publish(point -> {
+            CaptureContext context = definition.captureContext(
+                    packet, descriptor, server, captureState, point.serverTick());
+            if (definition.worldWide()) {
+                context = context.asWorldWide();
+            }
+            Optional<Object> identity = definition.recipientCopies().identity(packet, encoded.payload());
+            if (identity.isPresent()) {
+                context = context.asRecipientCopy(new RecipientCopy(server, identity.get()));
+            }
+            currentSink.accept(new CaptureBridge.CapturePacket(
+                    point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                    PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context));
+        });
+    }
+
     /** Publishes an effect the server sent everyone except its actor, rebuilt for the recording. */
     private void publishActorEffect(Object packet, UUID actorConnectionId) {
+        if (serverSends != null) {
+            return;
+        }
         CaptureBridge.PacketSink currentSink = sink;
         if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
             return;
@@ -454,6 +545,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
 
         uninstallChannelHandlers();
+        silenceServerSends();
         closeArgus();
         captureState.clear();
 

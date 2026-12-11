@@ -121,6 +121,22 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     }
 
     @Override
+    public String dimensionKey(Object dimension) {
+        return ((net.minecraft.resources.ResourceKey<?>) dimension).identifier().toString();
+    }
+
+    @Override
+    public String levelKey(Object level) {
+        return ((net.minecraft.server.level.ServerLevel) level).dimension().identifier().toString();
+    }
+
+    @Override
+    public Object blockDestruction(int breakerId, Object position, int progress) {
+        return new net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket(
+                breakerId, (net.minecraft.core.BlockPos) position, progress);
+    }
+
+    @Override
     public void watchConnections(Consumer<Channel> action) {
         Objects.requireNonNull(action, "action");
         io.papermc.paper.network.ChannelInitializeListenerHolder.addListener(CONNECTION_LISTENER_KEY, action::accept);

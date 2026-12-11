@@ -75,6 +75,15 @@ public interface CaptureHooks {
     /** Builds the effects of block actions; capture calls it once. */
     ActorEffects actorEffects(CaptureCallbacks callbacks);
 
+    /** The key of a native dimension, such as {@code minecraft:overworld}. */
+    String dimensionKey(Object dimension);
+
+    /** The dimension key of a native level. */
+    String levelKey(Object level);
+
+    /** The native packet of a block-breaking progress. */
+    Object blockDestruction(int breakerId, Object position, int progress);
+
     /**
      * The player of a connection.
      *

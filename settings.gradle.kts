@@ -27,6 +27,7 @@ include(
     "replay-format",
     "replay-analysis",
     "replay-adapter:api",
+    "replay-adapter:server-hook",
     "replay-adapter:paper-common",
     "replay-adapter:paper-26_2",
     "replay-adapter:paper-26_3",
