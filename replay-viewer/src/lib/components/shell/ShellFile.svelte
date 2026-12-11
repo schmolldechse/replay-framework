@@ -13,7 +13,6 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const answers = { idle: "", copied: "Copied", failed: "Copying failed" };
-	const Mark = $derived({ idle: Copy, copied: Check, failed: CircleAlert }[copy]);
 
 	async function press() {
 		try {
@@ -31,7 +30,12 @@
 	<TooltipTrigger data-shell-file data-copy={copy} aria-label={`Copy ${kind ? `${kind} ` : ""}${value}`} onclick={press}>
 		{#if kind}<span data-shell-file-kind>{kind}</span>{/if}
 		<span data-shell-file-value>{short ?? value}</span>
-		<span data-shell-file-mark><Mark size={14} aria-hidden="true" /></span>
+		<!-- All three lie on one another, so that one can fade into the next. -->
+		<span data-shell-file-mark aria-hidden="true">
+			<Copy size={14} data-mark-of="idle" />
+			<Check size={14} data-mark-of="copied" />
+			<CircleAlert size={14} data-mark-of="failed" />
+		</span>
 	</TooltipTrigger>
 	<TooltipContent side="bottom">
 		<span data-shell-file-full>{value}</span>
@@ -70,8 +74,33 @@
 	}
 
 	[data-shell-file-mark] {
-		display: inline-flex;
+		display: inline-grid;
 		flex: none;
+	}
+
+	[data-shell-file-mark] > :global(svg) {
+		grid-area: 1 / 1;
+		opacity: 0;
+		scale: 0.4;
+		rotate: -45deg;
+		transition:
+			opacity 160ms ease,
+			scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+			rotate 240ms ease;
+	}
+
+	:global([data-shell-file][data-copy="idle"] [data-mark-of="idle"]),
+	:global([data-shell-file][data-copy="copied"] [data-mark-of="copied"]),
+	:global([data-shell-file][data-copy="failed"] [data-mark-of="failed"]) {
+		opacity: 1;
+		scale: 1;
+		rotate: 0deg;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		[data-shell-file-mark] > :global(svg) {
+			transition: none;
+		}
 	}
 
 	:global([data-shell-file][data-copy="copied"]) [data-shell-file-mark] {

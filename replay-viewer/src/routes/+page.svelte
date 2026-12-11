@@ -8,7 +8,9 @@
 	import Mark from "#lib/components/brand/Mark.svelte";
 	import KeyForm from "#lib/components/start/KeyForm.svelte";
 	import Button from "#lib/components/ui/Button.svelte";
-	import { workspace } from "#lib/workspace.svelte.ts";
+	import { getWorkspace } from "#lib/workspace.svelte.ts";
+
+	const workspace = getWorkspace();
 
 	let dragging = $state(false);
 	let input: HTMLInputElement;

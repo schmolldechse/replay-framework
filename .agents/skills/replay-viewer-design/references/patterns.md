@@ -233,6 +233,17 @@ Every page stands in `AppShell` (`src/lib/components/shell/`):
 - View order: title and source line, finding, detail, raw data.
 - Breakpoints: 640px (one column below), 1024px (side panels beside content).
 
+## Report views
+
+Each view is its own `+page.svelte` under `src/routes/r/[id=report]/`; the
+layout there provides `ReportFrame` and the report through context. The opened
+files use the same pages at `/files` (`reroute` in `src/hooks.ts`).
+
+The overview answers in this order: one sentence on whether the replay is in
+order (start rule and icon in the state's color), the findings, a ruled row of
+figures (no cards), the tracks, then compatibility, origin and limits as
+description lists.
+
 ## Start page
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two
@@ -265,7 +276,10 @@ with.
 - Rows: 1px `--line`, no zebra stripes, hover `--surface-hover`.
 - Text left, numbers right; the head aligns like its column.
 - Missing value: `-` in `--ink-muted`, never `0` or an empty cell.
-- Sortable heads are buttons with an arrow icon; `aria-sort` on the `th`.
+- Sortable heads are buttons with an arrow icon; `aria-sort` on the `th`. The
+  icon is 12px and raised by 1px, so that it sits on the capitals.
+- A data table with one page shows no track and no page buttons, only the number
+  of rows.
 - Long lists show a first part and a button that names the total; a data table
   pages instead.
 - A table scrolls sideways in a focusable, named region; the page does not.

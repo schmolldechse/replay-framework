@@ -2,9 +2,11 @@
 	import { page } from "$app/state";
 	import KeyPrompt from "#lib/legacy/components/KeyPrompt.svelte";
 	import Logo from "#lib/legacy/components/Logo.svelte";
-	import { workspace } from "#lib/workspace.svelte.ts";
+	import { getWorkspace } from "#lib/workspace.svelte.ts";
 
 	let { children } = $props();
+
+	const workspace = getWorkspace();
 
 	// Live sessions take no files.
 	const takesFiles = $derived(!/^\/[ie]\//.test(page.url.pathname));

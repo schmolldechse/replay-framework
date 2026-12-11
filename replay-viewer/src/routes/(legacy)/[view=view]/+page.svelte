@@ -3,7 +3,9 @@
 	import { page } from "$app/state";
 	import Workbench from "#lib/legacy/components/Workbench.svelte";
 	import type { ViewId } from "#lib/views/navigation.ts";
-	import { workspace } from "#lib/workspace.svelte.ts";
+	import { getWorkspace } from "#lib/workspace.svelte.ts";
+
+	const workspace = getWorkspace();
 
 	// Nothing is open after a reload: back to the start.
 	$effect(() => {

@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The views of a report and a session dump, with their navigation. A view
 	// that fails on a document leaves the rest of the page usable.
-	import Overview from "../views/Overview.svelte";
 	import Packets from "../views/Packets.svelte";
 	import Segments from "../views/Segments.svelte";
 	import Session from "../views/Session.svelte";
@@ -33,7 +32,12 @@
 <div class="bar">
 	<nav aria-label="Views">
 		{#each views as entry (entry.id)}
-			<a href={`${base}/${entry.id}${suffix}`} aria-current={current === entry.id ? "page" : undefined}>{entry.label}</a>
+			<a
+				href={entry.id === "overview" ? `${base || "/files"}${suffix}` : `${base}/${entry.id}${suffix}`}
+				aria-current={current === entry.id ? "page" : undefined}
+			>
+				{entry.label}
+			</a>
 		{/each}
 	</nav>
 	<div class="files">
@@ -54,9 +58,7 @@
 
 {#key `${current} ${report?.name} ${session?.name}`}
 	<svelte:boundary>
-		{#if current === "overview" && report}
-			<Overview report={report.report} />
-		{:else if current === "timeline" && report}
+		{#if current === "timeline" && report}
 			<Timeline report={report.report} />
 		{:else if current === "segments" && report}
 			<Segments report={report.report} />

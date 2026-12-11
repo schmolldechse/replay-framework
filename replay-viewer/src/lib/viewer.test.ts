@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import report from "./fixtures/report.json";
 import session from "./fixtures/session.json";
-import { bursts, kindTotals, packets, segmentRows, timeline, totals } from "./analysis";
+import { bursts, kindTotals, packets, segmentRows, timeline, totals, verdictOf } from "./analysis";
 import { bytes, clock, duration } from "./format";
 import { LoadError, parse } from "./load";
 import type { ReplayReport } from "./model";
@@ -105,5 +105,24 @@ describe("format", () => {
 		expect(clock(206_045_620_100)).toBe("3:26");
 		expect(bytes(90_658_013)).toBe("86.5 MiB");
 		expect(bytes(512)).toBe("512 B");
+	});
+});
+
+describe("the verdict of a report", () => {
+	const found = (severity: "ERROR" | "WARNING") => ({ severity, path: "tracks/1", message: "found" });
+	const withFindings = (...severities: ("ERROR" | "WARNING")[]) => ({
+		...fixture,
+		verification: { ...fixture.verification, findings: severities.map(found) }
+	});
+
+	test("follows the worst finding", () => {
+		expect(verdictOf(fixture)).toEqual({ state: "intact", errors: 0, warnings: 0 });
+		expect(verdictOf(withFindings("WARNING")).state).toBe("warnings");
+		expect(verdictOf(withFindings("WARNING", "ERROR"))).toEqual({ state: "damaged", errors: 1, warnings: 1 });
+	});
+
+	test("cannot be played with an unknown required feature", () => {
+		const requirements = { ...fixture.requirements, unknownRequiredFeatures: ["later"] };
+		expect(verdictOf({ ...fixture, requirements }).state).toBe("unplayable");
 	});
 });

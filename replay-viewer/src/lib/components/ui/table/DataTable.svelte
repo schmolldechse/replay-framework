@@ -322,12 +322,16 @@
 		count={model.total}
 		perPage={tableState.pageSize}
 		alwaysShow
+		data-data-table-pages
 		disabled={inactive}
 		label="{label} pages"
 		bind:page={() => model.state.page, (page) => commit({ page }, "page")}
 	>
 		{#snippet children({ pages, pageCount })}
-			<PaginationTrack variant="edge" {playhead} />
+			<!-- One page has nothing to turn: no track and no page buttons. -->
+			{#if pageCount > 1}
+				<PaginationTrack variant="edge" {playhead} />
+			{/if}
 			<div data-data-table-footer>
 				<span data-data-table-range role="status">
 					{#if status === "loading"}
@@ -336,12 +340,15 @@
 						Data unavailable
 					{:else if model.total === 0}
 						0 rows
-					{:else}
+					{:else if pageCount > 1}
 						{model.start}–{model.end} of {model.total}
+					{:else}
+						{model.total} {model.total === 1 ? "row" : "rows"}
 					{/if}
 				</span>
 
-				{#if pageSizeOptions.length}
+				<!-- A page size matters once there are more rows than the smallest one. -->
+				{#if pageSizeOptions.length && model.total > Math.min(...pageSizeOptions)}
 					{@const sizes = pageSizes(pageSizeOptions, tableState.pageSize).map((size) => ({
 						value: String(size),
 						label: String(size)
@@ -368,7 +375,7 @@
 					</div>
 				{/if}
 
-				{#if pageCount > 0}
+				{#if pageCount > 1}
 					<PaginationList>
 						<PaginationPrevious />
 						{#each pages as item (item.key)}
@@ -494,10 +501,13 @@
 		cursor: not-allowed;
 	}
 
+	/* As high as the capitals and raised onto their middle: a box centered on the
+	   line would hang below the words. */
 	[data-data-table-sort] :global(svg) {
-		width: 14px;
-		height: 14px;
+		width: 12px;
+		height: 12px;
 		flex: none;
+		translate: 0 -1px;
 		opacity: 0.5;
 	}
 
@@ -562,6 +572,11 @@
 		flex: none;
 	}
 
+	/* The footer spans the table, with the track above it or without. */
+	:global([data-component="pagination"][data-data-table-pages]) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	[data-data-table-footer] {
 		container-type: inline-size;
 		display: flex;
@@ -572,6 +587,13 @@
 		justify-content: space-between;
 		gap: 8px 16px;
 		padding: 0 12px 8px;
+	}
+
+	/* Without the track the footer draws the line itself. */
+	[data-data-table-footer]:first-child {
+		min-height: 36px;
+		border-top: 1px solid var(--line-strong);
+		padding-block: 6px;
 	}
 
 	[data-data-table-range] {

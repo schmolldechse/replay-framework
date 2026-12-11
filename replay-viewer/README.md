@@ -24,13 +24,14 @@ page closes them.
 
 ## Addresses
 
-| Address                                                        | Shows                                              |
-| -------------------------------------------------------------- | -------------------------------------------------- |
-| `/`                                                            | the start page: drop files here                    |
-| `/overview`, `/timeline`, `/segments`, `/packets`, `/playback` | the views of the files opened in this browser      |
-| `/r/<id>/<view>#k=<key>`                                       | the views of a stored report; `<view>` is optional |
-| `/i/<session>#k=<key>`, `/e/<session>#k=<key>`                 | a live session                                     |
-| `/healthz`                                                     | `ok`, for health checks                            |
+| Address                                                     | Shows                                         |
+| ----------------------------------------------------------- | --------------------------------------------- |
+| `/`                                                         | the start page: drop files here               |
+| `/files`, `/timeline`, `/segments`, `/packets`, `/playback` | the views of the files opened in this browser |
+| `/r/<id>#k=<key>`                                           | the overview of a stored report               |
+| `/r/<id>/<view>#k=<key>`                                    | its other views                               |
+| `/i/<session>#k=<key>`, `/e/<session>#k=<key>`              | a live session                                |
+| `/healthz`                                                  | `ok`, for health checks                       |
 
 The key is in the fragment, which a browser never sends to a server, so it
 reaches neither the viewer nor the store. An address whose id has the wrong
@@ -137,6 +138,7 @@ so a compromised release has time to be noticed and pulled.
 | `src/lib/session/`                         | the browser's side of a session over the relay: link, encryption and client, whatever its protocol                                                 |
 | `src/lib/inspect/`, `src/lib/edit/`        | the protocols of the inspector and the editor, and the logic of their views                                                                        |
 | `src/lib/components/brand/`                | the logo and the identity: logo, wordmark and area                                                                                                 |
+| `src/lib/components/report/`               | the frame of the views of a report                                                                                                                 |
 | `src/lib/components/shell/`                | the frame of the pages: header, views, content and errors                                                                                          |
 | `src/lib/components/start/`                | the parts of the start page: the key of an encrypted report                                                                                        |
 | `src/lib/components/ui/`                   | the reusable components, each with its stories in `src/stories/`                                                                                   |

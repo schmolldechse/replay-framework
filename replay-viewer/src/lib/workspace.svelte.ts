@@ -2,6 +2,7 @@
 // dump. They stay here; nothing is uploaded. Linked reports and live sessions
 // do not pass through it.
 import { goto } from "$app/navigation";
+import { createContext } from "svelte";
 import type { OpenFailure } from "./components/start/types.ts";
 import { EnvelopeError, openEnvelope } from "./envelope";
 import { LoadError, parse, readFile, type Loaded } from "./load";
@@ -10,7 +11,7 @@ import type { Documents } from "./views/navigation";
 export const reason = (failure: unknown) =>
 	failure instanceof LoadError || failure instanceof EnvelopeError ? failure.message : "The file could not be read.";
 
-class Workspace {
+export class Workspace {
 	documents = $state.raw<Documents>({});
 	/** The last file that could not be opened. */
 	failure = $state.raw<OpenFailure>();
@@ -72,8 +73,12 @@ class Workspace {
 
 	private show() {
 		const { report, session } = this.documents;
-		return report || session ? goto(report ? "/overview" : "/playback") : Promise.resolve();
+		return report || session ? goto(report ? "/files" : "/playback") : Promise.resolve();
 	}
 }
 
-export const workspace = new Workspace();
+/**
+ * One workspace per application, handed down by the root layout: state in a
+ * module would be shared by every request the server renders.
+ */
+export const [getWorkspace, setWorkspace] = createContext<Workspace>();
