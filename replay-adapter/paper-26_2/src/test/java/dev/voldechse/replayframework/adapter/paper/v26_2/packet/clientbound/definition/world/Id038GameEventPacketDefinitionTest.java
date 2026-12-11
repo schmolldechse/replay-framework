@@ -72,17 +72,20 @@ final class Id038GameEventPacketDefinitionTest {
     }
 
     @Test
-    void classifiesGameEventsAsReplayableEphemeralSafeData() {
+    void classifiesGameEventsAsCheckpointedSafeState() {
         var definition = new Id038GameEventPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
         assertEquals(0x26, Id038GameEventPacketDefinition.PACKET_ID);
         assertEquals("minecraft:game_event", Id038GameEventPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
+        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
         assertTrue(definition.classification().captureByDefault());
         assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
+        assertTrue(definition.classification().checkpointRelevant());
+        assertEquals(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE,
+                definition.checkpointFamily().orElseThrow());
         assertEquals(
                 PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
@@ -106,10 +109,10 @@ final class Id038GameEventPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
+        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
         assertTrue(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
+        assertTrue(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
     }
 

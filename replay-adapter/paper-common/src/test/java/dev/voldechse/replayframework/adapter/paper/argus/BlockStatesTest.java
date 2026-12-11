@@ -139,8 +139,8 @@ class BlockStatesTest {
             }
 
             @Override
-            public AmbientSource ambient(String world) {
-                return List::of;
+            public List<AmbientValue<?>> ambient(String world) {
+                return List.of();
             }
 
             @Override

@@ -44,12 +44,12 @@ torn down, and it exists whether anyone is online or not.
 flowchart LR
     subgraph server["Paper server thread"]
         eyes["Eyes of the watch<br/>chunks, blocks, entities"]
-        sampled["Sampled world state<br/>time, weather"]
+        sampled["Sampled world state<br/>time, weather, border, spawn"]
         subjects["Sampled subject state<br/>entity inventories"]
         actor["Actor effects<br/>derived from serverbound packets"]
     end
     subgraph netty["Player connections"]
-        ears["Ears<br/>sounds, particles, chat, tab list, border"]
+        ears["Ears<br/>sounds, particles, chat, tab list"]
         own["Own state<br/>inventory, health, experience"]
     end
 
@@ -71,9 +71,9 @@ one source, so no scene change is recorded twice.
 | Source | Origin | Delivers |
 |---|---|---|
 | eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
-| sampled world state | `OBSERVER` | time and weather |
+| sampled world state | `OBSERVER` | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
 | sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, world border, chat, player profiles, the tab list |
+| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, chat, player profiles, the tab list |
 | own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
 | actor effects | `PLAYER_ONLY` | effects the server sends to everyone except the acting player, derived where no other player received them |
 
@@ -295,15 +295,24 @@ for particles, 64 for level events and explosions).
 
 Eyes therefore stay unlisted, and ambient packets come from two sources.
 
-**Sampled state.** Time and weather are read from the level on the server
-thread and emitted as native packets: the time once per second like the
-server does, rain and thunder level and weather start and stop when they
-change. This works with no player online. Copies of these packets that
-players receive are dropped (`RecipientCopies.deliveredByScene`).
+**Ambient values.** State of a world that the server only sends to listed
+players is read on the server thread and emitted as native packets. This
+works with no player online. Each value, such as the weather, is described
+once (`AmbientValue`; today the world spawn, the world border, the world
+clocks and the weather): how it is read, and which packets give a client that
+value. When a world joins a recording every value is written completely;
+afterwards a value is written when it changes. The world clocks are written
+once per second like the server does, and at once when a command sets one or
+its rate changes. Checkpoints store the same packets, so a seek also
+restores the weather. In playback the
+viewer's clocks stand and the recording sets them, so the time of day follows
+a pause and the playback speed. Copies of these packets that players receive are
+dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
+border by itself, also while a replay is paused.
 
 **Ears.** Everything else is captured from the connections of real players:
 sounds, entity sounds, particles, level events, block events, block-break
-progress, explosions, boss bars, the world border, chat, player profiles
+progress, explosions, boss bars, chat, player profiles
 and the tab list. The server builds most of them
 once and sends the same packet to every recipient in range; others it
 builds per recipient. How each packet's copies are merged is declared by its
@@ -405,12 +414,13 @@ Everything except the eye itself is shared by all adapters.
 | `SceneObservation`, `CaptureOrigin` | `replay-adapter:api` | core boundary: open and close a watch per recording; tag where a packet was observed |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
 | `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `AmbientSource` | `paper-common` | writes the ambient values of a world when they change |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
 | `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
-| `ArgusPlatform`, `ArgusEye`, `AmbientSource` | `paper-common` | the interfaces one Minecraft version implements |
+| `ArgusPlatform`, `ArgusEye`, `AmbientValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
-| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientSource`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
+| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
 the recording leaves the capture route. Eyes open on the next server tick.

@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.core.Holder;
@@ -52,7 +53,12 @@ final class Id115SetTimePacketDefinition extends RebuildingPacketDefinition<
     protected ValueRewriteResult<Value> rewrite(
             Value value,
             Paper26_3ReplayPacketRewriter context) {
-        return ValueRewriteResult.send(value);
+        // A client counts a clock on by itself, through a pause and at its own
+        // speed. In a replay the clocks stand and the recording sets them.
+        Map<Holder<WorldClock>, ClockNetworkState> standing = new HashMap<>();
+        value.clockUpdates().forEach((clock, state) -> standing.put(
+                clock, new ClockNetworkState(state.totalTicks(), state.partialTick(), 0.0F)));
+        return ValueRewriteResult.send(new Value(value.gameTime(), standing));
     }
 
     @Override

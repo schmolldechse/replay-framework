@@ -57,7 +57,7 @@ class PacketCoverageTest {
             ephemeral(0x24, "explode", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             ephemeral(0x25, "add_transient_block", PacketDescriptor.PlaybackScope.SAFE),
             stateful(0x26, "forget_level_chunk", PacketDescriptor.PlaybackScope.SAFE),
-            ephemeral(0x27, "game_event", PacketDescriptor.PlaybackScope.SAFE),
+            stateful(0x27, "game_event", PacketDescriptor.PlaybackScope.SAFE),
             stateful(0x28, "game_rule_values", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             control(0x29, "game_test_highlight_pos"),
             stateful(0x2A, "mount_screen_open", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),

@@ -119,9 +119,9 @@ final class Id043InitializeBorderPacketDefinition extends RebuildingPacketDefini
         }
     }
 
-    /** Built per recipient with equal content. */
+    /** The border is sampled by the scene. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

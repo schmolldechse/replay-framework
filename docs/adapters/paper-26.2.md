@@ -37,7 +37,7 @@ exposes it to adapter discovery.
 | Package | Owns |
 |---|---|
 | `packet` | protocol discovery (`Paper26_2ProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `Paper26_2PacketRegistry` validates it with the shared `PaperPacketRegistry` against the 26.2 catalog), the native codec and every packet definition, split into `packet.clientbound` and `packet.serverbound` |
-| `argus` | the eye (`Paper26_2ArgusEye`), sampled time and weather (`Paper26_2AmbientSource`), sampled entity state (`Paper26_2SubjectStates`) and the platform queries Argus needs |
+| `argus` | the eye (`Paper26_2ArgusEye`), sampled ambient values such as time and weather (`Paper26_2AmbientValues`), sampled entity state (`Paper26_2SubjectStates`) and the platform queries Argus needs |
 | `actor` | effects the server sends to everyone except the acting player, derived from serverbound packets |
 | `capture` | `Paper26_2CaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook, the serverbound identifier and the actor effects |
 | `checkpoint` | `Paper26_2SnapshotProvider` and `Paper26_2NativePacketCodec`, the version half of the shared `CheckpointAssembler`: snapshots of a coverage, the capture barrier that separates them from later frames, and their encoding |
@@ -52,7 +52,7 @@ Definition naming and placement follow
 flowchart LR
     subgraph serverthread["Server thread"]
         eye["Paper26_2ArgusEye<br/>Connection.send"]
-        amb["Paper26_2AmbientSource"]
+        amb["Paper26_2AmbientValues"]
         subj["Paper26_2SubjectStates"]
         actor["Actor effects<br/>before and after reads"]
     end
@@ -260,12 +260,12 @@ generated from the definitions' declarations.
 | 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
 | 37 | `minecraft:forget_level_chunk` | world | stateful | replayed | yes | eye, membership |  |
-| 38 | `minecraft:game_event` | world | ephemeral | replayed | no | ears, from Argus, copies dropped | weather and other game events; weather is sampled by Argus |
+| 38 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 39 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
 | 40 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 41 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |
 | 42 | `minecraft:hurt_animation` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, identical copies |  |
+| 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 44 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 45 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
 | 46 | `minecraft:level_event` | world | ephemeral | replayed | no | ears, keyed copies |  |
@@ -310,16 +310,16 @@ generated from the definitions' declarations.
 | 85 | `minecraft:select_advancements_tab` | ui | ephemeral | viewer-local | no | - |  |
 | 86 | `minecraft:server_data` | ui | stateful | viewer-local | no | - |  |
 | 87 | `minecraft:set_action_bar_text` | ui | ephemeral | viewer-local | no | - |  |
-| 88 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, identical copies |  |
-| 89 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 90 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 91 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, identical copies |  |
-| 92 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, identical copies |  |
+| 88 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 89 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 90 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 91 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 92 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 93 | `minecraft:set_camera` | player | stateful | viewer-local | no | - |  |
 | 94 | `minecraft:set_chunk_cache_center` | world | stateful | viewer-local | no | view-local |  |
 | 95 | `minecraft:set_chunk_cache_radius` | world | stateful | viewer-local | no | view-local |  |
 | 96 | `minecraft:set_cursor_item` | ui | stateful | viewer-local | no | - |  |
-| 97 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, identical copies |  |
+| 97 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 98 | `minecraft:set_display_objective` | scoreboard | stateful | viewer-local | no | - |  |
 | 99 | `minecraft:set_entity_data` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 100 | `minecraft:set_entity_link` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |

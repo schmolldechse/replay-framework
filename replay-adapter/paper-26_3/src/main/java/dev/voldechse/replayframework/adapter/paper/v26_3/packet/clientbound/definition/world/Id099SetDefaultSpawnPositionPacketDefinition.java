@@ -64,9 +64,9 @@ final class Id099SetDefaultSpawnPositionPacketDefinition extends RebuildingPacke
         }
     }
 
-    /** One packet object for every player. */
+    /** The spawn is sampled by the scene. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }
