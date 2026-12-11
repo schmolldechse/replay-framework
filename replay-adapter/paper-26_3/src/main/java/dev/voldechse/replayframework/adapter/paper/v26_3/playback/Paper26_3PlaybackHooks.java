@@ -22,9 +22,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
 /**
@@ -89,7 +90,10 @@ public final class Paper26_3PlaybackHooks implements PlaybackHooks {
                 codec,
                 new Paper26_3ViewerScene(registry, codec),
                 new Paper26_3ViewResetter(registry, callbacks::write, callbacks::fail,
-                        () -> List.of(MinecraftServer.getServer().clockManager().createFullSyncPacket())));
+                        () -> {
+                            ServerPlayer player = ((CraftPlayer) viewer).getHandle();
+                            return List.of(player.level().clockManager().createFullSyncPacket(player));
+                        }));
     }
 
     /** The descriptor of a live clientbound packet object, by its type; no encoding needed. */

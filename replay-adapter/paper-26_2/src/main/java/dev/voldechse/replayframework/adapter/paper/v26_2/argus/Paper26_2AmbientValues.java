@@ -87,7 +87,9 @@ public final class Paper26_2AmbientValues {
 
         @Override
         public Reading<Holder<WorldClock>> read() {
-            ClientboundSetTimePacket full = level.getServer().clockManager().createFullSyncPacket();
+            // Paper keeps the clocks per world unless time.affects-all-worlds is
+            // set; the level knows which clock manager is its own.
+            ClientboundSetTimePacket full = level.clockManager().createFullSyncPacket();
             Map<Holder<WorldClock>, Clock> clocks = new HashMap<>();
             full.clockUpdates().forEach((clock, state) -> clocks.put(
                     clock, new Clock(state.totalTicks(), state.partialTick(), state.rate())));
