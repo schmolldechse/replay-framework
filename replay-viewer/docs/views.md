@@ -12,7 +12,7 @@ described in [diagnostics](../../docs/diagnostics.md#report-content).
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Overview | environment, limits, compatibility, tracks                                                                                          |
 | Timeline | frames or bytes over recording time by track kind and the tick time on the same axis; bursts are marked and zoomed to               |
-| Segments | sortable table with frames, sizes, peak frames per tick and decode time; outliers are highlighted                                   |
+| Segments | slow and dense segments on a lane per track over recording time, and every segment in a sortable table                              |
 | Packets  | histogram per track and per segment                                                                                                 |
 | Playback | for a session report: buffering episodes on the timeline, segment residency over time (loads, evictions, reloads), windowed metrics |
 

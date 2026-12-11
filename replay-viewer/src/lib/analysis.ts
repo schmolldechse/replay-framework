@@ -167,6 +167,42 @@ export function segmentRows(report: ReplayReport): SegmentRow[] {
 	);
 }
 
+/** A row of segments on the time axis: one track, or all subjects' state together. */
+export interface SegmentLane {
+	key: string;
+	name: string;
+	kind: TrackKind;
+	tracks: number;
+	segments: SegmentRow[];
+}
+
+const LANE_ORDER: readonly TrackKind[] = ["WORLD", "BLOCK_STATE", "STATE", "GLOBAL"];
+
+/**
+ * The lanes of the segments, worlds first. A recording has a state track per
+ * subject, so those share one lane. Segments that are slow or dense come last
+ * in a lane, so that they are drawn on top.
+ */
+export function segmentLanes(rows: SegmentRow[]): SegmentLane[] {
+	const lanes = new Map<string, SegmentLane & { ids: Set<string> }>();
+	for (const row of rows) {
+		const id = row.key.slice(0, row.key.indexOf(":"));
+		const key = row.kind === "STATE" ? "STATE" : id;
+		const lane = lanes.get(key) ?? { key, name: row.track, kind: row.kind, tracks: 0, segments: [], ids: new Set<string>() };
+		lane.ids.add(id);
+		lane.segments.push(row);
+		lanes.set(key, lane);
+	}
+	return [...lanes.values()]
+		.map(({ ids, segments, ...lane }) => ({
+			...lane,
+			name: ids.size > 1 ? "State tracks" : lane.name,
+			tracks: ids.size,
+			segments: segments.toSorted((a, b) => Number(a.slow || a.dense) - Number(b.slow || b.dense))
+		}))
+		.sort((a, b) => LANE_ORDER.indexOf(a.kind) - LANE_ORDER.indexOf(b.kind));
+}
+
 export interface PacketRow {
 	name: string;
 	frames: number;

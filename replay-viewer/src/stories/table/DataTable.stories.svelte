@@ -157,6 +157,11 @@
 	/>
 </Story>
 
+<!-- `markedRowId` marks the row something outside the table points at. -->
+<Story name="Marked row" asChild>
+	<DataTable label="Options" data={items.slice(0, 5)} {columns} {getRowId} markedRowId="item-3" searchable={false} />
+</Story>
+
 <Story name="Keyboard" asChild>
 	<div class="grid gap-3">
 		<p>

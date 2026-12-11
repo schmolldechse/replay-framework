@@ -248,6 +248,13 @@ The timeline answers where the load peaks and whether the server kept up: one
 sentence, the bursts as buttons that zoom to them, then the load and the tick
 time on the same stretch, with the 50 ms budget as a dashed `--warning` line.
 
+The segments view answers which segments make playing or seeking expensive: one
+sentence with the thresholds under it, a lane per track on the replay's time
+axis (state tracks share one, outliers in `--stall`), then every segment in a
+`DataTable`. A segment in a lane marks its row (`markedRowId`). Only what is
+over a threshold is marked; the rest has no "OK" state. On a phone the table
+keeps the segment, the peak per tick and the decode time.
+
 ## Start page
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two

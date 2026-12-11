@@ -123,6 +123,8 @@ export interface DataTableProps<T> extends Omit<HTMLAttributes<HTMLDivElement>, 
 	onStateChange?: (state: DataTableState, reason: DataTableChangeReason) => void;
 	searchable?: boolean;
 	pageSizeOptions?: readonly number[];
+	/** The row something outside the table points at. */
+	markedRowId?: string;
 	/** Adds a column of checkboxes. */
 	selection?: DataTableSelection<T>;
 	actions?: Snippet<[DataTableActionContext<T>]>;

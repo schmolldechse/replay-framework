@@ -1,7 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import report from "./fixtures/report.json";
 import session from "./fixtures/session.json";
-import { bursts, kindTotals, packets, segmentRows, timeline, totals, verdictOf, slowestTick, windowsWithin } from "./analysis";
+import {
+	bursts,
+	kindTotals,
+	packets,
+	segmentRows,
+	timeline,
+	totals,
+	verdictOf,
+	slowestTick,
+	windowsWithin,
+	segmentLanes,
+	type SegmentRow
+} from "./analysis";
 import { bytes, clock, duration } from "./format";
 import { LoadError, parse } from "./load";
 import type { ReplayReport } from "./model";
@@ -145,5 +157,30 @@ describe("tick windows", () => {
 		expect(slowestTick(windows, 8, 12)?.max).toBe(60);
 		expect(slowestTick(windows, 10, 12)?.max).toBe(30);
 		expect(slowestTick(windows, 25, 30)).toBeUndefined();
+	});
+});
+
+describe("segment lanes", () => {
+	const row = (key: string, kind: SegmentRow["kind"], track: string, slow = false) =>
+		({ key, kind, track, slow, dense: false }) as SegmentRow;
+
+	test("put the state of all subjects into one lane, worlds first", () => {
+		const lanes = segmentLanes([
+			row("0:0", "GLOBAL", "Global"),
+			row("1:0", "STATE", "Player"),
+			row("2:0", "STATE", "minecraft:piglin"),
+			row("3:0", "WORLD", "minecraft:overworld")
+		]);
+		expect(lanes.map((lane) => [lane.name, lane.tracks])).toEqual([
+			["minecraft:overworld", 1],
+			["State tracks", 2],
+			["Global", 1]
+		]);
+	});
+
+	test("draw slow segments on top and keep the name of a single state track", () => {
+		const [lane] = segmentLanes([row("1:0", "STATE", "Player", true), row("1:1", "STATE", "Player")]);
+		expect(lane?.name).toBe("Player");
+		expect(lane?.segments.map((segment) => segment.key)).toEqual(["1:1", "1:0"]);
 	});
 });

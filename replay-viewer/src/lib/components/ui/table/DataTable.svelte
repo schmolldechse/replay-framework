@@ -60,6 +60,7 @@
 		onStateChange,
 		searchable = true,
 		pageSizeOptions = [10, 25, 50],
+		markedRowId,
 		selection,
 		actions,
 		loading = false,
@@ -288,7 +289,11 @@
 					</TableRow>
 				{:else}
 					{#each model.visible as entry (entry.id)}
-						<TableRow selected={model.selected.has(entry.id)} data-row-id={entry.id}>
+						<TableRow
+							selected={model.selected.has(entry.id) || entry.id === markedRowId}
+							aria-current={entry.id === markedRowId ? "true" : undefined}
+							data-row-id={entry.id}
+						>
 							{#if selection}
 								<TableCell data-data-table-check>
 									<CheckboxRoot
@@ -423,6 +428,8 @@
 	[data-data-table-filter] {
 		min-width: 0;
 		flex: 1 1 11rem;
+		/* Without a search a filter would take the whole line. */
+		max-width: 20rem;
 	}
 
 	[data-data-table-actions] {

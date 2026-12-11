@@ -19,7 +19,7 @@
 	const workspace = getWorkspace();
 	const local = $derived(params.id === LOCAL_REPORT);
 	// The route, not the address: the opened files are rerouted to these pages.
-	const view = $derived(page.route.id?.endsWith("/timeline") ? "timeline" : "overview");
+	const view = $derived((["timeline", "segments"] as const).find((id) => page.route.id?.endsWith(`/${id}`)) ?? "overview");
 	const key = $derived(keyOf(page.url.hash));
 
 	/**

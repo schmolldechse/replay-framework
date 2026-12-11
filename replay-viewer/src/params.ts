@@ -8,5 +8,5 @@ export const params = defineParams({
 	session: (value: string) => (isSessionId(value) ? value : undefined),
 	// The views that are not rebuilt yet.
 	view: (value: string) =>
-		!["overview", "timeline"].includes(value) && VIEWS.some((view) => view.id === value) ? value : undefined
+		!["overview", "timeline", "segments"].includes(value) && VIEWS.some((view) => view.id === value) ? value : undefined
 });
