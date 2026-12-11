@@ -207,7 +207,7 @@ and `aria-current`), not tabs.
 
 | Part | Props |
 |---|---|
-| `SelectRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange(value, source)`, `open` (bindable), `onOpenChange`, `onOpenChangeComplete`, `items`, `disabled`, `required`, `invalid`, `name`, `autocomplete`, `loop`, `typeahead` (true), `scrollAlignment="nearest"\|"center"`, `closeOnSelect`, `allowDeselect` |
+| `SelectRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange(value, source)`, `open` (bindable), `onOpenChange`, `onOpenChangeComplete`, `items`, `disabled`, `required`, `invalid`, `hasDescription`, `name`, `autocomplete`, `loop`, `typeahead` (true), `scrollAlignment="nearest"\|"center"`, `closeOnSelect`, `allowDeselect` |
 | `SelectLabel`, `SelectDescription`, `SelectError` | |
 | `SelectTrigger` | |
 | `SelectValue` | `placeholder`, `children: Snippet<[SelectValueState]>` |
@@ -219,10 +219,17 @@ and `aria-current`), not tabs.
 | `SelectGroup`, `SelectGroupLabel`, `SelectSeparator` | |
 | `SelectItem` | `value`, `label`, `textValue`, `disabled`, `onHighlight`, `onUnhighlight`, `children: Snippet<[{ selected, highlighted, disabled }]>` |
 
+- The list stays in the document while closed, so the trigger shows the
+  labels of the options; on the server they come from `items`.
+- The focus moves to the list while it is open. `trapFocus` is off by default,
+  because Tab closes the list.
+- A hidden native `select` carries `name`, `required`, `autocomplete` and form
+  reset; `source` is `keyboard`, `pointer`, `autofill` or `reset`.
+
 Keyboard: Enter, Space, ArrowDown and ArrowUp open; arrows, Home and End move
 the highlight; typing jumps to a matching item, also while closed; Enter
 selects; Escape closes and returns focus to the trigger; Tab closes. Content is
-`popover="manual"`. With `name`, hidden inputs submit the value. `data-state`,
+`popover="manual"`. With `name`, the value is submitted with the form. `data-state`,
 `data-highlighted`, `data-selected`, `data-disabled`, `data-placeholder`,
 `data-value`, `data-label`.
 

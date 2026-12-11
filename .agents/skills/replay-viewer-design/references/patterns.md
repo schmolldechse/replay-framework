@@ -92,6 +92,21 @@ taken for a control.
 
 `ui/tooltip/` is the reference.
 
+## Select
+
+A field like the input, whose list floats under it.
+
+- The same open frame with the name in the top line, and a chevron that turns
+  while the list is open. Without a label the line is closed.
+- The list is a `--surface-raised` panel with a `--line-control` outline and
+  `--overlay-shadow`, 4px away, at least as wide as the field, at most 18rem
+  high.
+- Options are 32px, 44px with a coarse pointer. The highlighted one has a
+  faint fill, the selected one an `--accent` check at its end.
+- Group names are 12px `--ink-muted`; a 1px rule separates groups.
+
+`ui/select/` is the reference.
+
 ## Quiet parts
 
 | Part | Look |

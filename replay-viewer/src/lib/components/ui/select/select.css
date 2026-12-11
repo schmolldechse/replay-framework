@@ -1,0 +1,70 @@
+/* The list: a raised panel that floats under the field. */
+[data-component="select-content"] {
+	flex-direction: column;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(22rem, var(--select-content-available-width, 22rem));
+	max-height: min(18rem, var(--select-content-available-height, 18rem));
+	border: 1px solid var(--line-control);
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	box-shadow: var(--overlay-shadow);
+	padding: 4px;
+	color: var(--ink);
+	font: 400 0.875rem/1.4 var(--font-sans);
+	transition: opacity 150ms ease;
+}
+
+/* A closed popover stays undisplayed. */
+[data-component="select-content"][popover]:popover-open,
+[data-component="select-content"][data-static]:not([hidden]) {
+	display: flex;
+}
+
+/* Undoes what the browser gives a popover. */
+[data-component="select-content"][popover] {
+	right: auto;
+	bottom: auto;
+	margin: 0;
+	overflow: visible;
+}
+
+[data-component="select-content"][data-match-width] {
+	min-width: var(--select-anchor-width);
+}
+
+[data-component="select-content"][data-static] {
+	width: 100%;
+	margin-top: 4px;
+}
+
+/* Not yet measured; transparent rather than hidden, so that it takes focus. */
+[data-component="select-content"][data-unplaced],
+[data-component="select-content"][data-starting-style],
+[data-component="select-content"][data-ending-style] {
+	opacity: 0;
+}
+
+[data-component="select-content"][data-starting-style] {
+	transition: none;
+}
+
+[data-component="select-content"][data-ending-style] {
+	pointer-events: none;
+}
+
+[data-component="select-content"][data-no-select] {
+	user-select: none;
+}
+
+@media (forced-colors: active) {
+	[data-component="select-content"] {
+		border-color: CanvasText;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-component="select-content"] {
+		transition: none;
+	}
+}
