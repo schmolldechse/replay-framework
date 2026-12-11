@@ -231,7 +231,7 @@ server unless the operator configured it.
 /replay report <replayId>      or: /replay debug report
   └─ build report ──► gzip JSON ──► encrypt (AES-256-GCM, random key)
                                       └─ store it ──► location
-chat:     [Open diagnostics report]  https://<viewer>/r/<id>#k=<key>
+chat:     [Open diagnostics report]  https://<viewer>/report/<id>#k=<key>
 browser:  the page reads the fragment; the viewer's server fetches <store>/<id>;
           the browser decrypts and renders
 ```
@@ -373,7 +373,7 @@ server finds the relay in its
 
 ```
 /replay inspect <replay>
-  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/i/<session>#k=<key>)
+  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/inspect/<session>#k=<key>)
 ```
 
 - The relay assigns sessions and forwards messages. It knows no key, reads no

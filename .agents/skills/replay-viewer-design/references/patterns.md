@@ -235,7 +235,7 @@ Every page stands in `AppShell` (`src/lib/components/shell/`):
 
 ## Report views
 
-Each view is its own `+page.svelte` under `src/routes/r/[id=report]/`; the
+Each view is its own `+page.svelte` under `src/routes/report/[id=report]/`; the
 layout there provides `ReportFrame` and the report through context. The opened
 files use the same pages at `/files` (`reroute` in `src/hooks.ts`).
 

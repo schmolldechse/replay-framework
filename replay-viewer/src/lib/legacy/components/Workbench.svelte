@@ -33,7 +33,7 @@
 	<nav aria-label="Views">
 		{#each views as entry (entry.id)}
 			<a
-				href={entry.id === "overview" ? `${base || "/files"}${suffix}` : `${base}/${entry.id}${suffix}`}
+				href={`${base || "/files"}${entry.id === "overview" ? "" : `/${entry.id}`}${suffix}`}
 				aria-current={current === entry.id ? "page" : undefined}
 			>
 				{entry.label}

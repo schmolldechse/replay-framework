@@ -17,4 +17,4 @@
 	);
 </script>
 
-<Workbench {documents} {view} base={`/r/${id}`} {suffix} />
+<Workbench {documents} {view} base={`/report/${id}`} {suffix} />

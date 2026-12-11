@@ -42,7 +42,7 @@ describe("secure channel", () => {
 
 describe("session link", () => {
 	test("leads to the relay on the origin of the page", () => {
-		expect(relayUrl("https://viewer.example/i/x#k=y", vectors.session)).toBe(
+		expect(relayUrl("https://viewer.example/inspect/x#k=y", vectors.session)).toBe(
 			`wss://viewer.example/relay/join/${vectors.session}`
 		);
 		expect(relayUrl("http://localhost:8080/", vectors.session)).toBe(`ws://localhost:8080/relay/join/${vectors.session}`);

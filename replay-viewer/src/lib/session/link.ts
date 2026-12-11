@@ -1,4 +1,4 @@
-// Session links: <viewer>/i/<session>#k=<key> and <viewer>/e/<session>#k=<key>,
+// Session links: <viewer>/inspect/<session>#k=<key> and <viewer>/edit/<session>#k=<key>,
 // the route naming what the session is for. The fragment is never sent to a
 // server, and the relay is the viewer's own origin, never part of the link.
 import { JOIN_PATH } from "../../../relay/wire";

@@ -10,7 +10,7 @@
 
 	// Live sessions take no files.
 	const takesFiles = $derived(!/^\/[ie]\//.test(page.url.pathname));
-	const wide = $derived(page.url.pathname.startsWith("/i/"));
+	const wide = $derived(page.url.pathname.startsWith("/inspect/"));
 	let dragging = $state(false);
 
 	function onDrop(event: DragEvent) {

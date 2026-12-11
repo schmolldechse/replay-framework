@@ -35,7 +35,7 @@ final class EditorProtocol implements SessionProtocol {
 
     @Override
     public String route() {
-        return "e";
+        return "edit";
     }
 
     @Override

@@ -8,14 +8,14 @@ opens are never uploaded. The [views](docs/views.md) and the
 
 ## What it opens
 
-| Input                                  | Made by                                                                                                            | Views                                              |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| report link `/r/<id>#k=<key>`          | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher                                            | those of the report                                |
-| `.replayreport` file, with its key     | the same commands with the `FILE` publisher                                                                        | those of the report                                |
-| `report.json`                          | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis`                                                      | Overview, Timeline, Segments, Packets              |
-| session report                         | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`)                                           | Playback                                           |
-| inspection link `/i/<session>#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on                                             | [Packet inspector](docs/views.md#packet-inspector) |
-| editor link `/e/<session>#k=<key>`     | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor)   |
+| Input                                        | Made by                                                                                                            | Views                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| report link `/report/<id>#k=<key>`           | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher                                            | those of the report                                |
+| `.replayreport` file, with its key           | the same commands with the `FILE` publisher                                                                        | those of the report                                |
+| `report.json`                                | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis`                                                      | Overview, Timeline, Segments, Packets              |
+| session report                               | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`)                                           | Playback                                           |
+| inspection link `/inspect/<session>#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on                                             | [Packet inspector](docs/views.md#packet-inspector) |
+| editor link `/edit/<session>#k=<key>`        | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor)   |
 
 Drop files on the page, or use **Choose files**. **Open example** loads a
 reference recording from `src/lib/fixtures/`, with the player name and the
@@ -24,14 +24,14 @@ page closes them.
 
 ## Addresses
 
-| Address                                                     | Shows                                         |
-| ----------------------------------------------------------- | --------------------------------------------- |
-| `/`                                                         | the start page: drop files here               |
-| `/files`, `/timeline`, `/segments`, `/packets`, `/playback` | the views of the files opened in this browser |
-| `/r/<id>#k=<key>`                                           | the overview of a stored report               |
-| `/r/<id>/<view>#k=<key>`                                    | its other views                               |
-| `/i/<session>#k=<key>`, `/e/<session>#k=<key>`              | a live session                                |
-| `/healthz`                                                  | `ok`, for health checks                       |
+| Address                                                 | Shows                                         |
+| ------------------------------------------------------- | --------------------------------------------- |
+| `/`                                                     | the start page: drop files here               |
+| `/files`, `/files/<view>`                               | the views of the files opened in this browser |
+| `/report/<id>#k=<key>`                                  | the overview of a stored report               |
+| `/report/<id>/<view>#k=<key>`                           | its other views                               |
+| `/inspect/<session>#k=<key>`, `/edit/<session>#k=<key>` | a live session                                |
+| `/healthz`                                              | `ok`, for health checks                       |
 
 The key is in the fragment, which a browser never sends to a server, so it
 reaches neither the viewer nor the store. An address whose id has the wrong

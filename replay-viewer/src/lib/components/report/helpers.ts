@@ -8,7 +8,6 @@ export const plural = (count: number, word: string) => `${count} ${word}${count 
  * files have theirs. `suffix` is the fragment with the key of a linked report.
  */
 export function viewHref(view: ViewId, id: string, suffix: string): string {
-	const local = id === LOCAL_REPORT;
-	if (view === "overview") return local ? "/files" : `/r/${id}${suffix}`;
-	return local ? `/${view}` : `/r/${id}/${view}${suffix}`;
+	const base = id === LOCAL_REPORT ? "/files" : `/report/${id}`;
+	return `${base}${view === "overview" ? "" : `/${view}`}${suffix}`;
 }

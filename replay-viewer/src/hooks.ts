@@ -1,10 +1,11 @@
 import type { Reroute } from "@sveltejs/kit/hooks";
 import { LOCAL_REPORT } from "#lib/link.ts";
 
-/** The files opened in this browser are shown by the pages of a report, under their own address. */
+/**
+ * The files opened in this browser are shown by the pages of a report, under
+ * their own address. The views that are not rebuilt yet have their own routes
+ * under `/files`.
+ */
 export const reroute: Reroute = ({ url }) => {
-	if (url.pathname === "/files") return `/r/${LOCAL_REPORT}`;
-	// The overview had an address of its own before.
-	const overview = /^(\/r\/[^/]+)\/overview$/.exec(url.pathname);
-	if (overview) return overview[1];
+	if (url.pathname === "/files") return `/report/${LOCAL_REPORT}`;
 };

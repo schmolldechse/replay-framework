@@ -73,7 +73,7 @@ export class Workspace {
 
 	private show() {
 		const { report, session } = this.documents;
-		return report || session ? goto(report ? "/files" : "/playback") : Promise.resolve();
+		return report || session ? goto(report ? "/files" : "/files/playback") : Promise.resolve();
 	}
 }
 

@@ -40,8 +40,8 @@ async function offer<Request, Response>(route: string, name: string, purpose: st
 	console.log(`${name}: http://localhost:5173/${route}/${server.session}#k=${key}`);
 }
 
-await offer("i", "inspector", INSPECTOR.purpose, answer);
-await offer("e", "editor", EDITOR.purpose, answerEditor);
+await offer("inspect", "inspector", INSPECTOR.purpose, answer);
+await offer("edit", "editor", EDITOR.purpose, answerEditor);
 
 for await (const line of console) {
 	const command = line.trim();

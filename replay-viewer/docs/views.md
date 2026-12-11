@@ -22,7 +22,7 @@ missing or wrong.
 
 ## Packet inspector
 
-The link of an inspection session (`/i/<session>#k=<key>`) opens a page of its
+The link of an inspection session (`/inspect/<session>#k=<key>`) opens a page of its
 own. The protocol and the access rules are described in
 [diagnostics](../../docs/diagnostics.md#packet-inspector).
 
@@ -42,7 +42,7 @@ own. The protocol and the access rules are described in
 
 ## Metadata editor
 
-The link of an editing session (`/e/<session>#k=<key>`) opens a page with three
+The link of an editing session (`/edit/<session>#k=<key>`) opens a page with three
 areas, in one column on narrow screens. The flow and the rules of
 confirmation are described in
 [diagnostics](../../docs/diagnostics.md#editing-from-the-viewer).

@@ -1,4 +1,4 @@
-// Links: /r/<report>#k=<key>, /i/<session>#k=<key>, /e/<id>#k=<key>. The key is
+// Links: /report/<id>, /inspect/<session> and /edit/<session>, each with #k=<key>. The key is
 // in the fragment, which a browser never sends to a server.
 
 const REPORT_ID = /^[A-Za-z0-9_-]{4,64}$/;

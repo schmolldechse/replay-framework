@@ -33,7 +33,7 @@ public interface ReportStore extends AutoCloseable {
         /** The link that opens a report, with its key in the fragment, which browsers do not send. */
         public URI link(String id, String key) {
             String base = viewer.toString();
-            return URI.create(base + (base.endsWith("/") ? "" : "/") + "r/" + id + "#k=" + key);
+            return URI.create(base + (base.endsWith("/") ? "" : "/") + "report/" + id + "#k=" + key);
         }
     }
 }
