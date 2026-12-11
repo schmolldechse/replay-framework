@@ -312,8 +312,10 @@ replay, and no change is written without a confirmation on the server.
 - **Conflicts.** If the metadata changed since the browser read it, nothing
   is written and the page shows the current state.
 - **Fields.** Title, description and the values of registered custom
-  metadata keys: strings, numbers, booleans and enumerations get inputs,
-  other types are edited as JSON. The codec on the server reads every value,
+  metadata keys. The server describes the type of every key from its codec
+  ([shapes](../replay-document/README.md#shapes)), so the page offers an input
+  for each part of a value and a value stays editable as JSON; a type without a
+  description is edited as JSON only. The codec on the server reads every value,
   and what it made of it is what the proposal and the chat show, because
   codecs can be lenient. A replay with a key that this server has not
   registered cannot be opened, and the command names the keys.

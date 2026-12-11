@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Turns a value into a {@link Node} and back.
@@ -42,6 +43,44 @@ public interface Codec<T> {
     /** @return a short name of the expected value, used in error messages */
     default String describe() {
         return "value";
+    }
+
+    /** @return what the nodes of this codec look like; {@link Shape#any()} when it cannot tell */
+    default Shape shape() {
+        return Shape.any();
+    }
+
+    /**
+     * Tells what the nodes of this codec look like, for a codec built with
+     * {@link #of} or by hand. The codec itself is not changed by it.
+     *
+     * @param shape asked on every call of {@link #shape()}
+     * @return the same codec with the shape
+     */
+    default Codec<T> shaped(Supplier<? extends Shape> shape) {
+        Objects.requireNonNull(shape, "shape");
+        Codec<T> upstream = this;
+        return new Codec<>() {
+            @Override
+            public Node encode(T value) {
+                return upstream.encode(value);
+            }
+
+            @Override
+            public T decode(Node node) {
+                return upstream.decode(node);
+            }
+
+            @Override
+            public String describe() {
+                return upstream.describe();
+            }
+
+            @Override
+            public Shape shape() {
+                return shape.get();
+            }
+        };
     }
 
     /**
@@ -113,6 +152,11 @@ public interface Codec<T> {
             public String describe() {
                 return upstream.describe();
             }
+
+            @Override
+            public Shape shape() {
+                return upstream.shape();
+            }
         };
     }
 
@@ -149,6 +193,11 @@ public interface Codec<T> {
             public String describe() {
                 return upstream.describe();
             }
+
+            @Override
+            public Shape shape() {
+                return upstream.shape();
+            }
         };
     }
 
@@ -174,6 +223,11 @@ public interface Codec<T> {
             @Override
             public String describe() {
                 return upstream.describe() + " or null";
+            }
+
+            @Override
+            public Shape shape() {
+                return upstream.shape();
             }
         };
     }

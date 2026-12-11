@@ -261,7 +261,10 @@ session.proposal(code).ifPresent(proposal -> {
 });
 ```
 
-The editor handles every key that `metadata().keys()` lists. See
+The editor handles every key that `metadata().keys()` lists. It builds the
+fields of a value from the [shape](../replay-document/README.md#shapes) of its
+codec. Derived record codecs and the built-in codecs have one; a codec you write
+yourself is edited as JSON unless you give it a shape with `shaped`. See
 [editing from the viewer](diagnostics.md#editing-from-the-viewer) for the
 rules.
 

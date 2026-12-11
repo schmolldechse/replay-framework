@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.api.document.codec;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.node.ArrayNode;
 import dev.voldechse.replayframework.api.document.node.BooleanNode;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -61,55 +62,63 @@ public final class Codecs {
     });
 
     /** A string. */
-    public static final Codec<String> STRING = Codec.of("string", StringNode::of, Codecs::string);
+    public static final Codec<String> STRING = Codec.<String>of("string", StringNode::of, Codecs::string)
+            .shaped(() -> Shape.text(Shape.Format.PLAIN));
 
     /** A boolean. */
-    public static final Codec<Boolean> BOOLEAN = Codec.of("boolean", BooleanNode::of, node -> {
+    public static final Codec<Boolean> BOOLEAN = Codec.<Boolean>of("boolean", BooleanNode::of, node -> {
         if (node instanceof BooleanNode bool) {
             return bool.value();
         }
         throw DocumentException.wrongType("boolean", node);
-    });
+    }).shaped(Shape.Bool::new);
 
     /** Any number, exactly. */
-    public static final Codec<BigDecimal> BIG_DECIMAL = Codec.of("number", NumberNode::of, Codecs::number);
+    public static final Codec<BigDecimal> BIG_DECIMAL = Codec.<BigDecimal>of("number", NumberNode::of, Codecs::number)
+            .shaped(() -> new Shape.Numeric(false));
 
     /** A whole number of any size. */
-    public static final Codec<BigInteger> BIG_INTEGER = Codec.of("integer", NumberNode::of,
+    public static final Codec<BigInteger> BIG_INTEGER = Codec.<BigInteger>of("integer", NumberNode::of,
             node -> exact(node, "integer", value -> {
                 if (value.precision() - value.scale() > MAX_INTEGER_DIGITS) {
                     throw new ArithmeticException("too many digits");
                 }
                 return value.toBigIntegerExact();
-            }));
+            }))
+            .shaped(() -> new Shape.Numeric(true));
 
     /** A whole number in the range of {@code long}. */
-    public static final Codec<Long> LONG = Codec.of("integer", NumberNode::of,
-            node -> exact(node, "integer", BigDecimal::longValueExact));
+    public static final Codec<Long> LONG = Codec.<Long>of("integer", NumberNode::of,
+            node -> exact(node, "integer", BigDecimal::longValueExact))
+            .shaped(() -> new Shape.Numeric(true));
 
     /** A whole number in the range of {@code int}. */
-    public static final Codec<Integer> INT = Codec.of("integer", value -> NumberNode.of(value),
-            node -> exact(node, "integer", BigDecimal::intValueExact));
+    public static final Codec<Integer> INT = Codec.<Integer>of("integer", value -> NumberNode.of(value),
+            node -> exact(node, "integer", BigDecimal::intValueExact))
+            .shaped(() -> new Shape.Numeric(true));
 
     /** A whole number in the range of {@code short}. */
-    public static final Codec<Short> SHORT = Codec.of("integer", value -> NumberNode.of(value),
-            node -> exact(node, "integer", BigDecimal::shortValueExact));
+    public static final Codec<Short> SHORT = Codec.<Short>of("integer", value -> NumberNode.of(value),
+            node -> exact(node, "integer", BigDecimal::shortValueExact))
+            .shaped(() -> new Shape.Numeric(true));
 
     /** A whole number in the range of {@code byte}. */
-    public static final Codec<Byte> BYTE = Codec.of("integer", value -> NumberNode.of(value),
-            node -> exact(node, "integer", BigDecimal::byteValueExact));
+    public static final Codec<Byte> BYTE = Codec.<Byte>of("integer", value -> NumberNode.of(value),
+            node -> exact(node, "integer", BigDecimal::byteValueExact))
+            .shaped(() -> new Shape.Numeric(true));
 
     /** A finite number, rounded to the nearest double. */
-    public static final Codec<Double> DOUBLE = Codec.of("number", value -> NumberNode.of(value), node -> {
+    public static final Codec<Double> DOUBLE = Codec.<Double>of("number", value -> NumberNode.of(value), node -> {
         double value = number(node).doubleValue();
         if (Double.isInfinite(value)) {
             throw DocumentException.invalid("number " + node + " is out of range");
         }
         return value;
-    });
+    })
+            .shaped(() -> new Shape.Numeric(false));
 
     /** A finite number, rounded to the nearest float; written as {@link Float#toString(float)} shows it. */
-    public static final Codec<Float> FLOAT = Codec.of("number", value -> {
+    public static final Codec<Float> FLOAT = Codec.<Float>of("number", value -> {
         if (!Float.isFinite(value)) {
             throw new IllegalArgumentException("A document number must be finite: " + value);
         }
@@ -120,30 +129,35 @@ public final class Codecs {
             throw DocumentException.invalid("number " + node + " is out of range");
         }
         return value;
-    });
+    })
+            .shaped(() -> new Shape.Numeric(false));
 
     /** A UUID as text, such as {@code 123e4567-e89b-12d3-a456-426614174000}. */
-    public static final Codec<UUID> UUID_CODEC = text("UUID", UUID::toString, UUID::fromString);
+    public static final Codec<UUID> UUID_CODEC = text("UUID", UUID::toString, UUID::fromString)
+            .shaped(() -> Shape.text(Shape.Format.UUID));
 
     /** A point in time in ISO-8601, such as {@code 2026-12-07T10:15:30Z}. */
-    public static final Codec<Instant> INSTANT = text("ISO-8601 instant", Instant::toString, Instant::parse);
+    public static final Codec<Instant> INSTANT = text("ISO-8601 instant", Instant::toString, Instant::parse)
+            .shaped(() -> Shape.text(Shape.Format.INSTANT));
 
     /** A duration in ISO-8601, such as {@code PT15S}. */
-    public static final Codec<Duration> DURATION = text("ISO-8601 duration", Duration::toString, Duration::parse);
+    public static final Codec<Duration> DURATION = text("ISO-8601 duration", Duration::toString, Duration::parse)
+            .shaped(() -> Shape.text(Shape.Format.DURATION));
 
     /** A URI. */
-    public static final Codec<URI> URI_CODEC = text("URI", URI::toString, text -> {
+    public static final Codec<URI> URI_CODEC = Codecs.<URI>text("URI", URI::toString, text -> {
         try {
             return new URI(text);
         } catch (URISyntaxException invalid) {
             throw new IllegalArgumentException(invalid.getMessage(), invalid);
         }
-    });
+    }).shaped(() -> Shape.text(Shape.Format.URI));
 
     /** Bytes as standard Base64. */
-    public static final Codec<byte[]> BYTES = text("Base64",
+    public static final Codec<byte[]> BYTES = Codecs.<byte[]>text("Base64",
             bytes -> Base64.getEncoder().encodeToString(bytes),
-            text -> Base64.getDecoder().decode(text));
+            text -> Base64.getDecoder().decode(text))
+            .shaped(() -> Shape.text(Shape.Format.BASE64));
 
     /**
      * A namespaced key such as {@code minecraft:overworld} (Adventure's
@@ -171,13 +185,14 @@ public final class Codecs {
             byName.put(constant.name().toLowerCase(Locale.ROOT), constant);
         }
         String expected = "one of " + Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
-        return Codec.of(type.getSimpleName(), constant -> StringNode.of(constant.name()), node -> {
+        List<String> names = Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
+        return Codec.<E>of(type.getSimpleName(), constant -> StringNode.of(constant.name()), node -> {
             E constant = byName.get(string(node).toLowerCase(Locale.ROOT));
             if (constant == null) {
                 throw DocumentException.invalid("expected " + expected + ", got \"" + string(node) + "\"");
             }
             return constant;
-        });
+        }).shaped(() -> new Shape.Choice(names));
     }
 
     /**
@@ -191,7 +206,7 @@ public final class Codecs {
      */
     public static <T> Codec<T> text(String description, Function<? super T, String> write,
                                     Function<String, ? extends T> read) {
-        return Codec.of(description, value -> StringNode.of(write.apply(value)), node -> {
+        return Codec.<T>of(description, value -> StringNode.of(write.apply(value)), node -> {
             String text = string(node);
             try {
                 return read.apply(text);
@@ -201,7 +216,7 @@ public final class Codecs {
                 throw DocumentException.invalid(
                         "expected " + description + ", got \"" + abbreviate(text) + "\"", failure);
             }
-        });
+        }).shaped(() -> Shape.text(Shape.Format.PLAIN));
     }
 
     /**
@@ -279,7 +294,8 @@ public final class Codecs {
 
     /** Keeps Adventure out of {@link Codecs}' class initialization. */
     private static final class AdventureCodecs {
-        static final Codec<net.kyori.adventure.key.Key> KEY = text("namespaced key",
-                net.kyori.adventure.key.Key::asString, net.kyori.adventure.key.Key::key);
+        static final Codec<net.kyori.adventure.key.Key> KEY = Codecs.<net.kyori.adventure.key.Key>text("namespaced key",
+                net.kyori.adventure.key.Key::asString, net.kyori.adventure.key.Key::key)
+                .shaped(() -> Shape.text(Shape.Format.KEY));
     }
 }

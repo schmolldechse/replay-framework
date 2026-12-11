@@ -102,7 +102,7 @@ describe("editor page", () => {
 
 	test("watches the code again after a lost connection", async () => {
 		const { server, controller, links } = await opened();
-		controller.edit((form) => setValue(form, "example:category", "mine"));
+		controller.edit((form) => setValue(form, "example:category", [], "mine"));
 		await controller.save();
 		links[0]!.end("CONNECTION_LOST");
 		await settled();
@@ -113,7 +113,7 @@ describe("editor page", () => {
 		server.confirm();
 		await settled();
 		expect(controller.state.notice?.tone).toBe("done");
-		expect(rows(controller.state.form!)[0]!.text).toBe("mine");
+		expect(rows(controller.state.form!)[0]!.value).toBe("mine");
 	});
 
 	test("voids the code with the end of the session", async () => {
@@ -155,7 +155,7 @@ describe("an editor through the relay", () => {
 			{ url: relayUrl(`http://localhost:${relay.port}/`, simulated.session) }
 		);
 		const overview = await client.overview();
-		expect(overview.fields).toHaveLength(5);
+		expect(overview.fields).toHaveLength(6);
 		expect((await client.history()).revisions).toHaveLength(50);
 		expect(client.propose({ revision: 1, title: "stale" })).rejects.toThrow("load it again");
 		const proposal = await client.propose({ revision: overview.revision, title: "Over the relay" });

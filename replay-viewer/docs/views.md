@@ -44,23 +44,30 @@ own. The protocol and the access rules are described in
 
 ## Metadata editor
 
-The link of an editing session (`/edit/<session>#k=<key>`) opens a page with three
-areas, in one column on narrow screens. The flow and the rules of
+The link of an editing session (`/edit/<session>#k=<key>`) opens the form with
+the confirmation and the history in a column beside it, which stays in sight
+while the form is scrolled. On a narrow screen the confirmation comes first,
+with the form and the history behind two tabs. The flow and the rules of
 confirmation are described in
 [diagnostics](../../docs/diagnostics.md#editing-from-the-viewer).
 
-- **Metadata.** Title, description and one field per registered key. Strings
-  and numbers are typed, booleans and enumerations chosen, other types are
-  edited as JSON. A value can be added or removed. Changed fields are marked
-  and can be reset one by one. **Save** is active only while there is a change
-  and nothing is wrong, and the browser asks before the page is left with
-  edits that are not written.
-- **Change.** The proposal with old and new values, and the
-  `/replay edit apply <code>` command to copy. The page then waits and says
-  what became of it.
-- **History.** The revisions, newest first, loaded in pages. **Take into
-  form** fills the form with a revision and saves nothing; values that cannot
-  be read stay as they are.
+- **Metadata.** Title, description and one field per registered key that has a
+  value; **Add a value** lists the keys without one. A field follows the type
+  of its key: text and numbers are typed, booleans are two keys, enumerations
+  are chosen. Records, lists, maps and variants unfold into a tree in place,
+  with items and entries to add and remove, and can be edited as JSON instead.
+  A type the server cannot describe is edited as JSON. Changed fields and the
+  changed parts of a tree are marked, and a field can be reset or its value
+  removed. The bar at the lower edge counts the changed fields, discards them
+  or saves them. **Save** is active only while there is a change and nothing is
+  wrong. Leaving the page with edits that are not written asks first.
+- **Confirmation.** The `/replay edit apply <code>` command to copy and every
+  part that would change, with its old and new value. The page then waits and
+  says what became of it.
+- **History.** The revisions, newest first, loaded in pages, each with what it
+  changed and, on request, its whole state. **Take into form** fills the form
+  with a revision and saves nothing; values that cannot be read stay as they
+  are.
 
 Edits are never discarded. After a conflict, or when the server refuses a
 proposal because the metadata changed, the page loads the current state, lays

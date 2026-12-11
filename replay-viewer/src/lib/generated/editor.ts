@@ -13,6 +13,21 @@ export type EditorRequest = OverviewRequest | HistoryRequest | ProposeRequest | 
  */
 export type EditorResponse =
   OverviewResponse | HistoryResponse | ProposalResponse | ResolvedResponse | ErrorResponse | EndedNotice;
+/**
+ * What a value looks like, so that the browser can build its inputs. The server's codec stays the judge.
+ */
+export type ValueShape =
+  | AnyShape
+  | TextShape
+  | IntegerShape
+  | NumberShape
+  | BooleanShape
+  | ChoiceShape
+  | ListShape
+  | MapShape
+  | ObjectShape
+  | UnionShape
+  | ReferenceShape;
 
 export interface OverviewRequest {
   type: "overview";
@@ -77,15 +92,73 @@ export interface EditorOverview {
  */
 export interface EditorField {
   key: string;
-  kind: "STRING" | "NUMBER" | "BOOLEAN" | "ENUM" | "JSON";
-  /**
-   * The values of an enumeration, as JSON text.
-   */
-  options: string[];
+  type: ValueShape;
   /**
    * JSON text; absent when the replay has no value.
    */
   value?: string;
+}
+/**
+ * Raw JSON.
+ */
+export interface AnyShape {
+  kind: "any";
+}
+export interface TextShape {
+  kind: "text";
+  format: "plain" | "uuid" | "instant" | "duration" | "uri" | "base64" | "key";
+}
+export interface IntegerShape {
+  kind: "integer";
+}
+export interface NumberShape {
+  kind: "number";
+}
+export interface BooleanShape {
+  kind: "boolean";
+}
+export interface ChoiceShape {
+  kind: "choice";
+  values: string[];
+}
+export interface ListShape {
+  kind: "list";
+  unique: boolean;
+  items: ValueShape;
+}
+export interface MapShape {
+  kind: "map";
+  keys: ValueShape;
+  values: ValueShape;
+}
+export interface ObjectShape {
+  kind: "object";
+  id: number;
+  name: string;
+  properties: PropertyShape[];
+}
+export interface PropertyShape {
+  name: string;
+  required: boolean;
+  type: ValueShape;
+}
+export interface UnionShape {
+  kind: "union";
+  id: number;
+  name: string;
+  discriminator: string;
+  variants: VariantShape[];
+}
+export interface VariantShape {
+  name: string;
+  type: ValueShape;
+}
+/**
+ * An object or union written before, by its id: a type that contains itself.
+ */
+export interface ReferenceShape {
+  kind: "ref";
+  id: number;
 }
 export interface HistoryResponse {
   type: "history";

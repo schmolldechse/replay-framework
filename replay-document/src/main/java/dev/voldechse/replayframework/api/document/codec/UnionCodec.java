@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.api.document.codec;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
@@ -98,6 +99,15 @@ public final class UnionCodec<T> implements Codec<T> {
     @Override
     public String describe() {
         return type.getSimpleName();
+    }
+
+    @Override
+    public Shape shape() {
+        Map<String, Shape> shapes = new LinkedHashMap<>();
+        for (Variant<? extends T> variant : variants) {
+            shapes.put(variant.name, variant.codec.shape());
+        }
+        return new Shape.Union(this, type.getSimpleName(), discriminator, shapes);
     }
 
     private record Variant<V>(String name, Class<V> type, Codec<V> codec) {

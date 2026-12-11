@@ -46,6 +46,9 @@ class MetadataEditorTest {
         SOLO, TEAMS
     }
 
+    private record Bracket(Mode mode, List<Bracket> feeders) {
+    }
+
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 7));
     private static final URI VIEWER = URI.create("https://viewer.example/replays");
     private static final LifetimePolicy PATIENT = LifetimePolicy.withIdleTimeout(Duration.ofMinutes(30));
@@ -90,8 +93,7 @@ class MetadataEditorTest {
         JsonObject overview = browser.ask("{\"type\":\"overview\",\"request\":1}").getAsJsonObject("overview");
         assertEquals("Final", overview.get("title").getAsString());
         JsonObject mode = field(overview, "example:mode");
-        assertEquals("ENUM", mode.get("kind").getAsString());
-        assertEquals("[\"\\\"SOLO\\\"\",\"\\\"TEAMS\\\"\"]", mode.get("options").toString());
+        assertEquals("{\"kind\":\"choice\",\"values\":[\"SOLO\",\"TEAMS\"]}", mode.get("type").toString());
         assertFalse(mode.has("value"));
         assertEquals("9007199254740993", field(overview, "example:seed").get("value").getAsString(),
                 "large numbers stay exact");
@@ -123,6 +125,19 @@ class MetadataEditorTest {
         assertEquals(1, resolved.getAsJsonObject("resolution").get("revision").getAsInt());
         assertTrue(session.proposal(code).isEmpty(), "a code works once");
         assertThrows(CompletionException.class, () -> join(session.apply(code)));
+    }
+
+    @Test
+    void theShapeOfATreeComesDownToItsLeavesAndNamesItselfByReference() throws Exception {
+        metadata.register(key("example:bracket", Bracket.class));
+
+        JsonObject overview = browser(start()).ask("{\"type\":\"overview\",\"request\":1}").getAsJsonObject("overview");
+
+        assertEquals("{\"kind\":\"object\",\"id\":0,\"name\":\"Bracket\",\"properties\":["
+                        + "{\"name\":\"mode\",\"required\":true,\"type\":{\"kind\":\"choice\",\"values\":[\"SOLO\",\"TEAMS\"]}},"
+                        + "{\"name\":\"feeders\",\"required\":false,\"type\":{\"kind\":\"list\",\"unique\":false,"
+                        + "\"items\":{\"kind\":\"ref\",\"id\":0}}}]}",
+                field(overview, "example:bracket").get("type").toString());
     }
 
     @Test

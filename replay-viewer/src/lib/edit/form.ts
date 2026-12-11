@@ -1,10 +1,16 @@
 // The form of the editor: what the server holds, what the person changed on
-// top of it, and what of that is worth proposing. Values of custom keys are
-// JSON text all the way, so no large number is rounded.
+// top of it, and what of that is worth proposing. A value of a custom key is
+// held as the tree of its parts, with numbers as their text.
 import type { Draft, EditorField, EditorOverview, HistoryRevision } from "../generated/editor";
+import { type Definitions, definitions, fits, initial, type Problem, problems, resolve, type Shape } from "./shape";
+import { parse, type Path, same, type Value, withValue, write } from "./value";
 
-/** What the person did to a custom value: typed one, or took it away. */
-export type ValueEdit = { text: string } | { removed: true };
+/**
+ * What the person did to a custom value: changed it, or took it away. While it
+ * is edited as JSON, the text is what counts, and the value is absent as long
+ * as the text is none.
+ */
+export type ValueEdit = { value: Value } | { json: string; value?: Value } | { removed: true };
 
 export interface Form {
 	/** The metadata as the server last showed it. */
@@ -17,19 +23,23 @@ export interface Form {
 	moved: string[];
 }
 
-export type Input = "STRING" | "NUMBER" | "BOOLEAN" | "ENUM" | "JSON";
-
 /** One custom value as the form shows it. */
 export interface Row {
 	key: string;
-	input: Input;
-	options: string[];
-	/** What the input holds; undefined while the replay is to have no value. */
-	text?: string;
+	shape: Shape;
+	known: Definitions;
+	/** What the form holds; absent without a value and for text that is no JSON. */
+	value?: Value;
+	/** What the server holds. */
+	stored?: Value;
+	/** The text, while the value is edited as JSON. */
+	json?: string;
+	/** There are no fields for this value, only JSON. */
+	jsonOnly: boolean;
 	changed: boolean;
 	/** The server held a value, and the form takes it away. */
 	removed: boolean;
-	problem?: string;
+	problems: Problem[];
 }
 
 export const TITLE = "title";
@@ -37,7 +47,7 @@ export const DESCRIPTION = "description";
 /** A proposal larger than this would not pass the relay. */
 export const MAX_DRAFT_BYTES = 64 * 1024;
 
-const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
+const INVALID = "This is not valid JSON.";
 
 export const newForm = (base: EditorOverview): Form => ({ base, values: {}, moved: [] });
 
@@ -47,63 +57,35 @@ export const description = (form: Form) => form.description ?? form.base.descrip
 
 export const titleProblem = (form: Form) => (title(form).trim() ? undefined : "The title must not be blank.");
 
-function parsed(json: string): unknown {
-	try {
-		return JSON.parse(json);
-	} catch {
-		return undefined;
-	}
-}
-
-/** The input a field gets: its kind, unless its value is not of that form. */
-function inputOf(field: EditorField): Input {
-	if (field.value === undefined) return field.kind;
-	if (field.kind === "STRING" && typeof parsed(field.value) !== "string") return "JSON";
-	if (field.kind === "NUMBER" && !NUMBER.test(field.value)) return "JSON";
-	if (field.kind === "BOOLEAN" && field.value !== "true" && field.value !== "false") return "JSON";
-	if (field.kind === "ENUM" && !field.options.includes(field.value)) return "JSON";
-	return field.kind;
-}
-
-/** What an input shows for a stored value. */
-const shown = (input: Input, json: string): string => (input === "STRING" ? String(parsed(json)) : json);
-
-/** The JSON text of what an input holds, or what is wrong with it. */
-export function encode(input: Input, options: string[], text: string): { json: string } | { problem: string } {
-	switch (input) {
-		case "STRING":
-			return { json: JSON.stringify(text) };
-		case "NUMBER":
-			return NUMBER.test(text.trim()) ? { json: text.trim() } : { problem: "Enter a number, such as 42 or -1.5." };
-		case "BOOLEAN":
-			return text === "true" || text === "false" ? { json: text } : { problem: "Choose true or false." };
-		case "ENUM":
-			return options.includes(text) ? { json: text } : { problem: "Choose one of the values." };
-		case "JSON": {
-			const value = parsed(text);
-			if (value === undefined) return { problem: "This is not valid JSON." };
-			return value === null ? { problem: "A value cannot be null; remove it instead." } : { json: text.trim() };
-		}
-	}
-}
-
 function row(field: EditorField, edit: ValueEdit | undefined): Row {
-	const input = inputOf(field);
-	const stored = field.value === undefined ? undefined : shown(input, field.value);
-	const base = { key: field.key, input, options: field.options };
-	if (!edit) return { ...base, text: stored, changed: false, removed: false };
-	if ("removed" in edit) {
-		const removed = stored !== undefined;
-		return { ...base, changed: removed, removed };
+	const known = definitions(field.type);
+	const shape = resolve(field.type, known);
+	const stored = field.value === undefined ? undefined : parse(field.value);
+	const removed = edit !== undefined && "removed" in edit;
+	const value = !edit ? stored : "removed" in edit ? undefined : edit.value;
+	let json = edit && "json" in edit ? edit.json : undefined;
+	const jsonOnly = shape.kind === "any" || (value !== undefined && !fits(shape, value, known));
+	if (jsonOnly && json === undefined && value !== undefined) json = write(value, "  ");
+	const invalid = json !== undefined && value === undefined;
+	const changed = removed ? stored !== undefined : edit !== undefined && (invalid || !same(value, stored));
+
+	let found: Problem[] = [];
+	if (changed && !removed) {
+		if (value === undefined) found = [{ path: [], message: INVALID }];
+		else if (value === null) found = [{ path: [], message: "A value cannot be null; remove it instead." }];
+		else if (!jsonOnly) found = problems(shape, value, known);
 	}
-	const encoded = encode(input, field.options, edit.text);
-	const same = stored !== undefined && (input === "STRING" ? edit.text === stored : edit.text.trim() === stored);
 	return {
-		...base,
-		text: edit.text,
-		changed: !same,
-		removed: false,
-		problem: "problem" in encoded && !same ? encoded.problem : undefined
+		key: field.key,
+		shape,
+		known,
+		value,
+		stored,
+		json,
+		jsonOnly,
+		changed,
+		removed: removed && stored !== undefined,
+		problems: found
 	};
 }
 
@@ -119,7 +101,7 @@ export const dirty = (form: Form) =>
 /** What to propose; undefined while nothing changed or something is wrong. */
 export function draft(form: Form): Draft | undefined {
 	const entries = rows(form);
-	if (!dirty(form) || titleProblem(form) || entries.some((entry) => entry.problem)) return undefined;
+	if (!dirty(form) || titleProblem(form) || entries.some((entry) => entry.problems.length)) return undefined;
 	const made: Draft = { revision: form.base.revision };
 	if (titleChanged(form)) made.title = title(form);
 	if (descriptionChanged(form)) made.description = description(form);
@@ -128,10 +110,7 @@ export function draft(form: Form): Draft | undefined {
 	for (const entry of entries) {
 		if (!entry.changed) continue;
 		if (entry.removed) remove.push(entry.key);
-		else {
-			const encoded = encode(entry.input, entry.options, entry.text!);
-			if ("json" in encoded) set[entry.key] = encoded.json;
-		}
+		else set[entry.key] = write(entry.value!);
 	}
 	if (Object.keys(set).length) made.set = set;
 	if (remove.length) made.remove = remove;
@@ -144,23 +123,40 @@ export const setTitle = (form: Form, value: string): Form => ({ ...form, title: 
 
 export const setDescription = (form: Form, value: string): Form => ({ ...form, description: value });
 
-export const setValue = (form: Form, key: string, text: string): Form => ({
+const edited = (form: Form, key: string, edit: ValueEdit): Form => ({
 	...form,
-	values: { ...form.values, [key]: { text } }
+	values: { ...form.values, [key]: edit }
 });
 
-export const removeValue = (form: Form, key: string): Form => ({
-	...form,
-	values: { ...form.values, [key]: { removed: true } }
-});
+/** Replaces the part of a value at `path`, or takes it out when `next` is undefined. */
+export function setValue(form: Form, key: string, path: Path, next: Value | undefined): Form {
+	const held = rows(form).find((entry) => entry.key === key);
+	if (!held) return form;
+	if (!path.length) return next === undefined ? removeValue(form, key) : edited(form, key, { value: next });
+	return held.value === undefined ? form : edited(form, key, { value: withValue(held.value, path, next) });
+}
 
-/** Gives a key without a value an input to fill in. */
+export const removeValue = (form: Form, key: string): Form => edited(form, key, { removed: true });
+
+/** Gives a key without a value one to fill in. */
 export function addValue(form: Form, key: string): Form {
 	const field = form.base.fields.find((entry) => entry.key === key);
 	if (!field) return form;
 	if (field.value !== undefined) return reset(form, key);
-	const initial = field.kind === "BOOLEAN" ? "false" : field.kind === "ENUM" ? (field.options[0] ?? "") : "";
-	return setValue(form, key, initial);
+	const known = definitions(field.type);
+	const shape = resolve(field.type, known);
+	return edited(form, key, shape.kind === "any" ? { json: "" } : { value: initial(shape, known) });
+}
+
+/** Switches a value to JSON text, or what the text says. */
+export const setJson = (form: Form, key: string, json: string): Form => edited(form, key, { json, value: parse(json) });
+
+/** Switches a value between its fields and JSON text. Text that is no JSON stays text. */
+export function toggleJson(form: Form, key: string): Form {
+	const held = rows(form).find((entry) => entry.key === key);
+	if (!held || held.jsonOnly || held.value === undefined) return form;
+	if (held.json === undefined) return edited(form, key, { json: write(held.value, "  "), value: held.value });
+	return edited(form, key, { value: held.value });
 }
 
 /** Puts one field back to what the server holds. */
@@ -178,7 +174,7 @@ export function take(form: Form, revision: HistoryRevision): Form {
 	for (const field of form.base.fields) {
 		if (revision.unreadable.includes(field.key)) continue;
 		const then = revision.values[field.key];
-		if (then !== undefined) values[field.key] = { text: shown(inputOf(field), then) };
+		if (then !== undefined) values[field.key] = { value: parse(then)! };
 		else if (field.value !== undefined) values[field.key] = { removed: true };
 	}
 	return settle({ ...form, title: revision.title, description: revision.description, values });

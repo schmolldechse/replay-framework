@@ -85,8 +85,7 @@ final class EditorProtocol implements SessionProtocol {
         for (MetadataDesk.Field field : view.fields()) {
             Document.Builder entry = Document.builder()
                     .put("key", Requests.string(field.key()))
-                    .put("kind", field.kind().name())
-                    .put("options", strings(field.options()));
+                    .put("type", ShapeDocuments.write(field.shape()));
             field.json().ifPresent(json -> entry.put("value", json));
             fields.add(entry.build());
         }

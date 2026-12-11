@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
+import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -53,15 +54,11 @@ final class MetadataDesk {
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
 
-    enum Kind {
-        STRING, NUMBER, BOOLEAN, ENUM, JSON
-    }
-
     enum Outcome {
         APPLIED, DISCARDED, REPLACED, CONFLICT, FAILED
     }
 
-    record Field(String key, Kind kind, List<String> options, Optional<String> json) {
+    record Field(String key, Shape shape, Optional<String> json) {
     }
 
     record View(ReplayId replayId, String title, String description, long revision, List<Field> fields) {
@@ -135,11 +132,9 @@ final class MetadataDesk {
             List<Field> fields = new ArrayList<>();
             for (ReplayMetadataKey<?> key : registry.keys()) {
                 Optional<Node> value = snapshot.values().node(key.key().asString());
-                Kind kind = kind(key);
                 fields.add(new Field(
                         key.key().asString(),
-                        kind,
-                        kind == Kind.ENUM ? options(key) : List.of(),
+                        key.codec().shape(),
                         value.map(stored -> MetadataValues.text(normalize(key, stored)))));
             }
             return new View(
@@ -410,29 +405,6 @@ final class MetadataDesk {
 
     private static MetadataFieldChange change(String field, String before, String after) {
         return new MetadataFieldChange(field, Optional.of(before), Optional.of(after));
-    }
-
-    private static Kind kind(ReplayMetadataKey<?> key) {
-        Class<?> type = key.type().rawType();
-        if (type == String.class) {
-            return Kind.STRING;
-        }
-        if (type == Boolean.class || type == boolean.class) {
-            return Kind.BOOLEAN;
-        }
-        if (Number.class.isAssignableFrom(type) || type.isPrimitive() && type != char.class) {
-            return Kind.NUMBER;
-        }
-        return type.isEnum() ? Kind.ENUM : Kind.JSON;
-    }
-
-    /** The constants of an enumeration, each as the JSON text its codec writes. */
-    private static List<String> options(ReplayMetadataKey<?> key) {
-        List<String> options = new ArrayList<>();
-        for (Object constant : key.type().rawType().getEnumConstants()) {
-            options.add(MetadataValues.text(encode(key, constant)));
-        }
-        return List.copyOf(options);
     }
 
     private static Node parse(String name, String text) {

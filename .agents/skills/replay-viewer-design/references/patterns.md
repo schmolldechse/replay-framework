@@ -321,6 +321,22 @@ a `--failure` start rule. The key of an encrypted report is asked for in place
 of the actions, not in a dialog. Files can be dropped anywhere; the sentence for
 a coarse pointer does not mention dropping. It is the only centered page.
 
+## Metadata editor
+
+`src/routes/edit/[session=session]/+page.svelte`, in the wide content column.
+
+- The form is a list of fields divided by rules. A changed field has an accent
+  start rule and the chip "changed"; a changed part of a tree has an accent
+  name.
+- A value with parts unfolds in place, indented along a rule. A folded part
+  says its type and a short summary. Booleans are the two keys `true` and
+  `false`, never a switch.
+- The save bar sticks to the lower edge of the form.
+- The confirmation is the one outlined panel: the command large and copyable,
+  then each changed part as old and new value.
+- From 56rem the confirmation and the history are a second column that stays in
+  sight; below it the confirmation comes first and form and history are tabs.
+
 ## Errors
 
 | What failed | Use |

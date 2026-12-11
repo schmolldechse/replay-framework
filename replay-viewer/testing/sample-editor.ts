@@ -10,18 +10,102 @@ import type {
 	HistoryPage,
 	HistoryRevision,
 	Proposal,
-	Resolution
+	Resolution,
+	ValueShape
 } from "../src/lib/generated/editor";
 
 export const SAMPLE_REPLAY = "5b1e7c9a-0000-4000-8000-000000000042";
 const PAGE = 50;
 
+const text = { kind: "text", format: "plain" } as const;
+const uuid = { kind: "text", format: "uuid" } as const;
+const integer = { kind: "integer" } as const;
+const duration = { kind: "text", format: "duration" } as const;
+const side = { kind: "choice", values: ["RED", "BLUE"] };
+const property = (name: string, type: ValueShape, required = true) => ({ name, type, required });
+
+/** A tree of every kind of shape, as a plugin might record a match. */
+const SUMMARY: ValueShape = {
+	kind: "object",
+	id: 0,
+	name: "MatchSummary",
+	properties: [
+		property("map", text),
+		property(
+			"teams",
+			{
+				kind: "map",
+				keys: { ...side, kind: "choice" },
+				values: {
+					kind: "object",
+					id: 1,
+					name: "Team",
+					properties: [property("name", text), property("members", { kind: "list", unique: true, items: uuid }, false)]
+				}
+			},
+			false
+		),
+		property(
+			"rounds",
+			{
+				kind: "list",
+				unique: false,
+				items: {
+					kind: "object",
+					id: 2,
+					name: "Round",
+					properties: [property("number", integer), property("winner", { ...side, kind: "choice" })]
+				}
+			},
+			false
+		),
+		property(
+			"highlights",
+			{
+				kind: "list",
+				unique: false,
+				items: {
+					kind: "union",
+					id: 3,
+					name: "Highlight",
+					discriminator: "type",
+					variants: [
+						{
+							name: "clutch",
+							type: {
+								kind: "object",
+								id: 4,
+								name: "Clutch",
+								properties: [property("player", uuid), property("against", integer)]
+							}
+						},
+						{
+							name: "ace",
+							type: { kind: "object", id: 5, name: "Ace", properties: [property("player", uuid)] }
+						}
+					]
+				}
+			},
+			false
+		),
+		property("overtime", duration, false)
+	]
+};
+
 const FIELDS: EditorField[] = [
-	{ key: "example:category", kind: "STRING", options: [], value: '"tournament"' },
-	{ key: "example:seed", kind: "NUMBER", options: [], value: "9007199254740993" },
-	{ key: "example:ranked", kind: "BOOLEAN", options: [], value: "true" },
-	{ key: "example:mode", kind: "ENUM", options: ['"SOLO"', '"TEAMS"'] },
-	{ key: "example:match", kind: "JSON", options: [], value: '{"map":"castle","round":3}' }
+	{ key: "example:category", type: text, value: '"tournament"' },
+	{ key: "example:seed", type: integer, value: "9007199254740993" },
+	{ key: "example:ranked", type: { kind: "boolean" }, value: "true" },
+	{ key: "example:mode", type: { kind: "choice", values: ["SOLO", "TEAMS"] } },
+	{
+		key: "example:match",
+		type: SUMMARY,
+		value:
+			'{"map":"castle","teams":{"RED":{"name":"Red","members":["0b9f3c1e-8a2d-4f7b-9c10-2e5d7a41b6f2"]}},' +
+			'"rounds":[{"number":1,"winner":"RED"},{"number":2,"winner":"BLUE"}],' +
+			'"highlights":[{"type":"clutch","player":"0b9f3c1e-8a2d-4f7b-9c10-2e5d7a41b6f2","against":3}],"overtime":"PT30S"}'
+	},
+	{ key: "example:notes", type: { kind: "any" }, value: '{"referee":"Alex"}' }
 ];
 
 export function sampleEditor(revisions = 60) {
