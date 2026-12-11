@@ -1,11 +1,8 @@
 <script lang="ts">
-	// The frame of the live sessions, which are not rebuilt yet.
-	import { page } from "$app/state";
+	// The frame of the packet editor, which is not rebuilt yet.
 	import Logo from "#lib/legacy/components/Logo.svelte";
 
 	let { children } = $props();
-
-	const wide = $derived(page.url.pathname.startsWith("/inspect/"));
 </script>
 
 <header class="top">
@@ -14,7 +11,7 @@
 	</a>
 </header>
 
-<main class:wide>
+<main>
 	{@render children()}
 </main>
 
@@ -44,9 +41,6 @@
 		max-width: 1280px;
 		margin: 0 auto;
 		padding: 24px 24px 64px;
-	}
-	main.wide {
-		max-width: 1680px;
 	}
 	@media (max-width: 640px) {
 		.top {

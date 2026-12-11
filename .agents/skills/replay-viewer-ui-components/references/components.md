@@ -292,6 +292,7 @@ Backspace in an empty field removes the last value.
 Keyboard: arrows move by a step (mirrored right to left), Page Up and Page Down
 by ten, Home and End to the ends.
 
+## Dialog
 
 `dialog/`. Archive: `dialog/`. Bits UI: `dialog`.
 

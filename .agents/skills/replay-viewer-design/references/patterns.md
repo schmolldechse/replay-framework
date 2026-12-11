@@ -149,6 +149,7 @@ Playheads on a track, like the position under a table.
 
 `ui/slider/` is the reference.
 
+## Dialog
 
 Three zones: a head, a body and a bar of actions.
 
@@ -296,7 +297,23 @@ the data as four stations (storage, decoding, buffer, sending), each with one
 figure and its values. Only a station that holds playback up is marked in
 `--stall`. From 60rem the stations run across, below it down the page.
 
-## Start page
+## Packet inspector
+
+`src/routes/inspect/[session=session]/+page.svelte`, in the wide content column.
+
+- The filter is one searched field of packet types, with the track and the
+  stretch of the recording as keys beside it. Every change applies at once.
+  The track key opens a list, the time key a popover with a two-thumb slider,
+  both positions to type and quick choices.
+- The packets are a log in one panel. A press on a row unfolds the packet under
+  it, a second one folds it; the arrow keys walk the log. On a phone the log
+  keeps time, packet and size.
+- A value of a packet is copied by a press on it. It looks like text, with a
+  fill under the pointer and a shared tooltip; there is no copy button beside
+  it. "Copy as JSON" copies the whole packet.
+- An ended session keeps what was loaded, under a banner with a `--warning`
+  start rule.
+
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two
 actions and the kinds of file it opens. A failure stands above the actions with

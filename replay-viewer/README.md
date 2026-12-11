@@ -124,31 +124,32 @@ so a compromised release has time to be noticed and pulled.
 
 ## Layout
 
-| Path                                       | Content                                                                                                                                   |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/routes/`                              | the addresses above; `+layout.svelte` loads the styles. `(legacy)/` holds the live sessions, which are not rebuilt yet, with their header |
-| `src/params.ts`                            | matchers of the route parameters                                                                                                          |
-| `src/env.ts`, `src/hooks.server.ts`        | environment variables; headers of every response                                                                                          |
-| `src/lib/generated/`                       | types and checks generated from the server's schemas; do not edit                                                                         |
-| `src/lib/model.ts`                         | the document types the views use                                                                                                          |
-| `src/lib/load.ts`, `src/lib/validate.ts`   | recognise and check a file; the first field missing or wrong is named                                                                     |
-| `src/lib/envelope.ts`, `src/lib/link.ts`   | decrypt reports; read the parts of a link                                                                                                 |
-| `src/lib/reports/`, `src/lib/server/`      | fetching a stored report; the store, server-only                                                                                          |
-| `src/lib/workspace.svelte.ts`              | the files opened in this browser                                                                                                          |
-| `src/lib/session/`                         | the browser's side of a session over the relay: link, encryption and client, whatever its protocol                                        |
-| `src/lib/inspect/`, `src/lib/edit/`        | the protocols of the inspector and the editor, and the logic of their views                                                               |
-| `src/lib/components/brand/`                | the logo and the identity: logo, wordmark and area                                                                                        |
-| `src/lib/components/report/`               | the frame of the views of a report                                                                                                        |
-| `src/lib/components/shell/`                | the frame of the pages: header, views, content and errors                                                                                 |
-| `src/lib/components/start/`                | the parts of the start page: the key of an encrypted report                                                                               |
-| `src/lib/components/ui/`                   | the reusable components, each with its stories in `src/stories/`                                                                          |
-| `src/lib/legacy/`                          | components and views of the live sessions, not rebuilt yet; nothing new imports them                                                      |
-| `src/lib/views/`                           | the list of views and what each one shows                                                                                                 |
-| `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts                                                                |
-| `src/app.css`                              | the tokens of the dark theme, Tailwind and the base styles                                                                                |
-| `src/styles/`                              | adjustments to the chart library                                                                                                          |
-| `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                                                                 |
-| `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`                                                |
+| Path                                       | Content                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/routes/`                              | the addresses above; `+layout.svelte` loads the styles. `(legacy)/` holds the editor, which is not rebuilt yet, with its header |
+| `src/params.ts`                            | matchers of the route parameters                                                                                                |
+| `src/env.ts`, `src/hooks.server.ts`        | environment variables; headers of every response                                                                                |
+| `src/lib/generated/`                       | types and checks generated from the server's schemas; do not edit                                                               |
+| `src/lib/model.ts`                         | the document types the views use                                                                                                |
+| `src/lib/load.ts`, `src/lib/validate.ts`   | recognise and check a file; the first field missing or wrong is named                                                           |
+| `src/lib/envelope.ts`, `src/lib/link.ts`   | decrypt reports; read the parts of a link                                                                                       |
+| `src/lib/reports/`, `src/lib/server/`      | fetching a stored report; the store, server-only                                                                                |
+| `src/lib/workspace.svelte.ts`              | the files opened in this browser                                                                                                |
+| `src/lib/session/`                         | the browser's side of a session over the relay: link, encryption and client, whatever its protocol                              |
+| `src/lib/inspect/`, `src/lib/edit/`        | the protocols of the inspector and the editor, and the logic of their views                                                     |
+| `src/lib/components/brand/`                | the logo and the identity: logo, wordmark and area                                                                              |
+| `src/lib/components/inspect/`              | the parts of the packet inspector: filter and packet detail                                                                     |
+| `src/lib/components/report/`               | the frame of the views of a report                                                                                              |
+| `src/lib/components/shell/`                | the frame of the pages: header, views, content and errors                                                                       |
+| `src/lib/components/start/`                | the parts of the start page: the key of an encrypted report                                                                     |
+| `src/lib/components/ui/`                   | the reusable components, each with its stories in `src/stories/`                                                                |
+| `src/lib/legacy/`                          | components and views of the editor, not rebuilt yet; nothing new imports them                                                   |
+| `src/lib/views/`                           | the list of views and what each one shows                                                                                       |
+| `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts                                                      |
+| `src/app.css`                              | the tokens of the dark theme, Tailwind and the base styles                                                                      |
+| `src/styles/`                              | adjustments to the chart library                                                                                                |
+| `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                                                       |
+| `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`                                      |
 
 The track colors keep this order everywhere: `GLOBAL` blue, `WORLD` orange,
 `STATE` aqua, `BLOCK_STATE` yellow. A status (healthy, warning, stall,

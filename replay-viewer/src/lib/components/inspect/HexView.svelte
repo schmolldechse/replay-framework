@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { fromBase64 } from "#lib/bytes.ts";
+	import Button from "#lib/components/ui/Button.svelte";
 	import { bytes as size } from "#lib/format.ts";
 	import { hexDump } from "#lib/inspect/fields.ts";
 
@@ -12,26 +13,31 @@
 </script>
 
 {#if truncated}
-	<p class="muted">The server sends the first {size(data.length)} of {size(total)}.</p>
+	<p>The server sends the first {size(data.length)} of {size(total)}.</p>
 {/if}
 {#if data.length}
-	<pre>{text}</pre>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex (so that the arrow keys can scroll it) -->
+	<pre tabindex="0" aria-label="Bytes of the packet">{text}</pre>
 	{#if data.length > LINES * 16}
-		<button class="button" type="button" onclick={() => (all = !all)}>
-			{all ? "Show less" : `Show all ${size(data.length)}`}
-		</button>
+		<Button size="small" onclick={() => (all = !all)}>{all ? "Show less" : `Show all ${size(data.length)}`}</Button>
 	{/if}
 {:else}
-	<p class="muted">The packet carries no bytes.</p>
+	<p>The packet carries no bytes.</p>
 {/if}
 
 <style>
-	pre {
+	p {
 		margin: 0 0 8px;
-		padding: 10px;
+		color: var(--ink-muted);
+	}
+
+	pre {
+		max-height: 24rem;
+		margin: 0 0 8px;
 		overflow: auto;
-		font: 12px/1.6 var(--font-mono);
-		background: var(--surface-sunken);
 		border-radius: var(--radius-control);
+		background: var(--surface-sunken);
+		padding: 10px;
+		font: 0.75rem/1.6 var(--font-mono);
 	}
 </style>

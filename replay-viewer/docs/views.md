@@ -26,15 +26,17 @@ The link of an inspection session (`/inspect/<session>#k=<key>`) opens a page of
 own. The protocol and the access rules are described in
 [diagnostics](../../docs/diagnostics.md#packet-inspector).
 
-- **Filter.** One track at a time, a range of recording time and the packet
-  types to show.
+- **Filter.** The packet types to show, chosen in a searched field, one track
+  at a time and a range of recording time, set with a slider or typed. Every
+  change applies at once.
 - **Packets.** Time, tick, name, disposition and size, loaded page by page.
   The search for a rare type continues on its own, shows its progress, can be
   stopped and asks before it goes on after 25 pages. The list holds at most
   5,000 packets.
-- **Detail.** Metadata, the field tree with a search, and the bytes. One
-  packet can be copied as JSON; the list cannot be exported. A packet that
-  cannot be decoded shows why.
+- **Detail.** A packet unfolds under its row: metadata, the field tree with a
+  search, and the bytes. A press on a value copies it. One packet can be copied
+  as JSON; the list cannot be exported. A packet that cannot be decoded shows
+  why.
 - **End.** When a session ends, the page says why and keeps what it loaded.
   After a lost connection it offers to reconnect.
 - The link stays in the address bar, so a reload connects again while the
