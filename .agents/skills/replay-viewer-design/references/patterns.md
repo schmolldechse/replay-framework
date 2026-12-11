@@ -1,5 +1,17 @@
 # Patterns
 
+## Identity
+
+- Logo, wordmark "Replay" and area. In one line: wordmark, a slanted rule in
+  `--line-control`, the area in `--accent`. In two lines: the wordmark small in
+  `--ink-muted` above the area in `--ink`.
+- Under the pointer and on keyboard focus the chevron of the logo moves a
+  little to the left, like a rewind. Not with reduced motion.
+- It is `src/lib/components/brand/Identity.svelte`, not a `ui` component:
+  `<Identity area="Diagnostics" />`, without `area` on the start and error
+  pages. `layout` is `auto` (stacks below 40rem), `path` or `stack`; `size`
+  is `default` or `large`; `href` is `/`.
+
 ## The key
 
 Controls that are pressed are drawn as keys of a playback device.

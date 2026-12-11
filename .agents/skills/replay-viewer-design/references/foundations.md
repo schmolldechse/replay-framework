@@ -122,4 +122,4 @@ into the module graph and slows the dev server and the type check.
 | loading | no icon: the three ticks of [patterns.md](patterns.md#the-key) |
 | search / filter | `search`, `list-filter` |
 
-The brand mark (`Logo.svelte`) and chart marks are the only hand-drawn SVGs.
+The brand mark (`src/lib/components/brand/Identity.svelte`) and chart marks are the only hand-drawn SVGs.

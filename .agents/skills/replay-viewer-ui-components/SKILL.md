@@ -26,6 +26,8 @@ a select. They know nothing about replays.
 | works in any application | knows a route, calls a remote function or the relay |
 | `Button`, `Select`, `Table` | `StatTile`, `PacketList`, `HexView`, `DropZone`, `Legend` |
 
+What carries the viewer's identity is in `src/lib/components/brand` instead.
+
 A new component is added only when `components.md` lists it. Anything else is
 proposed first.
 
