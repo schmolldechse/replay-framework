@@ -41,7 +41,7 @@ class PlaybackStatusLayoutTest {
                 wanted.add(new String[] {prefix + bit, String.valueOf(1 << bit)});
             }
         }
-        wanted.add(new String[] {"ovk", "2"});
+        wanted.add(new String[] {"ovk", "5"});
         for (String name : List.of("pause", "play", "ended", "buffer", "failed")) {
             wanted.add(new String[] {"ovi_" + name, "10"});
         }

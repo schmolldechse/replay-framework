@@ -28,9 +28,11 @@ for (let bit = 0; bit < BITS; bit++) {
   overlay(`ovfm${bit}`, w, `<rect y="${TRACK.top}" width="${w}" height="${TRACK.height}" fill="${c.accent}"/>`);
 }
 
-// A marker on the track: white, so that the plugin can colour it with the text colour. It is taller
-// than the track, and 2 units wide.
-overlay("ovk", 2, `<rect y="${TRACK.top - 2}" width="2" height="${TRACK.height + 4}" fill="#fff"/>`);
+// A marker on the track: a dot on the track's line with a dark ring. The dot is white, so that the
+// plugin can colour it with the text colour; the ring is black and stays dark. A faint square keeps
+// the outer pixel columns from being fully transparent, which the client's font rendering does not allow.
+overlay("ovk", 5, `<rect y="12" width="5" height="5" fill="#000" fill-opacity=".02"/>`
+  + `<circle cx="2.5" cy="14.5" r="2.5" fill="#000" fill-opacity=".8"/><circle cx="2.5" cy="14.5" r="1.7" fill="#fff"/>`);
 
 // The icons are 10 units, centred on the text. A faint square keeps the last pixel column from
 // being fully transparent, which the client's font rendering does not allow.

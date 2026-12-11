@@ -28,8 +28,8 @@ final class PlaybackStatusLayout {
     private static final int ICON = 10;
     private static final int TEXT_X = INSET + ICON + 5;
     private static final int TRACK_WIDTH = WIDTH - 2 * INSET;
-    /** Width of a marker tick. */
-    private static final int TICK = 2;
+    /** Width of a marker, a dot on the track. */
+    private static final int TICK = 5;
 
     private static final TextColor INK = TextColor.color(0xF0EFEC);
     private static final TextColor INK2 = TextColor.color(0xC3C2B7);
@@ -69,7 +69,7 @@ final class PlaybackStatusLayout {
                 .build();
     }
 
-    /** One tick on the track for each marker; of two markers on the same column the first wins. */
+    /** One dot on the track for each marker; of two markers on the same column the first wins. */
     private Component ticks(Duration duration, List<PlaybackMarkers.Tick> ticks) {
         if (ticks.isEmpty() || duration.isZero()) {
             return Component.empty();

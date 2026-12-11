@@ -653,7 +653,7 @@
     {
       "name": "ovk",
       "kind": "overlay",
-      "width": 2,
+      "width": 5,
       "height": 18
     },
     {
