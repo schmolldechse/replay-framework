@@ -49,15 +49,77 @@ tasks.processResources {
     }
 }
 
+// Paper ships these libraries on the server class path, in the same version
+// or a newer one. Bundling a second copy only adds weight, and for Netty it
+// would put two major versions into one process.
+val providedByPaper = listOf(
+    "io.netty",
+    "com.google.guava",
+    "com.google.code.gson",
+    "com.github.luben",
+    "org.slf4j",
+    "org.checkerframework",
+)
+configurations.runtimeClasspath {
+    providedByPaper.forEach { exclude(group = it) }
+}
+
+// Paper resolves these from Maven at startup, see ReplayPluginLoader. They
+// are the dependencies the modules declare; their own dependencies follow.
+val pluginLibraries = listOf(
+    libs.guice,
+    libs.hikari,
+    libs.hibernate.core,
+    libs.flyway.core,
+    libs.flyway.postgresql,
+    libs.postgresql,
+    libs.aws.s3,
+    libs.sshj,
+).map { it.get() }
+
 val runtimeClasspath = configurations.runtimeClasspath
+val loadedByPaper = configurations.create("loadedByPaper") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    pluginLibraries.forEach { dependencies.add(project.dependencies.create(it.toString())) }
+    providedByPaper.forEach { exclude(group = it) }
+}
+// What stays in the jar: the project's modules and whatever no library of
+// the loader brings along.
+val bundledFiles = provider {
+    val loaded = loadedByPaper.resolvedConfiguration.resolvedArtifacts
+        .map { it.moduleVersion.id.module }.toSet()
+    runtimeClasspath.get().resolvedConfiguration.resolvedArtifacts
+        .filter { it.moduleVersion.id.module !in loaded }
+        .map { it.file }
+}
+
+val libraryList = layout.buildDirectory.file("generated/runtime-libraries/replay-libraries.txt")
+val writeLibraryList = tasks.register("writeLibraryList") {
+    val coordinates = pluginLibraries.map { "${it.module}:${it.versionConstraint.requiredVersion}" }
+    inputs.property("coordinates", coordinates)
+    inputs.property("providedByPaper", providedByPaper)
+    outputs.file(libraryList)
+    doLast {
+        val file = libraryList.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText((coordinates.map { "library $it" } + providedByPaper.map { "exclude $it" })
+                .joinToString("\n", postfix = "\n"))
+    }
+}
+
+tasks.processResources {
+    from(writeLibraryList)
+}
+
 val mergedRuntimeServices = layout.buildDirectory.dir("generated/runtime-services")
 val mergeRuntimeServices = tasks.register("mergeRuntimeServices") {
     dependsOn(runtimeClasspath)
-    inputs.files(runtimeClasspath)
+    inputs.files(bundledFiles)
     outputs.dir(mergedRuntimeServices)
     doLast {
         val providersByService = linkedMapOf<String, LinkedHashSet<String>>()
-        runtimeClasspath.get().filter { it.isFile }.forEach { classpathEntry ->
+        bundledFiles.get().filter { it.isFile }.forEach { classpathEntry ->
             zipTree(classpathEntry)
                     .matching { include("META-INF/services/*") }
                     .files
@@ -88,7 +150,7 @@ tasks.named<Jar>("jar") {
     // libraries must be available from the same classloader boundary.
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn(runtimeClasspath, mergeRuntimeServices)
-    from(runtimeClasspath.get().map { classpathEntry -> zipTree(classpathEntry) }) {
+    from(bundledFiles.map { files -> files.map { classpathEntry -> zipTree(classpathEntry) } }) {
         exclude("META-INF/MANIFEST.MF")
         exclude("META-INF/services/**")
         exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")

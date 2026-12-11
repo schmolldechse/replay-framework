@@ -9,7 +9,7 @@ and PostgreSQL persistence details.
 ```mermaid
 flowchart TD
     plugin["Consuming Paper plugin"] --> api["replay-api<br/>Public Java boundary"]
-    api --> runtime["replay-runtime-paper<br/>Paper lifecycle and Guice composition"]
+    api --> runtime["replay-runtime-paper<br/>Paper lifecycle, Guice composition, library loader"]
 
     runtime --> core["replay-core<br/>Recording, playback, metadata, catalog"]
     runtime --> adapterApi["replay-adapter:api<br/>Shared adapter contract"]

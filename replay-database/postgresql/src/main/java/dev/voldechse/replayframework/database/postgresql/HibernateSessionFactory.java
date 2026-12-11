@@ -24,6 +24,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
@@ -138,7 +139,12 @@ public final class HibernateSessionFactory implements AutoCloseable {
     }
 
     private static SessionFactory buildSessionFactory(HikariDataSource dataSource) {
-        StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+        // Hibernate may come from a class loader above the one of this module,
+        // as when the server resolves it as a library. It must still see the
+        // entities, so it is told which loader to use.
+        StandardServiceRegistry registry = new StandardServiceRegistryBuilder(new BootstrapServiceRegistryBuilder()
+                        .applyClassLoader(HibernateSessionFactory.class.getClassLoader())
+                        .build())
                 .applySetting(AvailableSettings.DATASOURCE, dataSource)
                 .applySetting(AvailableSettings.HBM2DDL_AUTO, "validate")
                 .applySetting(AvailableSettings.JDBC_TIME_ZONE, "UTC")
