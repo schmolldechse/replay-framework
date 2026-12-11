@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import net.kyori.adventure.key.Key;
 
-/** A metadata key Replay Studio has registered. */
+/** A metadata key that a plugin has registered with the framework. */
 public final class MetadataKeyArgument implements CustomArgumentType.Converted<ReplayMetadataKey<?>, Key> {
 
     private final Supplier<ReplayCommand.Context> context;
@@ -25,11 +25,10 @@ public final class MetadataKeyArgument implements CustomArgumentType.Converted<R
 
     @Override
     public ReplayMetadataKey<?> convert(Key key) throws CommandSyntaxException {
-        ReplayMetadataKey<?> registered = ReplayCommand.requireContext(context).metadataKeys().get(key.asString());
-        if (registered == null) {
-            throw ReplayCommand.syntax("replay-studio.metadata.key-not-registered.error");
-        }
-        return registered;
+        return ReplayCommand.requireContext(context).framework().metadata().keys().stream()
+                .filter(registered -> registered.key().equals(key))
+                .findFirst()
+                .orElseThrow(() -> ReplayCommand.syntax("replay-studio.metadata.key-not-registered.error"));
     }
 
     @Override
@@ -41,7 +40,7 @@ public final class MetadataKeyArgument implements CustomArgumentType.Converted<R
     public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> command, SuggestionsBuilder builder) {
         ReplayCommand.Context runtime = context.get();
         if (runtime != null) {
-            runtime.metadataKeys().keySet().forEach(builder::suggest);
+            runtime.framework().metadata().keys().forEach(registered -> builder.suggest(registered.key().asString()));
         }
         return builder.buildFuture();
     }

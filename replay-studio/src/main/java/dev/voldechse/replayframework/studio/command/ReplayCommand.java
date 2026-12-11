@@ -10,7 +10,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.voldechse.replayframework.api.ReplayFramework;
-import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDebugCommand;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayDeleteCommand;
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayInfoCommand;
@@ -27,7 +26,6 @@ import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
@@ -68,12 +66,10 @@ public final class ReplayCommand implements AutoCloseable {
     /** Runtime values used by command handlers without exposing implementation services. */
     public record Context(
             ReplayFramework framework,
-            Optional<ViewerLifecycle> viewerEnvironment,
-            Map<String, ReplayMetadataKey<?>> metadataKeys) {
+            Optional<ViewerLifecycle> viewerEnvironment) {
         public Context {
             Objects.requireNonNull(framework, "framework");
             viewerEnvironment = Objects.requireNonNull(viewerEnvironment, "viewerEnvironment");
-            metadataKeys = Map.copyOf(Objects.requireNonNull(metadataKeys, "metadataKeys"));
         }
     }
 
