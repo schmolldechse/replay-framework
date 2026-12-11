@@ -244,6 +244,10 @@ order (start rule and icon in the state's color), the findings, a ruled row of
 figures (no cards), the tracks, then compatibility, origin and limits as
 description lists.
 
+The timeline answers where the load peaks and whether the server kept up: one
+sentence, the bursts as buttons that zoom to them, then the load and the tick
+time on the same stretch, with the 50 ms budget as a dashed `--warning` line.
+
 ## Start page
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two
@@ -299,6 +303,10 @@ with.
 - Label series on the data; a legend only when labels cannot fit.
 - Track colors always come with the track name.
 - Every chart has a table or sentence with the same numbers.
+- Charts are LayerChart (`AreaChart`, `LineChart`; docs at layerchart.com/docs).
+  Charts over the same axis go into one `ChartGroup` for a shared pointer. Zoom
+  is state of the page that filters the data of every chart; a brush only sets
+  it, and is off with a coarse pointer, where a drag must scroll.
 
 ## Interface text
 

@@ -6,6 +6,7 @@ import { VIEWS } from "#lib/views/navigation.ts";
 export const params = defineParams({
 	report: (value: string) => (value === LOCAL_REPORT || isReportId(value) ? value : undefined),
 	session: (value: string) => (isSessionId(value) ? value : undefined),
-	// The views that are not rebuilt yet; the overview is the report's own address.
-	view: (value: string) => (value !== "overview" && VIEWS.some((view) => view.id === value) ? value : undefined)
+	// The views that are not rebuilt yet.
+	view: (value: string) =>
+		!["overview", "timeline"].includes(value) && VIEWS.some((view) => view.id === value) ? value : undefined
 });

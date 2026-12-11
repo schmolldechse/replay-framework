@@ -18,6 +18,8 @@
 
 	const workspace = getWorkspace();
 	const local = $derived(params.id === LOCAL_REPORT);
+	// The route, not the address: the opened files are rerouted to these pages.
+	const view = $derived(page.route.id?.endsWith("/timeline") ? "timeline" : "overview");
 	const key = $derived(keyOf(page.url.hash));
 
 	/**
@@ -54,7 +56,7 @@
 
 {#if local}
 	{#if workspace.open}
-		<ReportFrame documents={workspace.documents} id={params.id}>{@render children()}</ReportFrame>
+		<ReportFrame documents={workspace.documents} id={params.id} current={view}>{@render children()}</ReportFrame>
 	{/if}
 {:else if key}
 	{#key `${params.id} ${key}`}
@@ -63,7 +65,7 @@
 			{#if "problem" in opened}
 				<PageError area="Diagnostics" subject="report" description={opened.problem} />
 			{:else}
-				<ReportFrame documents={opened.documents} id={params.id} suffix={page.url.hash}>
+				<ReportFrame documents={opened.documents} id={params.id} suffix={page.url.hash} current={view}>
 					{@render children()}
 				</ReportFrame>
 			{/if}

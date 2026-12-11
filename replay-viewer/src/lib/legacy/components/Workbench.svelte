@@ -4,7 +4,6 @@
 	import Packets from "../views/Packets.svelte";
 	import Segments from "../views/Segments.svelte";
 	import Session from "../views/Session.svelte";
-	import Timeline from "../views/Timeline.svelte";
 	import { type Documents, type ViewId, viewsOf } from "#lib/views/navigation.ts";
 
 	let {
@@ -58,9 +57,7 @@
 
 {#key `${current} ${report?.name} ${session?.name}`}
 	<svelte:boundary>
-		{#if current === "timeline" && report}
-			<Timeline report={report.report} />
-		{:else if current === "segments" && report}
+		{#if current === "segments" && report}
 			<Segments report={report.report} />
 		{:else if current === "packets" && report}
 			<Packets report={report.report} />

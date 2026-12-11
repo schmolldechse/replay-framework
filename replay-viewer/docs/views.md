@@ -11,7 +11,7 @@ described in [diagnostics](../../docs/diagnostics.md#report-content).
 | View     | Content                                                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Overview | environment, limits, compatibility, tracks                                                                                          |
-| Timeline | frames, bytes and MSPT over recording time, per track, with the bursts marked; zoom from the whole replay to single ticks           |
+| Timeline | frames or bytes over recording time by track kind and the tick time on the same axis; bursts are marked and zoomed to               |
 | Segments | sortable table with frames, sizes, peak frames per tick and decode time; outliers are highlighted                                   |
 | Packets  | histogram per track and per segment                                                                                                 |
 | Playback | for a session report: buffering episodes on the timeline, segment residency over time (loads, evictions, reloads), windowed metrics |

@@ -99,6 +99,46 @@ export function bursts(rows: TimelineRow[], factor = 4, gap = 3): Burst[] {
 	return found;
 }
 
+/** The time of one server tick at 20 ticks per second. */
+export const TICK_BUDGET_MS = 50;
+
+/** The tick time of one window of the recording, in milliseconds per tick. */
+export interface TickWindow {
+	fromSeconds: number;
+	toSeconds: number;
+	median: number;
+	p95: number;
+	max: number;
+}
+
+/** The windows in which ticks were measured; one without a tick has no time. */
+export const tickWindows = (report: ReplayReport): TickWindow[] =>
+	(report.recording?.timeline ?? []).flatMap(({ startNanos, endNanos, msptMedian, msptP95, msptMax }) =>
+		msptMedian == null || msptP95 == null || msptMax == null
+			? []
+			: [{ fromSeconds: startNanos / 1e9, toSeconds: endNanos / 1e9, median: msptMedian, p95: msptP95, max: msptMax }]
+	);
+
+/** The windows that overlap a stretch of the recording, cut to it. */
+export const windowsWithin = (windows: TickWindow[], fromSeconds: number, toSeconds: number): TickWindow[] =>
+	windows
+		.filter((window) => window.toSeconds > fromSeconds && window.fromSeconds < toSeconds)
+		.map((window) => ({
+			...window,
+			fromSeconds: Math.max(window.fromSeconds, fromSeconds),
+			toSeconds: Math.min(window.toSeconds, toSeconds)
+		}));
+
+/** The slowest tick of a stretch of the recording, or `undefined` when no window covers it. */
+export function slowestTick(windows: TickWindow[], fromSeconds: number, toSeconds: number): TickWindow | undefined {
+	let slowest: TickWindow | undefined;
+	for (const window of windows) {
+		if (window.toSeconds <= fromSeconds || window.fromSeconds >= toSeconds) continue;
+		if (!slowest || window.max > slowest.max) slowest = window;
+	}
+	return slowest;
+}
+
 /** A segment that takes long to decode, the cost a seek pays. */
 export const SLOW_DECODE_MICROS = 250_000;
 /** A segment whose busiest tick holds this many frames or more. */

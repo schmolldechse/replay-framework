@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import report from "./fixtures/report.json";
 import session from "./fixtures/session.json";
-import { bursts, kindTotals, packets, segmentRows, timeline, totals, verdictOf } from "./analysis";
+import { bursts, kindTotals, packets, segmentRows, timeline, totals, verdictOf, slowestTick, windowsWithin } from "./analysis";
 import { bytes, clock, duration } from "./format";
 import { LoadError, parse } from "./load";
 import type { ReplayReport } from "./model";
@@ -124,5 +124,26 @@ describe("the verdict of a report", () => {
 	test("cannot be played with an unknown required feature", () => {
 		const requirements = { ...fixture.requirements, unknownRequiredFeatures: ["later"] };
 		expect(verdictOf({ ...fixture, requirements }).state).toBe("unplayable");
+	});
+});
+
+describe("tick windows", () => {
+	const windows = [
+		{ fromSeconds: 0, toSeconds: 10, median: 5, p95: 9, max: 60 },
+		{ fromSeconds: 10, toSeconds: 20, median: 5, p95: 9, max: 30 }
+	];
+
+	test("are cut to the stretch that is shown", () => {
+		expect(windowsWithin(windows, 4, 12).map((w) => [w.fromSeconds, w.toSeconds])).toEqual([
+			[4, 10],
+			[10, 12]
+		]);
+		expect(windowsWithin(windows, 20, 30)).toEqual([]);
+	});
+
+	test("name the slowest tick of a stretch, if one covers it", () => {
+		expect(slowestTick(windows, 8, 12)?.max).toBe(60);
+		expect(slowestTick(windows, 10, 12)?.max).toBe(30);
+		expect(slowestTick(windows, 25, 30)).toBeUndefined();
 	});
 });
