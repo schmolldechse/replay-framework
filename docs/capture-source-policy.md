@@ -27,61 +27,57 @@ the packet's `CaptureOrigin`:
    and the tab list, are captured from the connections of real players. The
    server sends one packet object to all recipients, so copies of different
    recipients are merged.
-3. **Effects that bypass their actor.** The server sends some effects of a
-   player's action to everyone except that player. With nobody else in range
-   no connection receives them. A serverbound packet then serves as the
-   trigger, and the adapter rebuilds the clientbound packet the server would
-   have sent (see below).
+3. **The server's sends around a position.** The server hands sounds, level
+   events and block-breaking progress to listed players only, and not to the
+   player who caused them. An agent adds a hook to the two methods that send
+   them, so a recording receives each one with or without a player in range
+   (see below).
 
-Serverbound packets are never recorded. Every serverbound packet has its own
-definition that decides whether it triggers anything; most trigger nothing
-because whatever they change reaches the recording through an eye.
+Serverbound packets are never recorded or read: whatever they change reaches
+the recording through an eye.
 
 Packets a player's connection receives that an eye receives as well, such as
 chunks or entity movement, are not published: the scene comes from the eyes
 only. Neither are packets that describe one player's own view, such as its
 chunk cache center or its own position correction.
 
-## Effects that bypass their actor
+## The server's sends around a position
 
-The server sends many effects of a player's action to everyone except that
-player, because the player's client plays them itself: the break particles
-and sound of a block, the place sound of a block, the sound of a door,
-trapdoor, fence gate, lever or button. With no other player in range no
-connection receives them, so no clientbound packet can be captured.
+The server sends the sound of a step, of a block that is placed, broken or
+used, and the progress of a block being broken through
+`PlayerList.broadcast` and `ServerLevel.destroyBlockProgress`. Both walk the
+listed players and skip the player who caused the event, because that
+player's client plays it itself. An unlisted eye never receives them, and
+with nobody else in range no connection does.
 
-The serverbound packet that reports the action is the trigger. Its
-definition names the action and the positions involved. The adapter then
-queues one task directly before and one directly after that packet in the
-server's queue of received packets, so the blocks are read on the server
-thread exactly before and after the server handles the action. An effect
-family per kind of effect compares both reads and rebuilds the clientbound
-packet the server sent to other players.
+The adapter therefore hooks both methods. `replay-adapter/server-hook` is a
+Java agent that inserts one call to `ServerHook` at the start of each. The
+plugin loads it into the running server (see
+[virtual observers](virtual-observer.md#server-sends)) and listens. The hook
+takes the dimension and the packet, and the capture bridge publishes the
+packet like the copy of one more recipient, the server itself. Copies that
+players receive of the same event carry the same identity and merge with it
+(see recipient copies below), so nothing is recorded twice.
 
-The derived packet is published only when no other player would have
-received the original, using the server's own recipient test. Otherwise
-that player's connection delivers the real packet. Derived packets pass
-through their clientbound definition like any captured packet.
+A packet is published only when its definition is recorded from players and
+no eye delivers it. Particles and explosions do not pass these methods; the
+server builds them per player. They are recorded from the connections of
+players in range only.
 
-Derived today: breaking (level event 2001), placing, doors, trapdoors,
-fence gates, levers and buttons. Every serverbound definition documents the
-effects of its packet that are not derived yet.
+If the agent cannot be loaded, for example because the server's Java forbids
+loading agents, capture warns once and records what players receive.
 
 ## Thread boundary
 
-The clientbound tap and the serverbound receiver execute on a Netty
-event-loop thread. They must not read mutable Bukkit, Paper, CraftBukkit, or
-NMS world state. Serverbound packets are seen as decoded objects by a channel
-handler directly before the server's packet handler; it never changes, drops
-or delays a packet. A serverbound definition may only read fields of its
-packet.
+The clientbound tap executes on a Netty event-loop thread. It must not read
+mutable Bukkit, Paper, CraftBukkit, or NMS world state.
 
 Clientbound packets are seen as objects by a channel handler at the tail of
 each player connection's pipeline, before the server encodes them. The tap
 never changes, drops or delays a packet. A definition reads the object
 directly, and the packet is encoded once, for the frame.
 
-Eyes, sampled time and weather, and actor effects run on the server thread.
+Eyes, sampled world state and the hook of the server run on the server thread, the hook also on any thread a plugin sends from.
 Cross-thread publication uses the adapter's capture-order allocator so
 timestamps, server ticks, sequence numbers, checkpoint barriers, and
 recording-scope filtering retain one ordering contract.
@@ -164,9 +160,8 @@ Packet-driven capture is divided into small version-bound responsibilities:
   failure propagation;
 - the clientbound definitions own context, distribution and playback policy
   of their packet;
-- the serverbound receiver hands every received packet to its serverbound
-  definition;
-- the actor effects own the before and after reads and the effect families;
+- the server hook hands the packets the server sends around a position to the
+  bridge;
 - the Argus platform owns the eye, sampled world state and player queries; and
 - the playback rewriter owns session-local entity and UUID references.
 
@@ -185,10 +180,9 @@ it must preserve these responsibility and thread boundaries.
 ## Validation requirements
 
 Each adapter must test its own packet layouts and source decisions: every
-clientbound and serverbound definition against the live registry, the
-distribution and scene membership of observable packets, the reactions of
-triggering serverbound packets, every effect family, and entity-reference
-rewriting.
+clientbound definition against the live registry, the distribution and
+scene membership of observable packets, and entity-reference rewriting. The
+server hook has its own tests for the inserted call.
 
 Generic tests continue to cover ordering, checkpoint boundaries, scope
 routing, merging of eyes, buffering, seek reconstruction, and neutral-observer

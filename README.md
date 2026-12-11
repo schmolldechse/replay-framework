@@ -156,6 +156,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-runtime-paper` | Paper plugin that composes and publishes the framework |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |
+| `replay-adapter:server-hook` | a Java agent that hooks the two server methods which send sounds, level events and block-breaking progress; the plugin loads it ([server sends](docs/virtual-observer.md#server-sends)) |
 | `replay-adapter:paper-common` | version-independent Paper parts: Argus, definition catalogs, recipient copies and state, and the shared capture, playback and checkpoint bridges |
 | `replay-adapter:paper-<version>` | one module per Minecraft version: its packet definitions, codecs, eye, world snapshots and the hooks the shared bridges call ([index](docs/adapters/README.md)) |
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |
