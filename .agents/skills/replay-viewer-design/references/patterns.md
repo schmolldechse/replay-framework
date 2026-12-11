@@ -233,6 +233,14 @@ Every page stands in `AppShell` (`src/lib/components/shell/`):
 - View order: title and source line, finding, detail, raw data.
 - Breakpoints: 640px (one column below), 1024px (side panels beside content).
 
+## Start page
+
+`src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two
+actions and the kinds of file it opens. A failure stands above the actions with
+a `--failure` start rule. The key of an encrypted report is asked for in place
+of the actions, not in a dialog. Files can be dropped anywhere; the sentence for
+a coarse pointer does not mention dropping. It is the only centered page.
+
 ## Errors
 
 | What failed | Use |

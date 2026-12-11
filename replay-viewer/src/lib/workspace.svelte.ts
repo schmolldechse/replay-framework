@@ -2,16 +2,18 @@
 // dump. They stay here; nothing is uploaded. Linked reports and live sessions
 // do not pass through it.
 import { goto } from "$app/navigation";
+import type { OpenFailure } from "./components/start/types.ts";
 import { EnvelopeError, openEnvelope } from "./envelope";
 import { LoadError, parse, readFile, type Loaded } from "./load";
 import type { Documents } from "./views/navigation";
 
 export const reason = (failure: unknown) =>
-	failure instanceof LoadError || failure instanceof EnvelopeError ? failure.message : "could not be read.";
+	failure instanceof LoadError || failure instanceof EnvelopeError ? failure.message : "The file could not be read.";
 
 class Workspace {
 	documents = $state.raw<Documents>({});
-	error = $state<string>();
+	/** The last file that could not be opened. */
+	failure = $state.raw<OpenFailure>();
 	/** An encrypted report that waits for its key. */
 	sealed = $state.raw<{ name: string; bytes: Uint8Array<ArrayBuffer>; error?: string }>();
 
@@ -26,19 +28,21 @@ class Workspace {
 				: { ...this.documents, session: { name: loaded.name, session: loaded.session } };
 	}
 
-	/** Reads dropped or chosen files, then shows the first document. */
+	/** Reads dropped or chosen files, then shows what they added. */
 	async read(files: File[]) {
-		this.error = undefined;
+		this.failure = undefined;
+		const before = this.documents;
 		for (const file of files) {
 			try {
 				const dropped = await readFile(file);
 				if (dropped.kind === "sealed") this.sealed = { name: dropped.name, bytes: dropped.bytes };
 				else this.accept(dropped);
 			} catch (failure) {
-				this.error = `${file.name}: ${reason(failure)}`;
+				this.failure = { file: file.name, reason: reason(failure) };
 			}
 		}
-		await this.show();
+		// A file that only failed or waits for its key leaves the page as it is.
+		if (this.documents !== before) await this.show();
 	}
 
 	async unseal(key: string) {
@@ -54,7 +58,7 @@ class Workspace {
 	}
 
 	async example() {
-		this.error = undefined;
+		this.failure = undefined;
 		const [report, session] = await Promise.all([import("./fixtures/report.json"), import("./fixtures/session.json")]);
 		this.accept(parse("example report.json", JSON.stringify(report.default)));
 		this.accept(parse("example session.json", JSON.stringify(session.default)));

@@ -87,6 +87,9 @@ cannot or should not be built, propose that first; agreed cases are listed in
 
 - Component files: `PascalCase.svelte`. Folders and other files: lowercase
   kebab-case.
+- A page is written in its route's `+page.svelte`, not as a component that the
+  route only renders. A part of a page becomes a component in
+  `src/lib/components/` when it is used elsewhere or stands on its own.
 - A single-file component declares its types in its `<script>`; no folder.
 - A component that needs a helper, an attachment, a context or any other file
   beside it is not single-file: it gets its folder with `types.ts`,
