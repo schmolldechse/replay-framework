@@ -54,10 +54,8 @@ class RecipientCopiesTest {
         Map<String, String> expected = new TreeMap<>();
         for (String identical : new String[] {
                 "block_destruction", "block_event", "boss_event", "disguised_chat",
-                "initialize_border", "level_particles", "player_info_remove", "player_info_update",
-                "set_border_center", "set_border_lerp_size", "set_border_size",
-                "set_border_warning_delay", "set_border_warning_distance",
-                "set_default_spawn_position", "sound", "sound_entity", "stop_sound",
+                "level_particles", "player_info_remove", "player_info_update",
+                "sound", "sound_entity", "stop_sound",
                 "system_chat"}) {
             expected.put(identical, "identical payload");
         }
@@ -65,6 +63,13 @@ class RecipientCopiesTest {
         expected.put("level_event", "keyed by ClientboundLevelEventPacket");
         expected.put("player_chat", "keyed by ClientboundPlayerChatPacket");
         expected.put("game_event", "delivered by the scene");
+        expected.put("initialize_border", "delivered by the scene");
+        expected.put("set_border_center", "delivered by the scene");
+        expected.put("set_border_lerp_size", "delivered by the scene");
+        expected.put("set_border_size", "delivered by the scene");
+        expected.put("set_border_warning_delay", "delivered by the scene");
+        expected.put("set_border_warning_distance", "delivered by the scene");
+        expected.put("set_default_spawn_position", "delivered by the scene");
         expected.put("set_time", "delivered by the scene");
 
         assertEquals(expected, declared);

@@ -1,16 +1,21 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
 import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.argus.BorderValue;
 import dev.voldechse.replayframework.adapter.paper.argus.ClockValue;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
+import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.level.storage.LevelData;
 
 /**
  * The ambient values of a Paper 26.2 level. The server announces them only to
@@ -22,7 +27,54 @@ public final class Paper26_2AmbientValues {
     }
 
     public static List<AmbientValue<?>> of(ServerLevel level) {
-        return List.of(new Clocks(level), new Weather(level));
+        return List.of(new Spawn(level), new Border(level), new Clocks(level), new Weather(level));
+    }
+
+    private record Spawn(ServerLevel level) implements AmbientValue<LevelData.RespawnData> {
+
+        @Override
+        public String key() {
+            return "spawn";
+        }
+
+        @Override
+        public PacketCheckpointFamily family() {
+            return PacketCheckpointFamily.DIMENSION_SPAWN;
+        }
+
+        @Override
+        public LevelData.RespawnData read() {
+            return level.getRespawnData();
+        }
+
+        @Override
+        public List<Object> packets(LevelData.RespawnData spawn) {
+            return List.of(new ClientboundSetDefaultSpawnPositionPacket(spawn));
+        }
+    }
+
+    private static final class Border extends BorderValue<ClientboundInitializeBorderPacket> {
+
+        private final ServerLevel level;
+
+        private Border(ServerLevel level) {
+            this.level = level;
+        }
+
+        @Override
+        public Reading<ClientboundInitializeBorderPacket> read() {
+            ClientboundInitializeBorderPacket packet = new ClientboundInitializeBorderPacket(level.getWorldBorder());
+            return new Reading<>(
+                    level.getGameTime(),
+                    packet.getNewCenterX(),
+                    packet.getNewCenterZ(),
+                    packet.getNewSize(),
+                    packet.getLerpTime(),
+                    packet.getNewAbsoluteMaxSize(),
+                    packet.getWarningBlocks(),
+                    packet.getWarningTime(),
+                    packet);
+        }
     }
 
     private static final class Clocks extends ClockValue<Holder<WorldClock>> {

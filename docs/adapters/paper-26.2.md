@@ -265,7 +265,7 @@ generated from the definitions' declarations.
 | 40 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 41 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |
 | 42 | `minecraft:hurt_animation` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, identical copies |  |
+| 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 44 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 45 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
 | 46 | `minecraft:level_event` | world | ephemeral | replayed | no | ears, keyed copies |  |
@@ -310,16 +310,16 @@ generated from the definitions' declarations.
 | 85 | `minecraft:select_advancements_tab` | ui | ephemeral | viewer-local | no | - |  |
 | 86 | `minecraft:server_data` | ui | stateful | viewer-local | no | - |  |
 | 87 | `minecraft:set_action_bar_text` | ui | ephemeral | viewer-local | no | - |  |
-| 88 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, identical copies |  |
-| 89 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 90 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 91 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, identical copies |  |
-| 92 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, identical copies |  |
+| 88 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 89 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 90 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 91 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 92 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 93 | `minecraft:set_camera` | player | stateful | viewer-local | no | - |  |
 | 94 | `minecraft:set_chunk_cache_center` | world | stateful | viewer-local | no | view-local |  |
 | 95 | `minecraft:set_chunk_cache_radius` | world | stateful | viewer-local | no | view-local |  |
 | 96 | `minecraft:set_cursor_item` | ui | stateful | viewer-local | no | - |  |
-| 97 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, identical copies |  |
+| 97 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 98 | `minecraft:set_display_objective` | scoreboard | stateful | viewer-local | no | - |  |
 | 99 | `minecraft:set_entity_data` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 100 | `minecraft:set_entity_link` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |

@@ -103,7 +103,7 @@ identifier; which kind a packet has is decided per adapter and listed in its
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| `identicalPayload` | equal bytes for every recipient, often one packet object | sounds, particles, block events, local level events, boss bar, tab list, border |
+| `identicalPayload` | equal bytes for every recipient, often one packet object | sounds, particles, block events, local level events, boss bar, tab list |
 | `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, player chat without its recipient index |
 | `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, sampled by Argus |
 | `unique` | every observation is an event of its own | |
