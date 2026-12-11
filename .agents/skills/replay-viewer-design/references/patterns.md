@@ -135,7 +135,20 @@ The field of the input around flat tokens and a text to type into.
 
 `ui/combobox/` is the reference.
 
-## Dialog
+## Slider
+
+Playheads on a track, like the position under a table.
+
+- A 4px track in `--ink` at 14%, the chosen stretch in `--accent`.
+- A thumb is a 6 by 16px `--ink` bar with a much wider target, a little larger
+  under the pointer and while held.
+- Its value stands above it on the light strip of the tooltip, only while it is
+  held or focused.
+- Ticks are 4px `--line-control` marks below the track, their values 12px mono
+  in `--ink-muted`.
+
+`ui/slider/` is the reference.
+
 
 Three zones: a head, a body and a bar of actions.
 

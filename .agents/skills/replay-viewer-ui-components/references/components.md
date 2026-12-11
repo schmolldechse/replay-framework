@@ -18,7 +18,7 @@ On every part, not repeated below:
 
 Build order, because later ones use earlier ones: Button, Label, Input, Checkbox, Separator,
 Skeleton, Badge, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
-Pagination, Table, Combobox.
+Pagination, Table, Combobox, Slider.
 
 ## Button
 
@@ -269,7 +269,29 @@ Keyboard: ArrowDown and ArrowUp open and move, Enter chooses, Home and End move
 the caret, Escape closes and then empties the field, Alt+ArrowUp and Tab close,
 Backspace in an empty field removes the last value.
 
-## Dialog
+## Slider
+
+`slider/`. Archive: no counterpart. Bits UI: `slider`.
+
+| Part | Props |
+|---|---|
+| `SliderRoot` | `type="single"\|"multiple"`, `value` (bindable), `onValueChange`, `onValueCommit`, `min` (0), `max` (100), `step` (1, or a list of values), `orientation`, `dir`, `disabled`, `autoSort` (true), `thumbPositioning="contain"\|"exact"`, `trackPadding`, `children: Snippet<[{ tickItems, thumbs }]>` |
+| `SliderRange` | the chosen stretch; of a single value from the start |
+| `SliderThumb` | `index`, `disabled`; a `slider`, name it with `aria-label` |
+| `SliderThumbLabel` | `index`, `position`; the value by default, shown while the thumb is held or focused |
+| `SliderTick` | `index` |
+| `SliderTickLabel` | `index`, `position` |
+
+- A press on the track brings the nearest thumb there and drags it.
+- Give a value that is not a plain number an `aria-valuetext`.
+- More than 500 steps get no ticks.
+- `onValueCommit` follows when a drag or a key is released.
+- `data-orientation`, `data-disabled`, `data-active`, `data-value`,
+  `data-position`, `data-selected`, `data-bounded`, `data-edge`.
+
+Keyboard: arrows move by a step (mirrored right to left), Page Up and Page Down
+by ten, Home and End to the ends.
+
 
 `dialog/`. Archive: `dialog/`. Bits UI: `dialog`.
 
