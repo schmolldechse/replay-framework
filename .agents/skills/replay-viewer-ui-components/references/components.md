@@ -279,29 +279,35 @@ toast.promise(save(), { loading: "Saving", success: "Saved", error: "Not saved" 
 
 | Part | Role and props |
 |---|---|
-| `createToastController()` | `toasts`, `add`, `update`, `dismiss`, `dismissAll`, `promise` |
-| `ToastProvider` | `controller`, `limit` (3), `defaultDuration`, `pauseWhenPageHidden`, `label` |
-| `ToastViewport` | `position="top-start"\|"top-end"\|"bottom-start"\|"bottom-end"`, `hotkey` (`"F6"`) |
-| `ToastRoot` | `swipeDirection`, one or several of `up`, `down`, `left`, `right` |
-| `ToastContent`, `ToastTitle`, `ToastDescription`, `ToastAction`, `ToastClose` | |
-| `ToastPositioner`, `ToastArrow` | toasts anchored to an element: `anchor` and [floating props](#floating-content) |
+| `createToastController()` | `toasts`, `add`, `update`, `dismiss`, `dismissAll`, `remove`, `promise` |
+| `getToastController()` | the controller of the surrounding provider |
+| `ToastProvider` | `controller`, `limit` (3), `defaultDuration` (5000), `pauseWhenPageHidden` (true), `label` |
+| `ToastViewport` | `position="top-start"\|"top-end"\|"bottom-start"\|"bottom-end"`, `hotkey` (`"F6"`), `children: Snippet<[ToastRecord]>` |
+| `ToastRoot` | `toast`, `swipeDirection`, one or several of `up`, `down`, `left`, `right`; without content the default toast |
+| `ToastContent` | `icon` (true): the icon of the variant |
+| `ToastTitle`, `ToastDescription` | without content the text of the toast |
+| `ToastAction`, `ToastClose` | a `Button`; `ToastClose` without content is the cross |
+| `ToastPositioner`, `ToastArrow` | toasts anchored to an element: `toast`, `anchor`, `side`, `align`, `sideOffset`, `collisionPadding`; `width`, `height` |
 
 - Options: `id`, `title`, `description`, `variant`
   (`neutral`, `info`, `success`, `warning`, `error`, `loading`), `priority`
   (`normal`, `high`), `duration` (`null` stays; otherwise at least 5000 ms),
-  `action: { label, onAction, dismissOnAction }`, `dismissible`, `data` (typed,
-  for custom rendering), `positioner` (anchored toast), `onClose`, `onRemove`.
-- Adding an existing `id` updates that toast.
+  `action: { label, onAction, dismissOnAction }`, `dismissible`, `data` (for
+  custom rendering), `positioner` (anchored toast), `onClose`, `onRemove`.
+- Adding an existing `id` updates that toast and starts its time anew.
+- Without a `duration`, `error` and `loading` stay until dismissed.
 - Stacked, expanding on hover and focus: `--toast-index`, `--toast-offset-y`,
   `--toast-height`, `--toast-frontmost-height`, `--toast-swipe-movement-x`,
   `--toast-swipe-movement-y`; `data-expanded`, `data-behind`, `data-limited`,
   `data-swiping`, `data-swipe-direction`.
 - Swiping ignores controls and elements with `data-swipe-ignore`.
-- `error` stays until dismissed. Timers pause on hover, focus and hidden page.
-- Announced through a live region (`high` priority is assertive). A toast never
-  takes focus; the hotkey moves into the viewport and back.
-- The controller is created in the root layout and handed down through context;
-  no module-level singleton, because the server renders for several users.
+- Timers pause on hover, focus, a hidden page and while a modal dialog is open;
+  a modal dialog makes everything outside it, toasts included, unusable.
+- Announced through live regions (`high` priority is assertive). A toast never
+  takes focus; the hotkey moves into the toasts and back, Escape dismisses the
+  focused one.
+- The controller is created in a component and handed down through context; no
+  module-level singleton, because the server renders for several users.
 
 ## Pagination
 

@@ -122,6 +122,21 @@ Three zones: a head, a body and a bar of actions.
 
 `ui/dialog/` is the reference.
 
+## Toast
+
+A card whose lower edge is its time.
+
+- A `--surface-raised` card with a `--line-strong` outline, `--radius-panel` and
+  `--overlay-shadow`; 360px wide, 16px from the corner.
+- An icon in the status color, then title and description, then the cross.
+- The action is a small button at the end of the title, or under a description.
+- The 3px lower edge is in the status color: it runs out like a playback
+  position, stands when the toast stays, and moves while loading.
+- At most three are stacked, each 10px behind the next; hover or focus spreads
+  them.
+
+`ui/toast/` is the reference.
+
 ## Quiet parts
 
 | Part | Look |
