@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import java.util.List;
 
 /**
@@ -12,6 +13,14 @@ import java.util.List;
  */
 public interface AmbientValue<S> {
 
+    /** The name of the value, unique within a world; checkpoints order their packets by it. */
+    String key();
+
+    /** The checkpoint family of its packets. */
+    default PacketCheckpointFamily family() {
+        return PacketCheckpointFamily.GLOBAL_STATE;
+    }
+
     /** Reads the current value. */
     S read();
 
@@ -21,5 +30,10 @@ public interface AmbientValue<S> {
     /** Whether a client that has {@code sent} needs {@code current}. */
     default boolean changed(S sent, S current) {
         return !sent.equals(current);
+    }
+
+    /** The packets of the current value, as a checkpoint stores them. */
+    default List<Object> current() {
+        return packets(read());
     }
 }

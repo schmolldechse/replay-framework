@@ -616,6 +616,11 @@ class ArgusTest {
         public List<AmbientValue<?>> ambient(String world) {
             return List.of(new AmbientValue<List<Object>>() {
                 @Override
+                public String key() {
+                    return "queued";
+                }
+
+                @Override
                 public List<Object> read() {
                     List<Object> queued = List.copyOf(ambientChanges);
                     ambientChanges.clear();

@@ -38,6 +38,11 @@ class AmbientSourceTest {
         }
 
         @Override
+        public String key() {
+            return name;
+        }
+
+        @Override
         public String read() {
             return current;
         }

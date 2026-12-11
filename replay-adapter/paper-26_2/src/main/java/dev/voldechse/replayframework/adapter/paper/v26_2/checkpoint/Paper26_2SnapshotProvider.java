@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2AmbientValues;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
@@ -491,12 +493,13 @@ public final class Paper26_2SnapshotProvider
                     PacketCheckpointFamily.GLOBAL_STATE,
                     worldKey,
                     "world-border"));
-            packets.add(blueprint(
-                    // Checkpoints need a full clock sync; live set_time packets may be deltas.
-                    level.getServer().clockManager().createFullSyncPacket(),
-                    PacketCheckpointFamily.GLOBAL_STATE,
-                    worldKey,
-                    "time"));
+            for (AmbientValue<?> value : Paper26_2AmbientValues.of(level)) {
+                List<Object> current = value.current();
+                for (int index = 0; index < current.size(); index++) {
+                    packets.add(blueprint(
+                            (Packet<?>) current.get(index), value.family(), worldKey, value.key() + ":" + index));
+                }
+            }
             // PlayerList owns one server-wide value; include it in every world's scoped state.
             packets.add(blueprint(
                     new ClientboundSetSimulationDistancePacket(

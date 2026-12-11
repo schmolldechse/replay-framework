@@ -16,11 +16,13 @@ import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.Channel;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import org.bukkit.entity.Player;
@@ -86,7 +88,8 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
         return new Parts(
                 codec,
                 new Paper26_2ViewerScene(registry, codec),
-                new Paper26_2ViewResetter(registry, callbacks::write, callbacks::fail));
+                new Paper26_2ViewResetter(registry, callbacks::write, callbacks::fail,
+                        () -> List.of(MinecraftServer.getServer().clockManager().createFullSyncPacket())));
     }
 
     /** The descriptor of a live clientbound packet object, by its type; no encoding needed. */
