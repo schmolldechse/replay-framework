@@ -52,5 +52,12 @@ export function clock(nanos: number): string {
 export const percent = (part: number, whole: number) =>
 	whole > 0 ? `${((100 * part) / whole).toFixed(part / whole < 0.1 ? 1 : 0)}%` : "–";
 
+/** A part of a whole with one decimal, so that shares can be compared: 71.2%, 0.4%, <0.1%. */
+export function share(part: number, whole: number): string {
+	if (whole <= 0) return "–";
+	const value = (100 * part) / whole;
+	return value > 0 && value < 0.1 ? "<0.1%" : `${value.toFixed(1)}%`;
+}
+
 /** The last part of a namespaced identifier: minecraft:level_chunk_with_light -> level_chunk_with_light. */
 export const shortName = (name: string) => name.slice(name.lastIndexOf(":") + 1) || name;

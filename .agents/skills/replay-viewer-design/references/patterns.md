@@ -255,6 +255,14 @@ axis (state tracks share one, outliers in `--stall`), then every segment in a
 over a threshold is marked; the rest has no "OK" state. On a phone the table
 keeps the segment, the peak per tick and the decode time.
 
+The packets view answers what the recording consists of and what makes it
+large: one sentence naming the type with the most bytes and the one that comes
+most often, then how count and bytes divide, as two bars in greys, then every
+type in a `DataTable` with both measures side by side and the average size. No
+color per type: pointing or clicking marks one type with `--accent` in both
+bars and its row. The track select sits in the table's toolbar and applies to
+the whole view.
+
 ## Start page
 
 `src/routes/+page.svelte`: the logo and "Replay" centered, one heading, one sentence, the two

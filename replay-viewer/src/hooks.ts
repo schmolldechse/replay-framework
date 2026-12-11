@@ -7,6 +7,6 @@ import { LOCAL_REPORT } from "#lib/link.ts";
  * under `/files`.
  */
 export const reroute: Reroute = ({ url }) => {
-	const local = /^\/files(\/timeline|\/segments)?$/.exec(url.pathname);
+	const local = /^\/files(\/timeline|\/segments|\/packets)?$/.exec(url.pathname);
 	if (local) return `/report/${LOCAL_REPORT}${local[1] ?? ""}`;
 };

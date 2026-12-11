@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The views of a report and a session dump, with their navigation. A view
 	// that fails on a document leaves the rest of the page usable.
-	import Packets from "../views/Packets.svelte";
 	import Session from "../views/Session.svelte";
 	import { type Documents, type ViewId, viewsOf } from "#lib/views/navigation.ts";
 
@@ -56,9 +55,7 @@
 
 {#key `${current} ${report?.name} ${session?.name}`}
 	<svelte:boundary>
-		{#if current === "packets" && report}
-			<Packets report={report.report} />
-		{:else if current === "playback" && session}
+		{#if current === "playback" && session}
 			<Session
 				session={session.session}
 				replayMatches={report ? report.report.replay.replayId === session.session.replay : undefined}

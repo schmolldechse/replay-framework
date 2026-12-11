@@ -223,6 +223,19 @@ export function packets(tracks: TrackReport[], by: keyof Omit<PacketRow, "name">
 	return [...merged.values()].sort((a, b) => b[by] - a[by]);
 }
 
+/**
+ * How the whole of one measure divides: the largest types, largest first, and
+ * what all the others amount to together.
+ */
+export function packetParts(rows: PacketRow[], by: keyof Omit<PacketRow, "name">, limit: number) {
+	const sorted = rows.toSorted((a, b) => b[by] - a[by]);
+	return {
+		parts: sorted.slice(0, limit).filter((row) => row[by] > 0),
+		rest: sum(sorted.slice(limit), (row) => row[by]),
+		total: sum(sorted, (row) => row[by])
+	};
+}
+
 export function totals(report: ReplayReport) {
 	return {
 		frames: sum(report.tracks, (track) => track.frames),

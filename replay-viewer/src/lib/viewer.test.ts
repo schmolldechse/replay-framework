@@ -12,9 +12,10 @@ import {
 	slowestTick,
 	windowsWithin,
 	segmentLanes,
-	type SegmentRow
+	type SegmentRow,
+	packetParts
 } from "./analysis";
-import { bytes, clock, duration } from "./format";
+import { bytes, clock, duration, share } from "./format";
 import { LoadError, parse } from "./load";
 import type { ReplayReport } from "./model";
 
@@ -182,5 +183,21 @@ describe("segment lanes", () => {
 		const [lane] = segmentLanes([row("1:0", "STATE", "Player", true), row("1:1", "STATE", "Player")]);
 		expect(lane?.name).toBe("Player");
 		expect(lane?.segments.map((segment) => segment.key)).toEqual(["1:1", "1:0"]);
+	});
+});
+
+describe("packet parts", () => {
+	const row = (name: string, frames: number, payloadBytes: number) => ({ name, frames, payloadBytes });
+	const rows = [row("a", 1, 900), row("b", 90, 50), row("c", 9, 50)];
+
+	test("takes the largest of one measure and sums up the others", () => {
+		const frames = packetParts(rows, "frames", 2);
+		expect(frames.parts.map((part) => part.name)).toEqual(["b", "c"]);
+		expect([frames.rest, frames.total]).toEqual([1, 100]);
+		expect(packetParts(rows, "payloadBytes", 2).parts[0]?.name).toBe("a");
+	});
+
+	test("writes shares with one decimal", () => {
+		expect([share(712, 1000), share(1, 10_000), share(0, 10), share(1, 0)]).toEqual(["71.2%", "<0.1%", "0.0%", "–"]);
 	});
 });
