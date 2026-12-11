@@ -316,18 +316,27 @@ toast.promise(save(), { loading: "Saving", success: "Saved", error: "Not saved" 
 
 | Part | Props |
 |---|---|
-| `PaginationRoot` | `count` (items), `perPage` (1), `page` (bindable), `onPageChange`, `siblingCount` (1), `boundaryCount` (1), `loop`, `orientation`, `getHref` (renders links), `disabled`, `alwaysShow`, `label`, `children: Snippet<[{ pages, range, pageCount, currentPage }]>` |
+| `PaginationRoot` | `count` (items), `perPage` (1), `page` (1, bindable), `onPageChange`, `siblingCount` (1), `boundaryCount` (1), `loop`, `orientation`, `getHref` (renders links), `disabled`, `alwaysShow`, `label`, `children: Snippet<[{ pages, range, pageCount, currentPage }]>` |
 | `PaginationList` | |
 | `PaginationPrevious`, `PaginationNext` | `label: Snippet`, `aria-label` |
 | `PaginationPage` | `page` (an item of `pages`), `aria-label` |
 | `PaginationEllipsis` | `label` |
+| `PaginationStatus` | `children: Snippet<[{ currentPage, pageCount }]>`; shown instead of the pages when they do not fit |
+| `PaginationTrack` | `variant` (`"line"` or `"edge"`), `playhead` (on for `line`, off for `edge`), `label`, `getValueText` |
 
-- `pages` holds `{ type: "page", value, key }` and `{ type: "ellipsis", key }`.
+- `pages` holds `{ type: "page", value, key }` and `{ type: "ellipsis", key }`,
+  always the same number of them, so that Next stays in place while paging.
 - A `nav` with a name. Arrow keys move between the triggers along the
   orientation, Home and End jump; `loop` wraps around.
 - The current page has `aria-current="page"` and `data-selected`;
-  `data-state="current|available|disabled"`.
-- The page range is a pure helper with `bun test` tests.
+  `data-state="current|available|disabled"`. Previous and Next at an end are
+  only `aria-disabled`, so that they keep the focus.
+- With `getHref` the address decides the page: the root does not set `page`.
+- The track is optional. With `playhead` it is a slider; the page is taken over
+  when the pointer or key is released. Without it, it is hidden from assistive
+  technology.
+- `edge` is the lower edge of a table and spans the width of the root.
+- Page range, keys and track positions are pure helpers with `bun test` tests.
 
 ## Table
 

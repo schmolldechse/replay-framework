@@ -137,6 +137,17 @@ A card whose lower edge is its time.
 
 `ui/toast/` is the reference.
 
+## Pagination
+
+- Page numbers without outlines, 36px, 44px with a coarse pointer. The current
+  one lies on `--surface-selected` in `--accent-hover`.
+- The track below shows the position: `--accent` up to a 6 by 14px `--ink`
+  playhead. While it is dragged, the page stands above it.
+- Without a playhead the track is a 3px line filled up to the current page.
+- Under a table the track is its lower edge over the full width, with a block
+  like a scrollbar's.
+- When the numbers do not fit, `5 / 24` stands in their place.
+
 ## Quiet parts
 
 | Part | Look |
