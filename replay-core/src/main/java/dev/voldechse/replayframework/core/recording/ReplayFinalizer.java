@@ -46,6 +46,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
 
 
     private final ReplayRepository replayRepository;
+    private final MarkerWriter markerWriter;
     private final ReplayArtifactPublisher artifactPublisher;
     private final ReplayIndexWriter indexWriter;
     private final ReplayAdapter adapter;
@@ -61,8 +62,10 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
             ReplayIndexWriter indexWriter,
             ReplayAdapter adapter,
             RecordingLeaseManager leaseManager,
+            MarkerWriter markerWriter,
             Executor executor,
             Clock clock) {
+        this.markerWriter = Objects.requireNonNull(markerWriter, "markerWriter");
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactPublisher = Objects.requireNonNull(artifactPublisher, "artifactPublisher");
         this.indexWriter = Objects.requireNonNull(indexWriter, "indexWriter");
@@ -370,8 +373,38 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                         "published replay manifest", validationFailure);
                 return;
             }
-            persistAvailable(session, reason, artifacts, result);
+            writeMarkers(session).whenCompleteAsync(
+                    (ignored, markerFailure) -> persistAvailable(session, reason, artifacts, result),
+                    executor);
         }, executor);
+    }
+
+    /** Writes the markers of the session; a failure is logged and does not fail the recording. */
+    private CompletionStage<Void> writeMarkers(DefaultRecordingSession session) {
+        try {
+            return markerWriter.write(session.replayId(), session.markers()).exceptionally(failure -> {
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "could not write the markers of replay " + session.replayId(), unwrap(failure));
+                return null;
+            });
+        } catch (RuntimeException failure) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "could not write the markers of replay " + session.replayId(), failure);
+            return CompletableFuture.completedFuture(null);
+        }
+    }
+
+    /** Stores the markers a session collected. */
+    @FunctionalInterface
+    interface MarkerWriter {
+        /**
+         * @param replayId the replay
+         * @param markers the markers of the recording, possibly empty
+         * @return completes when they are stored
+         */
+        CompletionStage<Void> write(
+                dev.voldechse.replayframework.api.id.ReplayId replayId,
+                java.util.List<dev.voldechse.replayframework.api.marker.Marker> markers);
     }
 
     private void persistAvailable(

@@ -327,6 +327,14 @@ leave out.
 later page, supply that cursor to a new `ReplayQuery`; never parse or modify
 the cursor value.
 
+## Markers
+
+The framework registers one key itself: `replay:markers`
+(`ReplayMarkers.KEY`), the list of [markers](recording.md#mark-points-in-time)
+of a replay. In the editor each marker is a form that depends on its kind; a
+kind is added with `ReplayMarkers.register(markerKey)`. The key cannot be used
+in queries.
+
 ## Catalog ownership
 
 Use `framework.replays()` for catalog lookup, paged query, summaries, and

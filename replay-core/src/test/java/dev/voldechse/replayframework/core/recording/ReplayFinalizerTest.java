@@ -103,6 +103,62 @@ final class ReplayFinalizerTest {
         }
     }
 
+    private record Kill(String weapon) {
+    }
+
+    @Test
+    void writesTheMarkersOfARecordingWhenItEnds(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            var kill = dev.voldechse.replayframework.api.marker.MarkerKey.of(
+                    net.kyori.adventure.key.Key.key("test", "kill"), Kill.class);
+
+            assertTrue(session.mark(kill, new Kill("bow"), "<red>"));
+            assertTrue(session.mark());
+            RecordingSession completed = session.stop().toCompletableFuture().join();
+
+            assertEquals(RecordingStatus.AVAILABLE, completed.status());
+            assertEquals(2, fixture.writtenMarkers.size());
+            assertEquals(Optional.of(new Kill("bow")), fixture.writtenMarkers.getFirst().data(kill));
+            assertEquals(Optional.of("<red>"), fixture.writtenMarkers.getFirst().style());
+            assertFalse(session.mark(), "a finished recording takes no marker");
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aFailedMarkerWriteDoesNotFailTheRecording(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.markerWriteFails = true;
+            RecordingSession session = fixture.start();
+            assertTrue(session.mark());
+
+            assertEquals(RecordingStatus.AVAILABLE, session.stop().toCompletableFuture().join().status());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void keepsNoMoreMarkersThanAReplayAllows(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            for (int index = 0; index < dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS; index++) {
+                assertTrue(session.mark());
+            }
+            assertFalse(session.mark());
+            session.stop().toCompletableFuture().join();
+            assertEquals(dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS,
+                    fixture.writtenMarkers.size());
+        } finally {
+            fixture.close();
+        }
+    }
+
     @Test
     void acceptsATrackThatOnlyCheckpointsContain() {
         ReplayFinalizer.validateSeekPoints(List.of(
@@ -271,6 +327,16 @@ final class ReplayFinalizerTest {
         private final Path workspace;
         private final LocalReplayStorage storage;
         private final CatalogFixture repository = new CatalogFixture();
+        private final List<dev.voldechse.replayframework.api.marker.Marker> writtenMarkers =
+                new CopyOnWriteArrayList<>();
+        private volatile boolean markerWriteFails;
+        private final ReplayFinalizer.MarkerWriter markerWriter = (replayId, markers) -> {
+            if (markerWriteFails) {
+                return CompletableFuture.failedFuture(new IllegalStateException("metadata is down"));
+            }
+            writtenMarkers.addAll(markers);
+            return CompletableFuture.completedFuture(null);
+        };
         private final LeaseFixture leaseRepository = new LeaseFixture();
         private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         private final RecordingLeaseManager leaseManager;
@@ -311,6 +377,7 @@ final class ReplayFinalizerTest {
                     new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
                     adapter,
                     leaseManager,
+                    markerWriter,
                     Runnable::run,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC));
             AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();

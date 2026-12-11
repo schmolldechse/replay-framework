@@ -2,6 +2,9 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.Marker;
+import dev.voldechse.replayframework.api.marker.MarkerKey;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
@@ -11,7 +14,9 @@ import dev.voldechse.replayframework.core.capture.CaptureSink;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -50,6 +55,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
+    private final List<Marker> markers = new CopyOnWriteArrayList<>();
 
     DefaultRecordingSession(
             RecordingSessionId id,
@@ -102,6 +108,30 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 packetCount.get(),
                 segmentCount.get(),
                 checkpointCount.get());
+    }
+
+    @Override
+    public <T> boolean mark(MarkerKey<T> key, T value, String style) {
+        Objects.requireNonNull(key, "key");
+        if (status.get() != RecordingStatus.RECORDING) {
+            return false;
+        }
+        Marker marker = Marker.of(metrics().duration(), key, value, style);
+        if (marker.data().toString().length() > ReplayMarkers.MAX_DATA_LENGTH) {
+            return false;
+        }
+        synchronized (markers) {
+            if (markers.size() >= ReplayMarkers.MAX_MARKERS) {
+                return false;
+            }
+            markers.add(marker);
+        }
+        return true;
+    }
+
+    /** @return the markers set so far, in the order they were set */
+    List<Marker> markers() {
+        return List.copyOf(markers);
     }
 
     @Override
