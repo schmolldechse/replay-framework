@@ -2,10 +2,8 @@ package dev.voldechse.replayframework.adapter.paper.capture;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.actor.ActorEffects;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.serverbound.ServerboundPacketDefinitionCatalog;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
@@ -62,19 +60,6 @@ public interface CaptureHooks {
     /** Stops calling the action of {@link #watchConnections}. */
     void stopWatchingConnections();
 
-    /** One definition per serverbound PLAY packet of this version. */
-    ServerboundPacketDefinitionCatalog serverboundDefinitions();
-
-    /**
-     * The PLAY packet identifier of a message a connection received, such as
-     * {@code minecraft:use_item_on}. Empty when the message is not a PLAY
-     * packet of this version or the connection is not in game.
-     */
-    Optional<String> serverboundIdentifier(Channel channel, Object message);
-
-    /** Builds the effects of block actions; capture calls it once. */
-    ActorEffects actorEffects(CaptureCallbacks callbacks);
-
     /** The key of a native dimension, such as {@code minecraft:overworld}. */
     String dimensionKey(Object dimension);
 
@@ -91,24 +76,5 @@ public interface CaptureHooks {
      * @param name the profile name
      */
     record ConnectionPlayer(UUID id, String name) {
-    }
-
-    /** What the actor effects may ask of capture. */
-    interface CaptureCallbacks {
-
-        /** Whether a recording is active, so derived packets are worth building. */
-        boolean recording();
-
-        /**
-         * Publishes a packet the server sent everyone except the acting
-         * player, rebuilt for the recording; see the capture source policy.
-         *
-         * @param packet the native packet
-         * @param actor the acting player's connection
-         */
-        void publishActorEffect(Object packet, UUID actor);
-
-        /** Reports a failure that breaks capture integrity. */
-        void fail(Throwable failure);
     }
 }
