@@ -23,7 +23,8 @@ src/main/resources/   item models and item definitions by hand; the item texture
    `sprite(name, width, height, svg)`, `button(name, width, svg)`, or
    `panel(name, width, height, { regions, buttonWidth }, svg)` for a dialog background, which names
    the areas that hold text next to the boxes it draws, or `overlay(name, width, svg)` for a piece of
-   the playback overlay (always 18 units high). An icon is a file `icons/<name>.svg`.
+   the playback overlay (always 18 units high), or `spinner(name, width, svg)` for a frame that a
+   title shows in the middle of the screen. An icon is a file `icons/<name>.svg`.
 2. In `art/`, run `bun install` once, then `bun run render`. It writes the PNG files and
    `generated/pack.json`. It runs the same on Windows, Linux and macOS: resvg renders the SVG,
    without a browser and without system fonts, so everyone gets the same pixels.

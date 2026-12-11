@@ -80,6 +80,24 @@ class PackGeneratorTest {
         assertThrows(IllegalArgumentException.class, this::generate);
     }
 
+    @Test
+    void liftsASpinnerFrameFromTheSubtitleToTheMiddleOfTheScreen() throws IOException {
+        Files.writeString(folder.resolve("pack.json"), """
+                {"namespace": "test", "scale": 1,
+                 "images": [{"name": "turn", "kind": "spinner", "width": 18, "height": 21}],
+                 "layouts": [], "typefaces": []}
+                """);
+        image("turn", 18, 21);
+
+        generate();
+
+        String font = Files.readString(folder.resolve("out/pack/assets/test/font/gui.json"));
+        assertTrue(font.contains("\"ascent\": 21"), font);
+        // A subtitle starts 5 units below the middle and its baseline 7 units below that, at twice the
+        // size. The drawing fills the upper 18 units of the frame, so its middle is the screen's.
+        assertEquals(0, 5 + Glyphs.TEXT_ASCENT - Glyphs.SPINNER_ASCENT + 18 / 2);
+    }
+
     private Properties generate() throws IOException {
         PackGenerator.generate(folder.resolve("pack.json"), folder.resolve("out"));
         Properties layout = new Properties();

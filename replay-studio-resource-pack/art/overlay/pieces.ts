@@ -3,7 +3,7 @@
 // height of the band: the text sits in the upper half, the track below it.
 import { icon } from "../kit/icons.ts";
 import { palette as c } from "../kit/palette.ts";
-import { overlay } from "../kit/pack.ts";
+import { overlay, spinner } from "../kit/pack.ts";
 
 /** Pieces of 1, 2, 4 ... 2^(BITS - 1) units build any width up to 2^BITS - 1. Matches Layouts.BAR_BITS. */
 const BITS = 9;
@@ -51,7 +51,7 @@ const SPINNER_SCALE = 8;
 // in turn as the subtitle, on a dark disc like the band so that it reads on any ground.
 const FRAMES = 12;
 for (let frame = 0; frame < FRAMES; frame++) {
-  overlay(`ovs${frame}`, 18,
+  spinner(`ovs${frame}`, 18,
     `<circle cx="9" cy="9" r="9" fill="#000" fill-opacity="${BAND}"/>`
     + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-opacity=".25" stroke-width="2"/>`
     + `<circle cx="9" cy="9" r="5.5" fill="none" stroke="${c.accent}" stroke-width="2" stroke-linecap="round" `

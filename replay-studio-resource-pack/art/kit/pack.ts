@@ -12,8 +12,9 @@ export const LINE = 9;
 export const BUTTON_HEIGHT = 16;
 /** Height of a piece of the playback overlay: a line of text with room above and below. */
 export const OVERLAY_HEIGHT = 18;
+const SPINNER_HEIGHT = 21;
 
-export type Kind = "panel" | "sprite" | "button" | "overlay";
+export type Kind = "panel" | "sprite" | "button" | "overlay" | "spinner";
 
 export interface Image { name: string; kind: Kind; width: number; height: number; scale?: number; svg: string }
 
@@ -82,4 +83,12 @@ export function typeface(value: Typeface): void {
 /** A piece of the playback overlay, drawn behind the text of the action bar. A finer `scale` (pixels per unit) is for pieces that are shown large. */
 export function overlay(name: string, width: number, body: string, scale?: number): void {
   image(name, "overlay", width, OVERLAY_HEIGHT, body, scale);
+}
+
+/**
+ * A frame of the spinner, shown as the subtitle of a title in the middle of the screen. The body is
+ * 18 units high; the pack adds the empty rows below it that its position needs.
+ */
+export function spinner(name: string, width: number, body: string, scale?: number): void {
+  image(name, "spinner", width, SPINNER_HEIGHT, body, scale);
 }
