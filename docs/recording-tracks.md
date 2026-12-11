@@ -79,7 +79,11 @@ independently under the recording's `ReplayBudget`.
 ## Subjects
 
 A subject is anything with state of its own. It is identified by kind and
-UUID; the label in the manifest is for display only.
+UUID. The manifest also keeps what a person reads: the `label` is the name
+someone gave the subject (a player's name or an entity's custom name, empty
+when nobody named it), and an entity track has a `type` such as
+`minecraft:donkey`. Reports and the inspector build the text from these
+([naming](diagnostics.md#privacy-of-diagnostics)).
 
 | Subject kind | Identity | State recorded |
 |---|---|---|
@@ -227,9 +231,9 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   "durationNanos": 235472855100,
   "tracks": [
     { "id": 0, "kind": "GLOBAL" },
-    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "minecraft:overworld" },
+    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "" },
     { "id": 8, "kind": "STATE", "subjectKind": "ENTITY",
-      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "minecraft:donkey" }
+      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey" }
   ],
   "files": [
     { "type": "CHECKPOINT", "path": "tracks/0/checkpoints/00000000.checkpoint",

@@ -5,7 +5,6 @@ import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * The content of {@code diagnostics.json}: how a replay was recorded, what
@@ -41,11 +40,6 @@ public record RecordingDiagnostics(
     /** The path of the file in a replay. */
     public static final String PATH = "diagnostics.json";
 
-    /** The label of an entity track whose entity carries its own name. */
-    public static final String UNNAMED_ENTITY = "Entity";
-
-    private static final Pattern ENTITY_TYPE = Pattern.compile("minecraft:[a-z0-9_./-]+");
-
     /** Validates the sections and copies the lists. */
     public RecordingDiagnostics {
         if (schema < 1) {
@@ -57,22 +51,6 @@ public record RecordingDiagnostics(
         tracks = copy(tracks);
         Objects.requireNonNull(health, "health");
         timeline = copy(timeline);
-    }
-
-    /**
-     * The label diagnostics keep for a track. Labels of worlds and players
-     * stay, since they are what a finding is looked up by. An entity track is
-     * labelled with the entity's type, or with its custom name: that name is
-     * text a player wrote, so it becomes {@link #UNNAMED_ENTITY}.
-     *
-     * @param track a track
-     * @return the label to write
-     */
-    public static String trackLabel(TrackDescriptor track) {
-        boolean entity = track.subject()
-                .map(subject -> subject.kind() == TrackSubject.Kind.ENTITY)
-                .orElse(false);
-        return entity && !ENTITY_TYPE.matcher(track.label()).matches() ? UNNAMED_ENTITY : track.label();
     }
 
     /**

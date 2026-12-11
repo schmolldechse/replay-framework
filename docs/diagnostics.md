@@ -99,16 +99,23 @@ it.
 
 | Data | In diagnostics and reports |
 |---|---|
-| player names | kept, as the label of the player's state track |
-| world keys | kept, as the label of a world track |
-| entity types | kept, as the label of an entity's state track |
-| custom names of entities | never: text a player wrote. The label is `Entity`, in a report numbered `Entity 1`, `Entity 2` to keep the tracks apart; the numbers mean nothing outside that report |
+| player names | kept, in the name of the player's state track |
+| world keys | kept, in the name of a world track |
+| entity types | kept, in the name of an entity's state track |
+| custom names of entities | kept, in the name of the entity's state track. This is text a player wrote: share a report only where that is acceptable |
 | UUIDs of players and entities | never |
 | paths on the server | never: findings name files relative to the replay |
 | chat, inventories, IP addresses, server configuration values | never |
 
-An entity whose custom name reads like a vanilla type (`minecraft:…`) keeps
-it. A report also names the replay's ID.
+A report also names the replay's ID.
+
+Tracks are named by one rule, the same in reports, diagnostics and the
+inspector: a player by its name (`Steve`), an entity by its type
+(`Chest Minecart`; `Chest Minecart 1`, `Chest Minecart 2` when a replay has
+several that nobody named), a named entity by both (`Rudi (Horse)`), a world
+by its name (`Overworld`, `The Nether`, `The End`; other keys such as
+`mymod:caves` stay as they are). The numbers mean nothing outside that
+report.
 
 ### Cost
 
@@ -198,7 +205,7 @@ first) and returns a `ReplayReport`, written as `report.json` by
 |---|---|
 | replay, requirements | identity, size, features; format readable, unknown required features, adapter, protocol and payload version it needs |
 | recording | the replay's `diagnostics.json`, when it has one |
-| per track | kind, label, world and kind of subject ([privacy](#privacy-of-diagnostics)); frames, payload, ticks, peak frames per tick, stored bytes |
+| per track | kind, name, world and kind of subject ([privacy](#privacy-of-diagnostics)); frames, payload, ticks, peak frames per tick, stored bytes |
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
 | packets | packet types per track by frames and bytes, named from `diagnostics.json` |
 | density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |

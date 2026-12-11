@@ -70,9 +70,20 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * The descriptor of the track with this key.
      *
      * @param id the track's ID
-     * @param label display name, for example a player's name; may be empty
+     * @param label the name a person gave the subject; may be empty
      */
     public TrackDescriptor describe(int id, String label) {
-        return new TrackDescriptor(id, kind, world, subject, label);
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.empty());
+    }
+
+    /**
+     * The descriptor of the track with this key, for an entity.
+     *
+     * @param id the track's ID
+     * @param label the name a person gave the entity; may be empty
+     * @param type the entity's type
+     */
+    public TrackDescriptor describe(int id, String label, String type) {
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.of(type));
     }
 }

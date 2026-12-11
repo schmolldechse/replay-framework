@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackNames;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -128,11 +130,12 @@ final class RecordingDiagnosticsCollector {
 
     RecordingDiagnostics build(List<TrackWriter.TrackArtifacts> artifacts) throws IOException {
         List<RecordingDiagnostics.TrackStatistics> trackStatistics = new ArrayList<>();
+        Map<Integer, String> names = TrackNames.of(artifacts.stream().map(TrackWriter.TrackArtifacts::descriptor).toList());
         for (TrackWriter.TrackArtifacts track : artifacts) {
             TrackState state = track.descriptor().id() < tracks.size()
                     ? tracks.get(track.descriptor().id())
                     : null;
-            trackStatistics.add(trackStatistics(track, state));
+            trackStatistics.add(trackStatistics(track, state, names.get(track.descriptor().id())));
         }
         return new RecordingDiagnostics(
                 RecordingDiagnostics.SCHEMA,
@@ -172,7 +175,7 @@ final class RecordingDiagnosticsCollector {
     }
 
     private static RecordingDiagnostics.TrackStatistics trackStatistics(
-            TrackWriter.TrackArtifacts track, TrackState state) throws IOException {
+            TrackWriter.TrackArtifacts track, TrackState state, String name) throws IOException {
         TrackDescriptor descriptor = track.descriptor();
         List<RecordingDiagnostics.SegmentStatistics> segments = new ArrayList<>();
         List<SegmentState> segmentStates = state == null ? List.of() : state.segments;
@@ -188,7 +191,7 @@ final class RecordingDiagnosticsCollector {
         return new RecordingDiagnostics.TrackStatistics(
                 descriptor.id(),
                 descriptor.kind().name(),
-                RecordingDiagnostics.trackLabel(descriptor),
+                name,
                 state == null ? 0L : state.frames,
                 state == null ? 0L : state.bytes,
                 state == null ? 0 : state.ticks.peak,

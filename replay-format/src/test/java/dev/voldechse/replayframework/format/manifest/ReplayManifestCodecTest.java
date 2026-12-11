@@ -71,6 +71,25 @@ class ReplayManifestCodecTest {
     }
 
     @Test
+    void keepsTheTypeOfAnEntityTrack() throws Exception {
+        TrackDescriptor entity = TrackDescriptor.state(
+                1, dev.voldechse.replayframework.format.track.TrackSubject.entity(
+                        java.util.UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65")),
+                "minecraft:chest_minecart", "Cargo");
+        ReplayManifest manifest = ReplayManifest.of(
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L,
+                List.of(entity), List.of(new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, "tracks/1/index.bin", 18L, SHA)));
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+
+        byte[] bytes = codec.encode(manifest);
+
+        assertTrue(new String(bytes, StandardCharsets.UTF_8).contains("\"type\": \"minecraft:chest_minecart\"")
+                || new String(bytes, StandardCharsets.UTF_8).contains("\"type\":\"minecraft:chest_minecart\""));
+        assertEquals(manifest, codec.decode(bytes));
+    }
+
+    @Test
     void invalidManifestValuesFailBeforeEncoding() {
         assertThrows(
                 IllegalArgumentException.class,

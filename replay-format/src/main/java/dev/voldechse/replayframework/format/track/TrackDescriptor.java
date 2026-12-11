@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.format.track;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * One track of a replay: a time-ordered stream of frames with its own
@@ -18,14 +19,21 @@ import java.util.Optional;
  * @param kind what the track records
  * @param world the world of a {@code WORLD} or {@code BLOCK_STATE} track, empty otherwise
  * @param subject the subject of a {@code STATE} track, empty otherwise
- * @param label display name, for example a player's name; may be empty
+ * @param label the name a person gave the subject, such as a player's name or
+ *              the custom name of an entity; empty when nobody named it and for
+ *              tracks of a world
+ * @param type the type of an entity subject, such as {@code minecraft:chest_minecart};
+ *             empty for every other track
  */
 public record TrackDescriptor(
         int id,
         TrackKind kind,
         Optional<String> world,
         Optional<TrackSubject> subject,
-        String label) {
+        String label,
+        Optional<String> type) {
+
+    private static final Pattern TYPE = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     /** Longest label in UTF-8 bytes. */
     public static final int MAX_LABEL_LENGTH = 256;
@@ -39,11 +47,26 @@ public record TrackDescriptor(
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(subject, "subject");
         Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(type, "type");
         if (label.getBytes(StandardCharsets.UTF_8).length > MAX_LABEL_LENGTH) {
             throw new IllegalArgumentException("track label is too long");
         }
+        if (type.isPresent()) {
+            if (subject.isEmpty() || subject.get().kind() != TrackSubject.Kind.ENTITY) {
+                throw new IllegalArgumentException("only the track of an entity has a type");
+            }
+            if (!TYPE.matcher(type.get()).matches()) {
+                throw new IllegalArgumentException("track type is not an identifier");
+            }
+        }
         // The key checks world and subject against what the kind is keyed by.
         new TrackKey(kind, world, subject);
+    }
+
+    /** Creates a descriptor of a track that has no type. */
+    public TrackDescriptor(
+            int id, TrackKind kind, Optional<String> world, Optional<TrackSubject> subject, String label) {
+        this(id, kind, world, subject, label, Optional.empty());
     }
 
     /** What identifies this track within its replay. */
@@ -53,7 +76,7 @@ public record TrackDescriptor(
 
     /** Creates the block state track of one world. */
     public static TrackDescriptor blockState(int id, String world) {
-        return TrackKey.blockState(world).describe(id, world);
+        return TrackKey.blockState(world).describe(id, "");
     }
 
     /** Creates the global track. */
@@ -63,12 +86,17 @@ public record TrackDescriptor(
 
     /** Creates the track of one world. */
     public static TrackDescriptor world(int id, String world) {
-        return TrackKey.world(world).describe(id, world);
+        return TrackKey.world(world).describe(id, "");
     }
 
     /** Creates the state track of one subject. */
     public static TrackDescriptor state(int id, TrackSubject subject, String label) {
         return TrackKey.state(subject).describe(id, label);
+    }
+
+    /** Creates the state track of one entity with its type. */
+    public static TrackDescriptor state(int id, TrackSubject subject, String type, String label) {
+        return TrackKey.state(subject).describe(id, label, type);
     }
 
     /** The world every frame of this track belongs to; empty for global and subject state tracks. */

@@ -57,15 +57,17 @@ class RecordingDiagnosticsCollectorTest {
     }
 
     @Test
-    void keepsPlayerNamesButNoEntityNames() throws Exception {
+    void namesTheTracksLikeTheReportDoes() throws Exception {
         TrackDescriptor player = TrackDescriptor.state(1, TrackSubject.player(UUID.randomUUID()), "Steve");
-        TrackDescriptor piglin = TrackDescriptor.state(2, TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin");
-        TrackDescriptor named = TrackDescriptor.state(3, TrackSubject.entity(UUID.randomUUID()), "Bank of Steve");
+        TrackDescriptor piglin = TrackDescriptor.state(
+                2, TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin", "");
+        TrackDescriptor named = TrackDescriptor.state(
+                3, TrackSubject.entity(UUID.randomUUID()), "minecraft:donkey", "Bank of Steve");
 
         RecordingDiagnostics diagnostics = collector(ServerProbe.NONE).build(List.of(
                 artifacts(player, List.of()), artifacts(piglin, List.of()), artifacts(named, List.of())));
 
-        assertEquals(List.of("Steve", "minecraft:piglin", "Entity"),
+        assertEquals(List.of("Steve", "Piglin", "Bank of Steve (Donkey)"),
                 diagnostics.tracks().stream().map(RecordingDiagnostics.TrackStatistics::label).toList());
     }
 

@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCode
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackNames;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -132,6 +133,7 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
         Optional<String> unavailable = unavailable(manifest);
         Map<Integer, String> names = new TreeMap<>();
         Map<Integer, String> dispositions = new TreeMap<>();
+        Map<Integer, String> trackNames = TrackNames.of(manifest.tracks());
         // The adapter's table describes the recording only when both match.
         if (unavailable.isEmpty()) {
             for (PacketDescriptor packet : adapter.packetRegistry().descriptors()) {
@@ -158,7 +160,7 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
                                 track.id(),
                                 track.kind().name(),
                                 track.world(),
-                                track.label(),
+                                trackNames.get(track.id()),
                                 (int) manifest.files(track).stream()
                                         .filter(file -> file.type() == ReplayManifest.ArtifactType.SEGMENT)
                                         .count()))
