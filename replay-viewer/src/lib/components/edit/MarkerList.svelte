@@ -193,7 +193,7 @@
 							{disabled}
 							onclick={() => {
 								if (dragged) dragged = false;
-								else selected = selected === marker.index ? undefined : marker.index;
+								else selected = marker.index;
 							}}
 							onpointerdown={(event) => drag(event, marker)}
 							onpointermove={(event) => dragging(event, marker)}
