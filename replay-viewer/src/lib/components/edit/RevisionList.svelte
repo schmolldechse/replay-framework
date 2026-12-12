@@ -4,7 +4,9 @@
 	import { Copier } from "#lib/components/inspect/copier.svelte.ts";
 	import Badge from "#lib/components/ui/Badge.svelte";
 	import Button from "#lib/components/ui/Button.svelte";
+	import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
 	import { TooltipArrow, TooltipContent, TooltipRoot } from "#lib/components/ui/tooltip/index.ts";
+	import { VirtualList } from "#lib/components/ui/virtual-list/index.ts";
 	import type { History } from "#lib/edit/controller.ts";
 	import { fieldName, revisionChanges } from "#lib/edit/display.ts";
 	import { dateTime } from "#lib/format.ts";
@@ -46,10 +48,20 @@
 
 <section data-history aria-labelledby="{id}-title">
 	<h2 id="{id}-title">History</h2>
-	<ol>
-		{#each history.revisions as revision, index (revision.revision)}
+	<!-- A list of its own height, that reads the next revisions by itself when its end comes near. -->
+	<VirtualList
+		label="Revisions"
+		count={history.revisions.length}
+		estimateSize={140}
+		getItemKey={(index) => history.revisions[index]!.revision}
+		onEndReached={() => !disabled && !history.loading && !history.error && history.next !== undefined && onmore()}
+		endThreshold={3}
+		class="revisions"
+	>
+		{#snippet item({ index })}
+			{@const revision = history.revisions[index]!}
 			{@const older = history.revisions[index + 1]}
-			<li>
+			<article>
 				<div data-head>
 					<h3>Revision {revision.revision}</h3>
 					{#if revision.revision === current}<Badge size="compact">current</Badge>{/if}
@@ -64,7 +76,7 @@
 					{/if}
 				{:else}
 					<p data-muted>
-						{history.next === undefined ? "The first revision." : "Load older revisions to see what changed."}
+						{history.next === undefined ? "The first revision." : "Reading older revisions to see what changed."}
 					</p>
 				{/if}
 				{#if revision.unreadable.length}
@@ -103,15 +115,23 @@
 						{whole.has(revision.revision) ? "Hide whole state" : "Show whole state"}
 					</Button>
 				</div>
-			</li>
-		{/each}
-	</ol>
-	{#if history.error}<p data-foot data-problem role="alert">The history could not be read: {history.error}</p>{/if}
-	{#if history.loading}
-		<p data-foot data-muted role="status">Reading the history</p>
-	{:else if history.next !== undefined}
-		<div data-foot><Button size="small" {disabled} onclick={onmore}>Load more</Button></div>
-	{/if}
+			</article>
+		{/snippet}
+		{#snippet footer()}
+			{#if history.error}
+				<div data-foot role="alert">
+					<span data-problem>The history could not be read: {history.error}</span>
+					<Button size="small" {disabled} onclick={onmore}>Try again</Button>
+				</div>
+			{:else if history.loading}
+				<div data-foot role="status" aria-label="Reading the history">
+					<Skeleton width="40%" height="0.875rem" />
+					<Skeleton width="80%" height="0.75rem" />
+					<Skeleton width="65%" height="0.75rem" />
+				</div>
+			{/if}
+		{/snippet}
+	</VirtualList>
 	<TooltipRoot tether={copier.tether} bind:triggerId delayDuration={300} disableCloseOnTriggerClick>
 		<TooltipContent>
 			{answer ? (answer.copied ? "Copied" : "Copying failed") : "Click to copy"}
@@ -126,35 +146,36 @@
 
 <style>
 	section {
+		display: flex;
 		min-width: 0;
+		min-height: 0;
+		flex-direction: column;
+		overflow: hidden;
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-panel);
 	}
 
+	/* The list takes what the place leaves it, up to a height of its own. */
+	section :global(.revisions) {
+		flex: 0 1 auto;
+		max-height: var(--revisions-height, 70dvh);
+	}
+
 	h2 {
+		flex: none;
 		margin: 0;
 		border-bottom: 1px solid var(--line-strong);
 		padding: 10px 14px;
 		font-size: 0.875rem;
 	}
 
-	ol {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	li {
+	article {
 		display: grid;
 		min-width: 0;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 		border-bottom: 1px solid var(--line);
 		padding: 12px 14px;
-	}
-
-	li:last-child {
-		border-bottom: 0;
 	}
 
 	[data-head],
@@ -215,8 +236,20 @@
 	}
 
 	[data-foot] {
-		border-top: 1px solid var(--line);
-		padding: 10px 14px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		padding: 12px 14px;
+	}
+
+	[data-foot]:has(> :global([data-component="skeleton"])) {
+		display: grid;
+		gap: 8px;
+	}
+
+	[data-foot] > :global(button) {
+		margin-inline-start: auto;
 	}
 
 	[data-problem] {

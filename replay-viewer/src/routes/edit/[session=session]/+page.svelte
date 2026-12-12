@@ -270,12 +270,18 @@
 	aside {
 		position: sticky;
 		top: 12px;
-		display: grid;
+		display: flex;
 		min-width: 0;
 		max-height: calc(100dvh - 24px);
-		grid-template-columns: minmax(0, 1fr);
-		align-content: start;
+		flex-direction: column;
 		gap: 16px;
 		overflow: auto;
+		/* The history is a list of its own height: it fills what the confirmation leaves. */
+		--revisions-height: none;
+	}
+
+	aside > :global([data-history]) {
+		flex: 1 1 auto;
+		min-height: 16rem;
 	}
 </style>
