@@ -26,7 +26,12 @@ val itemAssetNames = listOf(
     "speed_1",
     "speed_2",
     "speed_4",
-    "leave"
+    "leave",
+    "empty_helmet",
+    "empty_chestplate",
+    "empty_leggings",
+    "empty_boots",
+    "empty_offhand"
 )
 
 fun readPng(path: File): BufferedImage {
