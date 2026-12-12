@@ -24,6 +24,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.NamespacedKey;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -32,26 +34,47 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.scheduler.BukkitTask;
 
 /**
- * Shows what a replay knows about a player or an entity: its equipment, the
- * sections of its inventory and its vitals, at the current playback position.
+ * Shows what a replay knows about a player, an entity or a container block, at
+ * the current playback position.
  *
  * <p>It opens when a viewer right-clicks an entity or a container block of
- * the replay, such as a chest, or a player in the players menu. While it is open it follows the playback every other
- * tick and changes only the slots whose item changed, so the view does not
- * flicker.</p>
+ * the replay, such as a chest, or a player in the players menu. A container
+ * block opens as itself: a furnace as a furnace, a hopper as a hopper, a chest
+ * with as many rows as it has slots. While the menu is open it follows the
+ * playback every other tick and changes only the slots whose item changed, so
+ * the view does not flicker.</p>
  *
- * <p>Row 1 holds the equipment and an info item. A state with a hotbar and an
- * inventory is laid out like a player inventory: the inventory in rows 2 to
- * 4, the hotbar in row 5 and a marker under the selected slot in row 6. Any
- * other state shows its sections one after another from row 2.</p>
+ * <p>A player gets six rows, in the order the usual inventory viewers use: in
+ * row 1 the helmet, chestplate, leggings, boots and the off hand, then an info
+ * item with the vitals; the inventory in rows 2 to 4, the hotbar in row 5 and a
+ * marker under the selected slot in row 6. Any other entity gets one row of
+ * equipment and an info item, and its sections below.</p>
  */
 public final class SubjectMenu implements AutoCloseable {
-    private static final int SIZE = 54;
+    private static final int ROW = 9;
+    private static final int MAX_ROWS = 6;
     private static final long REFRESH_TICKS = 2L;
-    private static final List<EquipmentSlot> EQUIPMENT_ROW = List.of(
+    /** What a mob wears and holds, in the order of its row. */
+    private static final List<EquipmentSlot> MOB_EQUIPMENT = List.of(
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
             EquipmentSlot.BODY, EquipmentSlot.OFF_HAND, EquipmentSlot.HAND);
+    /** What a player wears, in the order of its row; the main hand is the selected hotbar slot. */
+    private static final List<EquipmentSlot> PLAYER_EQUIPMENT = List.of(
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+            EquipmentSlot.OFF_HAND);
     private static final int INFO_SLOT = 8;
+    private static final int PLAYER_INVENTORY = ROW;
+    private static final int PLAYER_HOTBAR = 4 * ROW;
+    private static final int PLAYER_MARKER = 5 * ROW;
+    /** Block types whose menu is the menu of the same type; others are a chest of as many rows as they have slots. */
+    private static final Map<String, InventoryType> BLOCK_MENUS = Map.ofEntries(
+            Map.entry("furnace", InventoryType.FURNACE),
+            Map.entry("blast_furnace", InventoryType.BLAST_FURNACE),
+            Map.entry("smoker", InventoryType.SMOKER),
+            Map.entry("hopper", InventoryType.HOPPER),
+            Map.entry("dispenser", InventoryType.DISPENSER),
+            Map.entry("dropper", InventoryType.DROPPER),
+            Map.entry("brewing_stand", InventoryType.BREWING));
 
     private final JavaPlugin plugin;
     private final ViewerLifecycle environment;
@@ -118,19 +141,36 @@ public final class SubjectMenu implements AutoCloseable {
     /** Opens the menu of a container block of the replay, such as a chest. */
     void open(Player viewer, PlaybackSession session, Key world, BlockPosition position, Key block) {
         MenuHolder holder = new MenuHolder(viewer.getUniqueId(), session, null, Optional.empty());
-        holder.block = new BlockTarget(world, position);
-        show(viewer, holder, typeName("block", block));
+        holder.block = new BlockTarget(world, position, block);
+        begin(viewer, holder, typeName("block", block));
     }
 
     private void open(
             Player viewer, PlaybackSession session, UUID entityId, Optional<RecordedSubject> subject, Component title) {
-        show(viewer, new MenuHolder(viewer.getUniqueId(), session, entityId, subject), title);
+        begin(viewer, new MenuHolder(viewer.getUniqueId(), session, entityId, subject), title);
     }
 
-    private void show(Player viewer, MenuHolder holder, Component title) {
-        holder.inventory = Bukkit.createInventory(holder, SIZE, GlobalTranslator.render(title, viewer.locale()));
-        viewer.openInventory(holder.inventory);
-        refresh(holder);
+    /** Asks for what the menu shows, and opens it as the kind of menu that fits it. */
+    private void begin(Player viewer, MenuHolder holder, Component title) {
+        query(holder, (entity, state) -> {
+            if (!viewer.isOnline()) {
+                return;
+            }
+            Component rendered = GlobalTranslator.render(title, viewer.locale());
+            holder.inventory = open(holder, shape(holder, state), rendered);
+            viewer.openInventory(holder.inventory);
+            render(holder, entity, state);
+            follow(viewer, holder);
+        });
+    }
+
+    private static Inventory open(MenuHolder holder, Shape shape, Component title) {
+        return shape.type() == null
+                ? Bukkit.createInventory(holder, shape.size(), title)
+                : Bukkit.createInventory(holder, shape.type(), title);
+    }
+
+    private void follow(Player viewer, MenuHolder holder) {
         holder.refresh = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!viewer.isOnline() || viewer.getOpenInventory().getTopInventory() != holder.inventory) {
                 holder.refresh.cancel();
@@ -141,6 +181,12 @@ public final class SubjectMenu implements AutoCloseable {
     }
 
     private void refresh(MenuHolder holder) {
+        query(holder, (entity, state) -> render(holder, entity, state));
+    }
+
+    /** Reads the entity and the state the menu shows and calls back on the server thread. */
+    private void query(
+            MenuHolder holder, java.util.function.BiConsumer<Optional<RecordedEntity>, Optional<SubjectState>> then) {
         if (holder.querying) {
             // The previous query has not answered yet; it shows the newer state anyway.
             return;
@@ -156,25 +202,57 @@ public final class SubjectMenu implements AutoCloseable {
         } else if (holder.subject.isPresent()) {
             query = holder.session.state(holder.subject.get());
         } else {
-            render(holder, entity, Optional.empty());
+            then.accept(entity, Optional.empty());
             return;
         }
         holder.querying = true;
         query.whenComplete((state, failure) ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     holder.querying = false;
-                    render(holder, entity, failure == null ? state : Optional.empty());
+                    then.accept(entity, failure == null ? state : Optional.empty());
                 }));
+    }
+
+    /** The kind of menu a state needs, so that it shows what the real thing shows. */
+    private static Shape shape(MenuHolder holder, Optional<SubjectState> state) {
+        int slots = state.map(known -> known.sections().stream().mapToInt(section -> section.items().size()).sum())
+                .orElse(0);
+        if (holder.block != null) {
+            InventoryType type = BLOCK_MENUS.get(holder.block.block().value());
+            if (type != null && slots == type.getDefaultSize()) {
+                return new Shape(type, slots);
+            }
+            if (holder.block.block().value().endsWith("shulker_box") && slots == InventoryType.SHULKER_BOX.getDefaultSize()) {
+                return new Shape(InventoryType.SHULKER_BOX, slots);
+            }
+            return new Shape(null, rowsFor(slots == 0 ? 27 : slots) * ROW);
+        }
+        if (isPlayer(state)) {
+            return new Shape(null, MAX_ROWS * ROW);
+        }
+        return new Shape(null, rowsFor(ROW + slots) * ROW);
+    }
+
+    private static int rowsFor(int slots) {
+        return Math.clamp((slots + ROW - 1) / ROW, 1, MAX_ROWS);
+    }
+
+    private static boolean isPlayer(Optional<SubjectState> state) {
+        return state.isPresent()
+                && state.get().aspect(SubjectState.HOTBAR).isPresent()
+                && state.get().aspect(SubjectState.INVENTORY).isPresent();
     }
 
     private void render(MenuHolder holder, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         Player viewer = Bukkit.getPlayer(holder.viewerId);
-        if (viewer == null) {
+        if (viewer == null || holder.inventory == null) {
             return;
         }
-        ItemStack[] wanted = layout(viewer, entity, state);
         Inventory inventory = holder.inventory;
-        for (int slot = 0; slot < SIZE; slot++) {
+        ItemStack[] wanted = holder.block != null
+                ? container(state, inventory.getSize())
+                : layout(viewer, entity, state, inventory.getSize());
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack shown = inventory.getItem(slot);
             boolean empty = wanted[slot] == null || wanted[slot].getType().isAir();
             boolean shownEmpty = shown == null || shown.getType().isAir();
@@ -184,33 +262,46 @@ public final class SubjectMenu implements AutoCloseable {
         }
     }
 
-    /** What the menu shows for a state: equipment and info in row 1, the sections below. */
-    private static ItemStack[] layout(Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
-        ItemStack[] slots = new ItemStack[SIZE];
+    /** A container block: its slots in their order, nothing else. */
+    private static ItemStack[] container(Optional<SubjectState> state, int size) {
+        ItemStack[] slots = new ItemStack[size];
+        int next = 0;
+        for (SubjectState.Section section : state.map(SubjectState::sections).orElse(List.of())) {
+            next = place(slots, next, section.items(), size - next);
+        }
+        return slots;
+    }
+
+    /** What the menu of a player or entity shows for a state. */
+    private static ItemStack[] layout(
+            Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state, int size) {
+        ItemStack[] slots = new ItemStack[size];
         Map<EquipmentSlot, ItemStack> equipment = state.flatMap(known -> known.aspect(SubjectState.EQUIPMENT))
                 .map(SubjectState.Equipment::items)
                 .filter(worn -> !worn.isEmpty())
                 .or(() -> entity.map(RecordedEntity::equipment))
                 .orElse(Map.of());
-        for (int slot = 0; slot < EQUIPMENT_ROW.size(); slot++) {
-            slots[slot] = equipment.get(EQUIPMENT_ROW.get(slot));
+        boolean player = isPlayer(state);
+        List<EquipmentSlot> worn = player ? PLAYER_EQUIPMENT : MOB_EQUIPMENT;
+        for (int slot = 0; slot < worn.size(); slot++) {
+            ItemStack item = equipment.get(worn.get(slot));
+            slots[slot] = item != null || !player ? item : placeholder(viewer, worn.get(slot));
         }
         slots[INFO_SLOT] = info(viewer, entity, state);
 
         if (state.isEmpty()) {
             return slots;
         }
-        Optional<SubjectState.Section> hotbar = state.get().aspect(SubjectState.HOTBAR);
-        Optional<SubjectState.Section> main = state.get().aspect(SubjectState.INVENTORY);
-        if (hotbar.isPresent() && main.isPresent()) {
-            place(slots, 9, main.get().items(), 27);
-            place(slots, 36, hotbar.get().items(), 9);
-            hotbar.get().selected().ifPresent(selected -> slots[45 + selected] = marker(viewer));
+        if (player) {
+            place(slots, PLAYER_INVENTORY, state.get().aspect(SubjectState.INVENTORY).orElseThrow().items(), 3 * ROW);
+            SubjectState.Section hotbar = state.get().aspect(SubjectState.HOTBAR).orElseThrow();
+            place(slots, PLAYER_HOTBAR, hotbar.items(), ROW);
+            hotbar.selected().ifPresent(selected -> slots[PLAYER_MARKER + selected] = marker(viewer));
             return slots;
         }
-        int next = 9;
+        int next = ROW;
         for (SubjectState.Section section : state.get().sections()) {
-            next = place(slots, next, section.items(), SIZE - next);
+            next = place(slots, next, section.items(), size - next);
         }
         return slots;
     }
@@ -223,45 +314,68 @@ public final class SubjectMenu implements AutoCloseable {
         return start + count;
     }
 
+    /** Stands in for a slot a player wears nothing in; the pack gives it a picture. */
+    private static ItemStack placeholder(Player viewer, EquipmentSlot slot) {
+        String name = switch (slot) {
+            case HEAD -> "helmet";
+            case CHEST -> "chestplate";
+            case LEGS -> "leggings";
+            case FEET -> "boots";
+            default -> "offhand";
+        };
+        String key = switch (slot) {
+            case HEAD -> "replay-studio.subject-menu.empty-helmet.item";
+            case CHEST -> "replay-studio.subject-menu.empty-chestplate.item";
+            case LEGS -> "replay-studio.subject-menu.empty-leggings.item";
+            case FEET -> "replay-studio.subject-menu.empty-boots.item";
+            default -> "replay-studio.subject-menu.empty-offhand.item";
+        };
+        ItemStack item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(line(viewer, key));
+        meta.setItemModel(NamespacedKey.fromString("replay_studio:empty_" + name));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** The details worth a glance: health, food and level of a player, health and effects of a mob; the title already names the subject. */
     private static ItemStack info(
             Player viewer, Optional<RecordedEntity> entity, Optional<SubjectState> state) {
         List<Component> lore = new ArrayList<>();
         if (entity.isEmpty() && state.isEmpty()) {
             lore.add(line(viewer, "replay-studio.subject-menu.not-in-replay.item"));
         }
-        entity.ifPresent(seen -> {
-            lore.add(line(viewer, "replay-studio.subject-menu.type.item",
-                    Argument.component("value", typeName("entity", seen.type()))));
-            if (seen.health().isPresent()) {
-                String max = seen.maxHealth().isPresent()
-                        ? " / " + format(seen.maxHealth().getAsDouble())
-                        : "";
+        boolean vitals = state.flatMap(known -> known.aspect(SubjectState.VITALS)).isPresent();
+        if (!vitals) {
+            entity.filter(seen -> seen.health().isPresent()).ifPresent(seen -> {
+                String max = seen.maxHealth().isPresent() ? " / " + format(seen.maxHealth().getAsDouble()) : "";
                 lore.add(line(viewer, "replay-studio.subject-menu.health.item",
-                        Argument.string("value", String.valueOf(format(seen.health().getAsDouble()) + max))));
-            }
-            // A player's own effects are recorded with its state; the scene has them only in checkpoints.
-            List<PotionEffect> effects = state.flatMap(known -> known.aspect(SubjectState.EFFECTS))
-                    .map(SubjectState.Effects::effects)
-                    .orElse(seen.effects());
-            for (PotionEffect effect : effects) {
-                lore.add(line(viewer, "replay-studio.subject-menu.effect.item",
-                        Argument.component("effect", Component.translatable(effect.getType().translationKey())),
-                        Argument.string("level", String.valueOf(effect.getAmplifier() + 1)),
-                        Argument.string("seconds", String.valueOf(effect.getDuration() / 20))));
-            }
-        });
-        state.ifPresent(known -> {
-            known.aspect(SubjectState.VITALS).ifPresent(vitals -> {
-                lore.add(line(viewer, "replay-studio.subject-menu.health.item",
-                        Argument.string("value", String.valueOf(format(vitals.health())))));
-                lore.add(line(viewer, "replay-studio.subject-menu.food.item",
-                        Argument.string("value", String.valueOf(vitals.food())),
-                        Argument.string("saturation", String.valueOf(format(vitals.saturation())))));
+                        Argument.string("value", format(seen.health().getAsDouble()) + max)));
             });
-            known.aspect(SubjectState.EXPERIENCE).ifPresent(xp -> lore.add(line(viewer, "replay-studio.subject-menu.level.item",
-                    Argument.string("value", String.valueOf(xp.level())),
-                    Argument.string("progress", String.valueOf(Math.round(xp.progress() * 100))))));
+        }
+        state.ifPresent(known -> {
+            known.aspect(SubjectState.VITALS).ifPresent(found -> {
+                lore.add(line(viewer, "replay-studio.subject-menu.health.item",
+                        Argument.string("value", format(found.health()))));
+                lore.add(line(viewer, "replay-studio.subject-menu.food.item",
+                        Argument.string("value", String.valueOf(found.food()))));
+            });
+            known.aspect(SubjectState.EXPERIENCE).ifPresent(xp -> lore.add(line(viewer,
+                    "replay-studio.subject-menu.level.item", Argument.string("value", String.valueOf(xp.level())))));
         });
+        // A player's effects are left out as not important enough; a mob's are shown.
+        List<PotionEffect> effects = isPlayer(state)
+                ? List.of()
+                : state.flatMap(known -> known.aspect(SubjectState.EFFECTS))
+                        .map(SubjectState.Effects::effects)
+                        .or(() -> entity.map(RecordedEntity::effects))
+                        .orElse(List.of());
+        for (PotionEffect effect : effects) {
+            lore.add(line(viewer, "replay-studio.subject-menu.effect.item",
+                    Argument.component("effect", Component.translatable(effect.getType().translationKey())),
+                    Argument.string("level", String.valueOf(effect.getAmplifier() + 1)),
+                    Argument.string("seconds", String.valueOf(effect.getDuration() / 20))));
+        }
         ItemStack item = new ItemStack(Material.BOOK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(line(viewer, "replay-studio.subject-menu.details.item"));
@@ -319,7 +433,11 @@ public final class SubjectMenu implements AutoCloseable {
     }
 
     /** A container block of the replay. */
-    private record BlockTarget(Key world, BlockPosition position) {
+    private record BlockTarget(Key world, BlockPosition position, Key block) {
+    }
+
+    /** The kind of menu: a menu type, or a chest when the type is null, and its number of slots. */
+    private record Shape(InventoryType type, int size) {
     }
 
     /** Holder marking an inventory as this menu of one viewer and one subject. */

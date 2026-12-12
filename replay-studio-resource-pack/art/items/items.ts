@@ -12,6 +12,7 @@ const SIZE = 128;
 const U = SIZE / 32;
 const font = fileURLToPath(new URL("../fonts/Outfit-Bold.ttf", import.meta.url));
 const ALARM = "#ff9a9a";
+const EMPTY = "#71717a";
 
 interface Item { name: string; icon: string; color: string; label?: string }
 
@@ -27,6 +28,12 @@ const items: Item[] = [
   { name: "speed_2", icon: "gauge", color: c.accentHover, label: "2x" },
   { name: "speed_4", icon: "gauge", color: c.accentHover, label: "4x" },
   { name: "leave", icon: "leave", color: ALARM },
+  // The empty slots of a recorded player: a quiet picture of what belongs there.
+  { name: "empty_helmet", icon: "helmet", color: EMPTY },
+  { name: "empty_chestplate", icon: "chestplate", color: EMPTY },
+  { name: "empty_leggings", icon: "leggings", color: EMPTY },
+  { name: "empty_boots", icon: "boots", color: EMPTY },
+  { name: "empty_offhand", icon: "offhand", color: EMPTY },
 ];
 
 function svg(item: Item): string {
