@@ -350,6 +350,11 @@ when its end comes near. Nothing below the rows takes room for it.
 - The save bar sticks to the lower edge of the form.
 - The confirmation is the one outlined panel: the command large and copyable,
   then each changed part as old and new value.
+- "Show whole state" writes each value of a revision out line by line, one entry
+  to a line, with a 1px guide for every level, keys in `--ink-secondary` and
+  brackets in `--ink-muted`. It does not wrap; it scrolls. A press on the value
+  copies it as JSON, like every other value of the viewer, and a "Copy JSON" key
+  above it does the same.
 - From 56rem the confirmation and the history are a second column that stays in
   sight; below it the confirmation comes first and form and history are tabs.
 

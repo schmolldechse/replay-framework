@@ -1,13 +1,16 @@
 <script lang="ts">
 	// The revisions of the metadata, newest first, each with what it changed.
 	import { SvelteSet } from "svelte/reactivity";
+	import { Copier } from "#lib/components/inspect/copier.svelte.ts";
 	import Badge from "#lib/components/ui/Badge.svelte";
 	import Button from "#lib/components/ui/Button.svelte";
+	import { TooltipArrow, TooltipContent, TooltipRoot } from "#lib/components/ui/tooltip/index.ts";
 	import type { History } from "#lib/edit/controller.ts";
 	import { fieldName, revisionChanges } from "#lib/edit/display.ts";
 	import { dateTime } from "#lib/format.ts";
 	import type { HistoryRevision } from "#lib/generated/editor.ts";
 	import ChangeList from "./ChangeList.svelte";
+	import StateValue from "./StateValue.svelte";
 
 	let {
 		history,
@@ -30,10 +33,14 @@
 	const whole = new SvelteSet<number>();
 	const toggle = (revision: number) => (whole.has(revision) ? whole.delete(revision) : whole.add(revision));
 
-	const state = (revision: HistoryRevision): [string, string][] => [
+	// One tooltip for every value of the list, which also says that a value was copied.
+	const copier = new Copier();
+	let triggerId = $state<string>();
+	const answer = $derived(copier.answer?.id === triggerId ? copier.answer : undefined);
+
+	const texts = (revision: HistoryRevision): [string, string][] => [
 		[fieldName("title"), revision.title],
-		[fieldName("description"), revision.description],
-		...Object.entries(revision.values)
+		[fieldName("description"), revision.description]
 	];
 </script>
 
@@ -66,12 +73,17 @@
 					</p>
 				{/if}
 				{#if whole.has(revision.revision)}
-					<dl>
-						{#each state(revision) as [name, value] (name)}
-							<dt>{name}</dt>
-							<dd>{value || "empty"}</dd>
+					<div data-state>
+						<dl>
+							{#each texts(revision) as [name, value] (name)}
+								<dt>{name}</dt>
+								<dd>{value || "empty"}</dd>
+							{/each}
+						</dl>
+						{#each Object.entries(revision.values) as [name, value] (name)}
+							<StateValue {name} text={value} {copier} />
 						{/each}
-					</dl>
+					</div>
 				{/if}
 				<div data-actions>
 					<Button
@@ -100,6 +112,16 @@
 	{:else if history.next !== undefined}
 		<div data-foot><Button size="small" {disabled} onclick={onmore}>Load more</Button></div>
 	{/if}
+	<TooltipRoot tether={copier.tether} bind:triggerId delayDuration={300} disableCloseOnTriggerClick>
+		<TooltipContent>
+			{answer ? (answer.copied ? "Copied" : "Copying failed") : "Click to copy"}
+			<TooltipArrow />
+		</TooltipContent>
+	</TooltipRoot>
+	<!-- Said aloud too, and there where no tooltip is: on touch screens. -->
+	<span class="sr-only" role="status">
+		{copier.answer ? (copier.answer.copied ? "Copied" : "Copying failed") : ""}
+	</span>
 </section>
 
 <style>
@@ -161,6 +183,12 @@
 	dd {
 		font-family: var(--font-mono);
 		overflow-wrap: anywhere;
+	}
+
+	[data-state] {
+		display: grid;
+		min-width: 0;
+		gap: 8px;
 	}
 
 	dl {
