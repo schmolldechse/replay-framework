@@ -5,8 +5,9 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.TrackKey;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,6 +42,12 @@ final class TrackSet {
      * the first barrier gets empty checkpoints for the earlier barriers, so
      * all tracks share their checkpoint ordinals.
      */
+    private static TrackDescriptor descriptor(TrackKeys.Track track, int id) {
+        return track.type()
+                .map(type -> track.key().describe(id, track.label(), type))
+                .orElseGet(() -> track.key().describe(id, track.label()));
+    }
+
     TrackWriter track(TrackKeys.Track track) throws IOException {
         TrackWriter existing = tracks.get(track.key());
         if (existing != null) {
@@ -49,7 +56,7 @@ final class TrackSet {
         int id = tracks.size();
         TrackWriter created;
         try {
-            created = new TrackWriter(track.key().describe(id, track.label()), workspace, adapterId, budget);
+            created = new TrackWriter(descriptor(track, id), workspace, adapterId, budget);
             for (int ordinal = 0; ordinal < barrierTimes.size(); ordinal++) {
                 created.writeCheckpoint(new ReplayCheckpoint(
                         ordinal, barrierTimes.get(ordinal), List.of()));

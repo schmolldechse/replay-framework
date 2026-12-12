@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.port;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
@@ -26,10 +26,11 @@ class RepositoryPortValidationTest {
                         "paper-26_2",
                         1,
                         1,
+                        1,
                         ReplayStorageBackend.LOCAL,
                         "replays/id",
                         Instant.now(),
-                        new JsonObject()));
+                        Document.empty()));
     }
 
     @Test
@@ -56,7 +57,7 @@ class RepositoryPortValidationTest {
                         "title",
                         "description",
                         2,
-                        new JsonObject());
+                        Document.empty());
 
         assertThrows(
                 IllegalArgumentException.class,

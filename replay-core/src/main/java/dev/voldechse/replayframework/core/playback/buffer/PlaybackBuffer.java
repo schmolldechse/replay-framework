@@ -4,12 +4,14 @@ import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
+import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -42,6 +44,12 @@ public final class PlaybackBuffer implements AutoCloseable {
     private final Set<Integer> loadedSegments = new HashSet<>();
     private final Map<Integer, Long> loadedDiskBytes = new HashMap<>();
     private final AtomicLong generation = new AtomicLong();
+    private final PlaybackObserver observer;
+    /** Segments a query waits for, with the number of queries waiting. */
+    private final Map<Integer, Integer> pinnedByQueries = new HashMap<>();
+    /** Prefetched segments that did not fit; loaded again once memory is freed. */
+    private final Set<Integer> dropped = new HashSet<>();
+    private long positionNanos;
     private boolean closed;
 
     /**
@@ -65,6 +73,27 @@ public final class PlaybackBuffer implements AutoCloseable {
             ReplaySegmentReader segmentReader,
             PlaybackBufferOptions options,
             Executor ioExecutor) {
+        this(replay, segments, track, artifactReader, segmentCache, segmentReader, options, ioExecutor,
+                Shared.standalone(options));
+    }
+
+    /**
+     * Creates one decoded buffer of a session: it reports to the session's
+     * measurements and shares the session's memory budget.
+     *
+     * @param shared what the buffers of one session share
+     */
+    public PlaybackBuffer(
+            ReplayArtifactReader.VerifiedReplay replay,
+            List<SegmentCache.SegmentRef> segments,
+            TrackDescriptor track,
+            ReplayArtifactReader artifactReader,
+            SegmentCache segmentCache,
+            ReplaySegmentReader segmentReader,
+            PlaybackBufferOptions options,
+            Executor ioExecutor,
+            Shared shared) {
+        Objects.requireNonNull(shared, "shared");
         this.replay = Objects.requireNonNull(replay, "replay");
         Objects.requireNonNull(artifactReader, "artifactReader");
         this.segments = validateSegments(segments);
@@ -73,7 +102,23 @@ public final class PlaybackBuffer implements AutoCloseable {
         this.segmentReader = Objects.requireNonNull(segmentReader, "segmentReader");
         this.options = Objects.requireNonNull(options, "options");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
-        this.memoryBuffer = new MemoryPacketBuffer(options.memoryBudgetBytes());
+        this.memoryBuffer = new MemoryPacketBuffer(shared.memory());
+        this.observer = shared.observer();
+        observer.bufferOpened(this::residency);
+    }
+
+    /** Returns what the buffer holds in memory; empty once it is closed. */
+    public PlaybackObserver.Residency residency() {
+        synchronized (stateLock) {
+            if (closed) {
+                return PlaybackObserver.Residency.EMPTY;
+            }
+        }
+        return new PlaybackObserver.Residency(
+                memoryBuffer.residentSegmentOrdinals().size(),
+                memoryBuffer.frameCount(),
+                memoryBuffer.accountedBytes(),
+                memoryBuffer.maxBytes());
     }
 
     /**
@@ -101,7 +146,15 @@ public final class PlaybackBuffer implements AutoCloseable {
                     segments,
                     options);
             long requestGeneration = generation.get();
-            return loadSegments(plan.segments(), requestGeneration)
+            List<SegmentCache.SegmentRef> wanted;
+            synchronized (stateLock) {
+                this.positionNanos = positionNanos;
+                Set<Integer> pinned = pinnedLocked();
+                wanted = plan.segments().stream()
+                        .filter(segment -> !dropped.contains(segment.ordinal()) || pinned.contains(segment.ordinal()))
+                        .toList();
+            }
+            return loadSegments(wanted, requestGeneration)
                     .thenApplyAsync(ignored -> {
                         ensureGeneration(requestGeneration);
                         retainSegmentWindow(position, speed);
@@ -145,11 +198,13 @@ public final class PlaybackBuffer implements AutoCloseable {
                         memoryBuffer.framesBetween(startInclusive, endExclusive));
             }
             long requestGeneration = generation.get();
+            pin(required);
             return loadSegments(required, requestGeneration)
                     .thenApplyAsync(ignored -> {
                         ensureGeneration(requestGeneration);
                         return memoryBuffer.framesBetween(startInclusive, endExclusive);
-                    }, ioExecutor);
+                    }, ioExecutor)
+                    .whenComplete((ignored, failure) -> unpin(required));
         } catch (RuntimeException exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -182,11 +237,13 @@ public final class PlaybackBuffer implements AutoCloseable {
                         memoryBuffer.framesAfter(checkpoint, endExclusive));
             }
             long requestGeneration = generation.get();
+            pin(required);
             return loadSegments(required, requestGeneration)
                     .thenApplyAsync(ignored -> {
                         ensureGeneration(requestGeneration);
                         return memoryBuffer.framesAfter(checkpoint, endExclusive);
-                    }, ioExecutor);
+                    }, ioExecutor)
+                    .whenComplete((ignored, failure) -> unpin(required));
         } catch (RuntimeException exception) {
             return CompletableFuture.failedFuture(exception);
         }
@@ -224,6 +281,7 @@ public final class PlaybackBuffer implements AutoCloseable {
             loadedSegments.clear();
             loadedDiskBytes.clear();
             loadingSegments.clear();
+            dropped.clear();
         }
         memoryBuffer.clear();
     }
@@ -303,6 +361,7 @@ public final class PlaybackBuffer implements AutoCloseable {
             SegmentCache.SegmentRef segment,
             long requestGeneration,
             CompletableFuture<Void> result) {
+        LoadTiming timing = new LoadTiming(System.nanoTime());
         CompletionStage<CacheEntryLease> leaseStage;
         try {
             leaseStage = segmentCache.ensureAvailable(replay, segment);
@@ -311,10 +370,11 @@ public final class PlaybackBuffer implements AutoCloseable {
             return;
         }
         CompletionStage<ReplaySegmentReader.DecodedSegment> decodedStage = leaseStage.thenCompose(lease -> {
+            timing.cached(lease.fetched());
             CompletionStage<ReplaySegmentReader.DecodedSegment> decoded;
             try {
                 decoded = CompletableFuture.supplyAsync(
-                        () -> readSegment(lease, segment),
+                        () -> timing.decode(() -> readSegment(lease, segment)),
                         ioExecutor);
             } catch (RuntimeException exception) {
                 lease.close();
@@ -323,7 +383,14 @@ public final class PlaybackBuffer implements AutoCloseable {
             return decoded.whenComplete((ignored, failure) -> lease.close());
         });
         decodedStage.thenApplyAsync(
-                        decoded -> publishDecoded(segment, requestGeneration, decoded),
+                        decoded -> {
+                            long insertStart = System.nanoTime();
+                            ReplaySegmentReader.DecodedSegment published =
+                                    publishDecoded(segment, requestGeneration, decoded);
+                            observer.segmentLoaded(timing.finish(
+                                    track.id(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
+                            return published;
+                        },
                         ioExecutor)
                 .whenComplete((ignored, failure) -> finishSegmentLoad(segment, result, failure));
     }
@@ -362,15 +429,17 @@ public final class PlaybackBuffer implements AutoCloseable {
         synchronized (stateLock) {
             ensureOpen();
             ensureGeneration(requestGeneration);
-            memoryBuffer.addSegment(
-                    segment.ordinal(), decoded.frames(), decoded.frameOffsets());
+            boolean retained = memoryBuffer.addSegment(
+                    segment.ordinal(), decoded.frames(), decoded.frameOffsets(), pinnedLocked());
             Set<Integer> residentSegments = memoryBuffer.residentSegmentOrdinals();
             synchronizeResidencyLocked(residentSegments);
-            if (!residentSegments.contains(segment.ordinal())) {
-                throw new IllegalStateException(
-                        "decoded segment was not retained in the memory buffer: "
-                                + segment.ordinal());
+            if (!retained) {
+                // A prefetch farther away than everything resident: it waits
+                // until memory is freed instead of pushing out what is played.
+                dropped.add(segment.ordinal());
+                return decoded;
             }
+            dropped.remove(segment.ordinal());
             loadedSegments.add(segment.ordinal());
             loadedDiskBytes.put(segment.ordinal(), segment.artifact().sizeBytes());
             return decoded;
@@ -408,16 +477,26 @@ public final class PlaybackBuffer implements AutoCloseable {
         }
         synchronized (stateLock) {
             ensureOpen();
+            int before = loadedSegments.size();
             Set<Integer> residentSegments = memoryBuffer.retainSegments(
                     position,
                     options.retainBehind(),
                     Duration.ofNanos(preloadAheadNanos),
-                    retainedOrdinals);
+                    retainedOrdinals,
+                    pinnedLocked());
             synchronizeResidencyLocked(residentSegments);
+            if (loadedSegments.size() < before) {
+                dropped.clear();
+            }
         }
     }
 
     private void synchronizeResidencyLocked(Set<Integer> residentSegments) {
+        for (int ordinal : loadedSegments) {
+            if (!residentSegments.contains(ordinal)) {
+                observer.segmentEvicted(track.id(), ordinal);
+            }
+        }
         loadedSegments.retainAll(residentSegments);
         loadedDiskBytes.keySet().retainAll(residentSegments);
     }
@@ -594,6 +673,90 @@ public final class PlaybackBuffer implements AutoCloseable {
     }
 
     private record LoadedCoverage(long startNanos, long endNanos) {
+    }
+
+    /**
+     * What the buffers of one session share: its measurements and its
+     * memory budget.
+     *
+     * @param observer the session's measurements
+     * @param memory the session's memory budget
+     */
+    public record Shared(PlaybackObserver observer, MemoryBudget memory) {
+
+        /** Validates both parts. */
+        public Shared {
+            Objects.requireNonNull(observer, "observer");
+            Objects.requireNonNull(memory, "memory");
+        }
+
+        /** A buffer on its own, with the whole budget of the options and no measurements. */
+        public static Shared standalone(PlaybackBufferOptions options) {
+            return new Shared(PlaybackObserver.NONE, new MemoryBudget(options.memoryBudgetBytes()));
+        }
+    }
+
+    /**
+     * Segments that must stay in memory: those a query waits for, and those
+     * from the position to the minimum resume buffer ahead of it.
+     */
+    private Set<Integer> pinnedLocked() {
+        Set<Integer> pinned = new HashSet<>(pinnedByQueries.keySet());
+        long resumeEnd = saturatingAdd(positionNanos, toNanos(options.minimumResumeBuffer(), "minimumResumeBuffer"));
+        for (int index = 0; index < segments.size(); index++) {
+            if (logicalEndNanos(index) >= positionNanos && logicalStartNanos(index) <= resumeEnd) {
+                pinned.add(segments.get(index).ordinal());
+            }
+        }
+        return pinned;
+    }
+
+    private void pin(List<SegmentCache.SegmentRef> required) {
+        synchronized (stateLock) {
+            for (SegmentCache.SegmentRef segment : required) {
+                pinnedByQueries.merge(segment.ordinal(), 1, Integer::sum);
+            }
+        }
+    }
+
+    private void unpin(List<SegmentCache.SegmentRef> required) {
+        synchronized (stateLock) {
+            for (SegmentCache.SegmentRef segment : required) {
+                pinnedByQueries.computeIfPresent(segment.ordinal(), (ordinal, count) -> count > 1 ? count - 1 : null);
+            }
+        }
+    }
+
+    /** The stages of one segment load, for the session's measurements. */
+    private static final class LoadTiming {
+        private final long started;
+        private volatile long cacheNanos;
+        private volatile long decodeNanos;
+        private volatile boolean fetched;
+
+        private LoadTiming(long started) {
+            this.started = started;
+        }
+
+        void cached(boolean wasFetched) {
+            cacheNanos = System.nanoTime() - started;
+            fetched = wasFetched;
+        }
+
+        <T> T decode(java.util.function.Supplier<T> work) {
+            long start = System.nanoTime();
+            try {
+                return work.get();
+            } finally {
+                decodeNanos = System.nanoTime() - start;
+            }
+        }
+
+        PlaybackObserver.SegmentLoad finish(int trackId, SegmentCache.SegmentRef segment, int frames, long insertNanos) {
+            return new PlaybackObserver.SegmentLoad(
+                    trackId, segment.ordinal(), fetched, cacheNanos, decodeNanos, insertNanos,
+                    frames, segment.artifact().sizeBytes());
+        }
     }
 
     /** Wraps a segment reader failure with the segment identity that failed. */

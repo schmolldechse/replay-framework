@@ -1,10 +1,29 @@
 # Configuration
 
 The Paper runtime reads `plugins/ReplayFramework/config.json`. If the file is
-missing, it creates a formatted Local-storage template during bootstrap. The
-loader validates the complete JSON shape, rejects unknown fields, requires
-positive durations and limits, and resolves filesystem paths relative to the
-runtime plugin data directory.
+missing, it creates a formatted Local-storage template with every option during
+bootstrap. An existing file is only read, never rewritten. The loader validates
+the complete JSON shape, rejects unknown fields, requires positive durations and
+limits, and resolves filesystem paths relative to the runtime plugin data
+directory.
+
+A file with mistakes stops the start and lists every problem at once, each with
+its path, so it can be fixed in one go:
+
+```
+config.json has 2 problems:
+- postgresql.maximumPoolSize: expected integer, got string
+- recording.maxSegmentDuration: must be positive
+```
+
+`storage.s3` and `storage.sftp` are checked only when `storage.backend`
+selects them. Names such as `LOCAL` or `FILE` may be written in any case.
+
+`_version` is the version of the file's layout. The server manages it: it
+writes `1` into a new file and reads a file without it as version 1. Do not
+change it by hand. A server refuses a file of a newer version than it knows,
+so a downgrade cannot misread settings. When a future layout changes, the
+server reads the old one as before; it still does not rewrite your file.
 
 Do not use absolute paths or paths that escape the plugin directory. The
 runtime rejects them, and it also rejects symbolic links for sensitive local
@@ -36,7 +55,7 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
 packaged migrations before Hibernate validates the schema. Protect
 `config.json` using normal server filesystem permissions; the database password
-is currently configured as a JSON string.
+is configured as a JSON string.
 
 ## Artifact storage
 
@@ -150,9 +169,16 @@ not part of `config.json`. It is set per recording through
     "preloadAhead": "PT30S",
     "retainBehind": "PT30S",
     "minimumResumeBuffer": "PT3S",
-    "memoryBudgetBytes": 134217728,
+    "memoryBudgetBytes": 536870912,
     "diskBudgetBytes": 2147483648,
-    "maxParallelFetches": 4
+    "maxParallelFetches": 4,
+    "diagnostics": {
+      "stallThreshold": "PT1S",
+      "slowLoadThreshold": "PT0.25S",
+      "reloadWindow": "PT5S",
+      "logAlerts": false,
+      "logOnClose": false
+    }
   }
 }
 ```
@@ -160,8 +186,81 @@ not part of `config.json`. It is set per recording through
 These settings set the defaults for session-local `PlaybackBufferOptions`.
 Cache limits should account for simultaneous viewers and remote-storage
 latency. The disk cache may improve repeated reads, while the memory budget
-controls decoded packet-buffer use. Set `maxParallelFetches` conservatively for
+limits the decoded frames of one playback session, shared by all its tracks.
+Size it for the densest part of your replays: a segment with a million frames
+takes about 100 MiB, and smooth playback through a burst holds the current and
+the next segment. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
+
+`diagnostics` is optional; every value has the default shown. It sets the
+thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall,
+a segment load or a reload after eviction beyond its threshold is raised as
+a `PlaybackDiagnostic` event. Nothing is logged unless you ask for it: with
+`logAlerts` every such event is also logged as a warning, which on a slow
+disk can be several lines a second, and with `logOnClose` a one-line summary
+of the session's measurements is logged when it closes. Turn them on while
+you look for a cause and off again afterwards.
+
+## Viewer and relay
+
+```json
+"viewerUrl": "",
+"relay": {
+  "url": "",
+  "token": ""
+}
+```
+
+Both are optional. They connect the server to a self-hosted
+[viewer](../replay-viewer/README.md).
+
+| Value | Meaning |
+|---|---|
+| `viewerUrl` | Address of the viewer as browsers reach it, `http` or `https` without credentials, query or fragment. Links in chat open it, and report files are shown with it. |
+| `relay.token` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, the server can open sessions for browsers. Keep it secret. |
+| `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+
+## Metadata editor
+
+```json
+"editor": {
+  "enabled": false,
+  "idleTimeout": "PT30M"
+}
+```
+
+The section and every value in it are optional.
+
+| Value | Meaning |
+|---|---|
+| `enabled` | Allows [editing metadata from a browser](diagnostics.md#editing-from-the-viewer). It also needs the [relay](#viewer-and-relay). |
+| `idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
+
+## Diagnostics reports
+
+```json
+"diagnostics": {
+  "publisher": "FILE",
+  "bytebinUrl": "",
+  "inspector": {
+    "enabled": false,
+    "idleTimeout": "PT30M"
+  }
+}
+```
+
+The section and every value in it are optional. It decides where
+[diagnostics reports](diagnostics.md#report-links) are published.
+
+| Value | Meaning |
+|---|---|
+| `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
+| `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`, as is [`viewerUrl`](#viewer-and-relay), which the chat link opens. The viewer has its own setting for the address browsers use. |
+| `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. `/replay inspect` also needs the [relay](#viewer-and-relay). |
+| `inspector.idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
+
+Addresses are `http` or `https`, without credentials, query or fragment.
+Report files are never deleted by the framework.
 
 ## Shutdown
 

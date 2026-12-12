@@ -7,14 +7,17 @@ import java.util.Objects;
  *
  * @param adapterId stable adapter identifier, such as {@code paper-26.2}
  * @param protocolVersion Minecraft protocol version understood by the adapter
- * @param adapterFormatRevision adapter-owned format revision
+ * @param payloadVersion how this adapter encodes checkpoints and packets;
+ *                       raised when a change would make older replays play wrongly
  * @param registryFingerprint SHA-256 fingerprint of the adapter packet registry
+ * @param oldestPlayablePayloadVersion the oldest payload version this adapter still plays
  */
 public record AdapterDescriptor(
         String adapterId,
         int protocolVersion,
-        int adapterFormatRevision,
-        String registryFingerprint) {
+        int payloadVersion,
+        String registryFingerprint,
+        int oldestPlayablePayloadVersion) {
 
     /** Validates adapter identity and fingerprint invariants. */
     public AdapterDescriptor {
@@ -22,14 +25,29 @@ public record AdapterDescriptor(
         if (protocolVersion < 0) {
             throw new IllegalArgumentException("protocolVersion must not be negative");
         }
-        if (adapterFormatRevision < 0) {
-            throw new IllegalArgumentException("adapterFormatRevision must not be negative");
+        if (payloadVersion < 0) {
+            throw new IllegalArgumentException("payloadVersion must not be negative");
+        }
+        if (oldestPlayablePayloadVersion < 0 || oldestPlayablePayloadVersion > payloadVersion) {
+            throw new IllegalArgumentException(
+                    "oldestPlayablePayloadVersion must lie between 0 and payloadVersion");
         }
         registryFingerprint = Objects.requireNonNull(registryFingerprint, "registryFingerprint");
         if (!registryFingerprint.matches("[0-9a-f]{64}")) {
             throw new IllegalArgumentException(
                     "registryFingerprint must contain 64 lowercase hexadecimal characters");
         }
+    }
+
+    /** Creates a descriptor that plays only the payload version it writes. */
+    public AdapterDescriptor(
+            String adapterId, int protocolVersion, int payloadVersion, String registryFingerprint) {
+        this(adapterId, protocolVersion, payloadVersion, registryFingerprint, payloadVersion);
+    }
+
+    /** Whether this adapter plays replays of the given payload version. */
+    public boolean playsPayload(int version) {
+        return version >= oldestPlayablePayloadVersion && version <= payloadVersion;
     }
 
     private static String requireStableText(String value, String field) {

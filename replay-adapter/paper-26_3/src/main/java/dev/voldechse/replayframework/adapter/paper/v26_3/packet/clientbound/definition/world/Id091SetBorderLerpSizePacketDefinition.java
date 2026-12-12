@@ -91,9 +91,9 @@ final class Id091SetBorderLerpSizePacketDefinition extends RebuildingPacketDefin
         }
     }
 
-    /** One packet object for every player of the world. */
+    /** The border is sampled by the scene. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

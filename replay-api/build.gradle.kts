@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    api(libs.gson)
+    api(project(":replay-document"))
     compileOnly(libs.paper.api)
     testImplementation(libs.paper.api)
     testImplementation(libs.junit.jupiter)

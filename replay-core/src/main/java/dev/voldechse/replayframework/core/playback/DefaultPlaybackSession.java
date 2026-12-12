@@ -2,9 +2,12 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -21,6 +24,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
     private final PlaybackCoordinator coordinator;
     private final StateTracks stateTracks;
     private final SceneTracks sceneTracks;
+    private final PlaybackMetricsRecorder metrics;
     private final AtomicBoolean released = new AtomicBoolean();
 
     DefaultPlaybackSession(
@@ -40,6 +44,21 @@ final class DefaultPlaybackSession implements PlaybackSession {
             PlaybackCoordinator coordinator,
             StateTracks stateTracks,
             SceneTracks sceneTracks) {
+        this(id, replayId, viewerId, timeline, coordinator, stateTracks, sceneTracks,
+                new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
+                        System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE));
+    }
+
+    DefaultPlaybackSession(
+            PlaybackSessionId id,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackTimeline timeline,
+            PlaybackCoordinator coordinator,
+            StateTracks stateTracks,
+            SceneTracks sceneTracks,
+            PlaybackMetricsRecorder metrics) {
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.sceneTracks = sceneTracks;
         this.id = Objects.requireNonNull(id, "id");
         this.replayId = Objects.requireNonNull(replayId, "replayId");
@@ -82,6 +101,11 @@ final class DefaultPlaybackSession implements PlaybackSession {
     @Override
     public java.util.List<dev.voldechse.replayframework.api.playback.RecordedEntity> entities() {
         return timeline.entities().stream().map(this::withSubject).toList();
+    }
+
+    @Override
+    public PlaybackMetrics metrics() {
+        return metrics.metrics();
     }
 
     @Override
@@ -159,7 +183,19 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     @Override
     public CompletionStage<PlaybackSnapshot> close() {
-        CompletionStage<PlaybackSnapshot> closeStage = timeline.closeAsync();
+        return afterClose(timeline.closeAsync());
+    }
+
+    /**
+     * Closes the session for a reason the framework detected itself (the
+     * viewer left, the runtime shuts down) and reports the completion on the
+     * calling thread before returning.
+     */
+    CompletionStage<PlaybackSnapshot> closeNow(dev.voldechse.replayframework.api.playback.PlaybackEndReason reason) {
+        return afterClose(timeline.closeNow(reason));
+    }
+
+    private CompletionStage<PlaybackSnapshot> afterClose(CompletionStage<PlaybackSnapshot> closeStage) {
         closeStage.whenComplete((ignored, failure) -> {
             if (stateTracks != null) {
                 stateTracks.close();

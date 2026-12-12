@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -139,24 +140,55 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
                 sessionId, replayId, viewerId, snapshot, Instant.now()));
     }
 
+    public void playbackDiagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackDiagnostic.Kind kind,
+            Duration duration,
+            String detail) {
+        publish(new PlaybackDiagnostic(sessionId, replayId, viewerId, kind, duration, detail, Instant.now()));
+    }
+
+    public void playbackOpened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot) {
+        publish(new ReplayEventPublisher.PlaybackOpened(
+                sessionId, replayId, viewerId, snapshot, Instant.now()));
+    }
+
+    /**
+     * Publishes the completion of a playback session once. Completions whose
+     * reason is delivered synchronously reach the listeners on the calling
+     * thread before this method returns.
+     */
     public void playbackCompleted(
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
+            PlaybackEndReason reason,
             PlaybackSnapshot snapshot,
             Optional<ReplayFailureCode> failureCode) {
         Objects.requireNonNull(sessionId, "sessionId");
         if (completedPlaybacks.putIfAbsent(sessionId, Boolean.TRUE) != null) {
             return;
         }
-        publish(new PlaybackCompleted(
+        PlaybackCompleted event = new PlaybackCompleted(
                 sessionId,
                 replayId,
                 viewerId,
                 snapshot.status(),
+                reason,
                 snapshot,
                 Objects.requireNonNull(failureCode, "failureCode"),
-                Instant.now()));
+                Instant.now());
+        if (reason.deliveredSynchronously()) {
+            publishNow(event);
+        } else {
+            publish(event);
+        }
     }
 
     /** Publishes a viewer's interaction with a replay entity. */
@@ -203,6 +235,14 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
         } catch (RuntimeException failure) {
             logListenerFailure(event, failure);
         }
+    }
+
+    /** Notifies the listeners on the calling thread, for events that must not wait. */
+    private void publishNow(ReplayEvent event) {
+        if (closed.get()) {
+            return;
+        }
+        notifyListeners(event);
     }
 
     private void notifyListeners(ReplayEvent event) {

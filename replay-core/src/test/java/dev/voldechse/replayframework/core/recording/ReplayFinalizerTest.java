@@ -1,7 +1,5 @@
 package dev.voldechse.replayframework.core.recording;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
@@ -10,6 +8,7 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
@@ -22,27 +21,27 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
+import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -57,8 +56,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.entity.Player;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -91,6 +90,70 @@ final class ReplayFinalizerTest {
                     RecordingStatus.AVAILABLE), fixture.repository.transitions);
             assertEquals(List.of(new SeekPoint(0L, 0, 0, 0L)),
                     new ReplayIndexReader().read(fixture.workspace.resolve("tracks/0/index.bin")).points());
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("diagnostics.json")).toCompletableFuture().join());
+            var diagnostics = new dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec()
+                    .read(fixture.workspace.resolve("diagnostics.json"));
+            assertEquals(1, diagnostics.schema());
+            assertEquals("paper-26.2-test", diagnostics.environment().adapterId());
+            assertEquals(0, diagnostics.tracks().getFirst().id());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    private record Kill(String weapon) {
+    }
+
+    @Test
+    void writesTheMarkersOfARecordingWhenItEnds(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            var kill = dev.voldechse.replayframework.api.marker.MarkerKey.of(
+                    net.kyori.adventure.key.Key.key("test", "kill"), Kill.class);
+
+            assertTrue(session.mark(kill, new Kill("bow"), "<red>"));
+            assertTrue(session.mark());
+            RecordingSession completed = session.stop().toCompletableFuture().join();
+
+            assertEquals(RecordingStatus.AVAILABLE, completed.status());
+            assertEquals(2, fixture.writtenMarkers.size());
+            assertEquals(Optional.of(new Kill("bow")), fixture.writtenMarkers.getFirst().data(kill));
+            assertEquals(Optional.of("<red>"), fixture.writtenMarkers.getFirst().style());
+            assertFalse(session.mark(), "a finished recording takes no marker");
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aFailedMarkerWriteDoesNotFailTheRecording(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.markerWriteFails = true;
+            RecordingSession session = fixture.start();
+            assertTrue(session.mark());
+
+            assertEquals(RecordingStatus.AVAILABLE, session.stop().toCompletableFuture().join().status());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void keepsNoMoreMarkersThanAReplayAllows(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            for (int index = 0; index < dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS; index++) {
+                assertTrue(session.mark());
+            }
+            assertFalse(session.mark());
+            session.stop().toCompletableFuture().join();
+            assertEquals(dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS,
+                    fixture.writtenMarkers.size());
         } finally {
             fixture.close();
         }
@@ -166,7 +229,7 @@ final class ReplayFinalizerTest {
                 temporaryDirectory.resolve("recovery-storage"), Runnable::run);
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage,
-                new ReplayManifestCodec(new Gson()),
+                new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 Runnable::run,
                 temporaryDirectory.resolve("reader-work"));
@@ -264,6 +327,16 @@ final class ReplayFinalizerTest {
         private final Path workspace;
         private final LocalReplayStorage storage;
         private final CatalogFixture repository = new CatalogFixture();
+        private final List<dev.voldechse.replayframework.api.marker.Marker> writtenMarkers =
+                new CopyOnWriteArrayList<>();
+        private volatile boolean markerWriteFails;
+        private final ReplayFinalizer.MarkerWriter markerWriter = (replayId, markers) -> {
+            if (markerWriteFails) {
+                return CompletableFuture.failedFuture(new IllegalStateException("metadata is down"));
+            }
+            writtenMarkers.addAll(markers);
+            return CompletableFuture.completedFuture(null);
+        };
         private final LeaseFixture leaseRepository = new LeaseFixture();
         private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         private final RecordingLeaseManager leaseManager;
@@ -294,16 +367,17 @@ final class ReplayFinalizerTest {
                     UUID.fromString("44444444-4444-4444-4444-444444444444"));
             ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
                     storage,
-                    new ReplayManifestCodec(new Gson()),
+                    new ReplayManifestCodec(),
                     new ArtifactIntegrityVerifier(),
                     Runnable::run,
                     temporaryDirectory.resolve("publisher-work"));
             ReplayFinalizer finalizer = new ReplayFinalizer(
                     repository,
                     publisher,
-                    new dev.voldechse.replayframework.format.ReplayIndexWriter(),
+                    new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
                     adapter,
                     leaseManager,
+                    markerWriter,
                     Runnable::run,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC));
             AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
@@ -367,7 +441,7 @@ final class ReplayFinalizerTest {
 
     private static ReplayAdapter adapter(PacketRegistry registry) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", 0, ReplayManifest.CURRENT_FORMAT_REVISION, registry.fingerprint());
+                "paper-26.2-test", 0, 1, registry.fingerprint());
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {
@@ -427,7 +501,7 @@ final class ReplayFinalizerTest {
                     Optional.empty(),
                     command.adapterId(),
                     command.protocolVersion(),
-                    command.formatRevision(),
+                    command.formatVersion(), command.payloadVersion(),
                     command.storageBackend(),
                     command.storageKey(),
                     0L,
@@ -438,7 +512,7 @@ final class ReplayFinalizerTest {
                     command.createdAt(),
                     Optional.empty(),
                     Optional.empty(),
-                    new JsonObject(),
+                    Document.empty(),
                     0L,
                     0L);
             return CompletableFuture.completedFuture(row);
@@ -448,6 +522,12 @@ final class ReplayFinalizerTest {
         public synchronized CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
             return CompletableFuture.completedFuture(
                     row != null && row.replayId().equals(replayId) ? Optional.of(row) : Optional.empty());
+        }
+
+        @Override
+        public CompletionStage<java.util.List<String>> metadataValues(
+                net.kyori.adventure.key.Key key, int limit) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
@@ -468,7 +548,7 @@ final class ReplayFinalizerTest {
                     row.replayId(), row.title(), row.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), row.adapterId(),
-                    row.protocolVersion(), row.formatRevision(), row.storageBackend(), row.storageKey(),
+                    row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.storageBackend(), row.storageKey(),
                     metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
                     metrics.segmentCount(), metrics.checkpointCount(), row.createdAt(),
                     command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
@@ -508,7 +588,8 @@ final class ReplayFinalizerTest {
                 Optional.empty(),
                 "paper-26.2",
                 0,
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 replayId.toString(),
                 0L,
@@ -519,7 +600,7 @@ final class ReplayFinalizerTest {
                 Instant.parse("2026-08-25T08:00:00Z"),
                 Optional.empty(),
                 Optional.empty(),
-                new JsonObject(),
+                Document.empty(),
                 0L,
                 0L);
     }
@@ -565,6 +646,12 @@ final class ReplayFinalizerTest {
         }
 
         @Override
+        public CompletionStage<java.util.List<String>> metadataValues(
+                net.kyori.adventure.key.Key key, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
             return CompletableFuture.completedFuture(new ReplayPage<>(List.of(), Optional.empty()));
         }
@@ -584,7 +671,7 @@ final class ReplayFinalizerTest {
                     current.replayId(), current.title(), current.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), current.adapterId(),
-                    current.protocolVersion(), current.formatRevision(), current.storageBackend(),
+                    current.protocolVersion(), current.formatVersion(), current.payloadVersion(), current.storageBackend(),
                     current.storageKey(), metrics.durationNanos(), metrics.totalBytes(),
                     metrics.packetCount(), metrics.segmentCount(), metrics.checkpointCount(),
                     current.createdAt(), current.startedAt(), command.completedAt(), current.metadata(),

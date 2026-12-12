@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
@@ -13,16 +14,20 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
+import dev.voldechse.replayframework.core.replay.IncompatibleReplayException;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.CorruptReplaySegmentException;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Objects;
@@ -60,6 +65,26 @@ final class DefaultPlaybackService implements PlaybackService {
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService) {
+        this(replayRepository, artifactReader, adapter, sharedSegmentCache, indexReader, checkpointReader,
+                segmentReader, ioExecutor, commandExecutor, coordinator, eventDispatcher, diagnostics,
+                observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS);
+    }
+
+    DefaultPlaybackService(
+            ReplayRepository replayRepository,
+            ReplayArtifactReader artifactReader,
+            ReplayAdapter adapter,
+            SegmentCache sharedSegmentCache,
+            ReplayIndexReader indexReader,
+            ReplayCheckpointReader checkpointReader,
+            ReplaySegmentReader segmentReader,
+            Executor ioExecutor,
+            Executor commandExecutor,
+            PlaybackCoordinator coordinator,
+            PlaybackEventDispatcher eventDispatcher,
+            ReplayDiagnostics diagnostics,
+            ObserverPlacementService observerPlacementService,
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
@@ -75,7 +100,8 @@ final class DefaultPlaybackService implements PlaybackService {
                 coordinator,
                 eventDispatcher,
                 diagnostics,
-                observerPlacementService);
+                observerPlacementService,
+                diagnosticsSettings);
     }
 
     @Override
@@ -106,12 +132,23 @@ final class DefaultPlaybackService implements PlaybackService {
             return CompletableFuture.failedFuture(exception);
         }
 
-        return opening.whenComplete((ignored, failure) -> {
+        return opening.whenComplete((session, failure) -> {
             if (failure != null) {
                 assembly.closeAfterFailure();
                 coordinator.release(sessionId, viewerId);
+            } else {
+                eventDispatcher.opened(sessionId, validatedRequest.replayId(), viewerId, session.snapshot());
             }
         });
+    }
+
+    /**
+     * Closes the session of a viewer who left the server and reports its
+     * completion on the calling thread. A session still opening fails to
+     * register and its open stage fails.
+     */
+    void viewerDisconnected(UUID viewerId) {
+        coordinator.viewerDisconnected(Objects.requireNonNull(viewerId, "viewerId"));
     }
 
     @Override
@@ -153,7 +190,8 @@ final class DefaultPlaybackService implements PlaybackService {
         if (!row.replayId().equals(ReplayId.parse(manifest.replayId()))
                 || !row.adapterId().equals(manifest.adapterId())
                 || row.protocolVersion() != manifest.protocolVersion()
-                || row.formatRevision() != manifest.formatRevision()
+                || row.formatVersion() != manifest.format()
+                || row.payloadVersion() != manifest.payloadVersion()
                 || row.durationNanos() != manifest.durationNanos()) {
             throw corrupt("catalog and replay manifest are inconsistent");
         }
@@ -162,12 +200,9 @@ final class DefaultPlaybackService implements PlaybackService {
     private void validateAdapter(ReplayManifest manifest) {
         adapter.verifyDescriptorAndRegistry();
         AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-        if (!descriptor.adapterId().equals(manifest.adapterId())
-                || descriptor.protocolVersion() != manifest.protocolVersion()
-                || descriptor.adapterFormatRevision() != manifest.formatRevision()
-                || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())) {
-            throw new IncompatibleAdapterException(
-                    "active adapter is incompatible with replay " + manifest.replayId());
+        ReplayCompatibility compatibility = CompatibilityCheck.of(manifest, descriptor);
+        if (!compatibility.playable()) {
+            throw new IncompatibleReplayException(manifest.replayId(), compatibility);
         }
     }
 
@@ -225,13 +260,22 @@ final class DefaultPlaybackService implements PlaybackService {
             }
 
             @Override
-            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
+                // A close may race a failure: the final status decides, and
+                // only a FAILED session carries a reason FAILED and a code.
+                boolean failed = snapshot.status() == PlaybackStatus.FAILED;
+                PlaybackEndReason endReason = failed
+                        ? PlaybackEndReason.FAILED
+                        : reason == PlaybackEndReason.FAILED ? PlaybackEndReason.CLOSED : reason;
                 eventDispatcher.completed(
                         sessionId,
                         replayId,
                         viewerId,
+                        endReason,
                         snapshot,
-                        failureCode(failure));
+                        failed
+                                ? failureCode(failure == null ? new IllegalStateException("playback failed") : failure)
+                                : Optional.empty());
                 coordinator.release(sessionId, viewerId);
                 diagnostics.playbackFinished(sessionId);
             }
@@ -247,11 +291,18 @@ final class DefaultPlaybackService implements PlaybackService {
             return Optional.empty();
         }
         Throwable cause = unwrap(failure);
+        if (cause instanceof IncompatibleReplayException incompatible) {
+            return Optional.of(incompatible.adapterRelated()
+                    ? ReplayFailureCode.INCOMPATIBLE_ADAPTER
+                    : ReplayFailureCode.UNSUPPORTED_FORMAT);
+        }
         if (cause instanceof IncompatibleAdapterException) {
             return Optional.of(ReplayFailureCode.INCOMPATIBLE_ADAPTER);
         }
-        if (cause instanceof CorruptReplayArtifactException
-                || cause instanceof CorruptReplaySegmentException) {
+        if (cause instanceof UnsupportedReplayFormatException) {
+            return Optional.of(ReplayFailureCode.UNSUPPORTED_FORMAT);
+        }
+        if (cause instanceof CorruptReplayArtifactException) {
             return Optional.of(ReplayFailureCode.CORRUPT_DATA);
         }
         if (cause instanceof IOException) {

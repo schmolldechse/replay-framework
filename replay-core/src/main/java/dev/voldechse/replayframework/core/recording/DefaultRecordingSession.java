@@ -2,6 +2,9 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.Marker;
+import dev.voldechse.replayframework.api.marker.MarkerKey;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
@@ -9,9 +12,11 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -50,6 +55,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
+    private final List<Marker> markers = new CopyOnWriteArrayList<>();
 
     DefaultRecordingSession(
             RecordingSessionId id,
@@ -105,6 +111,30 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
+    public <T> boolean mark(MarkerKey<T> key, T value, String style) {
+        Objects.requireNonNull(key, "key");
+        if (status.get() != RecordingStatus.RECORDING) {
+            return false;
+        }
+        Marker marker = Marker.of(metrics().duration(), key, value, style);
+        if (marker.data().toString().length() > ReplayMarkers.MAX_DATA_LENGTH) {
+            return false;
+        }
+        synchronized (markers) {
+            if (markers.size() >= ReplayMarkers.MAX_MARKERS) {
+                return false;
+            }
+            markers.add(marker);
+        }
+        return true;
+    }
+
+    /** @return the markers set so far, in the order they were set */
+    List<Marker> markers() {
+        return List.copyOf(markers);
+    }
+
+    @Override
     public Optional<ReplayFailureCode> failureCode() {
         return Optional.ofNullable(failureCode.get());
     }
@@ -143,13 +173,37 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     @Override
     public boolean accepts(CapturedPacket packet) {
         Objects.requireNonNull(packet, "packet");
-        return status.get() == RecordingStatus.RECORDING
-                && !queue.closed()
-                && ownsObservation(packet)
-                && resolvedScope.accepts(packet)
-                // Last: only copies this recording accepts count as seen.
-                && recipientCopies.record(packet);
+        if (status.get() != RecordingStatus.RECORDING
+                || queue.closed()
+                || !ownsObservation(packet)) {
+            return false;
+        }
+        if (!resolvedScope.accepts(packet)) {
+            outOfScope.increment();
+            return false;
+        }
+        // Last: only copies this recording accepts count as seen.
+        if (!recipientCopies.record(packet)) {
+            recipientCopiesMerged.increment();
+            return false;
+        }
+        return true;
     }
+
+    /** Packets outside the recording's scope, for diagnostics. */
+    long outOfScope() {
+        return outOfScope.sum();
+    }
+
+    /** Recipient copies merged into one frame, for diagnostics. */
+    long recipientCopiesMerged() {
+        return recipientCopiesMerged.sum();
+    }
+
+    private final java.util.concurrent.atomic.LongAdder outOfScope =
+            new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder recipientCopiesMerged =
+            new java.util.concurrent.atomic.LongAdder();
 
     /** Names the scene observation whose packets belong to this recording. */
     void observation(java.util.UUID observationId) {

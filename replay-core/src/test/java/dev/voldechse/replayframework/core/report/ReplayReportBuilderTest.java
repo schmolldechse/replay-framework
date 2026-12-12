@@ -1,0 +1,114 @@
+package dev.voldechse.replayframework.core.report;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voldechse.replayframework.analysis.ReplayReport;
+import dev.voldechse.replayframework.analysis.ReplayReportCodec;
+import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.storage.ArtifactKey;
+import dev.voldechse.replayframework.storage.StagingReplay;
+import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ReplayReportBuilderTest {
+
+    private static final ReplayId REPLAY = new ReplayId(new UUID(0, 3));
+    private static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    private static final String ADAPTER = "paper-26.3";
+
+    @TempDir
+    Path root;
+
+    @Test
+    void analyzesACopyFromStorageAndRemovesIt() throws Exception {
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        publish(storage);
+        ReplayReportBuilder builder = builder(storage);
+
+        ReplayReport report = new ReplayReportCodec().decode(builder.build(REPLAY).toCompletableFuture().get());
+
+        assertEquals(REPLAY.value().toString(), report.replay().replayId());
+        assertEquals(1L, report.tracks().getFirst().frames());
+        assertTrue(report.verification().passed(), report.verification().findings().toString());
+        try (Stream<Path> copies = Files.list(root.resolve("reports"))) {
+            assertEquals(0L, copies.count());
+        }
+    }
+
+    @Test
+    void failsForAnUnknownReplayAndStaysUsable() throws Exception {
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        ReplayReportBuilder builder = builder(storage);
+
+        assertThrows(ExecutionException.class, () -> builder.build(REPLAY).toCompletableFuture().get());
+
+        publish(storage);
+        assertTrue(builder.build(REPLAY).toCompletableFuture().get().length > 0);
+    }
+
+    private ReplayReportBuilder builder(LocalReplayStorage storage) {
+        ReplayManifestCodec manifests = new ReplayManifestCodec();
+        ReplayArtifactReader reader = new ReplayArtifactReader(
+                storage, manifests, new ArtifactIntegrityVerifier(), Runnable::run, root.resolve("downloads"));
+        return new ReplayReportBuilder(reader, storage, manifests, root.resolve("reports"), "test", Runnable::run);
+    }
+
+    private void publish(LocalReplayStorage storage) throws Exception {
+        Path source = root.resolve("source");
+        String segment = "tracks/0/segments/00000000.segment";
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER, TRACK)) {
+            writer.append(new RawPacketFrame(0L, 1L, 0, PacketPhase.PLAY, 7, new byte[4]));
+            writer.finish();
+        }
+        String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
+        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
+                .write(new ReplayCheckpoint(0, 0L, List.of()));
+        String index = "tracks/0/index.bin";
+        new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))));
+
+        List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
+        files.add(file(source, ReplayManifest.ArtifactType.SEGMENT, segment));
+        files.add(file(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
+        files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
+        new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
+                REPLAY.value().toString(), ADAPTER, 777, "f".repeat(64), 1, 1L, List.of(TRACK), files));
+
+        StagingReplay staging = storage.stage(REPLAY).toCompletableFuture().get();
+        for (String path : List.of(segment, checkpoint, index, "manifest.json")) {
+            storage.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+        }
+        storage.publish(staging).toCompletableFuture().get();
+    }
+
+    private static ReplayManifest.ArtifactFile file(Path source, ReplayManifest.ArtifactType type, String path)
+            throws Exception {
+        byte[] bytes = Files.readAllBytes(source.resolve(path));
+        return new ReplayManifest.ArtifactFile(type, path, bytes.length,
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+    }
+}

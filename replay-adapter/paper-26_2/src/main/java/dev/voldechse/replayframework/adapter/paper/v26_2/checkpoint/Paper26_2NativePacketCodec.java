@@ -227,6 +227,39 @@ public final class Paper26_2NativePacketCodec
         }
     }
 
+    /**
+     * Decodes a stored PLAY packet with the registries bound to this codec.
+     *
+     * @param packetId packet ID
+     * @param payload payload without the packet ID
+     * @return the native packet
+     */
+    public Packet<?> decode(int packetId, byte[] payload) {
+        Objects.requireNonNull(payload, "payload");
+        synchronized (lock) {
+            ensureOpen();
+            ByteBuf buffer = Unpooled.buffer();
+            try {
+                net.minecraft.network.VarInt.write(buffer, packetId);
+                buffer.writeBytes(payload);
+                Object decoded = decodeNative(protocolInfo, buffer);
+                if (buffer.isReadable()) {
+                    throw incompatible("the payload is longer than packet " + packetId, null);
+                }
+                if (!(decoded instanceof Packet<?> packet)) {
+                    throw incompatible("packet " + packetId + " decoded to no packet", null);
+                }
+                return packet;
+            } catch (IncompatibleAdapterException exception) {
+                throw exception;
+            } catch (RuntimeException | LinkageError exception) {
+                throw incompatible("packet " + packetId + " cannot be decoded: " + exception.getMessage(), exception);
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
     /** Immutable wire data produced for an adapter-generated state transition. */
     public record EncodedStatePacket(
             int packetId,
@@ -298,6 +331,11 @@ public final class Paper26_2NativePacketCodec
             ByteBuf buffer,
             Packet<?> packet) {
         ((StreamCodec) protocolInfo.codec()).encode(buffer, packet);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Object decodeNative(ProtocolInfo<?> protocolInfo, ByteBuf buffer) {
+        return ((StreamCodec) protocolInfo.codec()).decode(buffer);
     }
 
     private static int readVarInt(ByteBuf buffer) {

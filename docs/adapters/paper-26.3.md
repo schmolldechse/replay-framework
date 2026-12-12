@@ -16,7 +16,7 @@ This document describes its boundaries and lists the policy of every packet.
 | Netty | 4.2.16, as shipped with Paper |
 | Protocol version | 777 |
 | Adapter ID | `paper-26.3` |
-| Adapter format revision | 5 |
+| Payload version | 1 (plays 1) |
 
 Version-bound NMS access stays inside
 `dev.voldechse.replayframework.adapter.paper.v26_3`.
@@ -25,7 +25,9 @@ The registry fingerprint is derived at runtime from the live protocol
 registry: phase, direction, ID, type name and codec of every packet. Capture
 and playback policy are not part of it, so a policy change never locks out
 existing replays; playback always applies the current policy. A replay is
-playable when its adapter ID, format revision and fingerprint match.
+playable when its adapter ID and protocol version match, its payload
+version lies in the range the adapter plays and the fingerprint matches;
+see [format versioning](../format-versioning.md).
 
 ## Differences to the 26.2 adapter
 
@@ -35,8 +37,8 @@ no code with the 26.2 adapter, only `paper-common`. Where 26.3 differs from
 
 | Area | 26.3 |
 |---|---|
-| Packet IDs | 104 clientbound and 17 serverbound PLAY packets have other IDs; classes are named by the 26.3 IDs |
-| New packets | clientbound `add_transient_block`, `post_effects` (PLAY and CONFIGURATION), `swing_animation`; serverbound `punch` replaces `swing` |
+| Packet IDs | 104 clientbound PLAY packets have other IDs; classes are named by the 26.3 IDs |
+| New packets | clientbound `add_transient_block`, `post_effects` (PLAY and CONFIGURATION), `swing_animation` |
 | Relative movement | `move_entity_pos` and `move_entity_pos_rot` carry a `VecDelta`, linear or a list of steps each relative to the previous one; the step count is packed into the ground-flag VarInt. Capture and the scene decoder use the sum of all steps (`Paper26_3MovementDeltas`). `move_entity_rot` writes the ground flag before the rotations |
 | Position sync | `entity_position_sync` holds a `PositionPath` (one position or steps with tick offsets) and the rotations; it no longer carries a delta movement. The scene uses the end of the path |
 | Arm swings | `animate` keeps wake-up and critical hits (renumbered 0 to 2); arm swings are `swing_animation` |
@@ -57,10 +59,9 @@ exposes it to adapter discovery.
 
 | Package | Owns |
 |---|---|
-| `packet` | protocol discovery (`Paper26_3ProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `Paper26_3PacketRegistry` validates it with the shared `PaperPacketRegistry` against the 26.3 catalog), the native codec and every packet definition, split into `packet.clientbound` and `packet.serverbound` |
-| `argus` | the eye (`Paper26_3ArgusEye`), sampled time and weather (`Paper26_3AmbientSource`), sampled entity state (`Paper26_3SubjectStates`) and the platform queries Argus needs |
-| `actor` | effects the server sends to everyone except the acting player, derived from serverbound packets |
-| `capture` | `Paper26_3CaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook, the serverbound identifier and the actor effects |
+| `packet` | protocol discovery (`Paper26_3ProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `Paper26_3PacketRegistry` validates it with the shared `PaperPacketRegistry` against the 26.3 catalog), the native codec and every packet definition, in `packet.clientbound` |
+| `argus` | the eye (`Paper26_3ArgusEye`), sampled ambient values such as time and weather (`Paper26_3AmbientValues`), sampled entity state (`Paper26_3SubjectStates`) and the platform queries Argus needs |
+| `capture` | `Paper26_3CaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook and the native packets the server hook delivers |
 | `checkpoint` | `Paper26_3SnapshotProvider` and `Paper26_3NativePacketCodec`, the version half of the shared `CheckpointAssembler`: snapshots of a coverage, the capture barrier that separates them from later frames, and their encoding |
 | `playback` | rewriting, the viewer gate, injection, view reset, scene queries and interactions |
 
@@ -73,20 +74,18 @@ Definition naming and placement follow
 flowchart LR
     subgraph serverthread["Server thread"]
         eye["Paper26_3ArgusEye<br/>Connection.send"]
-        amb["Paper26_3AmbientSource"]
+        amb["Paper26_3AmbientValues"]
         subj["Paper26_3SubjectStates"]
-        actor["Actor effects<br/>before and after reads"]
+        sends["Server hook<br/>PlayerList.broadcast, destroyBlockProgress"]
     end
     subgraph netty["Netty event loop, per player"]
         pe["ClientboundTap<br/>packet objects before encoding"]
-        sb["ServerboundTap<br/>before packet_handler"]
     end
     eye --> defs["Clientbound definitions<br/>context, distribution, copies, state"]
     amb --> defs
     subj --> defs
-    actor --> defs
+    sends --> defs
     pe --> defs
-    sb -->|"trigger"| actor
     defs --> order["Capture order<br/>time, tick, sequence"]
     order --> core["Core capture route"]
 ```
@@ -101,11 +100,12 @@ flowchart LR
   the frame. Packets whose definition is not observable by eyes are
   tagged `PLAYER_ONLY`; packets that describe their recipient get the player
   as subject.
-- **Serverbound packets** are seen as decoded objects by a `ServerboundTap`
-  (shared, in `paper-common`) directly before the server's packet handler.
-  The tap never changes, drops or delays a packet. A serverbound definition
-  decides whether its packet triggers an actor effect; `Paper26_3ActorEffects`
-  queues the reads around it on the server thread.
+- **Server sends** reach `ServerHook` from the agent of
+  `replay-adapter/server-hook`, which hooks `PlayerList.broadcast` and
+  `ServerLevel.destroyBlockProgress`. `Paper26_3CaptureHooks` names the native
+  dimension, level and packet types; the shared bridge publishes each packet
+  on the server thread as the copy of one more recipient (see
+  [server sends](../virtual-observer.md#server-sends)).
 
 Every path publishes through one capture-order allocator, so timestamps,
 ticks, sequences and checkpoint barriers form one order.
@@ -159,7 +159,7 @@ flowchart TB
 | `Paper26_3ViewerScene` | the shared `SceneModel` with the 26.3 scene decoder, the state decoders and the observer anchors of a viewer |
 | `Paper26_3ViewResetter` | removes replay-owned boss bars, tab entries, entities and block cracks on reset and close |
 | `Paper26_3SceneDecoder` | turns played frames into the changes of the shared `SceneModel`, which keeps type, position, name, health, equipment, effects and flags of every replay entity and the containers with recorded contents |
-| `Paper26_3SubjectStateDecoder` | decodes a state track's packets into a `SubjectState` |
+| `Paper26_3StateAspects` | the aspects of the state of a subject (inventory, vitals, experience, container); each reads its state from the server when recording and rebuilds it from its packets in `SubjectState` when playing back |
 | `Paper26_3BlockStateDecoder` | builds a container's contents from the block state track |
 | `ReplayEntityInteractions` | consumes `interact` and `attack` packets aimed at replay entities and `use_item_on` packets aimed at recorded containers |
 
@@ -189,9 +189,8 @@ for validating custom runtime content.
 
 ## Quality assurance
 
-Every clientbound and serverbound definition has a test against the live
-registry. Further tests cover the native codec, capture ordering, Argus
-platform behavior, effect families, checkpoints, rewriting, the outbound
+Every clientbound definition has a test against the live registry. Further tests cover the native codec, capture ordering, Argus
+platform behavior, checkpoints, rewriting, the outbound
 gate, view reset, the scene entity tracker, the subject state decoder and
 entity interactions. Tests run against the pinned Paper development bundle,
 so IDs, codecs and native types match the version used for compilation.
@@ -283,12 +282,12 @@ generated from the definitions' declarations.
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
 | 37 | `minecraft:add_transient_block` | world | ephemeral | replayed | no | eye, broadcast | new in 26.3: a falling block that cannot place itself shows its state briefly |
 | 38 | `minecraft:forget_level_chunk` | world | stateful | replayed | yes | eye, membership |  |
-| 39 | `minecraft:game_event` | world | ephemeral | replayed | no | ears, from Argus, copies dropped | weather and other game events; weather is sampled by Argus |
+| 39 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 40 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
 | 41 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 42 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |
 | 43 | `minecraft:hurt_animation` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 44 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, identical copies |  |
+| 44 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 45 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 46 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
 | 47 | `minecraft:level_event` | world | ephemeral | replayed | no | ears, keyed copies |  |
@@ -334,16 +333,16 @@ generated from the definitions' declarations.
 | 87 | `minecraft:select_advancements_tab` | ui | ephemeral | viewer-local | no | - |  |
 | 88 | `minecraft:server_data` | ui | stateful | viewer-local | no | - |  |
 | 89 | `minecraft:set_action_bar_text` | ui | ephemeral | viewer-local | no | - |  |
-| 90 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, identical copies |  |
-| 91 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 92 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, identical copies |  |
-| 93 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, identical copies |  |
-| 94 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, identical copies |  |
+| 90 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 91 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 92 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 93 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 94 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 95 | `minecraft:set_camera` | player | stateful | viewer-local | no | - |  |
 | 96 | `minecraft:set_chunk_cache_center` | world | stateful | viewer-local | no | view-local |  |
 | 97 | `minecraft:set_chunk_cache_radius` | world | stateful | viewer-local | no | view-local |  |
 | 98 | `minecraft:set_cursor_item` | ui | stateful | viewer-local | no | - |  |
-| 99 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, identical copies |  |
+| 99 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
 | 100 | `minecraft:set_display_objective` | scoreboard | stateful | viewer-local | no | - |  |
 | 101 | `minecraft:set_entity_data` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 102 | `minecraft:set_entity_link` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
@@ -388,92 +387,3 @@ generated from the definitions' declarations.
 | 141 | `minecraft:waypoint` | ui | stateful | viewer-local | no | - |  |
 | 142 | `minecraft:clear_dialog` | ui | stateful | viewer-local | no | - |  |
 | 143 | `minecraft:show_dialog` | ui | stateful | viewer-local | no | - |  |
-
-### PLAY serverbound
-
-Serverbound packets are never recorded or replayed. Each has a definition in
-`packet.serverbound.definition.<domain>` that decides what it triggers:
-
-- **nothing**: whatever the packet changes reaches the recording as
-  clientbound packets, including the sender's own entity, which the eye that
-  follows the sender tracks;
-- **actor effect**: the server answers the packet with an effect it sends to
-  everyone except the sender, which is derived for the recording (see
-  [capture source policy](../capture-source-policy.md#effects-that-bypass-their-actor)).
-
-The definitions describe recording. During playback, a viewer's `interact`
-and `attack` packets aimed at replay entities are consumed by
-`ReplayEntityInteractions` before they reach the server; see
-[playback](#playback).
-
-| ID | Identifier | Domain | Triggers | Reason |
-|---:|---|---|---|---|
-| 0 | `minecraft:accept_teleportation` | player | nothing | Confirms a server-side teleport. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 1 | `minecraft:attack` | entity | nothing | Attacks an entity. Hit, critical and sweep sounds, the damage event and the victim's reaction reach every recipient, including the attacker. Known gap: a piercing weapon (spear) plays its sound to everyone except the attacker; it is not derived yet. |
-| 2 | `minecraft:block_entity_tag_query` | diagnostic | nothing | Debug query for block-entity data. Changes nothing. |
-| 3 | `minecraft:bundle_item_selected` | inventory | nothing | Selects a slot inside a bundle. Inventory state of the sender only. |
-| 4 | `minecraft:change_difficulty` | player | nothing | Changes the difficulty. The server announces the result with a clientbound change_difficulty packet to every player. |
-| 5 | `minecraft:change_game_mode` | player | nothing | Switches the sender's game mode. Every player receives the result as a clientbound player_info_update. |
-| 6 | `minecraft:chat_ack` | chat | nothing | Acknowledges received chat messages for the signature chain. Connection state only. |
-| 7 | `minecraft:chat_command` | chat | nothing | Runs an unsigned command. Whatever the command changes reaches the recording as clientbound packets. |
-| 8 | `minecraft:chat_command_signed` | chat | nothing | Runs a signed command. Whatever the command changes reaches the recording as clientbound packets. |
-| 9 | `minecraft:chat` | chat | nothing | Sends a chat message. The server sends the message to every recipient, including the sender. |
-| 10 | `minecraft:chat_session_update` | chat | nothing | Publishes the sender's chat key. Other players receive it as a clientbound player_info_update. |
-| 11 | `minecraft:chunk_batch_received` | connection | nothing | Reports the client's chunk throughput. Connection state only. |
-| 12 | `minecraft:client_command` | player | nothing | Requests a respawn or statistics. A respawn reaches the recording through the clientbound respawn sequence. |
-| 13 | `minecraft:client_tick_end` | connection | nothing | Ends one client tick. Connection state only. |
-| 14 | `minecraft:client_information` | connection | nothing | Language, view distance, skin parts and main hand. Skin parts and main hand reach other recipients as entity metadata through the tracker. |
-| 15 | `minecraft:command_suggestion` | chat | nothing | Requests tab completion. Changes nothing. |
-| 16 | `minecraft:configuration_acknowledged` | connection | nothing | Confirms the switch into the configuration phase. Connection state only. |
-| 17 | `minecraft:container_button_click` | inventory | nothing | Clicks a menu button such as an enchantment option, loom pattern or stonecutter recipe. Resulting sounds are sent to every player. |
-| 18 | `minecraft:container_click` | inventory | nothing | Moves items in an open container. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 19 | `minecraft:container_close` | inventory | nothing | Closes a container. Chest, barrel and shulker box sounds and lid animations are sent to every player. |
-| 20 | `minecraft:container_slot_state_changed` | inventory | nothing | Toggles a crafter slot. The block change is sent as a clientbound block update. |
-| 21 | `minecraft:cookie_response` | connection | nothing | Answers a cookie request. Connection state only. |
-| 22 | `minecraft:custom_payload` | connection | nothing | Plugin channel message. Whatever a plugin changes in response reaches the recording as clientbound packets. |
-| 23 | `minecraft:debug_subscription_request` | diagnostic | nothing | Subscribes to debug data. Changes nothing in the scene. |
-| 24 | `minecraft:edit_book` | inventory | nothing | Edits a book in the sender's inventory. Not part of the scene. |
-| 25 | `minecraft:entity_tag_query` | diagnostic | nothing | Debug query for entity data. Changes nothing. |
-| 26 | `minecraft:interact` | entity | nothing | Uses or aims at an entity. Most results reach the recording as clientbound packets. Known gap: igniting a creeper, giving an item to an allay, dyeing a sheep, waxing or scraping a copper golem and milking play their sound to everyone except the sender; they are not derived yet. |
-| 27 | `minecraft:jigsaw_generate` | diagnostic | nothing | Generates a jigsaw structure. The placed blocks are sent as clientbound block updates. |
-| 28 | `minecraft:keep_alive` | connection | nothing | Answers a keep-alive. Connection state only. |
-| 29 | `minecraft:lock_difficulty` | player | nothing | Locks the difficulty. A setting, not part of the scene. |
-| 30 | `minecraft:move_player_pos` | player | nothing | Moves the sender. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. Known gap: step, swim, splash and landing sounds are played to everyone except the sender; they are not derived yet. |
-| 31 | `minecraft:move_player_pos_rot` | player | nothing | Moves and turns the sender. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. Known gap: step, swim, splash and landing sounds are played to everyone except the sender; they are not derived yet. |
-| 32 | `minecraft:move_player_rot` | player | nothing | Turns the sender. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 33 | `minecraft:move_player_status_only` | player | nothing | Reports ground and wall contact of the sender. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 34 | `minecraft:move_vehicle` | player | nothing | Moves the vehicle the sender rides. The vehicle and its rider reach the recording through the entity tracker. |
-| 35 | `minecraft:paddle_boat` | player | nothing | Reports paddle state. Paddle sounds are played to every player. |
-| 36 | `minecraft:pick_item_from_block` | inventory | nothing | Picks the block's item into the hand. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 37 | `minecraft:pick_item_from_entity` | inventory | nothing | Picks the entity's item into the hand. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 38 | `minecraft:ping_request` | connection | nothing | Measures latency. Connection state only. |
-| 39 | `minecraft:place_recipe` | inventory | nothing | Fills a crafting grid from the recipe book. Not part of the scene. |
-| 40 | `minecraft:player_abilities` | player | nothing | Starts or stops creative flight. The resulting movement arrives with movement packets. |
-| 41 | `minecraft:player_action` | world | actor effect | Digging, dropping items, releasing a used item, swapping hands and stabbing. Starting or finishing to dig can break a block; the server sends the break particles and sound to everyone except the digger, so this packet derives them. Everything else reaches the recording through the entity tracker. |
-| 42 | `minecraft:player_command` | player | nothing | Sprinting, elytra flight, horse jumps, leaving a bed. The results are entity metadata sent through the tracker. |
-| 43 | `minecraft:player_input` | player | nothing | Movement keys, sneaking and jumping. The results are entity metadata sent through the tracker. |
-| 44 | `minecraft:player_loaded` | connection | nothing | Reports that the client finished loading. Connection state only. |
-| 45 | `minecraft:pong` | connection | nothing | Answers a ping. Connection state only. |
-| 46 | `minecraft:punch` | entity | nothing | New in 26.3, replaces `swing`: a left click that hits nothing. The arm swing reaches the trackers, including the eye that follows the sender, as `swing_animation`. |
-| 47 | `minecraft:recipe_book_change_settings` | inventory | nothing | Changes recipe book settings. Not part of the scene. |
-| 48 | `minecraft:recipe_book_seen_recipe` | inventory | nothing | Marks a recipe as seen. Not part of the scene. |
-| 49 | `minecraft:rename_item` | inventory | nothing | Sets the anvil name. The anvil sound on taking the result is sent to every player. |
-| 50 | `minecraft:resource_pack` | connection | nothing | Reports resource pack status. Connection state only. |
-| 51 | `minecraft:seen_advancements` | ui | nothing | Opens an advancement tab. Not part of the scene. |
-| 52 | `minecraft:select_trade` | inventory | nothing | Selects a merchant offer. Not part of the scene. |
-| 53 | `minecraft:set_beacon` | inventory | nothing | Selects beacon effects. The beacon sound is sent to every player. |
-| 54 | `minecraft:set_carried_item` | inventory | nothing | Selects a hotbar slot. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 55 | `minecraft:set_command_block` | diagnostic | nothing | Configures a command block. Its block entity data is sent as a clientbound packet. |
-| 56 | `minecraft:set_command_minecart` | diagnostic | nothing | Configures a command minecart. Its metadata is sent through the tracker. |
-| 57 | `minecraft:set_creative_mode_slot` | inventory | nothing | Sets an inventory slot in creative mode. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 58 | `minecraft:set_game_rule` | world | nothing | Changes a game rule. A setting; its effects reach the recording as clientbound packets. |
-| 59 | `minecraft:set_jigsaw_block` | diagnostic | nothing | Configures a jigsaw block. Its block entity data is sent as a clientbound packet. |
-| 60 | `minecraft:set_structure_block` | diagnostic | nothing | Configures a structure block. Its block entity data is sent as a clientbound packet. |
-| 61 | `minecraft:set_test_block` | diagnostic | nothing | Configures a test block. Its block entity data is sent as a clientbound packet. |
-| 62 | `minecraft:sign_update` | world | nothing | Sets the text of a sign. The sign's block entity data is sent to every player. |
-| 63 | `minecraft:spectator_action` | player | nothing | Spectator teleport. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 64 | `minecraft:teleport_to_entity` | player | nothing | Spectator teleport to an entity. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. |
-| 65 | `minecraft:test_instance_block_action` | diagnostic | nothing | Operates a test instance block. Its block entity data is sent as a clientbound packet. |
-| 66 | `minecraft:use_item_on` | world | actor effect | Uses an item on a block face. Placing a block, opening a door, trapdoor or fence gate, pulling a lever and pressing a button play their sound to everyone except the sender, so this packet derives them. Known gap: tool, bucket, flint and steel, honeycomb, brush and comparator sounds are not derived yet. |
-| 67 | `minecraft:use_item` | entity | nothing | Uses the held item in the air. Whatever it changes about the sender's own entity reaches the recording through the entity tracker of the eye that follows the sender. Known gap: bucket and bottle filling, goat horns, lance sounds and eating or drinking are played to everyone except the sender; they are not derived yet. |
-| 68 | `minecraft:custom_click_action` | connection | nothing | Clicks a custom dialog action. Whatever a plugin changes in response reaches the recording as clientbound packets. |

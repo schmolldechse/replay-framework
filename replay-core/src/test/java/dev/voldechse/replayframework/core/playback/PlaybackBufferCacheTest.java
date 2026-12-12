@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.playback;
 
-import com.google.gson.Gson;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
@@ -10,16 +9,18 @@ import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactType;
-import dev.voldechse.replayframework.format.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -203,7 +204,7 @@ class PlaybackBufferCacheTest {
         RawPacketFrame first = frame(0L, 1);
         RawPacketFrame middle = frame(1L, 2);
         RawPacketFrame last = frame(2L, 3);
-        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (64L + 1L));
+        MemoryPacketBuffer buffer = new MemoryPacketBuffer(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L));
         buffer.retain(Duration.ofNanos(1L), Duration.ZERO, Duration.ofNanos(1L));
 
         buffer.addAll(List.of(first, middle, last));
@@ -211,7 +212,7 @@ class PlaybackBufferCacheTest {
         assertEquals(List.of(middle, last), buffer.framesBetween(
                 Duration.ZERO,
                 Duration.ofNanos(3L)));
-        assertEquals(2L * (64L + 1L), buffer.accountedBytes());
+        assertEquals(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L), buffer.accountedBytes());
         byte[] originalPayload = middle.payload();
         originalPayload[0] = 99;
         assertEquals(2, middle.payload()[0]);
@@ -228,7 +229,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferEvictsCompleteLocatedSegments() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(3L * frameBytes);
         buffer.addSegment(
                 0,
@@ -248,7 +249,7 @@ class PlaybackBufferCacheTest {
 
     @Test
     void memoryBufferRejectsSegmentLargerThanBudget() {
-        long frameBytes = 64L + 1L;
+        long frameBytes = MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L;
         MemoryPacketBuffer buffer = new MemoryPacketBuffer(frameBytes);
 
         assertThrows(
@@ -435,6 +436,7 @@ class PlaybackBufferCacheTest {
     @Test
     void budgetEvictedSegmentIsReloadedBeforeFramesAreReturned(
             @TempDir Path temporaryDirectory) throws IOException {
+        ReportingObserver observer = new ReportingObserver();
         List<RawPacketFrame> firstFrames = List.of(
                 frame(0L, 1),
                 frame(1_000_000_000L, 2));
@@ -472,10 +474,12 @@ class PlaybackBufferCacheTest {
                         .preloadAhead(Duration.ofSeconds(2L))
                         .retainBehind(Duration.ofSeconds(1L))
                         .minimumResumeBuffer(Duration.ofMillis(500L))
-                        .memoryBudgetBytes(3L * (64L + 1L))
+                        .memoryBudgetBytes(3L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L))
                         .diskBudgetBytes(1024L * 1024L)
                         .build(),
-                DIRECT_EXECUTOR);
+                DIRECT_EXECUTOR,
+                new PlaybackBuffer.Shared(observer,
+                        new MemoryBudget(3L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L))));
 
         buffer.ensureAvailable(
                         Duration.ofSeconds(1L),
@@ -495,7 +499,13 @@ class PlaybackBufferCacheTest {
                 .toCompletableFuture()
                 .join());
         assertEquals(2, storage.fetchCount.get());
+        // #16: the budget holds one segment. The prefetched segment 1 does
+        // not push out segment 0, which is played; it is dropped and loaded
+        // again only when a query needs it, and then both stay.
+        assertEquals(List.of("load 0 fetched", "load 1 fetched", "load 1 cached"), observer.reports);
+        assertEquals(2, buffer.residency().segments());
         buffer.close();
+        assertEquals(PlaybackObserver.Residency.EMPTY, buffer.residency());
         cache.close();
     }
 
@@ -775,12 +785,12 @@ class PlaybackBufferCacheTest {
     private static ReplayArtifactReader.VerifiedReplay verifiedReplay(
             List<ArtifactFile> artifacts,
             Duration duration) {
-        ReplayManifest manifest = new ReplayManifest(
+        ReplayManifest manifest = ReplayManifest.of(
                 REPLAY_ID.toString(),
                 "paper-26.2",
                 0,
                 "fingerprint",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 duration.toNanos(),
                 List.of(GLOBAL),
                 withIndex(artifacts));
@@ -793,7 +803,7 @@ class PlaybackBufferCacheTest {
             Executor executor) {
         return new ReplayArtifactReader(
                 storage,
-                new dev.voldechse.replayframework.format.ReplayManifestCodec(new Gson()),
+                new dev.voldechse.replayframework.format.manifest.ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 executor,
                 temporaryDirectory.resolve("reader-work"));
@@ -883,6 +893,21 @@ class PlaybackBufferCacheTest {
         @Override
         public CompletionStage<Void> delete(ReplayId replayId) {
             return CompletableFuture.completedFuture(null);
+        }
+    }
+
+    /** Writes down what a buffer reports, in order. */
+    private static final class ReportingObserver implements PlaybackObserver {
+        private final List<String> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void segmentLoaded(SegmentLoad load) {
+            reports.add("load " + load.ordinal() + (load.fetched() ? " fetched" : " cached"));
+        }
+
+        @Override
+        public void segmentEvicted(int track, int ordinal) {
+            reports.add("evict " + ordinal);
         }
     }
 }

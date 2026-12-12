@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.playback;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -93,12 +94,31 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
         delegate.playbackBlockInteracted(sessionId, replayId, viewerId, interaction);
     }
 
+    void diagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            ReplayEventPublisher.PlaybackDiagnostic.Kind kind,
+            Duration duration,
+            String detail) {
+        delegate.playbackDiagnostic(sessionId, replayId, viewerId, kind, duration, detail);
+    }
+
+    void opened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot) {
+        delegate.playbackOpened(sessionId, replayId, viewerId, snapshot);
+    }
+
     void completed(
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
+            PlaybackEndReason reason,
             PlaybackSnapshot snapshot,
             Optional<ReplayFailureCode> failureCode) {
-        delegate.playbackCompleted(sessionId, replayId, viewerId, snapshot, failureCode);
+        delegate.playbackCompleted(sessionId, replayId, viewerId, reason, snapshot, failureCode);
     }
 }

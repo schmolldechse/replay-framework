@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3AmbientValues;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
@@ -26,9 +28,7 @@ import com.mojang.authlib.properties.PropertyMap;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
-import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -475,28 +475,19 @@ public final class Paper26_3SnapshotProvider
                 ServerLevel level,
                 String worldKey) {
             packets.add(blueprint(
-                    new ClientboundSetDefaultSpawnPositionPacket(level.getRespawnData()),
-                    PacketCheckpointFamily.DIMENSION_SPAWN,
-                    worldKey,
-                    "spawn"));
-            packets.add(blueprint(
                     new ClientboundChangeDifficultyPacket(
                             level.getLevelData().getDifficulty(),
                             level.getLevelData().isDifficultyLocked()),
                     PacketCheckpointFamily.GLOBAL_STATE,
                     worldKey,
                     "difficulty"));
-            packets.add(blueprint(
-                    new ClientboundInitializeBorderPacket(level.getWorldBorder()),
-                    PacketCheckpointFamily.GLOBAL_STATE,
-                    worldKey,
-                    "world-border"));
-            packets.add(blueprint(
-                    // Checkpoints need a full clock sync; live set_time packets may be deltas.
-                    level.getServer().clockManager().createFullSyncPacket(),
-                    PacketCheckpointFamily.GLOBAL_STATE,
-                    worldKey,
-                    "time"));
+            for (AmbientValue<?> value : Paper26_3AmbientValues.of(level)) {
+                List<Object> current = value.current();
+                for (int index = 0; index < current.size(); index++) {
+                    packets.add(blueprint(
+                            (Packet<?>) current.get(index), value.family(), worldKey, value.key() + ":" + index));
+                }
+            }
             // PlayerList owns one server-wide value; include it in every world's scoped state.
             packets.add(blueprint(
                     new ClientboundSetSimulationDistancePacket(

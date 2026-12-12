@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -151,8 +151,8 @@ class SubjectStatesTest {
             }
 
             @Override
-            public AmbientSource ambient(String world) {
-                return List::of;
+            public List<AmbientValue<?>> ambient(String world) {
+                return List.of();
             }
 
             @Override

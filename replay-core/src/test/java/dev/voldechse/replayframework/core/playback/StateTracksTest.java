@@ -10,10 +10,10 @@ import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -94,12 +94,12 @@ class StateTracksTest {
     private static Optional<Integer> blockFrameCount(
             StateTracks states, String world, dev.voldechse.replayframework.api.recording.BlockPosition block) {
         return states.block(world, block, Duration.ofMillis(2_500)).toCompletableFuture().join()
-                .map(state -> state.experience().orElseThrow().level());
+                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
     private Optional<Integer> frameCount(StateTracks states, Duration position) {
         return states.state(RecordedSubject.player(ALEX), position).toCompletableFuture().join()
-                .map(state -> state.experience().orElseThrow().level());
+                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
     private StateTracks states(FakeTrack track) {
@@ -132,8 +132,9 @@ class StateTracksTest {
         @Override
         public Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames) {
             decodes.incrementAndGet();
-            return Optional.of(new SubjectState(Map.of(), List.of(), Optional.empty(),
-                    Optional.of(new SubjectState.Experience(frames.size(), 0.0F, 0))));
+            return Optional.of(SubjectState.builder()
+                    .put(SubjectState.EXPERIENCE, new SubjectState.Experience(frames.size(), 0.0F, 0))
+                    .build());
         }
     }
 

@@ -1,11 +1,21 @@
 package dev.voldechse.replayframework.format;
 
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.GsonBuilder;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -121,7 +131,7 @@ class TrackFramesTest {
                 file(ReplayManifest.ArtifactType.SEGMENT, "tracks/1/segments/00000000.segment"),
                 file(ReplayManifest.ArtifactType.INDEX, "tracks/2/index.bin"),
                 file(ReplayManifest.ArtifactType.CHECKPOINT, "tracks/2/checkpoints/00000000.checkpoint")));
-        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        ReplayManifestCodec codec = new ReplayManifestCodec();
 
         ReplayManifest decoded = codec.decode(codec.encode(manifest));
 
@@ -162,9 +172,9 @@ class TrackFramesTest {
 
     private static ReplayManifest manifest(
             List<TrackDescriptor> tracks, List<ReplayManifest.ArtifactFile> files) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, "registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION, 1_000L, tracks, files);
+                1, 1_000L, tracks, files);
     }
 
     private static ReplayManifest.ArtifactFile file(ReplayManifest.ArtifactType type, String path) {

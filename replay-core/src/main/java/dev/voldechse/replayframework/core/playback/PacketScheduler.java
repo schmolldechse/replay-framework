@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.playback.ViewerStream;
 
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 
 import java.time.Duration;
@@ -61,6 +62,7 @@ final class PacketScheduler {
     private final PlaybackTimeline.PlaybackData data;
     private final ViewerStream bridge;
     private final Listener listener;
+    private final PlaybackObserver observer;
     private final long prefetchRefreshNanos;
     private final AtomicBoolean availabilityPending = new AtomicBoolean();
     private final AtomicBoolean framesPending = new AtomicBoolean();
@@ -93,6 +95,17 @@ final class PacketScheduler {
             ViewerStream bridge,
             Listener listener,
             Duration preloadAhead) {
+        this(clock, data, bridge, listener, preloadAhead, PlaybackObserver.NONE);
+    }
+
+    PacketScheduler(
+            PlaybackClock clock,
+            PlaybackTimeline.PlaybackData data,
+            ViewerStream bridge,
+            Listener listener,
+            Duration preloadAhead,
+            PlaybackObserver observer) {
+        this.observer = Objects.requireNonNull(observer, "observer");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.data = Objects.requireNonNull(data, "data");
         this.bridge = Objects.requireNonNull(bridge, "bridge");
@@ -199,6 +212,11 @@ final class PacketScheduler {
         }
         long positionNanos = clock.positionNanos(nowNanos);
         Duration position = Duration.ofNanos(positionNanos);
+        if (!clock.playing() && !minimumResumeSatisfied.get()) {
+            // While buffering the position stands still, so the refresh by
+            // position would never ask again: ask until enough is loaded.
+            nextPrefetchPositionNanos = Long.MIN_VALUE;
+        }
         requestPrefetch(position);
         if (stopped) {
             return;
@@ -208,6 +226,7 @@ final class PacketScheduler {
             return;
         }
         CompletionStage<List<RawPacketFrame>> frames;
+        long queryStart = System.nanoTime();
         try {
             frames = Objects.requireNonNull(
                     data.framesBetween(
@@ -224,6 +243,9 @@ final class PacketScheduler {
             // A pending stage therefore denotes an actual segment load rather
             // than executor scheduling latency.
             onBuffering();
+        } else {
+            List<RawPacketFrame> answered = frames.toCompletableFuture().getNow(null);
+            observer.framesQueried(System.nanoTime() - queryStart, answered == null ? 0 : answered.size());
         }
         frames.whenComplete((availableFrames, failure) -> {
             framesPending.set(false);
@@ -237,7 +259,7 @@ final class PacketScheduler {
                         wake();
                         return;
                     }
-                    if (minimumResumeSatisfied.get()) {
+                    if (resumeSatisfied(position)) {
                         signalBufferReady();
                     }
                 }
@@ -252,6 +274,26 @@ final class PacketScheduler {
             }
             wake();
         });
+    }
+
+    /**
+     * Whether enough is loaded ahead to resume. The last prefetch result may
+     * be older than the loads that completed since, so the buffer is asked
+     * directly when that result said no.
+     */
+    private boolean resumeSatisfied(Duration position) {
+        if (minimumResumeSatisfied.get()) {
+            return true;
+        }
+        try {
+            boolean satisfied = data.progress(position).minimumResumeSatisfied();
+            if (satisfied) {
+                minimumResumeSatisfied.set(true);
+            }
+            return satisfied;
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     void invalidatePrefetch() {
@@ -348,6 +390,7 @@ final class PacketScheduler {
                 continue;
             }
             if (emitted == MAX_FRAMES_PER_BATCH) {
+                reportEmitted(emitted, positionNanos);
                 return false;
             }
             bridge.send(frame);
@@ -358,7 +401,14 @@ final class PacketScheduler {
             }
             emitted++;
         }
+        reportEmitted(emitted, positionNanos);
         return true;
+    }
+
+    private void reportEmitted(int emitted, long positionNanos) {
+        if (emitted > 0) {
+            observer.framesEmitted(emitted, positionNanos - cursor().elapsedNanos());
+        }
     }
 
     private boolean isAfterCursor(RawPacketFrame frame) {

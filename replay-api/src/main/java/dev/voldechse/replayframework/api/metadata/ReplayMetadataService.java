@@ -19,6 +19,14 @@ public interface ReplayMetadataService {
     <T> void register(ReplayMetadataKey<T> key);
 
     /**
+     * The registered keys, for callers that handle values whose keys they do
+     * not define.
+     *
+     * @return the keys, ordered by their name
+     */
+    List<ReplayMetadataKey<?>> keys();
+
+    /**
      * Loads the current metadata snapshot asynchronously.
      *
      * @param replayId replay identifier

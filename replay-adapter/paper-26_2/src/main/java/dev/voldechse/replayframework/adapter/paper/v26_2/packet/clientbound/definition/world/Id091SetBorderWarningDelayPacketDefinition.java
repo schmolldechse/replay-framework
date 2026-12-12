@@ -75,9 +75,9 @@ final class Id091SetBorderWarningDelayPacketDefinition extends RebuildingPacketD
         }
     }
 
-    /** One packet object for every player of the world. */
+    /** The border is sampled by the scene. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

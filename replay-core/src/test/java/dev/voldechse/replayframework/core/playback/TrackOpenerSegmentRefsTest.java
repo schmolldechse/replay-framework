@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -74,12 +74,12 @@ final class TrackOpenerSegmentRefsTest {
     }
 
     private static ReplayManifest manifest(long durationNanos, int segmentCount) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "11111111-1111-1111-1111-111111111111",
                 "paper-test",
                 1,
                 "test-registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 durationNanos,
                 List.of(TrackDescriptor.global(0)),
                 java.util.stream.Stream.concat(

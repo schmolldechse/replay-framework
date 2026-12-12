@@ -4,17 +4,13 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.actor.ActorEffects;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.capture.CaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.serverbound.ServerboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.v26_2.actor.Paper26_2ActorEffects;
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
-import dev.voldechse.replayframework.adapter.paper.v26_2.packet.serverbound.Paper26_2ServerboundPacketCatalog;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.Channel;
 import java.util.List;
@@ -121,6 +117,22 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     }
 
     @Override
+    public String dimensionKey(Object dimension) {
+        return ((net.minecraft.resources.ResourceKey<?>) dimension).identifier().toString();
+    }
+
+    @Override
+    public String levelKey(Object level) {
+        return ((net.minecraft.server.level.ServerLevel) level).dimension().identifier().toString();
+    }
+
+    @Override
+    public Object blockDestruction(int breakerId, Object position, int progress) {
+        return new net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket(
+                breakerId, (net.minecraft.core.BlockPos) position, progress);
+    }
+
+    @Override
     public void watchConnections(Consumer<Channel> action) {
         Objects.requireNonNull(action, "action");
         io.papermc.paper.network.ChannelInitializeListenerHolder.addListener(CONNECTION_LISTENER_KEY, action::accept);
@@ -129,26 +141,6 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     @Override
     public void stopWatchingConnections() {
         io.papermc.paper.network.ChannelInitializeListenerHolder.removeListener(CONNECTION_LISTENER_KEY);
-    }
-
-    @Override
-    public ServerboundPacketDefinitionCatalog serverboundDefinitions() {
-        return Paper26_2ServerboundPacketCatalog.catalog();
-    }
-
-    @Override
-    public Optional<String> serverboundIdentifier(Channel channel, Object message) {
-        if (message instanceof Packet<?> packet
-                && channel.pipeline().get(PipelineNames.PACKET_HANDLER) instanceof Connection connection
-                && connection.getPacketListener() instanceof ServerGamePacketListenerImpl) {
-            return Optional.of(packet.type().id().toString());
-        }
-        return Optional.empty();
-    }
-
-    @Override
-    public ActorEffects actorEffects(CaptureCallbacks callbacks) {
-        return new Paper26_2ActorEffects(callbacks::recording, callbacks::publishActorEffect, callbacks::fail);
     }
 
     private static Packet<?> nativePacket(Object packet) {

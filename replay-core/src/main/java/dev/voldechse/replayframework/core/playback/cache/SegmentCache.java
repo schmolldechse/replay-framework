@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.playback.cache;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;

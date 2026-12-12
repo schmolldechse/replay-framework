@@ -25,13 +25,12 @@ playback refuses a replay whose adapter does not match.
 Each adapter implements the [version contract](../virtual-observer.md#version-contract)
 completely and on its own:
 
-- one clientbound definition class for every PLAY clientbound packet and one
-  serverbound definition class for every PLAY serverbound packet of its
+- one clientbound definition class for every PLAY clientbound packet of its
   version, named by the packet IDs of its version (see
   [packet definition layout](../packet-definition-layout.md));
 - the native codec, the reading of the live registries into a
   `ProtocolSnapshot`, the eye and the platform queries of Argus, world
-  snapshots, actor effects and the capture, playback and scene hooks;
+  snapshots and the capture, playback and scene hooks;
 - its own tests.
 
 Adapters share no code with each other. What is the same for every version

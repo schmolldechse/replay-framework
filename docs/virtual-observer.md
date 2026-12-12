@@ -44,12 +44,12 @@ torn down, and it exists whether anyone is online or not.
 flowchart LR
     subgraph server["Paper server thread"]
         eyes["Eyes of the watch<br/>chunks, blocks, entities"]
-        sampled["Sampled world state<br/>time, weather"]
+        sampled["Sampled world state<br/>time, weather, border, spawn"]
         subjects["Sampled subject state<br/>entity inventories"]
-        actor["Actor effects<br/>derived from serverbound packets"]
+        sends["Server sends<br/>sounds, level events, block progress"]
     end
     subgraph netty["Player connections"]
-        ears["Ears<br/>sounds, particles, chat, tab list, border"]
+        ears["Ears<br/>sounds, particles, chat, tab list"]
         own["Own state<br/>inventory, health, experience"]
     end
 
@@ -57,7 +57,7 @@ flowchart LR
     merge --> route["Capture route"]
     sampled --> route
     subjects --> route
-    actor --> route
+    sends --> route
     ears --> copies["Recipient-copy merge"]
     copies --> route
     own --> route
@@ -71,11 +71,11 @@ one source, so no scene change is recorded twice.
 | Source | Origin | Delivers |
 |---|---|---|
 | eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
-| sampled world state | `OBSERVER` | time and weather |
+| sampled world state | `OBSERVER` | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
 | sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, world border, chat, player profiles, the tab list |
+| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, chat, player profiles, the tab list |
 | own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
-| actor effects | `PLAYER_ONLY` | effects the server sends to everyone except the acting player, derived where no other player received them |
+| server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position, taken where it sends them, also those it keeps from the acting player |
 
 A player connection publishes only packets no eye can receive. Scene packets
 it receives, and packets that describe one player's own view, such as its
@@ -295,15 +295,24 @@ for particles, 64 for level events and explosions).
 
 Eyes therefore stay unlisted, and ambient packets come from two sources.
 
-**Sampled state.** Time and weather are read from the level on the server
-thread and emitted as native packets: the time once per second like the
-server does, rain and thunder level and weather start and stop when they
-change. This works with no player online. Copies of these packets that
-players receive are dropped (`RecipientCopies.deliveredByScene`).
+**Ambient values.** State of a world that the server only sends to listed
+players is read on the server thread and emitted as native packets. This
+works with no player online. Each value, such as the weather, is described
+once (`AmbientValue`; today the world spawn, the world border, the world
+clocks and the weather): how it is read, and which packets give a client that
+value. When a world joins a recording every value is written completely;
+afterwards a value is written when it changes. The world clocks are written
+once per second like the server does, and at once when a command sets one or
+its rate changes. Checkpoints store the same packets, so a seek also
+restores the weather. In playback the
+viewer's clocks stand and the recording sets them, so the time of day follows
+a pause and the playback speed. Copies of these packets that players receive are
+dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
+border by itself, also while a replay is paused.
 
 **Ears.** Everything else is captured from the connections of real players:
 sounds, entity sounds, particles, level events, block events, block-break
-progress, explosions, boss bars, the world border, chat, player profiles
+progress, explosions, boss bars, chat, player profiles
 and the tab list. The server builds most of them
 once and sends the same packet to every recipient in range; others it
 builds per recipient. How each packet's copies are merged is declared by its
@@ -312,20 +321,38 @@ definition, see [recipient copies](capture-source-policy.md#recipient-copies).
 When the last player leaves, no connection receives its tab-list removal.
 Argus publishes that removal from the server's player list instead.
 
-## Effects that bypass their actor
+## Server sends
 
-The server sends many effects of a player's action to everyone except that
-player, because the acting client plays them itself: the particles and sound
-of a broken block, the sound of a placed block, doors, trapdoors, fence
-gates, levers and buttons. With nobody else in range, no ear receives them.
+The server sends the sounds and level events of a position, and the progress
+of a block being broken, to the listed players around it, and not to the
+player who caused them, because that client plays them itself. An eye is not
+listed, so it never receives them, and with nobody else in range neither does
+any ear. Steps, eating, breaking, placing, doors, tools and buckets all
+travel this way.
 
-The serverbound packet that reports the action is the trigger. The adapter
-reads the affected blocks on the server thread directly before and after
-the server handles the packet and rebuilds the clientbound packet the
-server sent to other players. The derived packet is published only when no
-other player would have received the original; otherwise that player's ear
-delivers the real one. Details are in the
-[capture source policy](capture-source-policy.md#effects-that-bypass-their-actor).
+The adapter takes them where the server sends them. `replay-adapter/server-hook`
+is a Java agent of the JDK alone. It inserts one call at the start of
+`PlayerList.broadcast` and of `ServerLevel.destroyBlockProgress`. The call
+reaches `ServerHook`, a class on the bootstrap class path that the plugin finds
+by reflection and that never lets a failing listener affect the server's
+send.
+
+**Loading.** The agent's jar is a file inside the plugin. At startup the
+plugin copies it out and starts a short-lived Java process that attaches to
+the server and loads it, because a process cannot attach to itself. The
+agent then checks that both methods changed. Java warns once at startup about
+a dynamically loaded agent; `-XX:+EnableDynamicAgentLoading` silences it and
+a later Java version will require it. If loading fails, the plugin warns and
+the recording keeps the ears' packets.
+
+**Merging.** The bridge publishes each packet as the copy of one more
+recipient, the server, in the world of the event. Copies that players receive
+carry the same identity and merge with it, so a recording keeps one event
+whether nobody, one or several players were in range. A packet an eye
+delivers, or one that is recorded from the scene only, is not taken.
+
+Particles and explosions do not pass these two methods: the server builds
+them per player. With no player in range they are not recorded.
 
 ## Subject state
 
@@ -383,10 +410,12 @@ Measurements depend on the server version and build; each
 
 ## Limits
 
-- **Effects nobody hears.** An event family from ears is recorded only when
-  a player is in range of it. A sound a player causes itself, such as its
-  steps, is not sent to that player and is recorded only when a second
-  player hears it.
+- **Particles and explosions nobody receives.** These are built per player, so
+  they are recorded only when a player is in range. Sounds, level events and
+  block-breaking progress are also recorded without one, see
+  [server sends](#server-sends). Without the agent loaded, they are recorded
+  only when a player in range receives them, and a sound a player causes
+  itself only when a second player hears it.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,
   never reaches an eye. Packets plugins send to all players in range reach
@@ -405,12 +434,13 @@ Everything except the eye itself is shared by all adapters.
 | `SceneObservation`, `CaptureOrigin` | `replay-adapter:api` | core boundary: open and close a watch per recording; tag where a packet was observed |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
 | `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `AmbientSource` | `paper-common` | writes the ambient values of a world when they change |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
 | `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
-| `ArgusPlatform`, `ArgusEye`, `AmbientSource` | `paper-common` | the interfaces one Minecraft version implements |
+| `ArgusPlatform`, `ArgusEye`, `AmbientValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
-| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientSource`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
+| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
 the recording leaves the capture route. Eyes open on the next server tick.
@@ -421,7 +451,7 @@ Closing an eye publishes the unloads of whatever only it was holding.
 One adapter module supports one Minecraft version. Everything that does not
 depend on the version lives in `paper-common`, `replay-adapter:api` and the
 core and is inherited: Argus with its placement, merging and lifecycle, the
-actor-effect orchestration, both definition catalogs, the channel handlers,
+the server hook, the clientbound definition catalog, the channel handlers,
 the capture and playback bridges, checkpoint assembly, scope routing and
 tracks.
 
@@ -432,10 +462,8 @@ A version adapter provides:
 | Protocol registry | discovery of the live packet registry and its fingerprint |
 | Native codec | encoding and decoding of the version's packets |
 | Clientbound definitions | one per PLAY clientbound packet: playback policy, capture context, distribution, scene membership, recipient copies and recipient state |
-| Serverbound definitions | one per PLAY serverbound packet: what it triggers |
 | `ArgusPlatform` | the eye, sampled world and subject state, the online players, the native packets Argus builds |
-| Effect families | one per kind of effect that bypasses its actor |
-| `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the identifier of a received packet and the `ActorEffects` for the shared capture bridge |
+| `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the native dimension, level and block-breaking packets for the shared capture bridge |
 | `SnapshotSource`, `CheckpointCodec` | the detached state of a coverage as native packets, and their encoding |
 | `PlaybackHooks` | per viewer: the codec, the classification of live packets, rewriting, view reset, the scene and the interaction handler |
 | `SceneDecoder` | the changes a replayed packet makes to the shared `SceneModel` of entities, players and containers |

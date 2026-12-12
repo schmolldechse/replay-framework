@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.port;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
@@ -9,9 +9,11 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+import net.kyori.adventure.key.Key;
 
 /**
  * Internal asynchronous persistence port for replay catalog rows.
@@ -31,6 +33,9 @@ public interface ReplayRepository {
     CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query);
 
     /** Applies one compare-and-transition lifecycle operation atomically. */
+    /** Different text values of a metadata key among available replays, sorted. */
+    CompletionStage<List<String>> metadataValues(Key key, int limit);
+
     CompletionStage<ReplayRow> transition(ReplayTransition command);
 
     /** Deletes catalog data after the replay has entered {@link RecordingStatus#DELETING}. */
@@ -43,11 +48,12 @@ public interface ReplayRepository {
             String description,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
+            int formatVersion,
+            int payloadVersion,
             ReplayStorageBackend storageBackend,
             String storageKey,
             Instant createdAt,
-            JsonObject metadata) {
+            Document metadata) {
 
         /** Validates values that must never reach a database constraint as a surprise. */
         public ReplayCreate {
@@ -58,19 +64,16 @@ public interface ReplayRepository {
             if (protocolVersion < 0) {
                 throw new IllegalArgumentException("protocolVersion must not be negative");
             }
-            if (formatRevision < 0) {
-                throw new IllegalArgumentException("formatRevision must not be negative");
+            if (formatVersion < 1) {
+                throw new IllegalArgumentException("formatVersion must be positive");
+            }
+            if (payloadVersion < 0) {
+                throw new IllegalArgumentException("payloadVersion must not be negative");
             }
             Objects.requireNonNull(storageBackend, "storageBackend");
             requireNonBlank(storageKey, "storageKey");
             Objects.requireNonNull(createdAt, "createdAt");
-            metadata = copyObject(metadata, "metadata");
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
+            Objects.requireNonNull(metadata, "metadata");
         }
     }
 
@@ -157,7 +160,8 @@ public interface ReplayRepository {
                 case FINALIZING -> nextStatus == RecordingStatus.AVAILABLE
                         || nextStatus == RecordingStatus.FAILED;
                 case AVAILABLE -> nextStatus == RecordingStatus.DELETING;
-                case FAILED, DELETING -> false;
+                case FAILED -> nextStatus == RecordingStatus.DELETING;
+                case DELETING -> false;
             };
         }
     }
@@ -173,7 +177,8 @@ public interface ReplayRepository {
             Optional<String> failureDescription,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
+            int formatVersion,
+            int payloadVersion,
             ReplayStorageBackend storageBackend,
             String storageKey,
             long durationNanos,
@@ -184,7 +189,7 @@ public interface ReplayRepository {
             Instant createdAt,
             Optional<Instant> startedAt,
             Optional<Instant> completedAt,
-            JsonObject metadata,
+            Document metadata,
             long metadataRevision,
             long entityVersion) {
 
@@ -198,7 +203,7 @@ public interface ReplayRepository {
             Objects.requireNonNull(failureCode, "failureCode");
             Objects.requireNonNull(failureDescription, "failureDescription");
             requireNonBlank(adapterId, "adapterId");
-            if (protocolVersion < 0 || formatRevision < 0) {
+            if (protocolVersion < 0 || formatVersion < 1 || payloadVersion < 0) {
                 throw new IllegalArgumentException("version values must not be negative");
             }
             Objects.requireNonNull(storageBackend, "storageBackend");
@@ -211,15 +216,9 @@ public interface ReplayRepository {
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(completedAt, "completedAt");
-            metadata = copyObject(metadata, "metadata");
+            Objects.requireNonNull(metadata, "metadata");
             requireNonNegative(metadataRevision, "metadataRevision");
             requireNonNegative(entityVersion, "entityVersion");
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
         }
     }
 
@@ -242,10 +241,6 @@ public interface ReplayRepository {
         public MetadataQueryUnavailableException() {
             super("custom metadata query compilation is not available in this persistence stage");
         }
-    }
-
-    private static JsonObject copyObject(JsonObject value, String name) {
-        return Objects.requireNonNull(value, name).deepCopy();
     }
 
     private static void requireNonBlank(String value, String name) {

@@ -1,12 +1,28 @@
 package dev.voldechse.replayframework.api.metadata;
 
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.reflect.TypeCodecs;
+import dev.voldechse.replayframework.api.document.type.ValueType;
 import java.util.Objects;
 import net.kyori.adventure.key.Key;
 
 /**
  * Namespaced, typed definition of one custom replay metadata field.
+ *
+ * <p>A key states what it stores as a {@link ValueType}, which may be a
+ * whole tree such as {@code List<Round>} or a record with nested records,
+ * lists and maps. Its {@link Codec} turns values into the stored JSON and
+ * back; without one, the codec is derived from the type by
+ * {@link TypeCodecs#standard()}.</p>
+ *
+ * <pre>{@code
+ * record Round(int number, String winner, List<Kill> kills) {}
+ *
+ * ReplayMetadataKey<List<Round>> ROUNDS = ReplayMetadataKey.of(
+ *         Key.key("my_plugin", "rounds"),
+ *         new ValueType<List<Round>>() {},
+ *         QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+ * }</pre>
  *
  * @param <T> Java value type represented by the field
  */
@@ -19,23 +35,21 @@ public interface ReplayMetadataKey<T> {
     Key key();
 
     /**
-     * Returns the Gson type token used by the metadata registry.
+     * Returns what the field stores, with type arguments.
      *
-     * @return value type token
+     * @return value type
      */
-    TypeToken<T> type();
+    ValueType<T> type();
 
     /**
-     * Returns the Gson codec owned by this metadata key.
+     * Returns the codec owned by this metadata key.
      *
      * <p>The codec is part of the key contract so registration, revision persistence and query
-     * value binding use the same type-specific JSON representation. The supplied adapter is
-     * retained as-is; callers may choose {@link TypeAdapter#nullSafe()} when null values are part
-     * of their own value contract.</p>
+     * value binding use the same JSON representation.</p>
      *
-     * @return type-specific Gson codec
+     * @return type-specific codec
      */
-    TypeAdapter<T> codec();
+    Codec<T> codec();
 
     /**
      * Returns the operations supported for this field.
@@ -45,34 +59,89 @@ public interface ReplayMetadataKey<T> {
     QueryCapabilities queryCapabilities();
 
     /**
-     * Creates an immutable standard metadata key.
+     * Creates a key with its own codec, for example a
+     * {@code UnionCodec} of a sealed type or a codec with checks.
      *
      * @param key namespaced field key
-     * @param type Gson value type
-     * @param codec type-specific Gson codec
+     * @param type what the field stores
+     * @param codec type-specific codec
      * @param queryCapabilities supported query operations
      * @param <T> Java value type
      * @return metadata key definition
      */
     static <T> ReplayMetadataKey<T> of(
             Key key,
-            TypeToken<T> type,
-            TypeAdapter<T> codec,
+            ValueType<T> type,
+            Codec<T> codec,
             QueryCapabilities queryCapabilities) {
         return new DefaultReplayMetadataKey<>(key, type, codec, queryCapabilities);
+    }
+
+    /**
+     * Creates a key whose codec is derived from the type by
+     * {@link TypeCodecs#standard()}: records, enums, common types and
+     * {@code Optional}, {@code List}, {@code Set} and {@code Map} of them.
+     *
+     * @param key namespaced field key
+     * @param type what the field stores
+     * @param queryCapabilities supported query operations
+     * @param <T> Java value type
+     * @return metadata key definition
+     * @throws IllegalArgumentException when no codec can be derived for the type
+     */
+    static <T> ReplayMetadataKey<T> of(
+            Key key,
+            ValueType<T> type,
+            QueryCapabilities queryCapabilities) {
+        return of(key, type, TypeCodecs.standard().codec(type), queryCapabilities);
+    }
+
+    /**
+     * Creates a key of a type without type arguments, with its own codec.
+     *
+     * @param key namespaced field key
+     * @param type what the field stores; primitives are boxed
+     * @param codec type-specific codec
+     * @param queryCapabilities supported query operations
+     * @param <T> Java value type
+     * @return metadata key definition
+     */
+    static <T> ReplayMetadataKey<T> of(
+            Key key,
+            Class<T> type,
+            Codec<T> codec,
+            QueryCapabilities queryCapabilities) {
+        return of(key, ValueType.of(type), codec, queryCapabilities);
+    }
+
+    /**
+     * Creates a key of a type without type arguments, with a derived codec.
+     *
+     * @param key namespaced field key
+     * @param type what the field stores; primitives are boxed
+     * @param queryCapabilities supported query operations
+     * @param <T> Java value type
+     * @return metadata key definition
+     * @throws IllegalArgumentException when no codec can be derived for the type
+     */
+    static <T> ReplayMetadataKey<T> of(
+            Key key,
+            Class<T> type,
+            QueryCapabilities queryCapabilities) {
+        return of(key, ValueType.of(type), queryCapabilities);
     }
 }
 
 final class DefaultReplayMetadataKey<T> implements ReplayMetadataKey<T> {
     private final Key key;
-    private final TypeToken<T> type;
-    private final TypeAdapter<T> codec;
+    private final ValueType<T> type;
+    private final Codec<T> codec;
     private final QueryCapabilities queryCapabilities;
 
     DefaultReplayMetadataKey(
             Key key,
-            TypeToken<T> type,
-            TypeAdapter<T> codec,
+            ValueType<T> type,
+            Codec<T> codec,
             QueryCapabilities queryCapabilities) {
         this.key = Objects.requireNonNull(key, "key");
         this.type = Objects.requireNonNull(type, "type");
@@ -86,12 +155,12 @@ final class DefaultReplayMetadataKey<T> implements ReplayMetadataKey<T> {
     }
 
     @Override
-    public TypeToken<T> type() {
+    public ValueType<T> type() {
         return type;
     }
 
     @Override
-    public TypeAdapter<T> codec() {
+    public Codec<T> codec() {
         return codec;
     }
 

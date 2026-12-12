@@ -1,20 +1,39 @@
 package dev.voldechse.replayframework.runtime.di;
 
-import com.google.gson.Gson;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
+import dev.voldechse.replayframework.core.report.BytebinReportStore;
+import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
+import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
+import dev.voldechse.replayframework.core.inspect.remote.DefaultRemoteInspectionService;
+import dev.voldechse.replayframework.core.remote.LifetimePolicy;
+import dev.voldechse.replayframework.core.remote.RelaySessions;
+import dev.voldechse.replayframework.core.remote.WebSocketRelayConnector;
+import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
+import dev.voldechse.replayframework.core.report.ReportPublisher;
+import dev.voldechse.replayframework.core.report.ReportStore;
+import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
+import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
+import dev.voldechse.replayframework.core.metadata.edit.DefaultMetadataEditorService;
+import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
+import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.runtime.PaperServerProbe;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
 import dev.voldechse.replayframework.core.playback.ObserverPlacementService;
@@ -23,15 +42,17 @@ import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeModule;
 import dev.voldechse.replayframework.core.replay.DefaultReplayService;
 import dev.voldechse.replayframework.database.postgresql.PostgresModule;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.runtime.PaperObserverPlacementService;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -46,25 +67,34 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ReplayRuntimeModule extends AbstractModule implements AutoCloseable {
     private final ReplayRuntimeConfiguration configuration;
     private final ReplayAdapter adapter;
-    private final Gson gson;
     private final ExecutorService runtimeExecutor;
     private final ScheduledExecutorService shutdownScheduler;
     private final Consumer<String> logger;
     private final JavaPlugin plugin;
+    private final RelaySessions relaySessions;
+    private volatile DefaultReplayDiagnosticsService diagnosticsService;
 
     public ReplayRuntimeModule(
             JavaPlugin plugin,
             ReplayRuntimeConfiguration configuration,
             ReplayAdapter adapter,
-            Gson gson,
             Consumer<String> logger) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.gson = Objects.requireNonNull(gson, "gson");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.runtimeExecutor = newRuntimeExecutor();
         this.shutdownScheduler = newShutdownScheduler();
+        this.relaySessions = new RelaySessions(relayAccess(configuration.viewer()), runtimeExecutor);
+    }
+
+    /** The relay, when a token is configured. */
+    private static Optional<RelaySessions.Access> relayAccess(ReplayRuntimeConfiguration.ViewerSettings viewer) {
+        return viewer.relayToken().map(token -> {
+            URI address = viewer.url().orElseThrow();
+            return new RelaySessions.Access(
+                    new WebSocketRelayConnector(viewer.relayUrl().orElse(address), token), address);
+        });
     }
 
     @Override
@@ -78,7 +108,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 .toInstance(configuration.recording());
         bind(ReplayRuntimeConfiguration.PlaybackSettings.class)
                 .toInstance(configuration.playback());
-        bind(Gson.class).toInstance(gson);
         bind(ReplayDiagnostics.class).in(Singleton.class);
         bind(Executor.class).toInstance(runtimeExecutor);
         bind(ReplayAdapter.class).toInstance(adapter);
@@ -89,12 +118,16 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
         install(new StorageSelectionModule(configuration.storage(), runtimeExecutor));
-        install(new PostgresModule(toPostgresConfiguration(), gson));
+        install(new PostgresModule(toPostgresConfiguration()));
         install(new RecordingRuntimeModule(
                 adapter,
                 ReplayStorageBackend.valueOf(configuration.storage().backend().name()),
                 configuration.recording().workspaceRoot()));
         install(new PlaybackRuntimeModule());
+        OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
+                .setBinding().toInstance(new PaperServerProbe(plugin));
+        OptionalBinder.newOptionalBinder(binder(), PlaybackDiagnosticsSettings.class)
+                .setBinding().toInstance(configuration.playback().diagnostics());
     }
 
     @Provides
@@ -118,8 +151,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
 
     @Provides
     @Singleton
-    ReplayManifestCodec provideManifestCodec(Gson centralGson) {
-        return new ReplayManifestCodec(centralGson);
+    ReplayManifestCodec provideManifestCodec() {
+        return new ReplayManifestCodec();
     }
 
     @Provides
@@ -165,6 +198,72 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
 
     @Provides
     @Singleton
+    DefaultReplayDiagnosticsService provideDiagnosticsService(
+            ReplayArtifactReader reader,
+            dev.voldechse.replayframework.storage.ReplayStorage storage,
+            ReplayManifestCodec manifestCodec,
+            ReplayAdapter adapter,
+            Clock clock) {
+        ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
+        ReplayRuntimeConfiguration.ViewerSettings viewer = configuration.viewer();
+        Path dataDirectory = plugin.getDataFolder().toPath();
+        Optional<ReportStore.Linked> store = settings.publisher() == ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN
+                ? Optional.of(new ReportStore.Linked(
+                        viewer.url().orElseThrow(),
+                        new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
+                : Optional.empty();
+        DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
+                settings.inspector().enabled(),
+                reader,
+                adapter,
+                configuration.playback().workDirectory().resolve("inspections"),
+                runtimeExecutor);
+        diagnosticsService = new DefaultReplayDiagnosticsService(
+                new ReplayReportBuilder(
+                        reader,
+                        storage,
+                        manifestCodec,
+                        configuration.playback().workDirectory().resolve("reports"),
+                        "ReplayFramework " + plugin.getPluginMeta().getVersion(),
+                        runtimeExecutor),
+                new SessionReportCodec(clock),
+                new ReportPublisher(
+                        dataDirectory.resolve("diagnostics-reports"),
+                        store,
+                        viewer.url(),
+                        runtimeExecutor,
+                        clock),
+                inspection,
+                new DefaultRemoteInspectionService(
+                        inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())));
+        return diagnosticsService;
+    }
+
+    @Provides
+    @Singleton
+    ReplayDiagnosticsService provideDiagnostics(DefaultReplayDiagnosticsService service) {
+        return service;
+    }
+
+    @Provides
+    @Singleton
+    MetadataEditorService provideMetadataEditor(
+            ReplayMetadataService metadata,
+            MetadataRepository repository,
+            MetadataRegistry registry) {
+        ReplayRuntimeConfiguration.EditorSettings settings = configuration.editor();
+        return new DefaultMetadataEditorService(
+                settings.enabled(),
+                metadata,
+                repository,
+                registry,
+                relaySessions,
+                LifetimePolicy.withIdleTimeout(settings.idleTimeout()),
+                runtimeExecutor);
+    }
+
+    @Provides
+    @Singleton
     DiskSegmentCache provideDiskSegmentCache(
             ReplayArtifactReader reader,
             ReplayDiagnostics diagnostics) {
@@ -203,6 +302,12 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     /** Stops the bounded runtime executor; backend-specific resources are closed by the plugin. */
     @Override
     public void close() {
+        // Browsers hear of the shutdown before what they read closes under them.
+        relaySessions.close();
+        DefaultReplayDiagnosticsService service = diagnosticsService;
+        if (service != null) {
+            service.close();
+        }
         runtimeExecutor.shutdown();
         shutdownScheduler.shutdown();
     }

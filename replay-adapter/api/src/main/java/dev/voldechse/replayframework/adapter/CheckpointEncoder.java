@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.adapter;
 
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

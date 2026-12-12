@@ -1,0 +1,399 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "editor.schema.json",
+  "title": "EditorMessage",
+  "description": "One message of the metadata editor, before compression and encryption. Values of custom keys are JSON text, so no number is rounded on the way.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/EditorRequest"
+    },
+    {
+      "$ref": "#/definitions/EditorResponse"
+    }
+  ],
+  "definitions": {
+    "EditorRequest": {
+      "title": "EditorRequest",
+      "description": "What a browser asks for.",
+      "oneOf": [
+        { "$ref": "#/definitions/OverviewRequest" },
+        { "$ref": "#/definitions/HistoryRequest" },
+        { "$ref": "#/definitions/ProposeRequest" },
+        { "$ref": "#/definitions/AwaitRequest" }
+      ]
+    },
+    "EditorResponse": {
+      "title": "EditorResponse",
+      "description": "What the server of a session sends.",
+      "oneOf": [
+        { "$ref": "#/definitions/OverviewResponse" },
+        { "$ref": "#/definitions/HistoryResponse" },
+        { "$ref": "#/definitions/ProposalResponse" },
+        { "$ref": "#/definitions/ResolvedResponse" },
+        { "$ref": "#/definitions/ErrorResponse" },
+        { "$ref": "#/definitions/EndedNotice" }
+      ]
+    },
+    "OverviewRequest": {
+      "title": "OverviewRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request"],
+      "properties": {
+        "type": { "type": "string", "enum": ["overview"] },
+        "request": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "HistoryRequest": {
+      "title": "HistoryRequest",
+      "description": "Earlier revisions, newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request"],
+      "properties": {
+        "type": { "type": "string", "enum": ["history"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "before": { "type": "integer", "minimum": 0, "description": "Only revisions below this one: the next of the page before." }
+      }
+    },
+    "ProposeRequest": {
+      "title": "ProposeRequest",
+      "description": "Holds a change until the server confirms or drops it. It replaces an earlier proposal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "draft"],
+      "properties": {
+        "type": { "type": "string", "enum": ["propose"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "draft": { "$ref": "#/definitions/Draft" }
+      }
+    },
+    "AwaitRequest": {
+      "title": "AwaitRequest",
+      "description": "Answered once it is known what became of the proposal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "code"],
+      "properties": {
+        "type": { "type": "string", "enum": ["await"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "code": { "type": "string" }
+      }
+    },
+    "Draft": {
+      "title": "Draft",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "properties": {
+        "revision": { "type": "integer", "minimum": 0, "description": "The revision the change was made to." },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "set": { "type": "object", "description": "Key to the JSON text of its new value.", "additionalProperties": { "type": "string" } },
+        "remove": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "OverviewResponse": {
+      "title": "OverviewResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "overview"],
+      "properties": {
+        "type": { "type": "string", "enum": ["overview"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "overview": { "$ref": "#/definitions/EditorOverview" }
+      }
+    },
+    "HistoryResponse": {
+      "title": "HistoryResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "history"],
+      "properties": {
+        "type": { "type": "string", "enum": ["history"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "history": { "$ref": "#/definitions/HistoryPage" }
+      }
+    },
+    "ProposalResponse": {
+      "title": "ProposalResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "proposal"],
+      "properties": {
+        "type": { "type": "string", "enum": ["proposal"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "proposal": { "$ref": "#/definitions/Proposal" }
+      }
+    },
+    "ResolvedResponse": {
+      "title": "ResolvedResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "resolution"],
+      "properties": {
+        "type": { "type": "string", "enum": ["resolved"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "resolution": { "$ref": "#/definitions/Resolution" }
+      }
+    },
+    "ErrorResponse": {
+      "title": "ErrorResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request", "message"],
+      "properties": {
+        "type": { "type": "string", "enum": ["error"] },
+        "request": { "type": "integer", "minimum": 0 },
+        "message": { "type": "string" }
+      }
+    },
+    "EndedNotice": {
+      "title": "EndedNotice",
+      "description": "The last message of a session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ended"] },
+        "reason": { "type": "string", "enum": ["STOPPED", "NO_BROWSER", "BROWSERS_GONE", "IDLE", "RELAY_LOST", "SHUTDOWN"] }
+      }
+    },
+    "EditorOverview": {
+      "title": "EditorOverview",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replayId", "title", "description", "revision", "fields"],
+      "properties": {
+        "replayId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "fields": { "type": "array", "items": { "$ref": "#/definitions/EditorField" } }
+      }
+    },
+    "EditorField": {
+      "title": "EditorField",
+      "description": "A registered custom key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "type"],
+      "properties": {
+        "key": { "type": "string" },
+        "type": { "$ref": "#/definitions/ValueShape" },
+        "value": { "type": "string", "description": "JSON text; absent when the replay has no value." }
+      }
+    },
+    "ValueShape": {
+      "title": "ValueShape",
+      "description": "What a value looks like, so that the browser can build its inputs. The server's codec stays the judge.",
+      "oneOf": [
+        { "$ref": "#/definitions/AnyShape" },
+        { "$ref": "#/definitions/TextShape" },
+        { "$ref": "#/definitions/IntegerShape" },
+        { "$ref": "#/definitions/NumberShape" },
+        { "$ref": "#/definitions/BooleanShape" },
+        { "$ref": "#/definitions/ChoiceShape" },
+        { "$ref": "#/definitions/ListShape" },
+        { "$ref": "#/definitions/MapShape" },
+        { "$ref": "#/definitions/ObjectShape" },
+        { "$ref": "#/definitions/UnionShape" },
+        { "$ref": "#/definitions/ReferenceShape" }
+      ]
+    },
+    "AnyShape": {
+      "title": "AnyShape",
+      "description": "Raw JSON.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["any"] }
+      }
+    },
+    "TextShape": {
+      "title": "TextShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "format"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["text"] },
+        "format": { "type": "string", "enum": ["plain", "uuid", "instant", "duration", "uri", "base64", "key"] }
+      }
+    },
+    "IntegerShape": {
+      "title": "IntegerShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["integer"] }
+      }
+    },
+    "NumberShape": {
+      "title": "NumberShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["number"] }
+      }
+    },
+    "BooleanShape": {
+      "title": "BooleanShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["boolean"] }
+      }
+    },
+    "ChoiceShape": {
+      "title": "ChoiceShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "values"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["choice"] },
+        "values": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ListShape": {
+      "title": "ListShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "unique", "items"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["list"] },
+        "unique": { "type": "boolean" },
+        "items": { "$ref": "#/definitions/ValueShape" }
+      }
+    },
+    "MapShape": {
+      "title": "MapShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "keys", "values"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["map"] },
+        "keys": { "$ref": "#/definitions/ValueShape" },
+        "values": { "$ref": "#/definitions/ValueShape" }
+      }
+    },
+    "ObjectShape": {
+      "title": "ObjectShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "name", "properties"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["object"] },
+        "id": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "properties": { "type": "array", "items": { "$ref": "#/definitions/PropertyShape" } }
+      }
+    },
+    "UnionShape": {
+      "title": "UnionShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "name", "discriminator", "variants"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["union"] },
+        "id": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string" },
+        "discriminator": { "type": "string" },
+        "variants": { "type": "array", "items": { "$ref": "#/definitions/VariantShape" } }
+      }
+    },
+    "ReferenceShape": {
+      "title": "ReferenceShape",
+      "description": "An object or union written before, by its id: a type that contains itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["ref"] },
+        "id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "PropertyShape": {
+      "title": "PropertyShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "required", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "required": { "type": "boolean" },
+        "type": { "$ref": "#/definitions/ValueShape" }
+      }
+    },
+    "VariantShape": {
+      "title": "VariantShape",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "$ref": "#/definitions/ValueShape" }
+      }
+    },
+    "HistoryPage": {
+      "title": "HistoryPage",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revisions"],
+      "properties": {
+        "revisions": { "type": "array", "items": { "$ref": "#/definitions/HistoryRevision" } },
+        "next": { "type": "integer", "minimum": 0, "description": "Set when there are older revisions." }
+      }
+    },
+    "HistoryRevision": {
+      "title": "HistoryRevision",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "timestamp", "operation", "title", "description", "values", "unreadable"],
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "timestamp": { "type": "string" },
+        "operation": { "type": "string", "enum": ["SET", "REMOVE", "REPLACE"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "values": { "type": "object", "additionalProperties": { "type": "string" } },
+        "unreadable": { "type": "array", "description": "Keys whose values this server cannot read.", "items": { "type": "string" } }
+      }
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "baseRevision", "changes"],
+      "properties": {
+        "code": { "type": "string" },
+        "baseRevision": { "type": "integer", "minimum": 0 },
+        "changes": { "type": "array", "items": { "$ref": "#/definitions/FieldChange" } }
+      }
+    },
+    "FieldChange": {
+      "title": "FieldChange",
+      "description": "title and description as plain text, custom values as JSON text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field"],
+      "properties": {
+        "field": { "type": "string" },
+        "before": { "type": "string" },
+        "after": { "type": "string" }
+      }
+    },
+    "Resolution": {
+      "title": "Resolution",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": { "type": "string", "enum": ["APPLIED", "DISCARDED", "REPLACED", "CONFLICT", "FAILED"] },
+        "revision": { "type": "integer", "minimum": 1, "description": "The revision written, when applied." }
+      }
+    }
+  }
+}

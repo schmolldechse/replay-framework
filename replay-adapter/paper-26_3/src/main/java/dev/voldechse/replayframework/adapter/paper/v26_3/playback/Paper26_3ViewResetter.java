@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -44,13 +45,16 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
     private final PacketRegistry registry;
     private final Consumer<Object> writer;
     private final Consumer<Throwable> failureHandler;
+    private final Supplier<List<Object>> liveState;
     private final ReplayViewState state = new ReplayViewState();
     private final Map<Integer, BlockPos> blockCracks = new LinkedHashMap<>();
 
     Paper26_3ViewResetter(
             PacketRegistry registry,
             Consumer<Object> writer,
-            Consumer<Throwable> failureHandler) {
+            Consumer<Throwable> failureHandler,
+            Supplier<List<Object>> liveState) {
+        this.liveState = Objects.requireNonNull(liveState, "liveState");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.writer = Objects.requireNonNull(writer, "writer");
         this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
@@ -200,6 +204,9 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         addEntityRemoval(packets);
         addBossBarRemovals(packets);
         addTabListRemoval(packets);
+        // The replay left the viewer's clocks standing; the live server only
+        // sends them again when one changes.
+        packets.addAll(liveState.get());
         write(packets);
     }
 

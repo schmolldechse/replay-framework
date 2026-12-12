@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.database.postgresql;
 
-import com.google.gson.Gson;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
@@ -29,23 +28,19 @@ public final class PostgresModule extends AbstractModule {
     public static final String DATABASE_EXECUTOR = "replay-database";
 
     private final Configuration configuration;
-    private final Gson gson;
 
     /**
-     * Creates the module with runtime-owned configuration and Gson registry.
+     * Creates the module with runtime-owned configuration.
      *
      * @param configuration validated PostgreSQL settings
-     * @param gson central Gson instance used for JSONB mapping
      */
-    public PostgresModule(Configuration configuration, Gson gson) {
+    public PostgresModule(Configuration configuration) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.gson = Objects.requireNonNull(gson, "gson");
     }
 
     @Override
     protected void configure() {
         bind(Configuration.class).toInstance(configuration);
-        bind(Gson.class).toInstance(gson);
         bind(MetadataRegistry.class).asEagerSingleton();
         bind(PostgresReplayQueryCompiler.class).in(Singleton.class);
         bind(HibernateSessionFactory.class).asEagerSingleton();

@@ -13,11 +13,13 @@ import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
+import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -51,6 +53,9 @@ public final class RecordingRuntimeModule extends AbstractModule {
     protected void configure() {
         bind(PacketRegistry.class).toInstance(adapter.packetRegistry());
         bind(RecordingCoordinatorReference.class).in(Singleton.class);
+        // The runtime sets the Paper probe; without one, diagnostics hold no load data.
+        OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
+                .setDefault().toInstance(ServerProbe.NONE);
     }
 
     @Provides
@@ -161,6 +166,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
             ReplayIndexWriter indexWriter,
             ReplayAdapter replayAdapter,
             RecordingLeaseManager leaseManager,
+            dev.voldechse.replayframework.api.metadata.ReplayMetadataService metadata,
             Executor executor,
             Clock clock) {
         return new ReplayFinalizer(
@@ -169,6 +175,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 indexWriter,
                 replayAdapter,
                 leaseManager,
+                new MetadataMarkerWriter(metadata),
                 executor,
                 clock);
     }
@@ -186,7 +193,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
             Executor executor,
             ReplayEventDispatcher events,
             RecordingCoordinatorReference reference,
-            ReplayDiagnostics diagnostics) {
+            ReplayDiagnostics diagnostics,
+            ServerProbe serverProbe) {
         RecordingCoordinator coordinator = new RecordingCoordinator(
                 replayAdapter,
                 captureRouter,
@@ -197,7 +205,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 leaseManager,
                 executor,
                 events::publish,
-                diagnostics);
+                diagnostics,
+                serverProbe);
         reference.bind(coordinator);
         return coordinator;
     }

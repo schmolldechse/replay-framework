@@ -10,12 +10,12 @@ Run the normal test suite with:
 ./gradlew test
 ```
 
-The adapter tests use their pinned Paper development bundles. The example
-plugin is exercised against both MockBukkit versions with:
+The adapter tests use their pinned Paper development bundles. Replay Studio
+is exercised against both MockBukkit versions with:
 
 ```bash
-./gradlew :replay-example-plugin:test -PtestMinecraftVersion=26.2
-./gradlew :replay-example-plugin:test -PtestMinecraftVersion=26.3
+./gradlew :replay-studio:test -PtestMinecraftVersion=26.2
+./gradlew :replay-studio:test -PtestMinecraftVersion=26.3
 ```
 
 S3, SFTP, and PostgreSQL integration tests are opt-in and skip when their

@@ -79,7 +79,11 @@ independently under the recording's `ReplayBudget`.
 ## Subjects
 
 A subject is anything with state of its own. It is identified by kind and
-UUID; the label in the manifest is for display only.
+UUID. The manifest also keeps what a person reads: the `label` is the name
+someone gave the subject (a player's name or an entity's custom name, empty
+when nobody named it), and an entity track has a `type` such as
+`minecraft:donkey`. Reports and the inspector build the text from these
+([naming](diagnostics.md#privacy-of-diagnostics)).
 
 | Subject kind | Identity | State recorded |
 |---|---|---|
@@ -178,7 +182,8 @@ checkpoint and its following frames never overlap.
 
 ## Frame format
 
-Frames are written in format revision 5:
+Frames are written in segment and checkpoint format version 5 (see
+[format versioning](format-versioning.md)):
 
 | Field | Encoding |
 |---|---|
@@ -201,6 +206,7 @@ several tracks merge into one exact order by time, tick and sequence.
 
 ```text
 manifest.json
+diagnostics.json            optional feature "diagnostics", see diagnostics.md
 tracks/<track-id>/index.bin
 tracks/<track-id>/segments/<n>.segment
 tracks/<track-id>/checkpoints/<n>.checkpoint
@@ -214,17 +220,20 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
 {
+  "format": 1,
+  "requiredFeatures": [],
+  "optionalFeatures": [],
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
   "adapterId": "paper-<version>",
   "protocolVersion": 776,
   "registryFingerprint": "d0fc878c...",
-  "formatRevision": 5,
+  "payloadVersion": 1,
   "durationNanos": 235472855100,
   "tracks": [
     { "id": 0, "kind": "GLOBAL" },
-    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "minecraft:overworld" },
+    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "" },
     { "id": 8, "kind": "STATE", "subjectKind": "ENTITY",
-      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "minecraft:donkey" }
+      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey" }
   ],
   "files": [
     { "type": "CHECKPOINT", "path": "tracks/0/checkpoints/00000000.checkpoint",
@@ -233,8 +242,10 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 }
 ```
 
-Track IDs are small integers assigned in order of creation. Recordings of
-earlier format revisions are not read.
+Track IDs are small integers assigned in order of creation. How the
+manifest, the binary files and the adapter payload are versioned, and which
+versions a framework reads, is described in
+[format versioning](format-versioning.md).
 
 ## Playback
 
@@ -279,25 +290,37 @@ Queries that may read a track outside the timeline return a
 RecordedSubject subject = RecordedSubject.player(playerId);
 
 session.state(subject).thenAccept(state -> state.ifPresent(found -> {
-    ItemStack helmet = found.equipment().get(EquipmentSlot.HEAD);
-    found.section(SubjectState.HOTBAR).ifPresent(hotbar ->
+    found.aspect(SubjectState.EQUIPMENT).ifPresent(worn -> {
+        ItemStack helmet = worn.items().get(EquipmentSlot.HEAD);
+    });
+    found.aspect(SubjectState.HOTBAR).ifPresent(hotbar ->
             hotbar.selected().ifPresent(slot -> { /* held slot 0-8 */ }));
-    found.vitals().ifPresent(vitals -> { /* health, food, saturation */ });
-    found.experience().ifPresent(xp -> { /* level, progress, total */ });
+    found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food, saturation */ });
+    found.aspect(SubjectState.EXPERIENCE).ifPresent(xp -> { /* level, progress, total */ });
 }));
 ```
 
-`SubjectState` holds the equipment by `EquipmentSlot` and a list of item
-sections named by keys. Which sections exist depends on the subject:
+`SubjectState` is made of aspects. An aspect is one kind of state with one
+value type, read with `aspect(...)`; a subject has the aspects that were
+recorded for it:
 
-| Section | Subjects | Contents |
-|---|---|---|
-| `SubjectState.HOTBAR` | players | nine slots; `selected()` is the held slot |
-| `SubjectState.INVENTORY` | players, villagers, piglins, allays | the main inventory or the items a mob carries |
-| `SubjectState.CONTAINER` | minecarts, chest boats, chested animals | the container's content |
+| Aspect | Value | Subjects | Contents |
+|---|---|---|---|
+| `SubjectState.EQUIPMENT` | `Equipment` | players | worn and held items by `EquipmentSlot` |
+| `SubjectState.HOTBAR` | `Section` | players | nine slots; `selected()` is the held slot |
+| `SubjectState.INVENTORY` | `Section` | players | the main inventory |
+| `SubjectState.CONTAINER` | `Section` | villagers, piglins, allays, minecarts, chest boats, chested animals | the items the subject carries |
+| `SubjectState.VITALS` | `Vitals` | players | health, food and saturation |
+| `SubjectState.EXPERIENCE` | `Experience` | players | level, progress and total |
+| `SubjectState.EFFECTS` | `Effects` | players | active status effects; the server tells only the player about them, so they are sampled every tick |
 
-Vitals and experience exist for players. The result is empty when the
-subject is not part of the recording at the current position.
+`sections()` lists the item sections the subject has, in order. The result
+is empty when the subject is not part of the recording at the current
+position.
+
+An adapter adds an aspect with one class that reads it from the server when
+recording and rebuilds it from its packets when playing back, and an entry
+in the aspects of its version.
 
 ### Entities of the scene
 
@@ -329,7 +352,7 @@ framework.events().subscribe(event -> {
 });
 ```
 
-Packets aimed at live entities pass unchanged. The example plugin opens an
+Packets aimed at live entities pass unchanged. Replay Studio opens an
 inventory view of the clicked subject this way.
 
 ### Containers
@@ -337,7 +360,7 @@ inventory view of the clicked subject this way.
 ```java
 session.container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
         .thenAccept(state -> state
-                .flatMap(found -> found.section(SubjectState.CONTAINER))
+                .flatMap(found -> found.aspect(SubjectState.CONTAINER))
                 .ifPresent(chest -> { /* chest.items(): 27 slots, or 54 for a double chest */ }));
 ```
 

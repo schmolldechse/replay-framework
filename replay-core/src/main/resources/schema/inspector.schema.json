@@ -1,0 +1,526 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "inspector.schema.json",
+  "title": "InspectorMessage",
+  "description": "One message of the packet inspector, before compression and encryption. Times are nanoseconds.",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/InspectorRequest"
+    },
+    {
+      "$ref": "#/definitions/InspectorResponse"
+    }
+  ],
+  "definitions": {
+    "InspectorRequest": {
+      "title": "InspectorRequest",
+      "description": "What a browser asks for.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/OverviewRequest"
+        },
+        {
+          "$ref": "#/definitions/PacketsRequest"
+        },
+        {
+          "$ref": "#/definitions/PacketRequest"
+        }
+      ]
+    },
+    "InspectorResponse": {
+      "title": "InspectorResponse",
+      "description": "What the server of a session sends.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/OverviewResponse"
+        },
+        {
+          "$ref": "#/definitions/PacketsResponse"
+        },
+        {
+          "$ref": "#/definitions/PacketResponse"
+        },
+        {
+          "$ref": "#/definitions/ErrorResponse"
+        },
+        {
+          "$ref": "#/definitions/EndedNotice"
+        }
+      ]
+    },
+    "OverviewRequest": {
+      "title": "OverviewRequest",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "overview"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    "PacketsRequest": {
+      "title": "PacketsRequest",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "packets"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "query": {
+          "$ref": "#/definitions/PacketQuery"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "query"
+      ],
+      "additionalProperties": false
+    },
+    "PacketRequest": {
+      "title": "PacketRequest",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "packet"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ref": {
+          "$ref": "#/definitions/PacketRef"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "OverviewResponse": {
+      "title": "OverviewResponse",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "overview"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overview": {
+          "$ref": "#/definitions/InspectionOverview"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "overview"
+      ],
+      "additionalProperties": false
+    },
+    "PacketsResponse": {
+      "title": "PacketsResponse",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "packets"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page": {
+          "$ref": "#/definitions/PacketPage"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "page"
+      ],
+      "additionalProperties": false
+    },
+    "PacketResponse": {
+      "title": "PacketResponse",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "packet"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packet": {
+          "$ref": "#/definitions/PacketDetail"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "packet"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorResponse": {
+      "title": "ErrorResponse",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "error"
+          ]
+        },
+        "request": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "request",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "EndedNotice": {
+      "title": "EndedNotice",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "ended"
+          ]
+        },
+        "reason": {
+          "$ref": "#/definitions/EndReason"
+        }
+      },
+      "required": [
+        "type",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "EndReason": {
+      "title": "EndReason",
+      "type": "string",
+      "enum": [
+        "STOPPED",
+        "NO_BROWSER",
+        "BROWSERS_GONE",
+        "IDLE",
+        "RELAY_LOST",
+        "SHUTDOWN"
+      ]
+    },
+    "PacketRef": {
+      "title": "PacketRef",
+      "type": "object",
+      "properties": {
+        "track": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "track",
+        "segment",
+        "frame"
+      ],
+      "additionalProperties": false
+    },
+    "PacketQuery": {
+      "title": "PacketQuery",
+      "type": "object",
+      "description": "Packets of one track. Without times the whole recording, without IDs every type.",
+      "properties": {
+        "track": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fromNanos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toNanos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packetIds": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "resumeAt": {
+          "$ref": "#/definitions/PacketRef"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      },
+      "required": [
+        "track"
+      ],
+      "additionalProperties": false
+    },
+    "InspectionOverview": {
+      "title": "InspectionOverview",
+      "type": "object",
+      "properties": {
+        "replayId": {
+          "type": "string"
+        },
+        "durationNanos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InspectedTrack"
+          }
+        },
+        "packetTypes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PacketType"
+          }
+        },
+        "decodingUnavailable": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "replayId",
+        "durationNanos",
+        "tracks",
+        "packetTypes"
+      ],
+      "additionalProperties": false
+    },
+    "InspectedTrack": {
+      "title": "InspectedTrack",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "world": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "segments": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "segments"
+      ],
+      "additionalProperties": false
+    },
+    "PacketType": {
+      "title": "PacketType",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "PacketPage": {
+      "title": "PacketPage",
+      "type": "object",
+      "properties": {
+        "packets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PacketSummary"
+          }
+        },
+        "next": {
+          "$ref": "#/definitions/PacketRef"
+        }
+      },
+      "required": [
+        "packets"
+      ],
+      "additionalProperties": false
+    },
+    "PacketSummary": {
+      "title": "PacketSummary",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "#/definitions/PacketRef"
+        },
+        "elapsedNanos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "serverTick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "packetId": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "disposition": {
+          "type": "string"
+        },
+        "payloadBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ref",
+        "elapsedNanos",
+        "serverTick",
+        "sequence",
+        "packetId",
+        "name",
+        "payloadBytes"
+      ],
+      "additionalProperties": false
+    },
+    "PacketDetail": {
+      "title": "PacketDetail",
+      "type": "object",
+      "properties": {
+        "summary": {
+          "$ref": "#/definitions/PacketSummary"
+        },
+        "world": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string",
+          "description": "The first bytes of the payload as base64."
+        },
+        "payloadTruncated": {
+          "type": "boolean"
+        },
+        "fields": {
+          "$ref": "#/definitions/PacketField"
+        },
+        "undecoded": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "payload",
+        "payloadTruncated"
+      ],
+      "additionalProperties": false
+    },
+    "PacketField": {
+      "title": "PacketField",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PacketField"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "children",
+        "truncated"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

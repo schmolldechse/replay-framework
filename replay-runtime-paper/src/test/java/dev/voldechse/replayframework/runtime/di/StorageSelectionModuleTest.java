@@ -19,7 +19,7 @@ final class StorageSelectionModuleTest {
     void localSelectionBindsExactlyOneSharedBackendInstance() throws Exception {
         Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-storage-selection-");
         Injector injector = Guice.createInjector(new StorageSelectionModule(
-                new ReplayConfigurationLoader(new GsonBuilder().create())
+                new ReplayConfigurationLoader()
                         .load(dataDirectory)
                         .storage(),
                 Runnable::run));

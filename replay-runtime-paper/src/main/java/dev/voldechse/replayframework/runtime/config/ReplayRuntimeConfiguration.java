@@ -1,9 +1,12 @@
 package dev.voldechse.replayframework.runtime.config;
 
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Immutable, validated configuration consumed by the Paper runtime modules. */
@@ -13,6 +16,9 @@ public final class ReplayRuntimeConfiguration {
     private final RecordingSettings recording;
     private final PlaybackSettings playback;
     private final ShutdownSettings shutdown;
+    private final DiagnosticsSettings diagnostics;
+    private final ViewerSettings viewer;
+    private final EditorSettings editor;
 
     /**
      * Compatibility constructor for callers created before shutdown timeout
@@ -33,11 +39,50 @@ public final class ReplayRuntimeConfiguration {
             RecordingSettings recording,
             PlaybackSettings playback,
             ShutdownSettings shutdown) {
+        this(postgresql, storage, recording, playback, shutdown, DiagnosticsSettings.FILES);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics) {
+        this(postgresql, storage, recording, playback, shutdown, diagnostics, ViewerSettings.NONE);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics,
+            ViewerSettings viewer) {
+        this(postgresql, storage, recording, playback, shutdown, diagnostics, viewer, EditorSettings.OFF);
+    }
+
+    public ReplayRuntimeConfiguration(
+            PostgresSettings postgresql,
+            StorageSettings storage,
+            RecordingSettings recording,
+            PlaybackSettings playback,
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics,
+            ViewerSettings viewer,
+            EditorSettings editor) {
+        this.editor = Objects.requireNonNull(editor, "editor");
+        this.viewer = Objects.requireNonNull(viewer, "viewer");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.postgresql = Objects.requireNonNull(postgresql, "postgresql");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.recording = Objects.requireNonNull(recording, "recording");
         this.playback = Objects.requireNonNull(playback, "playback");
         this.shutdown = Objects.requireNonNull(shutdown, "shutdown");
+        if (diagnostics.publisher() == ReportPublisherType.BYTEBIN && viewer.url().isEmpty()) {
+            throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs viewerUrl");
+        }
     }
 
     public PostgresSettings postgresql() {
@@ -60,6 +105,37 @@ public final class ReplayRuntimeConfiguration {
         return shutdown;
     }
 
+    public DiagnosticsSettings diagnostics() {
+        return diagnostics;
+    }
+
+    public ViewerSettings viewer() {
+        return viewer;
+    }
+
+    public EditorSettings editor() {
+        return editor;
+    }
+
+    /**
+     * Editing metadata from a browser.
+     *
+     * @param enabled whether editors may be opened
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record EditorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final EditorSettings OFF = new EditorSettings(false, Duration.ofMinutes(30));
+
+        public EditorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("editor.idleTimeout must be positive");
+            }
+        }
+    }
+
     @Override
     public String toString() {
         return "ReplayRuntimeConfiguration["
@@ -69,6 +145,121 @@ public final class ReplayRuntimeConfiguration {
                 + ", playback=" + playback
                 + ", shutdown=" + shutdown
                 + ']';
+    }
+
+    /** Where published diagnostics reports go. */
+    public enum ReportPublisherType {
+        /** A report file in the plugin directory; nothing leaves the server. */
+        FILE,
+        /** A bytebin store, opened by a link to the viewer. */
+        BYTEBIN
+    }
+
+    /**
+     * Publishing of diagnostics reports.
+     *
+     * @param publisher where reports go
+     * @param bytebinUrl address of the bytebin store as this server reaches it
+     * @param inspector who may look at packet contents
+     */
+    public record DiagnosticsSettings(
+            ReportPublisherType publisher,
+            Optional<URI> bytebinUrl,
+            InspectorSettings inspector) {
+
+        /** Report files only. */
+        public static final DiagnosticsSettings FILES =
+                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), InspectorSettings.OFF);
+
+        public DiagnosticsSettings {
+            Objects.requireNonNull(publisher, "publisher");
+            Objects.requireNonNull(bytebinUrl, "bytebinUrl");
+            Objects.requireNonNull(inspector, "inspector");
+            bytebinUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.bytebinUrl"));
+            if (publisher == ReportPublisherType.BYTEBIN && bytebinUrl.isEmpty()) {
+                throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs diagnostics.bytebinUrl");
+            }
+        }
+    }
+
+    /**
+     * The packet inspector.
+     *
+     * @param enabled whether packet contents may be inspected
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record InspectorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final InspectorSettings OFF = new InspectorSettings(false, Duration.ofMinutes(30));
+
+        public InspectorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("diagnostics.inspector.idleTimeout must be positive");
+            }
+        }
+    }
+
+    /**
+     * The viewer and its relay, which links and browser sessions need.
+     *
+     * @param url address of the viewer, as browsers reach it
+     * @param relayUrl address of the relay as this server reaches it; empty
+     *                 means the address of the viewer
+     * @param relayToken token of the relay; without it no browser session
+     *                   can be opened
+     */
+    public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<String> relayToken) {
+
+        /** Fewest characters of a relay token, as the relay requires. */
+        public static final int MIN_TOKEN_LENGTH = 16;
+
+        /** No viewer. */
+        public static final ViewerSettings NONE =
+                new ViewerSettings(Optional.empty(), Optional.empty(), Optional.empty());
+
+        public ViewerSettings {
+            Objects.requireNonNull(url, "url");
+            Objects.requireNonNull(relayUrl, "relayUrl");
+            Objects.requireNonNull(relayToken, "relayToken");
+            url.ifPresent(address -> requireWebAddress(address, "viewerUrl"));
+            relayUrl.ifPresent(address -> {
+                String scheme = String.valueOf(address.getScheme()).toLowerCase(Locale.ROOT);
+                if (!Set.of("http", "https", "ws", "wss").contains(scheme) || address.getHost() == null
+                        || address.getUserInfo() != null || address.getQuery() != null
+                        || address.getFragment() != null) {
+                    throw new IllegalArgumentException("relay.url must be an http, https, ws or wss address "
+                            + "without credentials, query or fragment");
+                }
+            });
+            if (relayToken.isPresent() && relayToken.get().length() < MIN_TOKEN_LENGTH) {
+                throw new IllegalArgumentException(
+                        "relay.token needs at least " + MIN_TOKEN_LENGTH + " characters");
+            }
+            if (relayUrl.isPresent() && relayToken.isEmpty()) {
+                throw new IllegalArgumentException("relay.url needs relay.token");
+            }
+            if (relayToken.isPresent() && url.isEmpty()) {
+                throw new IllegalArgumentException("relay.token needs viewerUrl");
+            }
+        }
+
+        /** Leaves the token out. */
+        @Override
+        public String toString() {
+            return "ViewerSettings[url=" + url + ", relayUrl=" + relayUrl
+                    + ", relayToken=" + (relayToken.isPresent() ? "<set>" : "<unset>") + ']';
+        }
+    }
+
+    private static void requireWebAddress(URI url, String path) {
+        boolean web = "https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme());
+        if (!web || url.getHost() == null || url.getUserInfo() != null
+                || url.getQuery() != null || url.getFragment() != null) {
+            throw new IllegalArgumentException(
+                    path + " must be an http or https address without credentials, query or fragment");
+        }
     }
 
     public enum StorageType {
@@ -409,6 +600,7 @@ public final class ReplayRuntimeConfiguration {
         private final long memoryBudgetBytes;
         private final long diskBudgetBytes;
         private final int maxParallelFetches;
+        private final PlaybackDiagnosticsSettings diagnostics;
 
         public PlaybackSettings(
                 Path workDirectory,
@@ -420,6 +612,22 @@ public final class ReplayRuntimeConfiguration {
                 long memoryBudgetBytes,
                 long diskBudgetBytes,
                 int maxParallelFetches) {
+            this(workDirectory, cacheRoot, cacheMaxBytes, preloadAhead, retainBehind, minimumResumeBuffer,
+                    memoryBudgetBytes, diskBudgetBytes, maxParallelFetches, PlaybackDiagnosticsSettings.DEFAULTS);
+        }
+
+        public PlaybackSettings(
+                Path workDirectory,
+                Path cacheRoot,
+                long cacheMaxBytes,
+                Duration preloadAhead,
+                Duration retainBehind,
+                Duration minimumResumeBuffer,
+                long memoryBudgetBytes,
+                long diskBudgetBytes,
+                int maxParallelFetches,
+                PlaybackDiagnosticsSettings diagnostics) {
+            this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
             this.workDirectory = absolute(workDirectory, "workDirectory");
             this.cacheRoot = absolute(cacheRoot, "cacheRoot");
             this.cacheMaxBytes = positive(cacheMaxBytes, "cacheMaxBytes");
@@ -444,6 +652,7 @@ public final class ReplayRuntimeConfiguration {
         public long memoryBudgetBytes() { return memoryBudgetBytes; }
         public long diskBudgetBytes() { return diskBudgetBytes; }
         public int maxParallelFetches() { return maxParallelFetches; }
+        public PlaybackDiagnosticsSettings diagnostics() { return diagnostics; }
 
         @Override
         public String toString() {

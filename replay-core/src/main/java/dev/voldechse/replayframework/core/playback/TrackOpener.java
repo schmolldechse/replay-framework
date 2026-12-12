@@ -6,14 +6,14 @@ import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -77,7 +77,16 @@ final class TrackOpener {
             ReplayArtifactReader.VerifiedReplay verified,
             TrackDescriptor track,
             PlaybackBufferOptions options) {
-        return prepare(verified, track).thenApply(prepared -> open(prepared, options));
+        return open(verified, track, options, PlaybackBuffer.Shared.standalone(options));
+    }
+
+    /** Prepares and opens a track in one go, as a buffer of a session. */
+    CompletionStage<OpenedTrack> open(
+            ReplayArtifactReader.VerifiedReplay verified,
+            TrackDescriptor track,
+            PlaybackBufferOptions options,
+            PlaybackBuffer.Shared shared) {
+        return prepare(verified, track).thenApply(prepared -> open(prepared, options, shared));
     }
 
     /** Fetches and checks a track's index, segments and checkpoints without opening anything. */
@@ -125,6 +134,11 @@ final class TrackOpener {
 
     /** Builds the buffer and checkpoint cache of a prepared track. */
     OpenedTrack open(PreparedTrack prepared, PlaybackBufferOptions options) {
+        return open(prepared, options, PlaybackBuffer.Shared.standalone(options));
+    }
+
+    /** Builds the buffer and checkpoint cache of a prepared track, as a buffer of a session. */
+    OpenedTrack open(PreparedTrack prepared, PlaybackBufferOptions options, PlaybackBuffer.Shared shared) {
         Objects.requireNonNull(options, "options");
         PlaybackBuffer buffer = new PlaybackBuffer(
                 prepared.verified(),
@@ -134,7 +148,8 @@ final class TrackOpener {
                 segmentCache,
                 segmentReader,
                 options,
-                ioExecutor);
+                ioExecutor,
+                shared);
         Map<SeekPoint, CompletionStage<List<RawPacketFrame>>> cache = new ConcurrentHashMap<>();
         MergedTrackData.Track data = MergedTrackData.Track.of(
                 PlaybackTimeline.adapt(buffer, point -> cachedCheckpoint(cache, prepared, point)),
@@ -342,9 +357,11 @@ final class TrackOpener {
         return new CompletionException(new CorruptReplayArtifactException(message));
     }
 
-    private static Path createTemporaryFile(String prefix, String suffix) {
+    // In the reader's work directory, not the system temp: the reader moves the
+    // verified download onto this file atomically, which fails across filesystems.
+    private Path createTemporaryFile(String prefix, String suffix) {
         try {
-            return Files.createTempFile(prefix, suffix);
+            return artifactReader.createWorkFile(prefix, suffix);
         } catch (IOException exception) {
             throw new CompletionException(exception);
         }

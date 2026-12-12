@@ -8,8 +8,10 @@ PostgreSQL catalog with typed, revisioned metadata.
 The framework is a library for plugin developers. It provides a public Java
 API for starting recordings, opening playback, querying the catalog and
 inspecting a replay's players, entities and inventories. It does not provide
-a fixed GUI, command tree, hotbar, resource pack or player-state policy; the
-included example plugin shows one way to build them.
+a fixed GUI, command tree, hotbar, resource pack or player-state policy.
+[Replay Studio](#replay-studio) is a plugin that builds them on top of the
+framework. [Getting started](docs/getting-started.md#your-first-integration)
+builds a first integration step by step.
 
 ## How it works
 
@@ -63,11 +65,12 @@ Using the framework:
 
 | Guide | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | install the runtime and connect a plugin |
+| [Getting started](docs/getting-started.md) | install the runtime, connect a plugin and build a first integration |
 | [Recording](docs/recording.md) | scopes, participants, observers, budgets and the recording lifecycle |
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |
+| [Documents](replay-document/README.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
 
 How it is built:
 
@@ -112,7 +115,7 @@ framework.recordings().start(request);
 
 // later, in a playback session
 session.state(RecordedSubject.player(runnerId)).thenAccept(state ->
-        state.ifPresent(found -> found.vitals().ifPresent(vitals -> { /* health, food */ })));
+        state.ifPresent(found -> found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food */ })));
 ```
 
 Every operation that can perform I/O returns a `CompletionStage`. Do not
@@ -129,12 +132,19 @@ runtime with:
 .\gradlew.bat :replay-runtime-paper:jar
 ```
 
-Use the bundled artifact from `replay-runtime-paper/build/libs/` as the
-server plugin. Build the example integration with:
+Use the artifact from `replay-runtime-paper/build/libs/` as the server
+plugin. It holds only the framework's own code; the libraries it uses are
+resolved by the server at startup ([libraries](docs/getting-started.md#libraries)). Build Replay Studio with:
 
 ```powershell
-.\gradlew.bat :replay-example-plugin:jar
+.\gradlew.bat :replay-studio:jar
 ```
+
+Replay Studio's resource pack is downloaded from the release of its version.
+A development build has none: upload
+`replay-studio-resource-pack/build/libs/*.zip` and set `resource-pack.url`
+and `resource-pack.sha1` (the `.sha1` file beside it) in
+`plugins/ReplayStudio/config.yml`.
 
 The `runServer` task starts a local Paper development server; choose the
 version with `-PminecraftVersion=<version>` (see the
@@ -143,15 +153,19 @@ version with `-PminecraftVersion=<version>` (see the
 | Module | Responsibility |
 | --- | --- |
 | `replay-api` | stable public Java API for plugin integrations |
-| `replay-runtime-paper` | Paper plugin that composes and publishes the framework |
+| `replay-document` | document kit: JSON trees, codecs, schemas, migrations; exported by `replay-api`, used by the format ([documents](replay-document/README.md)) |
+| `replay-runtime-paper` | Paper plugin that composes and publishes the framework, and loads its libraries at startup |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |
+| `replay-adapter:server-hook` | a Java agent that hooks the two server methods which send sounds, level events and block-breaking progress; the plugin loads it ([server sends](docs/virtual-observer.md#server-sends)) |
 | `replay-adapter:paper-common` | version-independent Paper parts: Argus, definition catalogs, recipient copies and state, and the shared capture, playback and checkpoint bridges |
 | `replay-adapter:paper-<version>` | one module per Minecraft version: its packet definitions, codecs, eye, world snapshots and the hooks the shared bridges call ([index](docs/adapters/README.md)) |
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |
+| `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
 | `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
-| `replay-example-plugin` | a reference integration with commands, browser, hotbar, menus and viewer worlds |
+| `replay-studio` | Replay Studio, a plugin on top of the framework: commands, dialogs, overlay, hotbar, menus and viewer worlds |
+| `replay-studio-resource-pack` | the resource pack of Replay Studio |
 
 ## Design principles
 
@@ -169,10 +183,11 @@ version with `-PminecraftVersion=<version>` (see the
   consuming plugin owns permissions, menus, hotbars, resource packs, viewer
   worlds and the restoration of the player's normal state.
 
-## Example integration
+## Replay Studio
 
-`replay-example-plugin` is not part of the runtime contract. It provides a
-`/replay` command tree, an inventory browser, a playback hotbar, a resource
-pack, one viewer world per dimension, a players menu that follows a recorded
-player into any world, and an inventory view of players and entities that
-opens on right-click. Use it as a reference rather than a required interface.
+Replay Studio (`replay-studio`) is not part of the runtime contract. It is
+the plugin a server installs to use replays, and an example of an integration;
+see its [README](replay-studio/README.md). It provides a `/replay` command tree,
+replay dialogs, a playback overlay and hotbar, a resource pack, one viewer world
+per dimension, a players menu that follows a recorded player into any world,
+and an inventory view of players and entities that opens on right-click.

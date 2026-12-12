@@ -134,7 +134,8 @@ class Paper26_2ViewResetterTest {
                     }
                     writes.add(packet);
                 },
-                failures::add);
+                failures::add,
+                List::of);
         BlockPos position = new BlockPos(3, 70, -4);
         resetter.observe(new ClientboundBlockDestructionPacket(91, position, 3));
 
@@ -147,13 +148,31 @@ class Paper26_2ViewResetterTest {
         assertClearPacket(writes.get(0), 91, position);
     }
 
+    @Test
+    void detachGivesTheViewerTheLiveStateBack() {
+        List<Object> writes = new ArrayList<>();
+        Object live = new Object();
+        Paper26_2ViewResetter resetter = new Paper26_2ViewResetter(
+                PacketRegistry.of(List.of()),
+                writes::add,
+                failure -> {
+                    throw new AssertionError(failure);
+                },
+                () -> List.of(live));
+
+        resetter.detach();
+
+        assertEquals(List.of(live), writes);
+    }
+
     private static Paper26_2ViewResetter resetter(List<Object> writes) {
         return new Paper26_2ViewResetter(
                 PacketRegistry.of(List.of()),
                 writes::add,
                 failure -> {
                     throw new AssertionError(failure);
-                });
+                },
+                List::of);
     }
 
     private static void assertClearPacket(Object value, int expectedId, BlockPos expectedPosition) {

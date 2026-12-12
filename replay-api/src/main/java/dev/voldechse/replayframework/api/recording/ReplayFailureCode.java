@@ -19,6 +19,8 @@ public enum ReplayFailureCode {
     CORRUPT_DATA,
     /** The active adapter does not match the replay adapter contract. */
     INCOMPATIBLE_ADAPTER,
+    /** The replay uses a format version or required feature this framework cannot read. */
+    UNSUPPORTED_FORMAT,
     /** An otherwise unclassified internal failure occurred. */
     INTERNAL_ERROR
 }

@@ -1,0 +1,955 @@
+{
+  "namespace": "replay_studio",
+  "scale": 2,
+  "images": [
+    {
+      "name": "panel_list",
+      "kind": "panel",
+      "width": 476,
+      "height": 306
+    },
+    {
+      "name": "panel_detail",
+      "kind": "panel",
+      "width": 330,
+      "height": 144
+    },
+    {
+      "name": "panel_detail_staff",
+      "kind": "panel",
+      "width": 330,
+      "height": 189
+    },
+    {
+      "name": "panel_search",
+      "kind": "panel",
+      "width": 420,
+      "height": 171
+    },
+    {
+      "name": "panel_delete",
+      "kind": "panel",
+      "width": 330,
+      "height": 90
+    },
+    {
+      "name": "admin_box_1",
+      "kind": "sprite",
+      "width": 310,
+      "height": 28
+    },
+    {
+      "name": "admin_box_2",
+      "kind": "sprite",
+      "width": 310,
+      "height": 37
+    },
+    {
+      "name": "icon_ok",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "icon_bad",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "icon_old",
+      "kind": "sprite",
+      "width": 20,
+      "height": 20
+    },
+    {
+      "name": "play_on",
+      "kind": "sprite",
+      "width": 25,
+      "height": 27
+    },
+    {
+      "name": "play_off",
+      "kind": "sprite",
+      "width": 25,
+      "height": 27
+    },
+    {
+      "name": "row_line",
+      "kind": "sprite",
+      "width": 306,
+      "height": 27
+    },
+    {
+      "name": "option_on",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "option_off",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabl",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabr",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabm0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabm1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabm2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabm3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabm4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabm5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabm6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabm7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabm8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "tabol",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabor",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabom0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabom1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabom2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabom3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabom4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabom5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabom6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabom7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabom8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "tabbl",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbr",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbm0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "tabbm1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "tabbm2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "tabbm3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "tabbm4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "tabbm5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "tabbm6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "tabbm7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "tabbm8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "tabd",
+      "kind": "sprite",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "rule0",
+      "kind": "sprite",
+      "width": 1,
+      "height": 9
+    },
+    {
+      "name": "rule1",
+      "kind": "sprite",
+      "width": 2,
+      "height": 9
+    },
+    {
+      "name": "rule2",
+      "kind": "sprite",
+      "width": 4,
+      "height": 9
+    },
+    {
+      "name": "rule3",
+      "kind": "sprite",
+      "width": 8,
+      "height": 9
+    },
+    {
+      "name": "rule4",
+      "kind": "sprite",
+      "width": 16,
+      "height": 9
+    },
+    {
+      "name": "rule5",
+      "kind": "sprite",
+      "width": 32,
+      "height": 9
+    },
+    {
+      "name": "rule6",
+      "kind": "sprite",
+      "width": 64,
+      "height": 9
+    },
+    {
+      "name": "rule7",
+      "kind": "sprite",
+      "width": 128,
+      "height": 9
+    },
+    {
+      "name": "rule8",
+      "kind": "sprite",
+      "width": 256,
+      "height": 9
+    },
+    {
+      "name": "ic_sort",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_period",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_length",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ic_status",
+      "kind": "sprite",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "btn_plain_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_472",
+      "kind": "button",
+      "width": 472,
+      "height": 16
+    },
+    {
+      "name": "btn_plain_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_326",
+      "kind": "button",
+      "width": 326,
+      "height": 16
+    },
+    {
+      "name": "btn_plain_135",
+      "kind": "button",
+      "width": 135,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_135",
+      "kind": "button",
+      "width": 135,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_135",
+      "kind": "button",
+      "width": 135,
+      "height": 16
+    },
+    {
+      "name": "btn_plain_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
+      "name": "btn_primary_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
+      "name": "btn_danger_105",
+      "kind": "button",
+      "width": 105,
+      "height": 16
+    },
+    {
+      "name": "bi_search",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_reset",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_back",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_play",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "bi_trash",
+      "kind": "button",
+      "width": 10,
+      "height": 16
+    },
+    {
+      "name": "ovbl",
+      "kind": "overlay",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "ovbr",
+      "kind": "overlay",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "ovbm0",
+      "kind": "overlay",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "ovbm1",
+      "kind": "overlay",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "ovbm2",
+      "kind": "overlay",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "ovbm3",
+      "kind": "overlay",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "ovbm4",
+      "kind": "overlay",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "ovbm5",
+      "kind": "overlay",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "ovbm6",
+      "kind": "overlay",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "ovbm7",
+      "kind": "overlay",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "ovbm8",
+      "kind": "overlay",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "ovtm0",
+      "kind": "overlay",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "ovfm0",
+      "kind": "overlay",
+      "width": 1,
+      "height": 18
+    },
+    {
+      "name": "ovtm1",
+      "kind": "overlay",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "ovfm1",
+      "kind": "overlay",
+      "width": 2,
+      "height": 18
+    },
+    {
+      "name": "ovtm2",
+      "kind": "overlay",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "ovfm2",
+      "kind": "overlay",
+      "width": 4,
+      "height": 18
+    },
+    {
+      "name": "ovtm3",
+      "kind": "overlay",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "ovfm3",
+      "kind": "overlay",
+      "width": 8,
+      "height": 18
+    },
+    {
+      "name": "ovtm4",
+      "kind": "overlay",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "ovfm4",
+      "kind": "overlay",
+      "width": 16,
+      "height": 18
+    },
+    {
+      "name": "ovtm5",
+      "kind": "overlay",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "ovfm5",
+      "kind": "overlay",
+      "width": 32,
+      "height": 18
+    },
+    {
+      "name": "ovtm6",
+      "kind": "overlay",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "ovfm6",
+      "kind": "overlay",
+      "width": 64,
+      "height": 18
+    },
+    {
+      "name": "ovtm7",
+      "kind": "overlay",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "ovfm7",
+      "kind": "overlay",
+      "width": 128,
+      "height": 18
+    },
+    {
+      "name": "ovtm8",
+      "kind": "overlay",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "ovfm8",
+      "kind": "overlay",
+      "width": 256,
+      "height": 18
+    },
+    {
+      "name": "ovk",
+      "kind": "overlay",
+      "width": 5,
+      "height": 18
+    },
+    {
+      "name": "ovi_pause",
+      "kind": "overlay",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ovi_play",
+      "kind": "overlay",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ovi_ended",
+      "kind": "overlay",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ovi_buffer",
+      "kind": "overlay",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ovi_failed",
+      "kind": "overlay",
+      "width": 10,
+      "height": 18
+    },
+    {
+      "name": "ovs0",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs1",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs2",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs3",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs4",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs5",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs6",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs7",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs8",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs9",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs10",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    },
+    {
+      "name": "ovs11",
+      "kind": "spinner",
+      "width": 18,
+      "height": 21,
+      "scale": 8
+    }
+  ],
+  "layouts": [
+    {
+      "name": "list",
+      "panel": "panel_list",
+      "regions": [
+        {
+          "name": "brand",
+          "x": 36,
+          "width": 98,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "filters",
+          "x": 6,
+          "width": 128,
+          "line": 5,
+          "lines": 18
+        },
+        {
+          "name": "search",
+          "x": 6,
+          "width": 128,
+          "line": 29,
+          "lines": 4
+        },
+        {
+          "name": "head",
+          "x": 189,
+          "width": 279,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "sort",
+          "x": 154,
+          "width": 314,
+          "line": 5,
+          "lines": 4
+        },
+        {
+          "name": "items",
+          "x": 152,
+          "width": 318,
+          "line": 9,
+          "lines": 21
+        },
+        {
+          "name": "pager",
+          "x": 152,
+          "width": 318,
+          "line": 31,
+          "lines": 1
+        }
+      ],
+      "buttonWidth": 472,
+      "columns": 1
+    },
+    {
+      "name": "detail",
+      "panel": "panel_detail",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "cards",
+          "x": 14,
+          "width": 302,
+          "line": 6,
+          "lines": 2
+        },
+        {
+          "name": "facts",
+          "x": 14,
+          "width": 302,
+          "line": 10,
+          "lines": 5
+        }
+      ],
+      "buttonWidth": 105,
+      "columns": 3
+    },
+    {
+      "name": "detail_staff",
+      "panel": "panel_detail_staff",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "cards",
+          "x": 14,
+          "width": 302,
+          "line": 6,
+          "lines": 2
+        },
+        {
+          "name": "facts",
+          "x": 14,
+          "width": 302,
+          "line": 10,
+          "lines": 5
+        },
+        {
+          "name": "admin",
+          "x": 14,
+          "width": 310,
+          "line": 16,
+          "lines": 4
+        }
+      ],
+      "buttonWidth": 105,
+      "columns": 3
+    },
+    {
+      "name": "search",
+      "panel": "panel_search",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 366,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "body",
+          "x": 14,
+          "width": 392,
+          "line": 5,
+          "lines": 13
+        }
+      ],
+      "buttonWidth": 135,
+      "columns": 3
+    },
+    {
+      "name": "delete",
+      "panel": "panel_delete",
+      "regions": [
+        {
+          "name": "head",
+          "x": 44,
+          "width": 276,
+          "line": 1,
+          "lines": 2
+        },
+        {
+          "name": "body",
+          "x": 14,
+          "width": 302,
+          "line": 5,
+          "lines": 5
+        }
+      ],
+      "buttonWidth": 326,
+      "columns": 1
+    }
+  ],
+  "typefaces": [
+    {
+      "name": "brand",
+      "file": "../art/fonts/Outfit-Bold.ttf",
+      "license": "../art/fonts/Outfit-LICENSE.txt",
+      "size": 11,
+      "oversample": 8,
+      "shift": [
+        0,
+        -3
+      ]
+    }
+  ]
+}

@@ -1,8 +1,5 @@
 package dev.voldechse.replayframework.database.postgresql;
 
-import com.google.gson.Gson;
-import com.google.gson.TypeAdapter;
-import com.google.gson.reflect.TypeToken;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
@@ -22,7 +19,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -46,6 +47,7 @@ class MetadataPersistenceTest {
     private MetadataRepository metadataRepository;
     private DefaultReplayMetadataService metadataService;
     private ReplayId replayId;
+    private final List<ReplayId> searched = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -68,7 +70,7 @@ class MetadataPersistenceTest {
                 Duration.ofMinutes(30),
                 2,
                 16);
-        injector = Guice.createInjector(new PostgresModule(configuration, new Gson()));
+        injector = Guice.createInjector(new PostgresModule(configuration));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
         replayRepository = injector.getInstance(ReplayRepository.class);
@@ -87,6 +89,9 @@ class MetadataPersistenceTest {
                 statement.executeUpdate();
             }
         }
+        for (ReplayId created : searched) {
+            execute("delete from replay where id = ?", created.value());
+        }
         if (sessionFactory != null) {
             sessionFactory.close();
         }
@@ -104,10 +109,11 @@ class MetadataPersistenceTest {
                 "paper-26_2",
                 774,
                 1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),
-                new com.google.gson.JsonObject())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
 
         var initial = metadataService.get(replayId).toCompletableFuture().join();
         var updated = metadataService.apply(
@@ -150,12 +156,163 @@ class MetadataPersistenceTest {
         }
     }
 
+    @Test
+    void searchesByTextAndDurationCountsAndListsValues() throws Exception {
+        // a marker of its own keeps other rows of the database out
+        String marker = UUID.randomUUID().toString().substring(0, 8);
+        long prefix = UUID.randomUUID().getMostSignificantBits();
+        ReplayId first = available(new UUID(prefix, 1), marker + " Finale", "", 30, "duel-" + marker);
+        ReplayId second = available(new UUID(prefix, 2), "Round", "the " + marker + " FINALE", 30, "duel-" + marker);
+        ReplayId third = available(new UUID(prefix, 3), marker + " 100% win", "", 30, "ffa-" + marker);
+        // same duration and a later id, but it does not match the search
+        available(new UUID(prefix, 4), "unrelated", "", 30, "ffa-" + marker);
+
+        var all = page(ReplayQuery.builder().textContains(marker.toUpperCase()).countTotal());
+        assertEquals(3L, all.totalCount().orElseThrow());
+        assertEquals(List.of(first, second), ids(page(ReplayQuery.builder()
+                .textContains("finale").durationBelow(Duration.ofSeconds(31))
+                .orderBy(ReplayQuery.SortField.DURATION, ReplayQuery.SortDirection.ASCENDING))).stream()
+                .filter(searched::contains).toList());
+        assertEquals(List.of(third), ids(page(ReplayQuery.builder().textContains(marker + " 100%"))));
+        assertEquals(List.of(), ids(page(ReplayQuery.builder().textContains(marker + "_"))));
+        assertEquals(List.of(), ids(page(ReplayQuery.builder()
+                .textContains(marker).durationAtLeast(Duration.ofSeconds(31)))));
+
+        List<ReplayId> walked = new ArrayList<>();
+        Optional<String> cursor = Optional.empty();
+        do {
+            ReplayQuery.Builder query = ReplayQuery.builder().textContains(marker).countTotal().limit(1)
+                    .orderBy(ReplayQuery.SortField.DURATION, ReplayQuery.SortDirection.ASCENDING);
+            cursor.ifPresent(query::cursor);
+            var step = page(query);
+            assertEquals(3L, step.totalCount().orElseThrow());
+            walked.addAll(ids(step));
+            cursor = step.nextCursor();
+        } while (cursor.isPresent() && walked.size() < 5);
+        assertEquals(List.of(first, second, third), walked);
+
+        assertEquals(List.of("duel-" + marker, "ffa-" + marker),
+                replayRepository.metadataValues(Key.key("example:category"), 1000).toCompletableFuture().join()
+                        .stream().filter(value -> value.endsWith(marker)).toList());
+    }
+
+    private ReplayId available(UUID id, String title, String description, int seconds, String category)
+            throws Exception {
+        ReplayId created = new ReplayId(id);
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                created, title, description, "paper-26_2", 774, 1, 1,
+                ReplayStorageBackend.LOCAL, "integration/" + created,
+                Instant.parse("2026-12-08T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
+                .toCompletableFuture().join();
+        searched.add(created);
+        execute("update replay set status = 'AVAILABLE', completion_reason = 'MANUAL', completed_at = now(),"
+                        + " duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
+                Duration.ofSeconds(seconds).toNanos(), category, id);
+        return created;
+    }
+
+    private void execute(String sql, Object... values) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) {
+                statement.setObject(i + 1, values[i]);
+            }
+            statement.executeUpdate();
+            if (!connection.getAutoCommit()) {
+                connection.commit();
+            }
+        }
+    }
+
+    private dev.voldechse.replayframework.api.query.ReplayPage<ReplayRepository.ReplayRow> page(
+            ReplayQuery.Builder query) {
+        return replayRepository.page(query.build()).toCompletableFuture().join();
+    }
+
+    private static List<ReplayId> ids(
+            dev.voldechse.replayframework.api.query.ReplayPage<ReplayRepository.ReplayRow> page) {
+        return page.items().stream().map(ReplayRepository.ReplayRow::replayId).toList();
+    }
+
+    @Test
+    void deletesAFailedReplayThatKeepsItsFailureWhileDeleting() {
+        replayId = ReplayId.random();
+        Instant createdAt = Instant.parse("2026-12-09T10:00:00Z");
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Failed replay", "", "paper-26_2", 774, 1, 1,
+                ReplayStorageBackend.LOCAL, "integration/" + replayId, createdAt,
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+        replayRepository.transition(new ReplayRepository.ReplayTransition(
+                replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.INITIALIZING,
+                dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.of(new ReplayRepository.FailureDetails(
+                        dev.voldechse.replayframework.api.recording.ReplayFailureCode.STORAGE_ERROR,
+                        "disk full", createdAt.plusSeconds(5))),
+                java.util.Optional.empty())).toCompletableFuture().join();
+
+        var deleting = replayRepository.transition(new ReplayRepository.ReplayTransition(
+                replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
+                dev.voldechse.replayframework.api.recording.RecordingStatus.DELETING,
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.empty(), java.util.Optional.empty())).toCompletableFuture().join();
+
+        assertEquals("disk full", deleting.failureDescription().orElseThrow());
+        replayRepository.delete(replayId).toCompletableFuture().join();
+        assertTrue(replayRepository.find(replayId).toCompletableFuture().join().isEmpty());
+    }
+
+    record Kill(String killer, String victim, Duration at) {
+    }
+
+    record Round(Integer number, String winner, List<Kill> kills) {
+    }
+
+    record Match(String mode, List<Round> rounds, Map<String, Integer> scores) {
+    }
+
+    @Test
+    void storesTreesInJsonbAndFindsThemByAPartialTree() {
+        ReplayMetadataKey<Match> matchKey = ReplayMetadataKey.of(
+                Key.key("example:match"), Match.class,
+                QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
+        metadataService.register(matchKey);
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
+                ReplayStorageBackend.LOCAL, "integration/" + replayId,
+                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
+                .toCompletableFuture().join();
+        Match match = new Match("duel",
+                List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),
+                        new Round(2, "sam", List.of(new Kill("sam", "alex", Duration.ofSeconds(30)),
+                                new Kill("sam", "kim", Duration.ofSeconds(31))))),
+                Map.of("alex", 1, "sam", 2));
+
+        metadataService.apply(dev.voldechse.replayframework.api.metadata.MetadataMutation.builder(replayId)
+                .expectedRevision(0L).put(matchKey, match).build()).toCompletableFuture().join();
+
+        assertEquals(match, metadataService.get(replayId).toCompletableFuture().join().value(matchKey).orElseThrow());
+        Match samKilledKim = new Match(null,
+                List.of(new Round(null, null, List.of(new Kill("sam", "kim", null)))), null);
+        Match kimKilledSam = new Match(null,
+                List.of(new Round(null, null, List.of(new Kill("kim", "sam", null)))), null);
+        assertEquals(List.of(replayId), ids(MetadataPredicate.contains(samKilledKim), matchKey));
+        assertEquals(List.of(), ids(MetadataPredicate.contains(kimKilledSam), matchKey));
+    }
+
+    private <T> List<ReplayId> ids(MetadataPredicate<T> predicate, ReplayMetadataKey<T> key) {
+        return replayRepository.page(ReplayQuery.builder().where(key, predicate).build())
+                .toCompletableFuture().join().items().stream()
+                .map(ReplayRepository.ReplayRow::replayId)
+                .filter(replayId::equals)
+                .toList();
+    }
+
     private static ReplayMetadataKey<String> stringKey(String name) {
-        TypeAdapter<String> codec = new Gson().getAdapter(String.class).nullSafe();
         return ReplayMetadataKey.of(
                 Key.key(name),
-                TypeToken.get(String.class),
-                codec,
+                String.class,
                 QueryCapabilities.of(
                         QueryCapabilities.Operation.EQUALITY,
                         new QueryCapabilities.Operation[]{

@@ -9,7 +9,7 @@ and PostgreSQL persistence details.
 ```mermaid
 flowchart TD
     plugin["Consuming Paper plugin"] --> api["replay-api<br/>Public Java boundary"]
-    api --> runtime["replay-runtime-paper<br/>Paper lifecycle and Guice composition"]
+    api --> runtime["replay-runtime-paper<br/>Paper lifecycle, Guice composition, library loader"]
 
     runtime --> core["replay-core<br/>Recording, playback, metadata, catalog"]
     runtime --> adapterApi["replay-adapter:api<br/>Shared adapter contract"]
@@ -42,7 +42,7 @@ packet definitions, the codec of its protocol and its access to the server.
 |---|---|---|
 | `argus` | virtual observers, scene merge, sampled state and block states | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
-| `capture` | `PaperCaptureBridge`: taps, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, serverbound identifier, actor effects |
+| `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
 | `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
@@ -99,7 +99,7 @@ writes the required index and manifest, verifies integrity, and completes the
 storage publication. Any failure in that chain produces `FAILED` instead of an
 available partial recording.
 
-The central `CaptureRouter` is deliberately lightweight because adapter capture
+The central `CaptureRouter` does little work because adapter capture
 callbacks arrive synchronously on Netty's event loop. It looks up a registered
 clientbound packet descriptor, rejects disallowed packets, creates a defensive
 captured-packet value, and reads an atomic snapshot of active session sinks.

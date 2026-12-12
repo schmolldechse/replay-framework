@@ -1,0 +1,223 @@
+# Format versioning
+
+A replay is written once and never changed. The format around it must still
+evolve: new optional data such as `diagnostics.json`, new binary layouts,
+new adapters. The rules below make sure that such a change never makes an
+existing replay unplayable without saying so, and that a reader that cannot
+play a replay says exactly why.
+
+## Goals
+
+- **Old replays stay playable.** A newer framework reads every replay an
+  older framework of the same format version wrote.
+- **Additive changes need no version bump.** Optional data is added without
+  touching readers that do not know it.
+- **Incompatibility is explicit.** A reader that cannot play a replay names
+  the missing format version, feature or adapter. It never guesses and never
+  fails half way through playback.
+- **Independent axes.** The container, each binary artifact and the adapter
+  payload are versioned separately, so a change in one does not invalidate
+  the others.
+
+Non-goal, by decision: playing a replay with an adapter of another Minecraft
+version. Payloads are raw protocol packets; see [Limits](#limits).
+
+## How other systems do it
+
+| System | Mechanism | Taken over |
+|---|---|---|
+| ext4 | feature flags in three classes: *compat* (ignore), *ro_compat* (mount read-only), *incompat* (refuse) | named features with must-understand semantics; only two classes, because replays are never written again |
+| git | `core.repositoryformatversion` plus `extensions.*`; an unknown extension stops every operation | integer major version plus required features |
+| SQLite | separate read and write versions in the header | not needed: replays are immutable, a reader gate is enough |
+| Apache Arrow | major version for breaks, minor versions add features that old readers must detect | detection instead of silent misreads |
+| Protocol Buffers (and spark) | unknown fields are ignored, removed fields are reserved and never reused | unknown optional JSON fields are ignored, names are never reused |
+| git rollout | readers learn a format first, writers switch later | a new feature ships readable before it is written by default |
+
+## Version axes
+
+| Axis | Where | Changes when | Reader rule |
+|---|---|---|---|
+| **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from `1` to its own; refuses a newer one |
+| **Features** | manifest fields `requiredFeatures`, `optionalFeatures` | data is added | refuses a replay with an unknown required feature; ignores unknown optional features and their data |
+| **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout of that artifact kind changes | reads every version it ever wrote |
+| **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
+| **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
+
+The container version starts at `1` with this document. Everything the
+format contains today is the baseline of version 1, so the current feature
+lists are empty.
+
+## Manifest
+
+```json
+{
+  "format": 1,
+  "requiredFeatures": [],
+  "optionalFeatures": ["diagnostics"],
+  "replayId": "d01d7054-2756-4908-8414-3a88f3221e31",
+  "adapterId": "paper-26.3",
+  "protocolVersion": 0,
+  "registryFingerprint": "…",
+  "payloadVersion": 1,
+  "durationNanos": 0,
+  "tracks": [],
+  "files": []
+}
+```
+
+- **Feature names** are lowercase, `[a-z0-9-]+`, and are never reused with
+  another meaning. A feature that is retired keeps its name reserved in
+  [the feature registry](#feature-registry).
+- **Unknown fields.** A reader ignores unknown top-level fields and unknown
+  fields inside objects it knows, unless they belong to a required feature it
+  does not know, in which case it already refused the replay. A writer only
+  writes a field that a feature or the container version defines.
+- **Files of a feature** have the type `FEATURE` and name their feature.
+  They lie outside the track directories, and their feature must be listed
+  in `requiredFeatures` or `optionalFeatures`. Because the type is the same
+  for every feature, a reader parses the files of features it does not know.
+  Playback fetches only the files of the tracks it plays;
+  the [replay analysis](diagnostics.md#replay-analysis) verifies every file listed.
+
+```json
+{ "type": "FEATURE", "feature": "diagnostics", "path": "diagnostics.json", "sizeBytes": 18234, "sha256": "…" }
+```
+
+`ReplayFormatVersions` in `replay-format` holds the written and the oldest
+readable version of every artifact kind. `ReplayFeatures` lists the
+features this framework knows.
+
+## Compatibility check
+
+`CompatibilityCheck` in `replay-core` decides whether a replay can be
+played with the active adapter and is the only place that compares the
+manifest with the adapter. Its result is the API type `ReplayCompatibility`:
+
+| Result | Meaning | Failure code |
+|---|---|---|
+| `Playable` | the format is supported and the active adapter matches | |
+| `UnsupportedFormat(version, newestSupported)` | the container version is newer than this framework | `UNSUPPORTED_FORMAT` |
+| `UnknownRequiredFeatures(features)` | the replay requires features this framework does not know | `UNSUPPORTED_FORMAT` |
+| `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
+| `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
+
+- **Playback** runs the check when it opens a replay and fails with an
+  `IncompatibleReplayException` that carries the result.
+- **Listings.** `ReplaySummary.compatibility()` gives the result for every
+  replay of a catalog query, judged from the catalog alone: format version,
+  adapter, protocol and payload version. Features and the registry
+  fingerprint are only in the manifest and are checked when the replay is
+  opened.
+- **Artifacts.** A segment, index or checkpoint whose binary version cannot
+  be read raises `UnsupportedReplayFormatException` (kind and version) when
+  it is read; playback reports it as `UNSUPPORTED_FORMAT`. The same
+  exception reports a manifest of a newer container version.
+- The replay report names the adapter, protocol and payload version a replay
+  needs, and whether its format and features can be read.
+
+## Adapter
+
+`AdapterDescriptor` carries
+
+- `payloadVersion`: the version this adapter writes, and
+- `oldestPlayablePayloadVersion`: with `payloadVersion`, the inclusive range
+  it plays (`playsPayload(version)`).
+
+The container version no longer appears in the adapter. An adapter change
+that only adds packet definitions or fixes playback keeps the payload
+version. A change to the checkpoint encoding or to the meaning of recorded
+packets increases it and keeps the older versions playable for as long as
+the adapter exists.
+
+## Catalog
+
+The catalog stores `format_version` and `payload_version` next to the
+adapter ID and the protocol version. It does not decide compatibility; it
+stores what the manifest says, so that listings can be judged and filtered
+without fetching manifests. Playback compares catalog and manifest for
+consistency.
+
+## Code layout
+
+`replay-format` has one package per artifact kind. Each package holds the
+model, the reader and the writer of its artifact:
+
+| Package | Contents |
+| --- | --- |
+| `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame`, `CompressionId` |
+| `format.track` | `TrackDescriptor`, `TrackKey`, `TrackKind`, `TrackSubject` |
+| `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
+| `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
+| `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
+| `format.index` | `ReplayIndex`, `SeekPoint`, `ReplayIndexReader`, `ReplayIndexWriter` |
+| `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
+| `format.internal` | shared encoding, not API and left out of the Javadoc |
+
+`format.internal` holds what the artifact packages share, once:
+
+- `Json`: JSON files are records that mirror the file layout, mapped by
+  Gson. The syntax is read strictly: valid UTF-8, one JSON object, no
+  duplicate keys, no trailing values, so every reader sees the same
+  document. The content is read tolerantly: unknown fields are ignored and
+  absent ones are `null`; the document decides which fields it requires.
+  Writing is deterministic: fields in record order, `null` left out.
+  A document record (`ManifestDocument`) keeps the JSON layout apart from
+  the model, so the model can change without changing the file, and the
+  other way round.
+- `Wire`: canonical unsigned VarInts and VarLongs, zigzag numbers and
+  strict UTF-8 strings. Readers reject truncated, overlong, non-canonical
+  and overflowing values.
+- `BinaryArtifact`: the start of every binary artifact, magic and format
+  version. The version is checked before anything else is read.
+- `FrameCodec` and `FrameBody`: the frame records and the compressed body
+  of segments and checkpoints.
+- `AtomicFiles`: every artifact is written to a temporary file, forced to
+  disk and moved to its target without replacing anything, so a reader
+  sees the complete file or none.
+
+Every reader fails with `CorruptReplayArtifactException`, or with its
+subclass `UnsupportedReplayFormatException` when a newer framework wrote
+the artifact.
+
+## Rules for changes
+
+1. **Add, don't change.** New data is an optional feature. A feature becomes
+   required only when a reader that ignores it would play the replay wrongly.
+2. **Readers first.** A new artifact version or container version is first
+   readable in a release, and written by default only in a later one.
+3. **Never remove a reader.** Code that reads a released version stays. It
+   may be isolated (one reader class per version) but not deleted.
+4. **No in-place upgrade.** Stored replays are pinned by digests. A future
+   migration tool writes a new replay and keeps the original.
+5. **Every change is listed** in the feature registry or the version history
+   below, with the release that first reads and first writes it.
+
+## Compatibility corpus
+
+`replay-format/src/test/resources/compat/` holds one small golden replay per
+released container version, artifact version and payload version, recorded
+by the framework itself. A test reads, verifies and decodes every replay in
+the corpus with the current code and runs the compatibility check. A change
+that breaks one of them fails the build. Large reference recordings, such as
+dense reference recordings, stay release assets.
+
+## Feature registry
+
+| Feature | Kind | Since | Content |
+|---|---|---|---|
+| `diagnostics` | optional | container 1 | `diagnostics.json`, see [diagnostics](diagnostics.md) |
+
+## Version history
+
+| Container | Segment | Index | Checkpoint | Notes |
+|---|---|---|---|---|
+| 1 | 5 | 3 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog |
+
+## Limits
+
+- A replay is played only by the adapter of the Minecraft version it was
+  recorded with. Playing a 26.2 replay needs a 26.2 server. This is
+  intended: version-independent playback is not part of the framework.
+- An adapter that is removed from the runtime makes its replays
+  `ADAPTER_MISSING`. Removing an adapter is therefore a documented decision
+  in the [adapter index](adapters/README.md), never a side effect.

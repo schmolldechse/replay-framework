@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,10 +40,29 @@ public final class ArtifactIntegrityVerifier {
             ReplayManifest.ArtifactType type,
             String artifactPath,
             Path source) throws IOException {
+        return describe(type, artifactPath, source, java.util.Optional.empty());
+    }
+
+    /**
+     * Describes the bytes of a local artifact that may belong to a feature.
+     *
+     * @param type manifest artifact type
+     * @param artifactPath canonical manifest/storage path
+     * @param source local regular file
+     * @param feature the feature of a {@code FEATURE} artifact; empty otherwise
+     * @return size and lowercase SHA-256 metadata for the source
+     * @throws IOException when the source is missing, unsafe or cannot be read
+     */
+    public ReplayManifest.ArtifactFile describe(
+            ReplayManifest.ArtifactType type,
+            String artifactPath,
+            Path source,
+            java.util.Optional<String> feature) throws IOException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(artifactPath, "artifactPath");
         Digest digest = digest(source);
-        return new ReplayManifest.ArtifactFile(type, artifactPath, digest.sizeBytes(), digest.sha256());
+        return new ReplayManifest.ArtifactFile(
+                type, artifactPath, digest.sizeBytes(), digest.sha256(), feature);
     }
 
     /**

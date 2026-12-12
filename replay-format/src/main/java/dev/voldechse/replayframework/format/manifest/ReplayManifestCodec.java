@@ -1,0 +1,83 @@
+package dev.voldechse.replayframework.format.manifest;
+
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.ReplayFormatVersions;
+import dev.voldechse.replayframework.format.internal.AtomicFiles;
+import dev.voldechse.replayframework.format.internal.Json;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+
+/**
+ * Reads and writes {@code manifest.json}.
+ *
+ * <p>Writing is deterministic, so equal manifests have equal bytes. Reading
+ * checks the format version first, before any other field, because a newer
+ * format may lay out the known fields differently. Unknown fields are
+ * ignored: a newer framework may add optional data, and a field that
+ * changes how a replay must be read comes with a required feature or a new
+ * format version.</p>
+ */
+public final class ReplayManifestCodec {
+
+    private static final String WHAT = "manifest";
+    private static final Codec<ManifestDocument> CODEC = RecordCodec.of(ManifestDocument.class);
+
+    /** Creates a stateless codec. */
+    public ReplayManifestCodec() {
+    }
+
+    /**
+     * Encodes a manifest as canonical UTF-8 JSON.
+     *
+     * @param manifest manifest to encode
+     * @return compact canonical JSON bytes
+     */
+    public byte[] encode(ReplayManifest manifest) {
+        return Json.encode(ManifestDocument.of(Objects.requireNonNull(manifest, "manifest")), CODEC);
+    }
+
+    /**
+     * Decodes and validates manifest JSON.
+     *
+     * @param json UTF-8 JSON bytes
+     * @return validated manifest
+     * @throws CorruptReplayArtifactException when the JSON or its values are invalid;
+     *         {@link dev.voldechse.replayframework.format.UnsupportedReplayFormatException}
+     *         when the format version cannot be read
+     */
+    public ReplayManifest decode(byte[] json) throws CorruptReplayArtifactException {
+        Document document = Json.parse(json, WHAT);
+        Integer format = Json.integer(document, "format", WHAT).orElse(null);
+        ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
+        Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "tracks", "files");
+        return Json.decode(document, CODEC, WHAT).toManifest();
+    }
+
+    /**
+     * Writes a manifest to a new file atomically.
+     *
+     * @param target final manifest path; must not exist
+     * @param manifest manifest to write
+     * @throws IOException when the file cannot be written or published
+     */
+    public void write(Path target, ReplayManifest manifest) throws IOException {
+        AtomicFiles.write(target, encode(manifest));
+    }
+
+    /**
+     * Reads and validates a manifest file.
+     *
+     * @param source manifest path
+     * @return validated manifest
+     * @throws IOException when the source cannot be read
+     * @throws CorruptReplayArtifactException when the source is invalid
+     */
+    public ReplayManifest read(Path source) throws IOException, CorruptReplayArtifactException {
+        return decode(Files.readAllBytes(Objects.requireNonNull(source, "source")));
+    }
+}

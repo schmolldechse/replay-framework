@@ -16,10 +16,10 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -213,10 +213,10 @@ final class Paper26_2CheckpointFixtureTest {
         assertTrue(capture.initializationFrames().stream()
                 .allMatch(frame -> frame.elapsedNanos() == 50L && frame.serverTick() == 8L));
 
-        dev.voldechse.replayframework.format.TrackDescriptor track = checkpoint.initializationFrames()
+        dev.voldechse.replayframework.format.track.TrackDescriptor track = checkpoint.initializationFrames()
                 .getFirst().world()
-                .map(world -> dev.voldechse.replayframework.format.TrackDescriptor.world(1, world))
-                .orElse(dev.voldechse.replayframework.format.TrackDescriptor.global(0));
+                .map(world -> dev.voldechse.replayframework.format.track.TrackDescriptor.world(1, world))
+                .orElse(dev.voldechse.replayframework.format.track.TrackDescriptor.global(0));
         Path checkpointPath = temporaryDirectory.resolve("initial.rfc");
         new ReplayCheckpointWriter(checkpointPath, "paper-26.2", track)
                 .write(checkpoint);

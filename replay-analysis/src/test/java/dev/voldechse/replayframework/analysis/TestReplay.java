@@ -1,0 +1,129 @@
+package dev.voldechse.replayframework.analysis;
+
+import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.ReplayFeatures;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
+import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Writes a small replay with the format writers: one global track, two
+ * segments and two checkpoints.
+ *
+ * <p>Segment 0 holds tick 1 (3 frames of packet 7) and tick 2 (1 frame of
+ * packet 9) within the first second; segment 1 holds tick 60 (2 frames of
+ * packet 7) at 3 seconds, so the second and third second are empty.</p>
+ */
+final class TestReplay {
+
+    static final long SECOND = 1_000_000_000L;
+    static final String ADAPTER = "paper-26.3";
+    static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+
+    private TestReplay() {
+    }
+
+    static Path write(Path root) throws IOException {
+        return write(root, List.of());
+    }
+
+    /** Like {@link #write(Path)}, with more tracks of the same layout. */
+    static Path write(Path root, List<TrackDescriptor> additional) throws IOException {
+        List<TrackDescriptor> tracks = new ArrayList<>();
+        tracks.add(TRACK);
+        tracks.addAll(additional);
+        List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
+        for (TrackDescriptor track : tracks) {
+            writeTrack(root, track, files);
+        }
+        new ReplayManifestCodec().write(root.resolve("manifest.json"), ReplayManifest.of(
+                new UUID(0, 1).toString(), ADAPTER, 777, "f".repeat(64), 1, 3 * SECOND + 1, tracks, files));
+        return root;
+    }
+
+    private static void writeTrack(Path root, TrackDescriptor track, List<ReplayManifest.ArtifactFile> files)
+            throws IOException {
+        List<List<RawPacketFrame>> segments = List.of(
+                List.of(frame(0L, 1, 7, 10), frame(1_000L, 1, 7, 10), frame(2_000L, 1, 7, 10),
+                        frame(SECOND / 2, 2, 9, 30)),
+                List.of(frame(3 * SECOND, 60, 7, 5), frame(3 * SECOND + 1, 60, 7, 5)));
+        for (int ordinal = 0; ordinal < segments.size(); ordinal++) {
+            String path = track.directory() + "/segments/%08d.segment".formatted(ordinal);
+            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(root.resolve(path), ADAPTER, track)) {
+                for (RawPacketFrame frame : segments.get(ordinal)) {
+                    writer.append(new RawPacketFrame(frame.elapsedNanos(), frame.serverTick(), frame.sequence(),
+                            frame.phase(), frame.packetId(), frame.payload(), track.frameWorld()));
+                }
+                writer.finish();
+            }
+            files.add(file(root, ReplayManifest.ArtifactType.SEGMENT, path));
+        }
+        long[] checkpointTimes = {0L, 3 * SECOND};
+        for (int ordinal = 0; ordinal < checkpointTimes.length; ordinal++) {
+            String path = track.directory() + "/checkpoints/%08d.checkpoint".formatted(ordinal);
+            new ReplayCheckpointWriter(root.resolve(path), ADAPTER, track)
+                    .write(new ReplayCheckpoint(ordinal, checkpointTimes[ordinal], List.of()));
+            files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, path));
+        }
+        String index = track.directory() + "/index.bin";
+        new ReplayIndexWriter().write(root.resolve(index),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L), new SeekPoint(3 * SECOND, 1, 1, 0L))));
+        files.add(file(root, ReplayManifest.ArtifactType.INDEX, index));
+    }
+
+    /** Adds recording diagnostics that carry the labels of the tracks as they are. */
+    static void addDiagnostics(Path root, List<TrackDescriptor> tracks) throws IOException {
+        List<RecordingDiagnostics.TrackStatistics> statistics = tracks.stream()
+                .map(track -> new RecordingDiagnostics.TrackStatistics(
+                        track.id(), track.kind().name(), track.label(), 0L, 0L, 0, 0, List.of(), List.of()))
+                .toList();
+        new RecordingDiagnosticsCodec().write(root.resolve(RecordingDiagnostics.PATH), new RecordingDiagnostics(
+                RecordingDiagnostics.SCHEMA,
+                new RecordingDiagnostics.Environment("test", ADAPTER, 777, "f".repeat(64), 1, null, null, null, null),
+                new RecordingDiagnostics.Limits(1L, null, null, null, null, null, null, 1L),
+                List.of(), statistics, new RecordingDiagnostics.Health(0L, null, 0L, 0L), List.of()));
+        byte[] bytes = Files.readAllBytes(root.resolve(RecordingDiagnostics.PATH));
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        ReplayManifest manifest = codec.read(root.resolve("manifest.json"));
+        Files.delete(root.resolve("manifest.json"));
+        codec.write(root.resolve("manifest.json"), manifest.withOptionalFeature(
+                ReplayFeatures.DIAGNOSTICS, List.of(ReplayManifest.ArtifactFile.ofFeature(
+                        ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, bytes.length, sha256(bytes)))));
+    }
+
+    private static RawPacketFrame frame(long elapsed, long tick, int packetId, int bytes) {
+        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, new byte[bytes]);
+    }
+
+    private static ReplayManifest.ArtifactFile file(Path root, ReplayManifest.ArtifactType type, String path)
+            throws IOException {
+        byte[] bytes = Files.readAllBytes(root.resolve(path));
+        return new ReplayManifest.ArtifactFile(type, path, bytes.length, sha256(bytes));
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+}

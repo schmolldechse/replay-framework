@@ -1,0 +1,71 @@
+# The viewer, the relay of the packet inspector and the metadata editor, a
+# bytebin store for reports, and a Caddy proxy that gives browsers one origin.
+#
+# The proxy listens on 127.0.0.1:8080 over plain http. Browsers decrypt
+# reports only on https and localhost, so for other machines set SITE_ADDRESS
+# to a domain (Caddy then obtains a certificate) or put your own proxy in
+# front. The Minecraft server needs two addresses in its config.json:
+#
+#   "viewerUrl": "https://replay-viewer.example.org",
+#   "relay": { "token": "<RELAY_TOKEN>" },
+#   "diagnostics": {
+#     "publisher": "BYTEBIN",
+#     "bytebinUrl": "https://replay-store.example.org"
+#   }
+#
+# The store holds encrypted reports only. Anyone who can reach it can upload
+# to it, so limit who reaches it if that matters to you. Block /metrics and
+# /admin at the proxy of the store: bytebin serves its metrics without
+# authentication, and the reports need neither route.
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    ports:
+      - "127.0.0.1:${VIEWER_PORT:-8080}:8080"
+    depends_on: [viewer, relay]
+
+  viewer:
+    build:
+      context: .
+      target: viewer
+    restart: unless-stopped
+    environment:
+      BYTEBIN_URL: http://bytebin:8080
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [bytebin]
+
+  relay:
+    build:
+      context: .
+      target: relay
+    restart: unless-stopped
+    environment:
+      # A random secret of at least 16 characters, also in the Minecraft server's config.json.
+      RELAY_TOKEN: ${RELAY_TOKEN:?set RELAY_TOKEN to a random secret}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  bytebin:
+    image: ghcr.io/lucko/bytebin
+    restart: unless-stopped
+    environment:
+      BYTEBIN_CONTENT_MAXSIZE: 20
+    volumes:
+      - bytebin-content:/opt/bytebin/content
+      - bytebin-db:/opt/bytebin/db
+    ports:
+      - "127.0.0.1:${STORE_PORT:-8081}:8080"
+
+volumes:
+  bytebin-content:
+  bytebin-db:
+  caddy-data:

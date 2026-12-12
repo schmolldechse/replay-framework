@@ -48,4 +48,14 @@ public interface ViewerStream {
      * Packets already handed to the network are not discarded.
      */
     void discardQueuedReplayPackets();
+
+    /**
+     * Returns how many packets wait for the viewer's connection, for the
+     * playback measurements. An adapter that cannot tell returns {@code 0}.
+     *
+     * @return packets waiting now
+     */
+    default int outboundQueueDepth() {
+        return 0;
+    }
 }

@@ -3,9 +3,9 @@ package dev.voldechse.replayframework.core.artifact;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 
@@ -105,6 +105,22 @@ public final class ReplayArtifactReader {
                                     .thenApplyAsync(fetched -> readVerifiedManifest(replayId, fetched), executor)
                                     .whenComplete((ignored, failure) -> deleteQuietly(manifestTarget));
                         }));
+    }
+
+    /**
+     * Creates an empty scratch file in the reader's work directory, for use as a
+     * {@link #fetchVerified} target. A target there lies on the same filesystem as the
+     * download, so the atomic move into it works even when the system temp directory
+     * is on another device (as {@code /tmp} under WSL is for {@code /mnt/c}).
+     *
+     * @param prefix file name prefix
+     * @param suffix file name suffix
+     * @return the new file; the caller deletes it
+     * @throws IOException if the file cannot be created
+     */
+    public Path createWorkFile(String prefix, String suffix) throws IOException {
+        Files.createDirectories(workDirectory);
+        return Files.createTempFile(workDirectory, prefix, suffix);
     }
 
     /**
