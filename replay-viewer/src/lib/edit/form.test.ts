@@ -124,7 +124,7 @@ describe("editor form", () => {
 			title: "Final, draft 1",
 			description: "Then",
 			set: { "example:category": '"scrim"' },
-			remove: ["example:ranked", "example:match", "example:notes"]
+			remove: ["example:ranked", "example:match", "example:notes", "replay:markers"]
 		});
 		expect(row(taken, "seed").changed).toBeFalse();
 		expect(taken.moved).not.toContain(DESCRIPTION);

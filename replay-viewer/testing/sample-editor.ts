@@ -92,6 +92,52 @@ const SUMMARY: ValueShape = {
 	]
 };
 
+/** The markers of a replay as the server describes them: one union, the kinds its variants. */
+const MARKER: ValueShape = {
+	kind: "union",
+	id: 10,
+	name: "Marker",
+	discriminator: "type",
+	variants: [
+		{
+			name: "replay:plain",
+			type: {
+				kind: "object",
+				id: 11,
+				name: "replay:plain",
+				properties: [property("at", duration), property("style", text, false)]
+			}
+		},
+		{
+			name: "my_plugin:kill",
+			type: {
+				kind: "object",
+				id: 12,
+				name: "my_plugin:kill",
+				properties: [
+					property("at", duration),
+					property("style", text, false),
+					property("killer", uuid),
+					property("victim", uuid),
+					property("weapon", text)
+				]
+			}
+		},
+		{
+			name: "my_plugin:goal",
+			type: {
+				kind: "object",
+				id: 13,
+				name: "my_plugin:goal",
+				properties: [property("at", duration), property("style", text, false), property("team", { ...side, kind: "choice" })]
+			}
+		}
+	]
+};
+
+const ALICE = "0b9f3c1e-8a2d-4f7b-9c10-2e5d7a41b6f2";
+const BOB = "7c2d9e40-1b3a-4c6e-8f55-9a0b1c2d3e4f";
+
 const FIELDS: EditorField[] = [
 	{ key: "example:category", type: text, value: '"tournament"' },
 	{ key: "example:seed", type: integer, value: "9007199254740993" },
@@ -105,7 +151,18 @@ const FIELDS: EditorField[] = [
 			'"rounds":[{"number":1,"winner":"RED"},{"number":2,"winner":"BLUE"}],' +
 			'"highlights":[{"type":"clutch","player":"0b9f3c1e-8a2d-4f7b-9c10-2e5d7a41b6f2","against":3}],"overtime":"PT30S"}'
 	},
-	{ key: "example:notes", type: { kind: "any" }, value: '{"referee":"Alex"}' }
+	{ key: "example:notes", type: { kind: "any" }, value: '{"referee":"Alex"}' },
+	{
+		key: "replay:markers",
+		type: { kind: "list", unique: false, items: MARKER },
+		value: JSON.stringify([
+			{ at: "PT6S", type: "replay:plain" },
+			{ at: "PT27.5S", type: "my_plugin:kill", style: "<red>", killer: ALICE, victim: BOB, weapon: "bow" },
+			{ at: "PT45S", type: "my_plugin:goal", style: "<gradient:gold:red>", team: "BLUE" },
+			{ at: "PT1M1.2S", type: "my_plugin:kill", style: "<#55e0e0>", killer: BOB, victim: ALICE, weapon: "axe" },
+			{ at: "PT1M20S", type: "gone_plugin:thing", score: 7 }
+		])
+	}
 ];
 
 export function sampleEditor(revisions = 60) {

@@ -2,6 +2,7 @@
 // top of it, and what of that is worth proposing. A value of a custom key is
 // held as the tree of its parts, with numbers as their text.
 import type { Draft, EditorField, EditorOverview, HistoryRevision } from "../generated/editor";
+import { fitsMarkers, isMarkerShape, markerProblems } from "./markers";
 import { type Definitions, definitions, fits, initial, type Problem, problems, resolve, type Shape } from "./shape";
 import { parse, type Path, same, type Value, withValue, write } from "./value";
 
@@ -64,7 +65,9 @@ function row(field: EditorField, edit: ValueEdit | undefined): Row {
 	const removed = edit !== undefined && "removed" in edit;
 	const value = !edit ? stored : "removed" in edit ? undefined : edit.value;
 	let json = edit && "json" in edit ? edit.json : undefined;
-	const jsonOnly = shape.kind === "any" || (value !== undefined && !fits(shape, value, known));
+	// The markers keep a kind the shape does not know, so the list is edited by marker.
+	const markers = isMarkerShape(field.key, shape, known);
+	const jsonOnly = shape.kind === "any" || (value !== undefined && !(markers ? fitsMarkers(value) : fits(shape, value, known)));
 	if (jsonOnly && json === undefined && value !== undefined) json = write(value, "  ");
 	const invalid = json !== undefined && value === undefined;
 	const changed = removed ? stored !== undefined : edit !== undefined && (invalid || !same(value, stored));
@@ -73,7 +76,7 @@ function row(field: EditorField, edit: ValueEdit | undefined): Row {
 	if (changed && !removed) {
 		if (value === undefined) found = [{ path: [], message: INVALID }];
 		else if (value === null) found = [{ path: [], message: "A value cannot be null; remove it instead." }];
-		else if (!jsonOnly) found = problems(shape, value, known);
+		else if (!jsonOnly) found = markers ? markerProblems(shape, value, known) : problems(shape, value, known);
 	}
 	return {
 		key: field.key,
