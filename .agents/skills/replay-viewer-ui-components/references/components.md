@@ -18,7 +18,7 @@ On every part, not repeated below:
 
 Build order, because later ones use earlier ones: Button, Label, Input, Checkbox, Separator,
 Skeleton, Badge, Toggle Group, Tabs, Tooltip, Select, Dialog, Toast,
-Pagination, Table, Combobox, Slider.
+Pagination, Table, Combobox, Slider, VirtualList.
 
 ## Button
 
@@ -440,6 +440,50 @@ Sorting, search, filters, paging and selection are pure code in
 `data-table-model.ts` with `bun test` tests. Inside the component the `state`
 prop is renamed on destructuring (`state: tableState`) so that it does not
 collide with the `$state` rune.
+
+## VirtualList
+
+`virtual-list/`. Model: TanStack Virtual (`https://tanstack.com/virtual/latest`),
+which is only read for behavior and API, never imported. There is no archive
+component.
+
+| Part | Element | Props |
+|---|---|---|
+| `VirtualList` | `div`, focusable, with the `role` below | `label` (required), `count`, `estimateSize`, `item`, and the rest below |
+
+| Prop | Meaning | Default |
+|---|---|---|
+| `count` | how many items there are, also those not rendered | required |
+| `estimateSize` | pixels per item before it is measured; a number or `(index) => number` | required |
+| `overscan` | items rendered beyond the visible part on each side | `4` |
+| `gap`, `paddingStart`, `paddingEnd` | pixels between items and at both ends | `0` |
+| `horizontal` | scrolls and places along the horizontal axis | `false` |
+| `getItemKey` | a stable key, so that a measured size follows its item | the index |
+| `measure` | measures rendered items, so that an item can be taller than estimated | `true` |
+| `initialOffset` | the scroll position it starts at | `0` |
+| `rangeExtractor` | `({ first, last, overscan, count }) => number[]`, the indexes to render | visible and overscan |
+| `onChange` | called with `{ first, last, offset, viewport, scrolling, total }` | none |
+| `onEndReached`, `endThreshold` | called once for each `count` when the last items come within `endThreshold` items of the visible part | `6` |
+| `role`, `listRole`, `itemRole` | role of the scrolling element, of the element holding the items, and of each item; `itemRole="none"` leaves the item's role to what it renders | `region`, `list`, `listitem` |
+| `item`, `header`, `footer` | snippets: `item` receives `{ index, key, start, size, end }`; `header` sticks to the start of the area; `footer` follows the last item | |
+
+Methods on the instance (`bind:this`): `scrollToIndex(index, { align, behavior })`
+with `align="start"|"center"|"end"|"auto"`, `scrollToOffset(offset, { behavior })`,
+`measure()` (forgets the measured sizes) and `itemElement(index)`.
+
+Not taken from the model: `lanes` (a masonry grid) and a virtualizer that
+scrolls the window. Both are proposed before they are added.
+
+- Only the items in view and the overscan are in the document, so `aria-setsize`
+  and `aria-posinset` tell assistive technology how many there are and which one
+  this is. `rowcount` and the like are the consumer's, through the native attributes.
+- The scrolling element has a named region and is focusable, so that the arrow
+  keys, `PageUp`, `PageDown`, `Home` and `End` scroll it. The component sets no
+  height: the consumer gives the list a height or a `max-height`.
+- Focus moves between items by the consumer: `scrollToIndex`, then
+  `itemElement(index)`.
+- A size is measured with a `ResizeObserver` for the key of the item; layout
+  and the range are pure code in `helpers.ts` with `bun test` tests.
 
 ## Floating content
 

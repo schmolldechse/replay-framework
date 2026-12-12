@@ -305,9 +305,9 @@ figure and its values. Only a station that holds playback up is marked in
   stretch of the recording as keys beside it. Every change applies at once.
   The track key opens a list, the time key a popover with a two-thumb slider,
   both positions to type and quick choices.
-- The packets are a log in one panel. A press on a row unfolds the packet under
-  it, a second one folds it; the arrow keys walk the log. On a phone the log
-  keeps time, packet and size.
+- The packets are a log in one panel, a `VirtualList` that loads on while one
+  scrolls. A press on a row unfolds the packet under it, a second one folds it;
+  the arrow keys walk the log. On a phone the log keeps time, packet and size.
 - A value of a packet is copied by a press on it. It looks like text, with a
   fill under the pointer and a shared tooltip; there is no copy button beside
   it. "Copy as JSON" copies the whole packet.
@@ -320,6 +320,22 @@ actions and the kinds of file it opens. A failure stands above the actions with
 a `--failure` start rule. The key of an encrypted report is asked for in place
 of the actions, not in a dialog. Files can be dropped anywhere; the sentence for
 a coarse pointer does not mention dropping. It is the only centered page.
+
+## Lists that load on
+
+A long list that has no end in sight (the packets of a recording) is a
+`VirtualList` in a panel of its own height, and it loads the next part by itself
+when its end comes near. Nothing below the rows takes room for it.
+
+- The state is the last line of the list and scrolls with it; there is no bar
+  under the list.
+- While more is on its way, three skeleton rows in the shape of a row stand in
+  its place. There is no text and no Stop key.
+- Only what needs a word or a press gets a line: a pause (what was searched, and
+  "Search further"), a failure (the message and "Try again"), the end ("N
+  packets, end of the track.") and a full list. In between it says how many it
+  holds and how far it reads.
+- A pause or a failure never loads again by itself; the key does.
 
 ## Metadata editor
 
@@ -334,6 +350,11 @@ a coarse pointer does not mention dropping. It is the only centered page.
 - The save bar sticks to the lower edge of the form.
 - The confirmation is the one outlined panel: the command large and copyable,
   then each changed part as old and new value.
+- "Show whole state" writes each value of a revision out line by line, one entry
+  to a line, with a 1px guide for every level, keys in `--ink-secondary` and
+  brackets in `--ink-muted`. It does not wrap; it scrolls. A press on the value
+  copies it as JSON, like every other value of the viewer, and a "Copy JSON" key
+  above it does the same.
 - From 56rem the confirmation and the history are a second column that stays in
   sight; below it the confirmation comes first and form and history are tabs.
 
@@ -365,7 +386,7 @@ with.
   icon is 12px and raised by 1px, so that it sits on the capitals.
 - A data table with one page shows no track and no page buttons, only the number
   of rows.
-- Long lists show a first part and a button that names the total; a data table
+- A list of many rows is a `VirtualList` (see "Lists that load on"); a data table
   pages instead.
 - A table scrolls sideways in a focusable, named region; the page does not.
 
