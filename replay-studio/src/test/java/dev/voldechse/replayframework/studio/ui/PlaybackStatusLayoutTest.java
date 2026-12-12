@@ -41,6 +41,7 @@ class PlaybackStatusLayoutTest {
                 wanted.add(new String[] {prefix + bit, String.valueOf(1 << bit)});
             }
         }
+        wanted.add(new String[] {"ovk", "5"});
         for (String name : List.of("pause", "play", "ended", "buffer", "failed")) {
             wanted.add(new String[] {"ovi_" + name, "10"});
         }
@@ -115,6 +116,45 @@ class PlaybackStatusLayoutTest {
                 new PlaybackStatusLayout(LAYOUTS).component(snapshot(PlaybackStatus.PLAYING, 83), Locale.ENGLISH));
         assertTrue(text.contains("1:23 / 3:26"), text);
         assertTrue(text.contains("1x"), text);
+    }
+
+    private static PlaybackMarkers.Tick tick(int seconds, net.kyori.adventure.text.format.TextColor color) {
+        return new PlaybackMarkers.Tick(new dev.voldechse.replayframework.api.marker.Marker(
+                Duration.ofSeconds(seconds), Key.key("test", "kill"),
+                dev.voldechse.replayframework.api.document.node.Document.empty(), java.util.Optional.empty()), color);
+    }
+
+    @Test
+    void aMarkerDrawsATickInItsColourAndKeepsTheBandItsWidth() {
+        PlaybackStatusLayout layout = new PlaybackStatusLayout(LAYOUTS);
+        Strip strip = new Strip(LAYOUTS);
+        net.kyori.adventure.text.format.TextColor red = net.kyori.adventure.text.format.TextColor.color(0xFF0000);
+        Component component = layout.component(snapshot(PlaybackStatus.PLAYING, 83), Locale.ENGLISH,
+                List.of(tick(30, red), tick(30, red), tick(206, red)));
+
+        String glyph = LAYOUTS.image("ovk").rows().getFirst();
+        List<Component> ticks = new ArrayList<>();
+        collect(component, glyph, ticks);
+        // Two markers on one column draw once.
+        assertEquals(2, ticks.size());
+        assertEquals(red, ticks.getFirst().color());
+        assertEquals(200, advance(component, strip));
+    }
+
+    private static void collect(Component component, String glyph, List<Component> found) {
+        if (component instanceof net.kyori.adventure.text.TextComponent text && text.content().equals(glyph)) {
+            found.add(component);
+        }
+        component.children().forEach(child -> collect(child, glyph, found));
+    }
+
+    @Test
+    void aReplayWithoutMarkersDrawsNoTick() {
+        Component component = new PlaybackStatusLayout(LAYOUTS)
+                .component(snapshot(PlaybackStatus.PLAYING, 83), Locale.ENGLISH, List.of());
+        List<Component> ticks = new ArrayList<>();
+        collect(component, LAYOUTS.image("ovk").rows().getFirst(), ticks);
+        assertTrue(ticks.isEmpty());
     }
 
     @Test

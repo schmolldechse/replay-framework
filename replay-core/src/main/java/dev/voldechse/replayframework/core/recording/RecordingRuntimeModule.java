@@ -166,6 +166,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
             ReplayIndexWriter indexWriter,
             ReplayAdapter replayAdapter,
             RecordingLeaseManager leaseManager,
+            dev.voldechse.replayframework.api.metadata.ReplayMetadataService metadata,
             Executor executor,
             Clock clock) {
         return new ReplayFinalizer(
@@ -174,6 +175,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 indexWriter,
                 replayAdapter,
                 leaseManager,
+                new MetadataMarkerWriter(metadata),
                 executor,
                 clock);
     }

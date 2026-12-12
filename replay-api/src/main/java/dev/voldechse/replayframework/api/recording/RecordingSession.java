@@ -2,6 +2,8 @@ package dev.voldechse.replayframework.api.recording;
 
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.MarkerKey;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -63,6 +65,42 @@ public interface RecordingSession {
      * @return stage completed with the terminal session view
      */
     CompletionStage<RecordingSession> stop();
+
+    /**
+     * Marks the current time of the recording. The markers are written to the
+     * replay when the recording ends, see {@link ReplayMarkers#KEY}.
+     *
+     * @param key the kind of the marker
+     * @param value the data of the marker
+     * @param style how the marker looks in the playback overlay, a MiniMessage
+     *     text of which the first colour is used; {@code null} for the default
+     * @param <T> the type of the data
+     * @return {@code true} when the marker was kept; {@code false} when the
+     *     recording is not running, the replay has {@link ReplayMarkers#MAX_MARKERS}
+     *     markers or the data is longer than {@link ReplayMarkers#MAX_DATA_LENGTH}
+     */
+    <T> boolean mark(MarkerKey<T> key, T value, String style);
+
+    /**
+     * Marks the current time with the default look.
+     *
+     * @param key the kind of the marker
+     * @param value the data of the marker
+     * @param <T> the type of the data
+     * @return whether the marker was kept, see {@link #mark(MarkerKey, Object, String)}
+     */
+    default <T> boolean mark(MarkerKey<T> key, T value) {
+        return mark(key, value, null);
+    }
+
+    /**
+     * Marks the current time with no data.
+     *
+     * @return whether the marker was kept, see {@link #mark(MarkerKey, Object, String)}
+     */
+    default boolean mark() {
+        return mark(ReplayMarkers.PLAIN, null, null);
+    }
 
     /**
      * Immutable recording progress metrics.

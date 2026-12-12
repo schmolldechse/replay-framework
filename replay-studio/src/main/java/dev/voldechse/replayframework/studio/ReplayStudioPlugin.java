@@ -4,8 +4,6 @@ import org.bukkit.entity.Player;
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
-import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
-import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.resourcepack.ResourcePackSource;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
@@ -13,6 +11,7 @@ import dev.voldechse.replayframework.studio.ui.StudioItemModels;
 import dev.voldechse.replayframework.studio.ui.PlaybackHotbar;
 import dev.voldechse.replayframework.studio.ui.RecordedPlayerMenu;
 import dev.voldechse.replayframework.studio.ui.SubjectMenu;
+import dev.voldechse.replayframework.studio.ui.PlaybackMarkers;
 import dev.voldechse.replayframework.studio.ui.PlaybackStatusRenderer;
 import dev.voldechse.replayframework.studio.gui.Screens;
 import dev.voldechse.replayframework.studio.gui.Theme;
@@ -27,13 +26,10 @@ import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
 import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.time.Duration;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.GameMode;
@@ -48,7 +44,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     /** How long a client has to accept, download and load the resource pack. */
     private static final Duration PACK_TIMEOUT = Duration.ofSeconds(15);
 
-    private static final ReplayMetadataKey<String> CATEGORY_KEY = createCategoryKey();
     private static final long FRAMEWORK_WAIT_TICKS = 20L * 30L;
 
     private final AtomicReference<ReplayCommand.Context> commandContext = new AtomicReference<>();
@@ -174,7 +169,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         }
         frameworkWaitTicks = 0L;
 
-        Map<String, ReplayMetadataKey<?>> metadataKeys = registerStudioMetadata(framework);
         Optional<ViewerLifecycle> environment = Optional.empty();
         try {
             StudioItemModels models = StudioItemModels.create();
@@ -187,7 +181,9 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             playbackHotbar = hotbar;
             Layouts layouts = Layouts.load(getResource("gui-layout.properties"));
             PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
-                    this, framework.events(), createdEnvironment, hotbar, layouts);
+                    this, framework.events(), createdEnvironment, hotbar, layouts,
+                    new PlaybackMarkers(framework.metadata()),
+                    getConfig().getBoolean("playback.markers-in-overlay", true));
             statusRenderer = renderer;
             ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
             replayOpener = opener;
@@ -211,7 +207,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             environment = Optional.empty();
             getLogger().log(java.util.logging.Level.SEVERE, "Studio viewer commands remain unavailable", failure);
         }
-        commandContext.set(new ReplayCommand.Context(framework, environment, metadataKeys));
+        commandContext.set(new ReplayCommand.Context(framework, environment));
         BukkitTask task = initializationTask;
         if (task != null) {
             task.cancel();
@@ -231,17 +227,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             return ReplayFrameworkProvider.get();
         } catch (IllegalStateException ignored) {
             return null;
-        }
-    }
-
-    private Map<String, ReplayMetadataKey<?>> registerStudioMetadata(
-            ReplayFramework framework) {
-        try {
-            framework.metadata().register(CATEGORY_KEY);
-            return Map.of(CATEGORY_KEY.key().asString().toLowerCase(Locale.ROOT), CATEGORY_KEY);
-        } catch (IllegalArgumentException failure) {
-            getLogger().log(java.util.logging.Level.SEVERE, "Studio metadata key registration was rejected", failure);
-            return Map.of();
         }
     }
 
@@ -321,12 +306,5 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             resourcePackService.close();
             resourcePackService = null;
         }
-    }
-
-    private static ReplayMetadataKey<String> createCategoryKey() {
-        return ReplayMetadataKey.of(
-                Key.key("replay_studio", "category"),
-                String.class,
-                QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
     }
 }

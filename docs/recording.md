@@ -196,6 +196,45 @@ integration's decision; stop it from your own `PlayerQuitEvent` handler if
 so. Playback differs here: the framework closes a viewer's playback when they
 leave ([why a session ended](playback.md#why-a-session-ended)).
 
+## Mark points in time
+
+A marker is a point on the timeline of a replay, such as a kill, a round
+start or a goal. It carries data of a kind you define, the way a metadata key
+carries a value.
+
+```java
+record Kill(UUID killer, UUID victim, String weapon) {}
+
+MarkerKey<Kill> KILL = MarkerKey.of(Key.key("my_plugin", "kill"), Kill.class);
+ReplayMarkers.register(KILL);   // once, so that the editor can show its fields
+
+session.mark(KILL, new Kill(alice, bob, "bow"));
+session.mark(KILL, new Kill(alice, bob, "bow"), "<gradient:red:gold>");
+session.mark();                 // a point without data
+```
+
+- The time is the one of the recording when `mark(...)` is called.
+- The data is written by the codec of the key, which is a record codec unless
+  you pass your own. It must encode to an object, and the fields `at`, `type`
+  and `style` belong to the marker.
+- The optional style is [MiniMessage](https://docs.advntr.dev/minimessage/)
+  that colours the marker in the Studio playback overlay. Only the tags that
+  colour (colours, gradients, rainbow, transition) are read, and the first
+  colour is used; any other tag is ignored.
+- `mark(...)` returns `false` when the recording is not running, when the
+  replay already has 1,024 markers or when the data is longer than 4,096
+  characters as JSON.
+- Markers are kept in memory and written as one metadata revision when the
+  recording ends, as the value `replay:markers` (`ReplayMarkers.KEY`). A
+  recording that fails or is cut short by a crash loses them. If writing fails,
+  the recording still becomes `AVAILABLE` and the failure is logged.
+- A marker of a kind nobody has registered, for instance because its plugin
+  was removed, stays in the replay and appears in the editor as plain fields.
+
+Read them back with `metadata.value(ReplayMarkers.KEY)` and
+`marker.data(KILL)`. They can be edited like any metadata, with the usual
+revision checks.
+
 ## Lifecycle and integrity
 
 The recording state machine is owned by the runtime:

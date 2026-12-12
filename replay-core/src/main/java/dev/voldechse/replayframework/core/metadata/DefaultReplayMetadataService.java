@@ -44,6 +44,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
             MetadataRegistry registry) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.registry.register(dev.voldechse.replayframework.api.marker.ReplayMarkers.KEY);
     }
 
     @Override

@@ -155,7 +155,7 @@ describe("an editor through the relay", () => {
 			{ url: relayUrl(`http://localhost:${relay.port}/`, simulated.session) }
 		);
 		const overview = await client.overview();
-		expect(overview.fields).toHaveLength(6);
+		expect(overview.fields).toHaveLength(7);
 		expect((await client.history()).revisions).toHaveLength(50);
 		expect(client.propose({ revision: 1, title: "stale" })).rejects.toThrow("load it again");
 		const proposal = await client.propose({ revision: overview.revision, title: "Over the relay" });

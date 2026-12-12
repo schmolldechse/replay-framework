@@ -7,6 +7,8 @@
 	import { branches, summary, typeName } from "#lib/edit/shape.ts";
 	import { write } from "#lib/edit/value.ts";
 	import FieldFrame from "./FieldFrame.svelte";
+	import { isMarkerList } from "#lib/edit/markers.ts";
+	import MarkerList from "./MarkerList.svelte";
 	import ValueInput from "./ValueInput.svelte";
 	import ValueTree from "./ValueTree.svelte";
 
@@ -86,6 +88,8 @@
 				onValueChange={(next) => onedit((form) => setJson(form, row.key, next))}
 			/>
 		</InputRoot>
+	{:else if row.value !== undefined && isMarkerList(row)}
+		<MarkerList {row} {open} {disabled} onchange={(path, next) => onedit((form) => setValue(form, row.key, path, next))} />
 	{:else if row.value !== undefined && tree}
 		<ValueTree
 			{row}
