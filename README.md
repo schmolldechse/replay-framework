@@ -49,10 +49,12 @@ builds a first integration step by step.
 
 The runtime runs on **Java 26** and supports every Paper version that has a
 version adapter; the [adapter index](docs/adapters/README.md) lists them with
-their pinned builds. At startup the runtime picks the adapter whose Minecraft
-version matches the server. A replay contains raw protocol packets and is
-tied to the adapter, protocol version and packet registry that produced it;
-it is not a portable video and does not play on another Minecraft version.
+their pinned builds. At startup the runtime picks the adapter by protocol
+version, using an exact Minecraft version match as the tie-breaker, so a Paper
+hotfix with an unchanged protocol uses the existing adapter. A replay contains
+raw protocol packets and is tied to the adapter, protocol version and packet
+registry that produced it; it is not a portable video and does not play on
+another Minecraft version.
 Further versions are supported by adding an adapter that implements the
 [version contract](docs/virtual-observer.md#version-contract).
 

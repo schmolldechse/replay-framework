@@ -25,8 +25,9 @@ flowchart TD
     core --> database
 ```
 
-Only `replay-api` is an integration dependency. The runtime selects and opens
-the adapter matching the server's Minecraft version, constructs the dependency
+Only `replay-api` is an integration dependency. The runtime selects the adapter
+by protocol version, using an exact Minecraft version match as the tie-breaker
+for providers that share a protocol, then opens it, constructs the dependency
 graph with Guice, runs Flyway before
 Hibernate, then publishes a `ReplayFramework` facade to Paper's
 `ServicesManager` and `ReplayFrameworkProvider`.
@@ -52,7 +53,10 @@ Each version module implements every packet of its version itself: its own
 definition class per packet, its own hooks and its own tests. Version modules
 share no code with each other, only `paper-common`. The
 [adapter index](adapters/README.md) lists the version modules and describes
-what an adapter implements; each adapter has its own document.
+what an adapter implements; each adapter has its own document. A drift check
+in `paper-common` compares the production sources of the version modules after
+normalizing version names and packet IDs; only reviewed differences in a
+fingerprinted allowlist may remain.
 
 ## Recording data flow
 
