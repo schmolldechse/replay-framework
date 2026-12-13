@@ -171,6 +171,15 @@ final class Paper26_2PacketRegistryTest {
         adapter.verifyDescriptorAndRegistry();
     }
 
+    @Test
+    void providerDeclaresTheVersionAndProtocolOfItsSnapshot() {
+        ProtocolSnapshot snapshot = new Paper26_2ProtocolIntrospector().inspect();
+        Paper26_2AdapterProvider provider = new Paper26_2AdapterProvider();
+
+        assertEquals(snapshot.minecraftVersion(), provider.minecraftVersion());
+        assertEquals(snapshot.protocolVersion(), provider.protocolVersion());
+    }
+
     private static CaptureBridge noOpCaptureBridge() {
         return new CaptureBridge() {
             @Override

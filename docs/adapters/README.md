@@ -1,10 +1,15 @@
 # Version adapters
 
 A version adapter connects the framework to one Minecraft version of Paper.
-The runtime contains every adapter and, at startup, opens the one whose
-Minecraft version equals the server's (`PaperAdapterSelector`, through the
-`PaperAdapterProvider` service). A server version without an adapter is not
-supported.
+The runtime contains every adapter and, at startup, opens one through the
+`PaperAdapterProvider` service (`PaperAdapterSelector`). The protocol version
+is the primary key: a provider whose declared protocol matches the server is
+selected. If several providers share that protocol, an exact Minecraft version
+match wins; otherwise startup fails with an explicit ambiguity error. This lets
+a Paper hotfix such as `26.3.1` use the 26.3 adapter when the protocol is
+unchanged, while a hotfix-specific adapter still takes precedence. The opened
+adapter then verifies its descriptor and registry fingerprint. A server whose
+version and protocol have no adapter is not supported.
 
 ## Supported versions
 
@@ -40,6 +45,26 @@ the definition base classes and catalogs, `CaptureContexts`, the protocol
 snapshot and `PaperPacketRegistry`, Argus, the channel handlers and the
 capture, playback and checkpoint bridges.
 
+## Drift check
+
+The adapters intentionally implement their packets themselves, but a fix must
+not silently land in only one version. `AdapterDriftTest` in `paper-common`
+compares the production sources of the version modules after normalizing
+version names, class prefixes, packet IDs and version strings. Every remaining
+difference must be listed in
+[replay-adapter/adapter-drift-allowlist.txt](../../replay-adapter/adapter-drift-allowlist.txt)
+with a reason and the SHA-256 fingerprints of both normalized files. The test
+fails on
+
+- a difference that is not listed,
+- a listed difference whose fingerprint changed, and
+- an entry that no longer differs or points to a missing file.
+
+The check covers `src/main` only; the test sources are not yet compared. The
+normal build runs it, and the CI added by case 002 will run the normal build.
+When a reviewed API change touches an allowlisted file, update its two
+fingerprints in the same change. The failure message prints the actual values.
+
 ## Adding a version
 
 1. Create `replay-adapter:paper-<version>` with the version's Paper dev
@@ -47,7 +72,10 @@ capture, playback and checkpoint bridges.
 2. Implement every packet of the version with its own definition class and
    test, and the hooks of the version contract.
 3. Register a `PaperAdapterProvider` whose `minecraftVersion()` returns the
-   version, in `META-INF/services`.
-4. Write `docs/adapters/paper-<version>.md` with the runtime baseline, the
+   version and whose `protocolVersion()` returns the protocol of its dev
+   bundle, in `META-INF/services`.
+4. Add every reviewed production difference to the drift allowlist, with a
+   reason and both fingerprints.
+5. Write `docs/adapters/paper-<version>.md` with the runtime baseline, the
    differences to the other adapters and the protocol inventory, and add the
    version to the table above.

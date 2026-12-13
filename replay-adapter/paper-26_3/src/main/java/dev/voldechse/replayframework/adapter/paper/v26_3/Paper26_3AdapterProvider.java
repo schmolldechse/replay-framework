@@ -27,9 +27,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** Paper 26.3 adapter bootstrap; NMS classes are touched only by {@link #open}. */
 public final class Paper26_3AdapterProvider implements PaperAdapterProvider {
 
+    private static final int PROTOCOL_VERSION = 777;
+
     @Override
     public String minecraftVersion() {
         return "26.3";
+    }
+
+    @Override
+    public int protocolVersion() {
+        return PROTOCOL_VERSION;
     }
 
     @Override
