@@ -37,6 +37,18 @@ final class PacketScheduler {
             }
             return frame.sequence() > sequence;
         }
+
+        /**
+         * A cursor after every frame at one replay time.
+         *
+         * <p>A full rebuild without delta frames has already applied the
+         * checkpoint body for that time. The segment may still contain frames
+         * at the same timestamp before the checkpoint body offset; this cursor
+         * keeps them out of the next scheduler pass.</p>
+         */
+        static Cursor afterAllAt(long elapsedNanos) {
+            return new Cursor(elapsedNanos, Long.MAX_VALUE, Integer.MAX_VALUE);
+        }
     }
 
     interface Listener {
@@ -160,7 +172,10 @@ final class PacketScheduler {
         return stopCompletion;
     }
 
-    void resetCursor(List<RawPacketFrame> emittedDeltaFrames, long checkpointNanos) {
+    void resetCursor(
+            List<RawPacketFrame> emittedDeltaFrames,
+            long checkpointNanos,
+            boolean fullRebuild) {
         Objects.requireNonNull(emittedDeltaFrames, "emittedDeltaFrames");
         if (checkpointNanos < 0L) {
             throw new IllegalArgumentException("checkpointNanos must not be negative");
@@ -171,18 +186,24 @@ final class PacketScheduler {
                 .max(FRAME_ORDER)
                 .orElse(null);
         synchronized (cursorLock) {
-            if (last == null) {
-                // Checkpoint records use their own local sequence numbers. They
-                // must never become the cursor for the segment stream: a segment
-                // may still contain a delta at the same replay time.
-                cursorElapsedNanos = checkpointNanos;
-                cursorServerTick = -1L;
-                cursorSequence = -1;
+            if (last != null) {
+                cursorElapsedNanos = last.elapsedNanos();
+                cursorServerTick = last.serverTick();
+                cursorSequence = last.sequence();
                 return;
             }
-            cursorElapsedNanos = last.elapsedNanos();
-            cursorServerTick = last.serverTick();
-            cursorSequence = last.sequence();
+            if (fullRebuild) {
+                // The checkpoint body already represents every frame at this
+                // timestamp. Skip them instead of replaying the segment frames
+                // that precede the checkpoint body offset.
+                Cursor afterCheckpoint = Cursor.afterAllAt(checkpointNanos);
+                cursorElapsedNanos = afterCheckpoint.elapsedNanos();
+                cursorServerTick = afterCheckpoint.serverTick();
+                cursorSequence = afterCheckpoint.sequence();
+            }
+            // An incremental seek without new frames keeps the previous
+            // cursor: resetting it to the checkpoint would replay frames that
+            // the viewer already received.
         }
     }
 

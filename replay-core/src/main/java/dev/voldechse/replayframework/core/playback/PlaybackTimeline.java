@@ -623,7 +623,8 @@ final class PlaybackTimeline implements AutoCloseable {
         clock.seekTo(result.positionNanos(), nowNanos.getAsLong());
         scheduler.resetCursor(
                 result.emittedDeltaFrames(),
-                result.checkpoint().elapsedNanos());
+                result.checkpoint().elapsedNanos(),
+                result.fullRebuild());
         lastProgress = data.progress(Duration.ofNanos(result.positionNanos()));
         return previousProgress;
     }
