@@ -93,6 +93,7 @@ val verifyResourcePackAssets = tasks.register("verifyResourcePackAssets") {
 
         val allowedFiles = buildSet {
             add("pack.mcmeta")
+            add("licenses/lucide.txt")
             itemAssetNames.forEach { assetName ->
                 add("assets/replay_studio/items/$assetName.json")
                 add("assets/replay_studio/models/item/$assetName.json")
@@ -142,6 +143,12 @@ val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     dependsOn(verifyResourcePackAssets)
     from(resourcePackDirectory)
     from(guiOutput.map { it.dir("pack") })
+    from(rootProject.file("LICENSE")) {
+        into("licenses")
+        rename { "replay-framework.txt" }
+    }
+    from(rootProject.file("NOTICE")) { into("licenses") }
+    from(rootProject.file("THIRD-PARTY.md")) { into("licenses") }
     dependsOn(generateGuiAssets)
     destinationDirectory.set(layout.buildDirectory.dir("libs"))
     archiveBaseName.set("replay-studio-resource-pack")

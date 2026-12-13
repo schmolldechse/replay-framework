@@ -5,6 +5,8 @@ session as charts and tables. SvelteKit 3 with Svelte 5, run by Bun. Files it
 opens are never uploaded. The [views](docs/views.md) and the
 [styleguide](docs/styleguide.md) are described next to it, and
 [diagnostics](../docs/diagnostics.md) describes what the server produces.
+The image ships the third-party notices at `/third-party.txt`
+(`static/third-party.txt` in this directory).
 
 ## What it opens
 

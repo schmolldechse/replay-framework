@@ -125,8 +125,9 @@ lifecycle-safe service discovery.
 
 ## Build
 
-The project is a Gradle Kotlin DSL multi-project build. Build the Paper
-runtime with:
+The project is a Gradle Kotlin DSL multi-project build. The wrapper is
+committed, so a fresh clone needs no local Gradle installation. Build the
+Paper runtime with:
 
 ```powershell
 .\gradlew.bat :replay-runtime-paper:jar
@@ -191,3 +192,8 @@ see its [README](replay-studio/README.md). It provides a `/replay` command tree,
 replay dialogs, a playback overlay and hotbar, a resource pack, one viewer world
 per dimension, a players menu that follows a recorded player into any world,
 and an inventory view of players and entities that opens on right-click.
+
+## License
+
+Replay Framework is licensed under the [Apache License 2.0](LICENSE).
+Third-party notices are in [THIRD-PARTY.md](THIRD-PARTY.md).

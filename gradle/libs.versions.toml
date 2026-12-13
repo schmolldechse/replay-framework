@@ -1,5 +1,4 @@
 [versions]
-gradle = "9.7.1"
 java = "26"
 paper262 = "26.2.build.135-stable"
 paper263 = "26.3.build.263-stable"

@@ -1,5 +1,6 @@
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.tasks.javadoc.Javadoc
 import org.gradle.jvm.toolchain.JavaLanguageVersion
@@ -31,6 +32,12 @@ subprojects {
         }
         tasks.withType<Javadoc>().configureEach {
             options.encoding = "UTF-8"
+        }
+        // The license and the notices travel with every artifact.
+        tasks.withType<Jar>().configureEach {
+            from(rootProject.file("LICENSE")) { into("META-INF") }
+            from(rootProject.file("NOTICE")) { into("META-INF") }
+            from(rootProject.file("THIRD-PARTY.md")) { into("META-INF") }
         }
     }
 }
