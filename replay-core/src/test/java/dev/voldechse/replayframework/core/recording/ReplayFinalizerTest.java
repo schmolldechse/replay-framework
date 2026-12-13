@@ -28,7 +28,6 @@ import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
@@ -95,16 +94,14 @@ final class ReplayFinalizerTest {
                     RecordingStatus.RECORDING,
                     RecordingStatus.FINALIZING,
                     RecordingStatus.AVAILABLE), fixture.repository.transitions);
-            assertEquals(List.of(new SeekPoint(0L, 0, 0, 0L)),
-                    new ReplayIndexReader().read(fixture.workspace.resolve("tracks/0/index.bin")).points());
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("tracks/0/index.bin")).toCompletableFuture().join());
             assertTrue(fixture.storage.exists(
                     fixture.replayId,
                     ArtifactKey.of("diagnostics.json")).toCompletableFuture().join());
-            var diagnostics = new dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec()
-                    .read(fixture.workspace.resolve("diagnostics.json"));
-            assertEquals(1, diagnostics.schema());
-            assertEquals("paper-26.2-test", diagnostics.environment().adapterId());
-            assertEquals(0, diagnostics.tracks().getFirst().id());
+            assertTrue(fixture.cleanedWorkspaces.contains(fixture.workspace));
+            assertFalse(Files.exists(fixture.workspace));
         } finally {
             fixture.close();
         }
@@ -209,6 +206,8 @@ final class ReplayFinalizerTest {
                     ArtifactKey.of("manifest.json")).toCompletableFuture().join());
             assertTrue(Files.isRegularFile(
                     fixture.workspace.resolve("tracks/0/checkpoints/00000000.checkpoint")));
+            assertTrue(Files.exists(fixture.workspace));
+            assertTrue(fixture.cleanedWorkspaces.isEmpty());
         } finally {
             fixture.close();
         }
@@ -259,6 +258,7 @@ final class ReplayFinalizerTest {
         assertTrue(catalog.failureTransitions.stream()
                 .allMatch(command -> command.failure().orElseThrow().code() == ReplayFailureCode.SERVER_CRASH));
         assertEquals(5, leases.released.size());
+        assertEquals(List.of(initializing, recording, finalizing), report.failed());
     }
 
     @Test
@@ -330,6 +330,20 @@ final class ReplayFinalizerTest {
         }
     }
 
+    private static void deleteRecursively(Path path) {
+        try (var paths = Files.walk(path)) {
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach(file -> {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // The test asserts the final state; a failed delete is visible there.
+                }
+            });
+        } catch (IOException ignored) {
+            // The test asserts the final state; a failed delete is visible there.
+        }
+    }
+
     private static final class FinalizerFixture implements AutoCloseable {
         private ReplayId replayId;
         private final Path workspace;
@@ -349,11 +363,11 @@ final class ReplayFinalizerTest {
         private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         private final RecordingLeaseManager leaseManager;
         private final ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        private final List<Path> cleanedWorkspaces = new CopyOnWriteArrayList<>();
         private final RecordingCoordinator coordinator;
 
         private FinalizerFixture(Path temporaryDirectory) throws IOException {
-            workspace = temporaryDirectory.resolve("workspace");
-            Files.createDirectories(workspace);
+            workspace = Files.createDirectories(temporaryDirectory.resolve("workspace")).toRealPath();
             storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
             PacketRegistry registry = PacketRegistry.of(List.of(new PacketDescriptor(
                     "play.clientbound.test_state",
@@ -388,7 +402,11 @@ final class ReplayFinalizerTest {
                     leaseManager,
                     markerWriter,
                     Runnable::run,
-                    Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC));
+                    Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
+                    path -> {
+                        cleanedWorkspaces.add(path);
+                        deleteRecursively(path);
+                    });
             AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
             dev.voldechse.replayframework.core.capture.CaptureRouter router =
                     new dev.voldechse.replayframework.core.capture.CaptureRouter(

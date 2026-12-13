@@ -24,6 +24,8 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeLifecycle;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingLeaseManager;
+import dev.voldechse.replayframework.core.recording.RecordingMaintenance;
+import dev.voldechse.replayframework.core.recording.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeLifecycle;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
@@ -172,6 +174,40 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             disableAfterBootstrapFailure();
             return;
         }
+        final RecordingMaintenance maintenance;
+        try {
+            maintenance = state.injector().getInstance(RecordingMaintenance.class);
+        } catch (Throwable bootstrapFailure) {
+            state.close(getLogger()::warning);
+            getLogger().severe("Replay Framework recovery wiring failed: "
+                    + safeFailureSummary(bootstrapFailure));
+            disableAfterBootstrapFailure();
+            return;
+        }
+        try {
+            maintenance.recoverNow().whenComplete((report, recoveryFailure) ->
+                    getServer().getScheduler().runTask(this, () ->
+                            finishBootstrap(state, maintenance, report, recoveryFailure)));
+        } catch (Throwable recoveryFailure) {
+            finishBootstrap(state, maintenance, null, recoveryFailure);
+        }
+    }
+
+    private void finishBootstrap(
+            RuntimeState state,
+            RecordingMaintenance maintenance,
+            RecordingRecoveryService.RecoveryReport report,
+            Throwable recoveryFailure) {
+        if (shutdownRequested.get()) {
+            state.close(getLogger()::warning);
+            return;
+        }
+        if (recoveryFailure != null) {
+            getLogger().warning("Recording recovery failed; the periodic pass will retry: "
+                    + safeFailureSummary(recoveryFailure));
+        } else if (report != null) {
+            getLogger().info("Recording recovery completed");
+        }
         try {
             RecordingRuntimeLifecycle recording = state.injector()
                     .getInstance(RecordingRuntimeLifecycle.class);
@@ -200,6 +236,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     ServicePriority.Normal);
             serviceRegistered.set(true);
             runtimeState = state;
+            maintenance.startPeriodic();
             getLogger().info("Replay Framework enabled on Java "
                     + Runtime.version().feature());
         } catch (Throwable bootstrapFailure) {
@@ -451,6 +488,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeStep("paper adapter resources", adapterResourcesCloser, logger);
             closeStep("storage", () -> closeStorage(injector.getInstance(ReplayStorage.class)), logger);
             closeStep("database", () -> injector.getInstance(HibernateSessionFactory.class).close(), logger);
+            closeStep("recording maintenance",
+                    () -> injector.getInstance(RecordingMaintenance.class).close(), logger);
             closeStep("recording scheduler", () -> injector.getInstance(
                     Key.get(ScheduledExecutorService.class,
                             Names.named("replay-recording-scheduler"))).shutdown(), logger);

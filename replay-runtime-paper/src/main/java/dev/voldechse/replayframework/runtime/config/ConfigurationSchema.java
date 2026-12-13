@@ -222,10 +222,12 @@ final class ConfigurationSchema {
         static final Field<Duration> MAX_SEGMENT_DURATION = POSITIVE_DURATION.field("maxSegmentDuration");
         static final Field<Duration> CHECKPOINT_INTERVAL = POSITIVE_DURATION.field("checkpointInterval");
         static final Field<Long> MAX_QUEUE_BYTES = Codecs.LONG.field("maxQueueBytes");
+        static final Field<Duration> KEEP_FAILED_WORK =
+                POSITIVE_DURATION.field("keepFailedWork").withDefault(Duration.ofDays(7));
 
         static final Schema SCHEMA = Schema.builder().strict().fields(List.of(
                 WORKSPACE_ROOT, MAX_SEGMENT_BYTES, MAX_SEGMENT_DURATION, CHECKPOINT_INTERVAL,
-                MAX_QUEUE_BYTES)).build();
+                MAX_QUEUE_BYTES, KEEP_FAILED_WORK)).build();
 
         static final Document EXAMPLE = Document.builder()
                 .put(WORKSPACE_ROOT, Path.of("replay-work"))
@@ -233,6 +235,7 @@ final class ConfigurationSchema {
                 .put(MAX_SEGMENT_DURATION, Duration.ofSeconds(30))
                 .put(CHECKPOINT_INTERVAL, Duration.ofSeconds(30))
                 .put(MAX_QUEUE_BYTES, 33_554_432L)
+                .put(KEEP_FAILED_WORK, Duration.ofDays(7))
                 .build();
 
         private Recording() {

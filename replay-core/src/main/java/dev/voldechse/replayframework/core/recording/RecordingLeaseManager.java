@@ -79,6 +79,11 @@ public final class RecordingLeaseManager implements AutoCloseable {
         this.runtimeInstanceId = Objects.requireNonNull(runtimeInstanceId, "runtimeInstanceId");
     }
 
+    /** Returns the lease time-to-live used by this manager. */
+    public Duration leaseTtl() {
+        return leaseTtl;
+    }
+
     /** Acquires one lease and starts its heartbeat after the repository confirms ownership. */
     public CompletionStage<LeaseRepository.LeaseRow> acquire(
             ReplayId replayId,

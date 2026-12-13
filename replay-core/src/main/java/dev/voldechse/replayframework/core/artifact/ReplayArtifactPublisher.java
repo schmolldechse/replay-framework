@@ -15,6 +15,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -36,6 +39,7 @@ import java.util.concurrent.Executor;
 public final class ReplayArtifactPublisher {
 
     private static final String MANIFEST_PATH = "manifest.json";
+    private static final Duration STALE_WORK_GRACE = Duration.ofHours(1);
 
     private final ReplayStorage storage;
     private final ReplayManifestCodec manifestCodec;
@@ -43,6 +47,7 @@ public final class ReplayArtifactPublisher {
     private final Executor executor;
     private final Path workDirectory;
     private final ReplayDiagnostics diagnostics;
+    private final Clock clock;
 
     /**
      * Creates a publisher whose blocking file work is isolated from the server thread.
@@ -75,6 +80,18 @@ public final class ReplayArtifactPublisher {
             Executor executor,
             Path workDirectory,
             ReplayDiagnostics diagnostics) {
+        this(storage, manifestCodec, integrityVerifier, executor, workDirectory, diagnostics,
+                Clock.systemUTC());
+    }
+
+    public ReplayArtifactPublisher(
+            ReplayStorage storage,
+            ReplayManifestCodec manifestCodec,
+            ArtifactIntegrityVerifier integrityVerifier,
+            Executor executor,
+            Path workDirectory,
+            ReplayDiagnostics diagnostics,
+            Clock clock) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.manifestCodec = Objects.requireNonNull(manifestCodec, "manifestCodec");
         this.integrityVerifier = Objects.requireNonNull(integrityVerifier, "integrityVerifier");
@@ -83,6 +100,8 @@ public final class ReplayArtifactPublisher {
                 .toAbsolutePath()
                 .normalize();
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        cleanupStaleWorkDirectories();
     }
 
     /**
@@ -96,24 +115,35 @@ public final class ReplayArtifactPublisher {
         return CompletableFuture.supplyAsync(
                         () -> createWorkDirectory(request.replayId()),
                         executor)
-                .thenCompose(work -> storage.stage(request.replayId())
-                        .thenCompose(staging -> validateStaging(staging, request.replayId())
-                                .thenCompose(ignored -> uploadArtifacts(
+                .thenCompose(work -> {
+                    CompletionStage<ReplayManifest> publication;
+                    try {
+                        publication = publishInto(work, request);
+                    } catch (Throwable failure) {
+                        deleteWorkDirectory(work);
+                        return CompletableFuture.failedFuture(failure);
+                    }
+                    return publication.whenComplete(
+                            (manifest, failure) -> deleteWorkDirectory(work));
+                });
+    }
+
+    private CompletionStage<ReplayManifest> publishInto(Path work, PublishRequest request) {
+        return storage.stage(request.replayId())
+                .thenCompose(staging -> validateStaging(staging, request.replayId())
+                        .thenCompose(ignored -> uploadArtifacts(
+                                staging,
+                                work,
+                                artifactSpecs(request),
+                                0,
+                                List.of()))
+                        .thenCompose(files -> writeManifest(work, request, files)
+                                .thenCompose(manifest -> measuredPut(
                                         staging,
-                                        work,
-                                        artifactSpecs(request),
-                                        0,
-                                        List.of()))
-                                .thenCompose(files -> writeManifest(work, request, files)
-                                                .thenCompose(manifest -> measuredPut(
-                                                        staging,
-                                                        ArtifactKey.of(MANIFEST_PATH),
-                                                        work.resolve(MANIFEST_PATH))
-                                                .thenCompose(ignored -> storage.publish(staging))
-                                                .thenApply(ignored -> {
-                                                    deleteWorkDirectory(work);
-                                                    return manifest;
-                                                })))));
+                                        ArtifactKey.of(MANIFEST_PATH),
+                                        work.resolve(MANIFEST_PATH))
+                                        .thenCompose(ignored -> storage.publish(staging))
+                                        .thenApply(ignored -> manifest))));
     }
 
     private CompletionStage<Void> validateStaging(StagingReplay staging, ReplayId replayId) {
@@ -250,6 +280,30 @@ public final class ReplayArtifactPublisher {
                     ".publish-" + replayId + "-");
         } catch (IOException exception) {
             throw new ArtifactPublicationException("could not create publisher work directory", exception);
+        }
+    }
+
+    private void cleanupStaleWorkDirectories() {
+        if (!Files.isDirectory(workDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        Instant cutoff = clock.instant().minus(STALE_WORK_GRACE);
+        try (var paths = Files.list(workDirectory)) {
+            paths.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+                    .filter(path -> path.getFileName().toString().startsWith(".publish-"))
+                    .filter(path -> lastModified(path).map(modified -> modified.isBefore(cutoff))
+                            .orElse(false))
+                    .forEach(this::deleteWorkDirectory);
+        } catch (IOException ignored) {
+            // A failed stale scan must not prevent the publisher from starting.
+        }
+    }
+
+    private static Optional<Instant> lastModified(Path path) {
+        try {
+            return Optional.of(Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toInstant());
+        } catch (IOException failure) {
+            return Optional.empty();
         }
     }
 

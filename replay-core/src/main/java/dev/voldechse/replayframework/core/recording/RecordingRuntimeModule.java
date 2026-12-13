@@ -20,9 +20,6 @@ import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
@@ -30,14 +27,13 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
-import java.util.function.Function;
 import net.kyori.adventure.key.Key;
 
 /** Internal Guice composition for the asynchronous recording pipeline. */
 public final class RecordingRuntimeModule extends AbstractModule {
     private final ReplayAdapter adapter;
     private final ReplayStorageBackend storageBackend;
-    private final Path workspaceRoot;
+    private final RecordingWorkspaces workspaces;
 
     public RecordingRuntimeModule(
             ReplayAdapter adapter,
@@ -45,8 +41,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
             Path workspaceRoot) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.storageBackend = Objects.requireNonNull(storageBackend, "storageBackend");
-        this.workspaceRoot = Objects.requireNonNull(workspaceRoot, "workspaceRoot")
-                .toAbsolutePath().normalize();
+        this.workspaces = new RecordingWorkspaces(workspaceRoot);
     }
 
     @Override
@@ -79,54 +74,16 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     RecordingCoordinator.RecordingTarget provideRecordingTarget() {
-        Path stagingRoot = workspaceRoot.resolve("recordings").normalize();
-        Function<dev.voldechse.replayframework.api.id.ReplayId, Path> staging = replayId ->
-                prepareStagingDirectory(stagingRoot, replayId);
         return new RecordingCoordinator.RecordingTarget(
                 storageBackend,
                 dev.voldechse.replayframework.api.id.ReplayId::toString,
-                staging);
+                workspaces::create);
     }
 
-    private static Path prepareStagingDirectory(
-            Path stagingRoot,
-            dev.voldechse.replayframework.api.id.ReplayId replayId) {
-        Objects.requireNonNull(stagingRoot, "stagingRoot");
-        Objects.requireNonNull(replayId, "replayId");
-        Path root = stagingRoot.toAbsolutePath().normalize();
-        Path directory = root.resolve(replayId.toString()).normalize();
-        if (!directory.startsWith(root)) {
-            throw new SecurityException("recording workspace escapes its staging root");
-        }
-        try {
-            rejectExistingWorkspaceLink(root, "recording staging root");
-            Files.createDirectories(root);
-            rejectExistingWorkspaceLink(root, "recording staging root");
-            rejectExistingWorkspaceEntry(directory);
-            Files.createDirectories(directory);
-        } catch (IOException failure) {
-            throw new IllegalStateException("could not create recording workspace", failure);
-        }
-        rejectExistingWorkspaceLink(directory, "recording workspace");
-        return directory;
-    }
-
-    private static void rejectExistingWorkspaceLink(Path path, String description) {
-        if (Files.isSymbolicLink(path)) {
-            throw new SecurityException(description + " must not be a symbolic link");
-        }
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IllegalArgumentException(description + " must be a directory");
-        }
-    }
-
-    private static void rejectExistingWorkspaceEntry(Path path) {
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-                && (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
-                || Files.isSymbolicLink(path))) {
-            throw new SecurityException("recording workspace must be a non-link directory");
-        }
+    @Provides
+    @Singleton
+    RecordingWorkspaces provideRecordingWorkspaces() {
+        return workspaces;
     }
 
     @Provides
@@ -177,7 +134,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 leaseManager,
                 new MetadataMarkerWriter(metadata),
                 executor,
-                clock);
+                clock,
+                workspaces::delete);
     }
 
     @Provides

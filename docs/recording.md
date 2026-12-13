@@ -338,6 +338,43 @@ creates the manifest, publishes the artifacts, and commits the `AVAILABLE`
 transition. It uses one finalization stage per session, so repeated `stop()`
 calls cannot produce competing publication attempts.
 
+## Workspaces and recovery
+
+Each recording writes its transient files below
+`<recording.workspaceRoot>/recordings/<replayId>`: segments, checkpoints, the
+local index and the optional diagnostics file. The workspace is not part of the
+published replay; playback reads the storage backend.
+
+- When a recording reaches `AVAILABLE`, the finalizer deletes its workspace.
+- A `FAILED` recording keeps its workspace for `recording.keepFailedWork`
+  (default seven days) so an operator can inspect the sealed segments and
+  checkpoints. The maintenance pass deletes it afterwards.
+- A workspace without a catalog row is an orphan. It is removed after one hour;
+  a workspace of a replay in `DELETING` is removed immediately.
+- Directories outside the configured staging root, symbolic links and the
+  staging root itself are never deleted.
+
+The runtime runs a recovery pass during startup, after Flyway and before the
+framework service is published. It marks recordings whose lease expired during
+a crash as `FAILED` with `SERVER_CRASH`, releases the leases and logs the
+affected replay IDs. A periodic pass repeats the recovery every half lease TTL,
+so a fast restart cannot miss an expired lease. A failed recovery pass is
+logged; the periodic pass retries it, and the runtime still starts.
+
+The publisher's own work directory (`artifact-publisher/.publish-*`) is deleted
+after a successful or failed publication. Work directories left by a hard kill
+are removed at the next startup when they are older than one hour.
+
+### Salvage limitation
+
+A crash can leave sealed segments and checkpoints in the workspace, but the
+index is written only during finalization. v1 marks such a recording `FAILED`
+and never promotes a partial recording to `AVAILABLE`; it does not repair the
+files into a playable replay. A repair tool that reconstructs the index and
+validates the artifacts is post-v1. The failed workspace remains available for
+that inspection until its retention expires. The known-limitations page will
+repeat this boundary for operators.
+
 ## Observe lifecycle events
 
 Subscribe to `framework.events()` when the integration needs status updates for

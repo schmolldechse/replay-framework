@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.artifact;
 
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
@@ -18,7 +19,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -86,6 +92,7 @@ class ReplayArtifactFlowTest {
         assertArrayEquals(
                 codec.encode(manifest),
                 storage.publishedArtifacts.get("manifest.json"));
+        assertNoWorkDirectories(temporaryDirectory.resolve("publisher-work"));
     }
 
     @Test
@@ -120,6 +127,30 @@ class ReplayArtifactFlowTest {
 
         assertFalse(storage.events.contains("publish"));
         assertFalse(storage.published);
+        assertNoWorkDirectories(temporaryDirectory.resolve("publisher-work"));
+    }
+
+    @Test
+    void publisherRemovesStaleWorkDirectoriesOnConstruction(@TempDir Path temporaryDirectory)
+            throws IOException {
+        Path work = temporaryDirectory.resolve("publisher-work");
+        Path stale = Files.createDirectories(work.resolve(".publish-old"));
+        Path fresh = Files.createDirectories(work.resolve(".publish-new"));
+        Instant now = Instant.parse("2026-08-25T10:00:00Z");
+        Files.setLastModifiedTime(stale, FileTime.from(now.minus(Duration.ofHours(2))));
+        Files.setLastModifiedTime(fresh, FileTime.from(now));
+
+        new ReplayArtifactPublisher(
+                new RecordingStorage(),
+                new ReplayManifestCodec(),
+                new ArtifactIntegrityVerifier(),
+                DIRECT_EXECUTOR,
+                work,
+                new ReplayDiagnostics(),
+                Clock.fixed(now, ZoneOffset.UTC));
+
+        assertFalse(Files.exists(stale));
+        assertTrue(Files.exists(fresh));
     }
 
     @Test
@@ -210,6 +241,15 @@ class ReplayArtifactFlowTest {
                 0L,
                 List.of(TrackDescriptor.global(0)),
                 List.of(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", bytes.length, sha256(bytes))));
+    }
+
+    private static void assertNoWorkDirectories(Path root) throws IOException {
+        if (!Files.isDirectory(root)) {
+            return;
+        }
+        try (var paths = Files.list(root)) {
+            assertEquals(List.of(), paths.filter(Files::isDirectory).toList());
+        }
     }
 
     private static Path write(Path directory, String name, String content) throws IOException {
