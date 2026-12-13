@@ -124,3 +124,13 @@ starts from the epic branch even if it comes later in the plan.
 
 builds every module and runs all tests. A pull request is ready when this
 passes and the documentation is updated.
+
+The Gradle version is defined by `gradle/wrapper/gradle-wrapper.properties`.
+Update it with `./gradlew wrapper --gradle-version <version>` and commit the
+wrapper files together.
+
+## License
+
+Replay Framework is licensed under the Apache License 2.0 (see `LICENSE`).
+By submitting a contribution you agree that it is licensed under the same
+terms (inbound = outbound); no separate contributor agreement is required.

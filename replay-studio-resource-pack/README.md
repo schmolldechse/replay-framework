@@ -15,6 +15,7 @@ art/                  the graphics as code (Bun project)
 generated/            the rendered PNG files and pack.json (committed)
 src/main/java/        PackGenerator: generated/ -> fonts of the pack and the plugin's manifest
 src/main/resources/   item models and item definitions by hand; the item textures are written by render.ts
+  licenses/           license texts that ship in the pack (the framework and Lucide)
 ```
 
 ## Workflow
