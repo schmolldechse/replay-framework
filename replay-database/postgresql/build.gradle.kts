@@ -13,6 +13,8 @@ dependencies {
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.postgresql)
     testCompileOnly(libs.paper.api)
+    testImplementation(project(":replay-format"))
+    testImplementation(project(":replay-storage:api"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)

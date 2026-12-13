@@ -30,6 +30,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * Publishes one sealed recording exactly once and owns its terminal catalog
@@ -53,6 +54,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
     private final RecordingLeaseManager leaseManager;
     private final Executor executor;
     private final Clock clock;
+    private final Consumer<Path> workspaceCleanup;
     private final ConcurrentHashMap<RecordingSessionId, CompletableFuture<RecordingSession>>
             finalizations = new ConcurrentHashMap<>();
 
@@ -64,7 +66,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
             RecordingLeaseManager leaseManager,
             MarkerWriter markerWriter,
             Executor executor,
-            Clock clock) {
+            Clock clock,
+            Consumer<Path> workspaceCleanup) {
         this.markerWriter = Objects.requireNonNull(markerWriter, "markerWriter");
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactPublisher = Objects.requireNonNull(artifactPublisher, "artifactPublisher");
@@ -73,6 +76,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
         this.leaseManager = Objects.requireNonNull(leaseManager, "leaseManager");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.workspaceCleanup = Objects.requireNonNull(workspaceCleanup, "workspaceCleanup");
     }
 
     @Override
@@ -179,6 +183,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
 
         if (row.status() == RecordingStatus.AVAILABLE) {
             session.markAvailable();
+            cleanupWorkspace(artifacts.workspace());
             complete(session, result);
             return;
         }
@@ -442,6 +447,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                 return;
             }
             session.markAvailable();
+            cleanupWorkspace(artifacts.workspace());
             try {
                 leaseManager.release(session.replayId()).whenComplete((released, releaseFailure) -> {
                     // AVAILABLE is already committed; a release diagnostic cannot revoke it.
@@ -595,6 +601,15 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                     : point.segmentOrdinal() >= segmentCount)) {
                 throw new ArtifactValidationException("seek point references a missing artifact");
             }
+        }
+    }
+
+    private void cleanupWorkspace(Path workspace) {
+        try {
+            workspaceCleanup.accept(workspace);
+        } catch (Throwable failure) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "could not delete recording workspace " + workspace, failure);
         }
     }
 

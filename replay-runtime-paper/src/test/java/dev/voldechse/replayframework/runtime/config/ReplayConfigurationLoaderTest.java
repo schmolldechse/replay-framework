@@ -110,7 +110,8 @@ class ReplayConfigurationLoaderTest {
                 "maxSegmentBytes": 67108864,
                 "maxSegmentDuration": "PT30S",
                 "checkpointInterval": "PT30S",
-                "maxQueueBytes": 33554432
+                "maxQueueBytes": 33554432,
+                "keepFailedWork": "PT168H"
               },
               "playback": {
                 "workDirectory": "playback-work",
@@ -166,7 +167,20 @@ class ReplayConfigurationLoaderTest {
                 configuration.storage().localRoot());
         assertEquals(Duration.ofMillis(250), configuration.playback().diagnostics().slowLoadThreshold());
         assertEquals(256, configuration.postgresql().databaseQueueCapacity());
+        assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
         assertEquals(FILE_BEFORE_VERSIONS, Files.readString(configFile));
+    }
+
+    @Test
+    void defaultsKeepFailedWorkWhenTheFieldIsMissing() throws Exception {
+        Path dataDirectory = Files.createTempDirectory("replay-config-loader-default-");
+        Path configFile = dataDirectory.resolve("config.json");
+        Files.writeString(configFile, FILE_BEFORE_VERSIONS.replace(
+                ",\n                \"keepFailedWork\": \"PT168H\"", ""));
+
+        ReplayRuntimeConfiguration configuration = newLoader().load(dataDirectory);
+
+        assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
     }
 
     @Test

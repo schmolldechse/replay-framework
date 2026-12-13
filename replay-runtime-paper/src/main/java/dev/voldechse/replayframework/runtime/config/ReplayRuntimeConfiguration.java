@@ -563,18 +563,21 @@ public final class ReplayRuntimeConfiguration {
         private final Duration maxSegmentDuration;
         private final Duration checkpointInterval;
         private final long maxQueueBytes;
+        private final Duration keepFailedWork;
 
         public RecordingSettings(
                 Path workspaceRoot,
                 long maxSegmentBytes,
                 Duration maxSegmentDuration,
                 Duration checkpointInterval,
-                long maxQueueBytes) {
+                long maxQueueBytes,
+                Duration keepFailedWork) {
             this.workspaceRoot = absolute(workspaceRoot, "workspaceRoot");
             this.maxSegmentBytes = positive(maxSegmentBytes, "maxSegmentBytes");
             this.maxSegmentDuration = requirePositive(maxSegmentDuration, "maxSegmentDuration");
             this.checkpointInterval = requirePositive(checkpointInterval, "checkpointInterval");
             this.maxQueueBytes = positive(maxQueueBytes, "maxQueueBytes");
+            this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
         }
 
         public Path workspaceRoot() { return workspaceRoot; }
@@ -582,6 +585,7 @@ public final class ReplayRuntimeConfiguration {
         public Duration maxSegmentDuration() { return maxSegmentDuration; }
         public Duration checkpointInterval() { return checkpointInterval; }
         public long maxQueueBytes() { return maxQueueBytes; }
+        public Duration keepFailedWork() { return keepFailedWork; }
 
         @Override
         public String toString() {

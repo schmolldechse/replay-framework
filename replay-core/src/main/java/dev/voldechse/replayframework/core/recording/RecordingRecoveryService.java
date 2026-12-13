@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -163,6 +164,7 @@ public final class RecordingRecoveryService {
                     "replay failure transition result");
         } catch (ReplayRepository.StatusTransitionConflictException conflict) {
             counters.failedRecordings++;
+            counters.failed.add(replay.replayId());
             return CompletableFuture.completedFuture(null);
         } catch (Throwable failure) {
             return CompletableFuture.completedFuture(null);
@@ -170,6 +172,7 @@ public final class RecordingRecoveryService {
         return transition.handle((ignored, failure) -> {
             if (failure == null || unwrap(failure) instanceof ReplayRepository.StatusTransitionConflictException) {
                 counters.failedRecordings++;
+                counters.failed.add(replay.replayId());
             }
             return null;
         });
@@ -211,12 +214,14 @@ public final class RecordingRecoveryService {
             int expiredLeases,
             int failedRecordings,
             int alreadyTerminal,
-            int publishedManifestDiagnostics) {
+            int publishedManifestDiagnostics,
+            List<ReplayId> failed) {
         public RecoveryReport {
             if (expiredLeases < 0 || failedRecordings < 0 || alreadyTerminal < 0
                     || publishedManifestDiagnostics < 0) {
                 throw new IllegalArgumentException("recovery counters must not be negative");
             }
+            failed = List.copyOf(Objects.requireNonNull(failed, "failed"));
         }
     }
 
@@ -225,6 +230,7 @@ public final class RecordingRecoveryService {
         private int failedRecordings;
         private int alreadyTerminal;
         private int publishedManifestDiagnostics;
+        private final List<ReplayId> failed = new ArrayList<>();
 
         private RecoveryCounters(int expiredLeases) {
             this.expiredLeases = expiredLeases;
@@ -235,7 +241,8 @@ public final class RecordingRecoveryService {
                     expiredLeases,
                     failedRecordings,
                     alreadyTerminal,
-                    publishedManifestDiagnostics);
+                    publishedManifestDiagnostics,
+                    failed);
         }
     }
 }

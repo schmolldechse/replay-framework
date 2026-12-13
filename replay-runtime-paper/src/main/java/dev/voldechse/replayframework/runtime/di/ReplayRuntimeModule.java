@@ -39,7 +39,13 @@ import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
 import dev.voldechse.replayframework.core.playback.ObserverPlacementService;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.recording.RecordingLeaseManager;
+import dev.voldechse.replayframework.core.recording.RecordingMaintenance;
+import dev.voldechse.replayframework.core.recording.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeModule;
+import dev.voldechse.replayframework.core.recording.RecordingWorkspaces;
+import dev.voldechse.replayframework.core.port.LeaseRepository;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.core.replay.DefaultReplayService;
 import dev.voldechse.replayframework.database.postgresql.PostgresModule;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
@@ -51,6 +57,7 @@ import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -183,7 +190,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier verifier,
-            ReplayDiagnostics diagnostics) {
+            ReplayDiagnostics diagnostics,
+            Clock clock) {
         Path workDirectory = configuration.recording().workspaceRoot()
                 .resolve("artifact-publisher")
                 .normalize();
@@ -193,7 +201,44 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 verifier,
                 runtimeExecutor,
                 workDirectory,
-                diagnostics);
+                diagnostics,
+                clock);
+    }
+
+    @Provides
+    @Singleton
+    RecordingRecoveryService provideRecordingRecoveryService(
+            LeaseRepository leaseRepository,
+            ReplayRepository replayRepository,
+            ReplayArtifactReader artifactReader,
+            Clock clock,
+            Executor executor) {
+        return new RecordingRecoveryService(
+                leaseRepository, replayRepository, artifactReader, clock, executor);
+    }
+
+    @Provides
+    @Singleton
+    RecordingMaintenance provideRecordingMaintenance(
+            RecordingRecoveryService recovery,
+            RecordingWorkspaces workspaces,
+            ReplayRepository replayRepository,
+            Clock clock,
+            @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
+            Executor executor,
+            RecordingLeaseManager leaseManager) {
+        return new RecordingMaintenance(
+                recovery::recoverExpired,
+                workspaces,
+                replayId -> replayRepository.find(replayId)
+                        .thenApply(row -> row.map(ReplayRepository.ReplayRow::status)),
+                clock,
+                scheduler,
+                executor,
+                leaseManager.leaseTtl().dividedBy(2),
+                Duration.ofMinutes(15),
+                configuration.recording().keepFailedWork(),
+                Duration.ofHours(1));
     }
 
     @Provides

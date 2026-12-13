@@ -215,7 +215,8 @@ public final class ReplayConfigurationLoader {
                 recording.require(Recording.MAX_SEGMENT_BYTES),
                 recording.require(Recording.MAX_SEGMENT_DURATION),
                 recording.require(Recording.CHECKPOINT_INTERVAL),
-                recording.require(Recording.MAX_QUEUE_BYTES)));
+                recording.require(Recording.MAX_QUEUE_BYTES),
+                recording.require(Recording.KEEP_FAILED_WORK)));
     }
 
     private static ReplayRuntimeConfiguration.PlaybackSettings readPlayback(Document playback, Path root) {

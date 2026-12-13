@@ -140,7 +140,8 @@ SFTP secrets into JSON.
     "maxSegmentBytes": 67108864,
     "maxSegmentDuration": "PT30S",
     "checkpointInterval": "PT30S",
-    "maxQueueBytes": 33554432
+    "maxQueueBytes": 33554432,
+    "keepFailedWork": "PT168H"
   }
 }
 ```
@@ -152,6 +153,14 @@ segments; `checkpointInterval` controls default seek checkpoints; and
 [track](recording-tracks.md) of a recording separately. The runtime exposes
 these values through `framework.defaults()` so plugin requests can begin from
 the server operator's chosen limits.
+
+A published recording's workspace is deleted as soon as the replay reaches
+`AVAILABLE`. A failed recording keeps its workspace for `keepFailedWork`
+(default seven days) for inspection; after that, the maintenance pass removes
+it. Workspaces without a catalog row are removed after one hour. The startup
+maintenance also marks recordings whose leases expired during a crash as
+`FAILED` with `SERVER_CRASH` and releases their leases. See
+[workspaces and recovery](recording.md#workspaces-and-recovery).
 
 Observer behavior, such as the companion grace period and the eye budgets, is
 not part of `config.json`. It is set per recording through
