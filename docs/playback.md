@@ -420,6 +420,16 @@ when several frames and a checkpoint share the same nanosecond timestamp; their
 recording order remains deterministic without applying a frame twice or
 silently omitting it.
 
+The scheduler cursor is the last delta frame handed to the bridge, not the
+checkpoint time. An incremental seek that finds no new frames therefore leaves
+the cursor unchanged; resetting it to the checkpoint would replay frames the
+viewer already received. A full rebuild that finds no delta frames advances the
+cursor past every frame at the checkpoint timestamp, because the checkpoint
+body already represents them. Only a full rebuild with delta frames moves the
+cursor to its last emitted delta. The path-independence tests compare the
+client state of linear playback, direct and backward seeks, random seek
+sequences and a restart at the same replay time.
+
 This is why regular recording checkpoints and compatible adapter/protocol data
 are essential. A damaged artifact, a missing floor checkpoint, or an
 incompatible adapter prevents reliable playback and results in failure rather

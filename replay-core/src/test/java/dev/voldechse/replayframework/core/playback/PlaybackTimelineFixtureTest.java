@@ -255,6 +255,74 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void incrementalSeekWithoutFramesKeepsTheCursor() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame alreadyApplied = frame(2_000_000_000L, 2L, 1);
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of()),
+                new RecordingBridge(),
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(alreadyApplied), 0L, true);
+        PacketScheduler.Cursor before = scheduler.cursor();
+
+        scheduler.resetCursor(List.of(), 0L, false);
+
+        assertEquals(before, scheduler.cursor());
+    }
+
+    @Test
+    void incrementalSeekWithoutFramesDoesNotReplayAlreadyAppliedFrames() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame applied = frame(2_000_000_000L, 2L, 1);
+        RawPacketFrame next = frame(3_000_000_000L, 3L, 1);
+        RecordingBridge bridge = new RecordingBridge();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of(applied, next)),
+                bridge,
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(applied), 0L, true);
+        scheduler.resetCursor(List.of(), 0L, false);
+        clock.play(0L);
+
+        scheduler.runOnce(3_000_000_000L);
+
+        assertEquals(List.of(next), bridge.frames());
+    }
+
+    @Test
+    void fullRebuildWithoutDeltasDoesNotReplayFramesAtTheCheckpointTime() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame checkpointTime = frame(5_000_000_000L, 5L, 1);
+        RawPacketFrame later = frame(6_000_000_000L, 6L, 1);
+        RecordingBridge bridge = new RecordingBridge();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of(checkpointTime, later)),
+                bridge,
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(), 5_000_000_000L, true);
+        clock.play(0L);
+
+        scheduler.runOnce(6_000_000_000L);
+
+        assertEquals(List.of(later), bridge.frames());
+    }
+
+    @Test
     void schedulerReportsQueriesAndEmissionToTheMeasurements() {
         AtomicLong nowNanos = new AtomicLong();
         PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
