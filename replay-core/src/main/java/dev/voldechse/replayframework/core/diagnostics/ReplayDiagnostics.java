@@ -46,14 +46,18 @@ public final class ReplayDiagnostics implements AutoCloseable {
         }
     }
 
-    /** Refreshes one recording observation, including its current queue size. */
+    /**
+     * Refreshes one recording observation, including its current queue size.
+     * Terminal recordings are ignored; removing them is the job of
+     * {@link #recordingFinished(RecordingSessionId)}.
+     */
     public void recordingUpdated(RecordingSession session, long queuedBytes) {
-        if (queuedBytes < 0L) {
+        if (session == null || queuedBytes < 0L || isTerminal(session.status())) {
             return;
         }
         if (acceptsRegistrations()) {
             putRecording(session, queuedBytes);
-        } else if (session != null) {
+        } else {
             RecordingEntry existing = recordings.get(session.id());
             if (existing != null) {
                 existing.queuedBytes.set(queuedBytes);
@@ -66,6 +70,16 @@ public final class ReplayDiagnostics implements AutoCloseable {
         if (sessionId != null) {
             recordings.remove(sessionId);
         }
+    }
+
+    /**
+     * Returns the number of retained recording entries, including terminal
+     * entries that a late update may have left behind. Intended for tests.
+     *
+     * @return retained recording entry count
+     */
+    public int retainedRecordingCount() {
+        return recordings.size();
     }
 
     /** Registers one playback observation. */
@@ -197,19 +211,29 @@ public final class ReplayDiagnostics implements AutoCloseable {
     }
 
     private void putRecording(RecordingSession session, long queuedBytes) {
-        if (session != null) {
-            recordings.compute(session.id(), (ignored, existing) -> {
-                if (existing == null || existing.session != session) {
-                    return new RecordingEntry(session, queuedBytes);
-                }
-                existing.queuedBytes.set(queuedBytes);
-                return existing;
-            });
+        if (session == null) {
+            return;
         }
+        recordings.compute(session.id(), (ignored, existing) -> {
+            if (isTerminal(session.status())) {
+                return existing;
+            }
+            if (existing == null || existing.session != session) {
+                return new RecordingEntry(session, queuedBytes);
+            }
+            existing.queuedBytes.set(queuedBytes);
+            return existing;
+        });
     }
 
     private boolean acceptsRegistrations() {
         return phase.get() == Phase.ACTIVE;
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private long packetsPerSecond() {

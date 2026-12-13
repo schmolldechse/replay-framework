@@ -23,6 +23,7 @@ import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -73,6 +74,12 @@ final class ReplayFinalizerTest {
             RecordingSession session = fixture.start();
             RecordingSession completed = session.stop().toCompletableFuture().join();
 
+            assertEquals(0, fixture.diagnostics.retainedRecordingCount());
+            DefaultRecordingSession finished = (DefaultRecordingSession) completed;
+            fixture.coordinator.sessionUpdated(finished);
+            assertEquals(0, fixture.diagnostics.retainedRecordingCount());
+            assertTrue(finished.sealedArtifacts().isEmpty());
+            assertThrows(IllegalStateException.class, finished::initialCheckpoint);
             assertEquals(
                     RecordingStatus.AVAILABLE,
                     completed.status(),
@@ -192,6 +199,7 @@ final class ReplayFinalizerTest {
                             .build());
             RecordingSession completed = session.stop().toCompletableFuture().join();
 
+            assertEquals(0, fixture.diagnostics.retainedRecordingCount());
             assertEquals(RecordingStatus.FAILED, completed.status());
             assertEquals(ReplayFailureCode.STORAGE_ERROR,
                     completed.failureCode().orElseThrow());
@@ -340,6 +348,7 @@ final class ReplayFinalizerTest {
         private final LeaseFixture leaseRepository = new LeaseFixture();
         private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         private final RecordingLeaseManager leaseManager;
+        private final ReplayDiagnostics diagnostics = new ReplayDiagnostics();
         private final RecordingCoordinator coordinator;
 
         private FinalizerFixture(Path temporaryDirectory) throws IOException {
@@ -408,7 +417,7 @@ final class ReplayFinalizerTest {
                     Runnable::run,
                     event -> {
                     },
-                    new dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics());
+                    diagnostics);
             coordinatorRef.set(coordinator);
         }
 

@@ -189,6 +189,33 @@ final class RecordingCoordinatorTest {
     }
 
     @Test
+    void recordingTransitionFailureRemovesTheDiagnosticsEntry() {
+        TestRepository repository = new TestRepository();
+        repository.transitionResult = CompletableFuture.failedFuture(
+                new IllegalStateException("transition"));
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        RecordingCoordinator coordinator = coordinator(
+                router,
+                registry,
+                repository,
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(16L))),
+                (session, reason) -> CompletableFuture.completedFuture(session),
+                diagnostics);
+        coordinatorRef.set(coordinator);
+
+        assertThrows(RuntimeException.class,
+                () -> coordinator.start(request(16L)).toCompletableFuture().join());
+
+        assertEquals(0, diagnostics.retainedRecordingCount());
+    }
+
+    @Test
     void captureContextControlsChatPolicyWithoutPayloadHeuristics() {
         CapturePolicy policy = CapturePolicy.builder()
                 .includeChat(false)
@@ -225,10 +252,7 @@ final class RecordingCoordinatorTest {
             RecordingCoordinator.ScopeResolver scopeResolver,
             RecordingCoordinator.FinalizationHandler finalizationHandler) {
         return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
-                request -> {
-                    repository.events.add("checkpoint");
-                    return CompletableFuture.completedFuture(new ReplayCheckpoint(0, 0L, List.of()));
-                });
+                defaultCheckpointEncoder(repository));
     }
 
     private static RecordingCoordinator coordinator(
@@ -238,6 +262,29 @@ final class RecordingCoordinatorTest {
             RecordingCoordinator.ScopeResolver scopeResolver,
             RecordingCoordinator.FinalizationHandler finalizationHandler,
             CheckpointEncoder checkpointEncoder) {
+        return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
+                checkpointEncoder, new ReplayDiagnostics());
+    }
+
+    private static RecordingCoordinator coordinator(
+            CaptureRouter router,
+            PacketRegistry registry,
+            TestRepository repository,
+            RecordingCoordinator.ScopeResolver scopeResolver,
+            RecordingCoordinator.FinalizationHandler finalizationHandler,
+            ReplayDiagnostics diagnostics) {
+        return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
+                defaultCheckpointEncoder(repository), diagnostics);
+    }
+
+    private static RecordingCoordinator coordinator(
+            CaptureRouter router,
+            PacketRegistry registry,
+            TestRepository repository,
+            RecordingCoordinator.ScopeResolver scopeResolver,
+            RecordingCoordinator.FinalizationHandler finalizationHandler,
+            CheckpointEncoder checkpointEncoder,
+            ReplayDiagnostics diagnostics) {
         return new RecordingCoordinator(
                 adapter(registry, checkpointEncoder),
                 router,
@@ -252,7 +299,14 @@ final class RecordingCoordinatorTest {
                 Runnable::run,
                 event -> {
                 },
-                new ReplayDiagnostics());
+                diagnostics);
+    }
+
+    private static CheckpointEncoder defaultCheckpointEncoder(TestRepository repository) {
+        return request -> {
+            repository.events.add("checkpoint");
+            return CompletableFuture.completedFuture(new ReplayCheckpoint(0, 0L, List.of()));
+        };
     }
 
     /** A fresh staging directory per replay, so overlapping sessions never share files. */

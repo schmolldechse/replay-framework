@@ -33,7 +33,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final ReplayId replayId;
     private final RecordingRequest request;
     private final ResolvedRecordingScope resolvedScope;
-    private final ReplayCheckpoint initialCheckpoint;
+    private final AtomicReference<ReplayCheckpoint> initialCheckpoint;
     private final SessionPacketQueue queue;
     private final RecordingCoordinator coordinator;
     private final AtomicReference<RecordingStatus> status =
@@ -46,6 +46,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             new AtomicReference<>();
     private final AtomicReference<RecordingSegmentAppender.RecordingArtifacts> sealedArtifacts =
             new AtomicReference<>();
+    private final Object captureStateLock = new Object();
     private final AtomicReference<ReplayCompletionReason> requestedCompletionReason =
             new AtomicReference<>();
     private final AtomicLong totalBytes = new AtomicLong();
@@ -69,7 +70,8 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         this.replayId = Objects.requireNonNull(replayId, "replayId");
         this.request = Objects.requireNonNull(request, "request");
         this.resolvedScope = Objects.requireNonNull(resolvedScope, "resolvedScope");
-        this.initialCheckpoint = Objects.requireNonNull(initialCheckpoint, "initialCheckpoint");
+        this.initialCheckpoint = new AtomicReference<>(
+                Objects.requireNonNull(initialCheckpoint, "initialCheckpoint"));
         this.queue = Objects.requireNonNull(queue, "queue");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
     }
@@ -244,16 +246,21 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     /** Installs the single session writer after RECORDING became visible. */
     void attachAppender(RecordingSegmentAppender recordingAppender) {
         Objects.requireNonNull(recordingAppender, "recordingAppender");
-        if (!appender.compareAndSet(null, recordingAppender)) {
-            throw new IllegalStateException("recording session already has a writer");
+        synchronized (captureStateLock) {
+            if (isTerminal(status.get())) {
+                throw new IllegalStateException("recording session is terminal: " + status.get());
+            }
+            if (!appender.compareAndSet(null, recordingAppender)) {
+                throw new IllegalStateException("recording session already has a writer");
+            }
         }
     }
 
     /** Starts the writer without exposing its thread or implementation type. */
     void startAppender() {
         RecordingSegmentAppender recordingAppender = appender.get();
-        if (recordingAppender == null) {
-            throw new IllegalStateException("recording session has no writer");
+        if (recordingAppender == null || isTerminal(status.get())) {
+            throw new IllegalStateException("recording session has no active writer");
         }
         recordingAppender.startWriter();
     }
@@ -364,7 +371,23 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
 
     /** Internal state used by the writer and finalizer to access the prepared checkpoint. */
     ReplayCheckpoint initialCheckpoint() {
-        return initialCheckpoint;
+        ReplayCheckpoint checkpoint = initialCheckpoint.get();
+        if (checkpoint == null) {
+            throw new IllegalStateException("initial checkpoint was released");
+        }
+        return checkpoint;
+    }
+
+    /**
+     * Releases the capture state that finalization no longer needs. The
+     * session stays usable for status, metrics and failure inspection.
+     */
+    void releaseFinalizedState() {
+        synchronized (captureStateLock) {
+            appender.set(null);
+            sealedArtifacts.set(null);
+            initialCheckpoint.set(null);
+        }
     }
 
     /** Internal request snapshot for the writer and finalizer. */
@@ -442,6 +465,12 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 return true;
             }
         }
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private CompletableFuture<RecordingSession> getOrCreateStopFuture() {

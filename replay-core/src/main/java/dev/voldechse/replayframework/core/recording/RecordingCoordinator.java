@@ -255,18 +255,14 @@ public final class RecordingCoordinator {
             CompletableFuture<RecordingSession> result = new CompletableFuture<>();
             delegated.whenComplete((completed, failure) -> {
                 if (failure != null) {
-                    sessionUpdated(session);
+                    finishFinalization(session);
                     result.completeExceptionally(failure);
                     session.completeFinalization(null, failure);
                     return;
                 }
-                if (session.status() == RecordingStatus.AVAILABLE
-                        || session.status() == RecordingStatus.FAILED) {
-                    retire(session);
-                }
-                sessionUpdated(session);
                 RecordingSession finalSession = completed == null ? session : completed;
                 RecordingStatus finalStatus = session.status();
+                finishFinalization(session);
                 if (previousStatus != finalStatus) {
                     publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
                             session.id(),
@@ -289,9 +285,22 @@ public final class RecordingCoordinator {
             });
             return result;
         } catch (Throwable failure) {
+            finishFinalization(session);
             session.completeFinalization(null, failure);
-            sessionUpdated(session);
             return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    /**
+     * Removes a terminal session or refreshes one that is still finalizing.
+     * The terminal status is set before this runs, so a late update cannot
+     * recreate the diagnostics entry.
+     */
+    private void finishFinalization(DefaultRecordingSession session) {
+        if (isTerminal(session.status())) {
+            retire(session);
+        } else {
+            sessionUpdated(session);
         }
     }
 
@@ -322,15 +331,22 @@ public final class RecordingCoordinator {
         }
     }
 
-    /** Drops a session that never started from the registry. */
+    /** Drops a session that never started, including its sink and diagnostics. */
     void forget(RecordingSessionId sessionId) {
+        unregister(sessionId);
         sessions.remove(sessionId);
+        diagnostics.recordingFinished(sessionId);
     }
 
-    /** Removes a finished session from the registry and the diagnostics. */
+    /**
+     * Removes a terminal session from the registry and the diagnostics and
+     * releases the capture state that finalization no longer needs.
+     */
     void retire(DefaultRecordingSession session) {
+        unregister(session.id());
         sessions.remove(session.id(), session);
         diagnostics.recordingFinished(session.id());
+        session.releaseFinalizedState();
     }
 
     void onAppenderSealed(
@@ -408,6 +424,12 @@ public final class RecordingCoordinator {
                 return;
             }
         }
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private static boolean isQueueOverflow(Throwable failure) {

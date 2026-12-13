@@ -241,9 +241,9 @@ final class RecordingInitialization {
                             Optional.empty())),
                     "recording transition result");
         } catch (Throwable failure) {
-            coordinator.forget(sessionId);
             session.markFailed(ReplayFailureCode.DATABASE_ERROR,
                     RecordingFailures.describe(replayId, sessionId, "recording transition", failure));
+            coordinator.forget(sessionId);
             failures.initializationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
                     "recording transition", failure);
             result.completeExceptionally(failure);
@@ -252,9 +252,9 @@ final class RecordingInitialization {
 
         transitionStage.whenCompleteAsync((ignored, transitionFailure) -> {
             if (transitionFailure != null) {
-                coordinator.forget(sessionId);
                 session.markFailed(ReplayFailureCode.DATABASE_ERROR,
                         RecordingFailures.describe(replayId, sessionId, "recording transition", transitionFailure));
+                coordinator.forget(sessionId);
                 failures.activationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
                         "recording transition", unwrap(transitionFailure));
                 result.completeExceptionally(unwrap(transitionFailure));
@@ -267,8 +267,8 @@ final class RecordingInitialization {
     private void activate(DefaultRecordingSession session) {
         try {
             if (coordinator.isClosed()) {
-                coordinator.retire(session);
                 session.markShutdownFailed();
+                coordinator.retire(session);
                 services.failures().persistStage(
                         replayId,
                         ReplayFailureCode.SERVER_CRASH,
@@ -291,9 +291,9 @@ final class RecordingInitialization {
             result.complete(session);
         } catch (Throwable activationFailure) {
             services.sceneWatches().close(sessionId);
-            coordinator.forget(sessionId);
             session.markFailed(ReplayFailureCode.INTERNAL_ERROR,
                     RecordingFailures.describe(replayId, sessionId, "session activation", activationFailure));
+            coordinator.retire(session);
             services.failures().activationFailed(replayId, ReplayFailureCode.INTERNAL_ERROR,
                     "session activation", activationFailure);
             result.completeExceptionally(activationFailure);

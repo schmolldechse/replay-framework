@@ -3,16 +3,21 @@ package dev.voldechse.replayframework.core.diagnostics;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.MarkerKey;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
+import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -71,6 +76,42 @@ class ReplayDiagnosticsTest {
         assertFalse(snapshot.lastStorageLatency().isEmpty());
     }
 
+    @Test
+    void terminalUpdateAfterFinishDoesNotRecreateTheEntry() {
+        ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        TestRecordingSession session = new TestRecordingSession(RecordingStatus.RECORDING);
+        diagnostics.recordingStarted(session);
+        assertEquals(1, diagnostics.retainedRecordingCount());
+
+        diagnostics.recordingFinished(session.id());
+        session.status = RecordingStatus.FAILED;
+        diagnostics.recordingUpdated(session, 12L);
+
+        assertEquals(0, diagnostics.retainedRecordingCount());
+    }
+
+    @Test
+    void terminalRecordingIsNotRegistered() {
+        ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        TestRecordingSession session = new TestRecordingSession(RecordingStatus.AVAILABLE);
+
+        diagnostics.recordingStarted(session);
+
+        assertEquals(0, diagnostics.retainedRecordingCount());
+    }
+
+    @Test
+    void activeUpdateStillRefreshesTheEntry() {
+        ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        TestRecordingSession session = new TestRecordingSession(RecordingStatus.RECORDING);
+        diagnostics.recordingStarted(session);
+
+        diagnostics.recordingUpdated(session, 12L);
+
+        assertEquals(1, diagnostics.retainedRecordingCount());
+        assertEquals(12L, diagnostics.snapshot().queuedBytes());
+    }
+
     private static ReplayDiagnosticsSnapshot.RecordingState recording(RecordingSessionId id) {
         return new ReplayDiagnosticsSnapshot.RecordingState(
                 id,
@@ -80,6 +121,56 @@ class ReplayDiagnosticsTest {
                 0L,
                 0L,
                 0L);
+    }
+
+    private static final class TestRecordingSession implements RecordingSession {
+        private final RecordingSessionId id = RecordingSessionId.random();
+        private final ReplayId replayId = ReplayId.random();
+        private RecordingStatus status;
+
+        private TestRecordingSession(RecordingStatus status) {
+            this.status = status;
+        }
+
+        @Override
+        public RecordingSessionId id() {
+            return id;
+        }
+
+        @Override
+        public ReplayId replayId() {
+            return replayId;
+        }
+
+        @Override
+        public RecordingStatus status() {
+            return status;
+        }
+
+        @Override
+        public Metrics metrics() {
+            return new RecordingSession.Metrics(Duration.ZERO, 0L, 0L, 0L, 0L);
+        }
+
+        @Override
+        public Optional<ReplayFailureCode> failureCode() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> failureDescription() {
+            return Optional.empty();
+        }
+
+        @Override
+        public CompletionStage<RecordingSession> stop() {
+            return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public <T> boolean mark(MarkerKey<T> key, T value, String style) {
+            return false;
+        }
     }
 
     private static ReplayDiagnosticsSnapshot.PlaybackState playback(PlaybackSessionId id) {
