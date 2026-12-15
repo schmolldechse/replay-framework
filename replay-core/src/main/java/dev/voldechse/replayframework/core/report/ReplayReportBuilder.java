@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.analysis.ReplayDirectory;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -39,12 +40,14 @@ public final class ReplayReportBuilder {
     private final Path workDirectory;
     private final String generator;
     private final Executor executor;
+    private final ReplayRepository replays;
     private final AtomicBoolean busy = new AtomicBoolean();
 
     /**
      * Creates a builder.
      *
      * @param reader reads the manifest of a published replay
+     * @param replays the replay catalog, which knows each replay's manifest digest
      * @param storage replay storage
      * @param manifests manifest codec
      * @param workDirectory private directory for the copies
@@ -53,12 +56,14 @@ public final class ReplayReportBuilder {
      */
     public ReplayReportBuilder(
             ReplayArtifactReader reader,
+            ReplayRepository replays,
             ReplayStorage storage,
             ReplayManifestCodec manifests,
             Path workDirectory,
             String generator,
             Executor executor) {
         this.reader = Objects.requireNonNull(reader, "reader");
+        this.replays = Objects.requireNonNull(replays, "replays");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.manifests = Objects.requireNonNull(manifests, "manifests");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory").toAbsolutePath().normalize();
@@ -80,7 +85,8 @@ public final class ReplayReportBuilder {
         }
         CompletionStage<byte[]> report;
         try {
-            report = reader.openVerified(replayId)
+            report = ReplayArtifactReader.catalogDigest(replays, replayId)
+                    .thenCompose(digest -> reader.openVerified(replayId, digest))
                     .thenCompose(replay -> copyAndAnalyze(replayId, replay.manifest()));
         } catch (RuntimeException failure) {
             report = CompletableFuture.failedFuture(failure);

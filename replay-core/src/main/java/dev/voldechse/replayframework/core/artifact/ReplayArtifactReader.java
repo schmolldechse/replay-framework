@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
@@ -81,13 +83,49 @@ public final class ReplayArtifactReader {
     }
 
     /**
+     * The manifest digest the catalog recorded for an available replay.
+     *
+     * @param repository the replay catalog
+     * @param replayId replay identity
+     * @return the digest to pass to {@link #openVerified(ReplayId, String)}; fails when the replay
+     *     is unknown or not available
+     */
+    public static CompletionStage<String> catalogDigest(ReplayRepository repository, ReplayId replayId) {
+        Objects.requireNonNull(repository, "repository");
+        Objects.requireNonNull(replayId, "replayId");
+        return repository.find(replayId).thenApply(row -> {
+            ReplayRepository.ReplayRow replay = row.orElseThrow(
+                    () -> new ReplayRepository.ReplayNotFoundException(replayId));
+            if (replay.status() != RecordingStatus.AVAILABLE) {
+                throw new IllegalStateException("replay is not available: " + replayId);
+            }
+            return replay.manifestSha256().orElseThrow(() -> new CompletionException(
+                    new CorruptReplayArtifactException(
+                            "available replay has no manifest digest: " + replayId)));
+        });
+    }
+
+    /**
+     * Whether a replay has a published manifest, without reading it.
+     *
+     * @param replayId replay identity
+     * @return whether the commit marker exists
+     */
+    public CompletionStage<Boolean> isPublished(ReplayId replayId) {
+        return measuredExists(Objects.requireNonNull(replayId, "replayId"), ArtifactKey.of(MANIFEST_PATH));
+    }
+
+    /**
      * Fetches and validates the replay commit marker.
      *
      * @param replayId replay identity to open
+     * @param expectedManifestSha256 the lowercase SHA-256 of the manifest the catalog recorded
+     *     when it published the replay; any other manifest is rejected as corrupt
      * @return verified manifest and its replay identity
      */
-    public CompletionStage<VerifiedReplay> openVerified(ReplayId replayId) {
+    public CompletionStage<VerifiedReplay> openVerified(ReplayId replayId, String expectedManifestSha256) {
         Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(expectedManifestSha256, "expectedManifestSha256");
         return CompletableFuture.supplyAsync(this::createManifestDownload, executor)
                 .thenCompose(manifestTarget -> measuredExists(replayId, ArtifactKey.of(MANIFEST_PATH))
                         .thenCompose(exists -> {
@@ -102,7 +140,8 @@ public final class ReplayArtifactReader {
                                             ArtifactKey.of(MANIFEST_PATH),
                                             Optional.empty(),
                                             manifestTarget)
-                                    .thenApplyAsync(fetched -> readVerifiedManifest(replayId, fetched), executor)
+                                    .thenApplyAsync(fetched -> readVerifiedManifest(
+                                            replayId, fetched, expectedManifestSha256), executor)
                                     .whenComplete((ignored, failure) -> deleteQuietly(manifestTarget));
                         }));
     }
@@ -201,7 +240,7 @@ public final class ReplayArtifactReader {
         });
     }
 
-    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched) {
+    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256) {
         Path normalized = fetched.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)
                 || Files.isSymbolicLink(normalized)) {
@@ -209,6 +248,10 @@ public final class ReplayArtifactReader {
                     "fetched replay manifest is not a regular file"));
         }
         try {
+            if (!expectedSha256.equals(integrityVerifier.sha256(normalized))) {
+                throw new CorruptReplayArtifactException(
+                        "replay manifest does not match the digest the catalog recorded");
+            }
             ReplayManifest manifest = manifestCodec.read(normalized);
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new CorruptReplayArtifactException(

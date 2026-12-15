@@ -88,6 +88,7 @@ class DefaultReplayServiceMetadataTest {
                 0L,
                 0L,
                 0L,
+                Optional.empty(),
                 createdAt,
                 Optional.empty(),
                 Optional.empty(),

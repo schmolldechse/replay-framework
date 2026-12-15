@@ -87,7 +87,7 @@ final class SceneTracks implements AutoCloseable {
      */
     CompletionStage<List<RecordedPlayer>> players(Duration position) {
         List<RecordedPlayer> played = bridge.recordedPlayers();
-        SeekPoint barrier = reference.seekCheckpointFloor(position)
+        SeekPoint barrier = reference.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();

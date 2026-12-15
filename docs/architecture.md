@@ -72,7 +72,7 @@ flowchart TD
     watch --> capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
-    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, seek points per track"]
+    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, barrier anchors per track"]
 
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]

@@ -261,7 +261,7 @@ class MetadataPersistenceTest {
                 .toCompletableFuture().join();
         searched.add(created);
         execute("update replay set status = 'AVAILABLE', completion_reason = 'MANUAL', completed_at = now(),"
-                        + " duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
+                        + " manifest_sha256 = repeat('0', 64), duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
                 Duration.ofSeconds(seconds).toNanos(), category, id);
         return created;
     }

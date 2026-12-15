@@ -67,8 +67,10 @@ final class PlaybackTimelineFixtureTest {
     void seekResetsViewBeforeCheckpointAndDeltaFrames() {
         Duration duration = Duration.ofSeconds(20L);
         ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L),
-                new SeekPoint(5_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(5_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 4_000_000_000L, 2L),
+                        new dev.voldechse.replayframework.format.index.SegmentWindow(5_000_000_000L, 9_000_000_000L, 3L)));
         RawPacketFrame checkpointFrame = frame(0L, 1, 1);
         RawPacketFrame deltaFrame = frame(6_000_000_000L, 2, 2);
         FakePlaybackData data = new FakePlaybackData(
@@ -89,7 +91,7 @@ final class PlaybackTimelineFixtureTest {
 
         assertEquals(6_000_000_000L, result.positionNanos());
         assertEquals(List.of("reset", checkpointFrame, deltaFrame), bridge.calls);
-        assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L), data.requestedBoundary);
+        assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L, true), data.requestedBoundary);
         assertTrue(result.paused());
         assertTrue(result.fullRebuild());
         assertEquals(
@@ -102,10 +104,11 @@ final class PlaybackTimelineFixtureTest {
     @Test
     void forwardSeekWithinCheckpointLineageUsesOnlyFramesAfterCursor() {
         Duration duration = Duration.ofSeconds(20L);
-        SeekPoint checkpoint = new SeekPoint(0L, 0, 0, 0L);
+        SeekPoint checkpoint = new SeekPoint(0L, 0, 0, 0L, true);
         ReplayIndex index = ReplayIndex.of(List.of(
                 checkpoint,
-                new SeekPoint(10_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(10_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 9_000_000_000L, 2L), new dev.voldechse.replayframework.format.index.SegmentWindow(10_000_000_000L, 12_000_000_000L, 1L)));
         RawPacketFrame alreadyApplied = frame(2_000_000_000L, 2L, 1);
         RawPacketFrame required = frame(4_000_000_000L, 3L, 2);
         FakePlaybackData data = new FakePlaybackData(
@@ -140,8 +143,10 @@ final class PlaybackTimelineFixtureTest {
     void forwardSeekAcrossCheckpointLineageFallsBackToFullRebuild() {
         Duration duration = Duration.ofSeconds(20L);
         ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L),
-                new SeekPoint(5_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(5_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 4_000_000_000L, 2L),
+                        new dev.voldechse.replayframework.format.index.SegmentWindow(5_000_000_000L, 9_000_000_000L, 3L)));
         RawPacketFrame checkpointFrame = frame(5_000_000_000L, 5L, 0);
         FakePlaybackData data = new FakePlaybackData(
                 List.of(checkpointFrame),
@@ -178,7 +183,7 @@ final class PlaybackTimelineFixtureTest {
         FakePlaybackData data = new FakePlaybackData(checkpointFrames, List.of());
         RecordingBridge bridge = new RecordingBridge();
         SeekEngine engine = new SeekEngine(
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 Duration.ofSeconds(1L),
                 data,
                 bridge,
@@ -194,7 +199,7 @@ final class PlaybackTimelineFixtureTest {
     @Test
     void seekWaitsForAvailabilityAndClampsTargetToDuration() {
         Duration duration = Duration.ofSeconds(20L);
-        ReplayIndex index = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)));
+        ReplayIndex index = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of());
         CompletableFuture<PlaybackTimeline.BufferProgress> availability = new CompletableFuture<>();
         FakePlaybackData data = new FakePlaybackData(
                 List.of(),
@@ -420,7 +425,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder()
@@ -452,7 +457,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -477,7 +482,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -509,7 +514,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),

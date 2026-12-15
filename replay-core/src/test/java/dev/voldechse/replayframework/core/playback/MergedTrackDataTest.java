@@ -22,16 +22,16 @@ class MergedTrackDataTest {
     void answersACheckpointWithTheSameOrdinalOfEveryTrack() {
         FakeTrack global = new FakeTrack(List.of(frame(0L, 1)), List.of());
         FakeTrack world = new FakeTrack(List.of(frame(0L, 0), frame(0L, 2)), List.of());
-        SeekPoint worldAnchor = new SeekPoint(5L, 1, 3, 40L);
+        SeekPoint worldAnchor = new SeekPoint(5L, 1, 3, 40L, true);
         MergedTrackData data = new MergedTrackData(List.of(
                 MergedTrackData.Track.of(global, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L), new SeekPoint(5L, 1, 0, 0L)))),
+                        new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(5L, 1, 0, 0L, true)), windows(1))),
                 MergedTrackData.Track.of(world, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L), worldAnchor, new SeekPoint(6L, 1, 3, 40L))))));
+                        new SeekPoint(0L, 0, 0, 0L, true), worldAnchor), windows(4)))));
 
-        List<RawPacketFrame> frames = data.checkpointFrames(new SeekPoint(5L, 1, 0, 0L))
+        List<RawPacketFrame> frames = data.checkpointFrames(new SeekPoint(5L, 1, 0, 0L, true))
                 .toCompletableFuture().join();
-        data.framesAfter(new SeekPoint(5L, 1, 0, 0L), Duration.ofNanos(10L)).toCompletableFuture().join();
+        data.framesAfter(new SeekPoint(5L, 1, 0, 0L, true), Duration.ofNanos(10L)).toCompletableFuture().join();
 
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
         assertEquals(worldAnchor, world.requestedCheckpoint);
@@ -66,11 +66,19 @@ class MergedTrackDataTest {
         assertFalse(progress.minimumResumeSatisfied());
     }
 
+    private static List<dev.voldechse.replayframework.format.index.SegmentWindow> windows(int count) {
+        List<dev.voldechse.replayframework.format.index.SegmentWindow> windows = new ArrayList<>();
+        for (int ordinal = 0; ordinal < count; ordinal++) {
+            windows.add(new dev.voldechse.replayframework.format.index.SegmentWindow(ordinal, ordinal + 1L, 1L));
+        }
+        return windows;
+    }
+
     private static MergedTrackData data(FakeTrack... tracks) {
         List<MergedTrackData.Track> merged = new ArrayList<>();
         for (FakeTrack track : tracks) {
             merged.add(MergedTrackData.Track.of(
-                    track, ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)))));
+                    track, ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of())));
         }
         return new MergedTrackData(merged);
     }

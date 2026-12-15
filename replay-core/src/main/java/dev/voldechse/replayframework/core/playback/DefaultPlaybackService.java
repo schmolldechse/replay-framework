@@ -175,7 +175,9 @@ final class DefaultPlaybackService implements PlaybackService {
                         return CompletableFuture.failedFuture(new IllegalStateException(
                                 "replay is not available for playback: " + request.replayId()));
                     }
-                    return artifactReader.openVerified(request.replayId())
+                    return artifactReader.openVerified(
+                                    request.replayId(),
+                                    row.manifestSha256().orElseThrow(() -> corrupt("available replay has no manifest digest")))
                             .thenApply(verified -> {
                                 validateCatalogAndManifest(row, verified.manifest());
                                 validateAdapter(verified.manifest());

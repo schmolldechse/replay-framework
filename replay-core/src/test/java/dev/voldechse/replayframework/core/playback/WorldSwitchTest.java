@@ -143,7 +143,7 @@ final class WorldSwitchTest {
         final Data data = new Data();
         final PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),

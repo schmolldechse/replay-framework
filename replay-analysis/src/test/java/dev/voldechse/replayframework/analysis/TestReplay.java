@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
@@ -76,16 +77,16 @@ final class TestReplay {
             }
             files.add(file(root, ReplayManifest.ArtifactType.SEGMENT, path));
         }
-        long[] checkpointTimes = {0L, 3 * SECOND};
-        for (int ordinal = 0; ordinal < checkpointTimes.length; ordinal++) {
-            String path = track.directory() + "/checkpoints/%08d.checkpoint".formatted(ordinal);
-            new ReplayCheckpointWriter(root.resolve(path), ADAPTER, track)
-                    .write(new ReplayCheckpoint(ordinal, checkpointTimes[ordinal], List.of()));
-            files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, path));
-        }
+        // The first barrier has content; the track has none at the second, so that barrier has no file.
+        String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
+        new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER, track)
+                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
+                        0L, 1, 0, PacketPhase.PLAY, 7, new byte[10], track.frameWorld()))));
+        files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
-        new ReplayIndexWriter().write(root.resolve(index),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L), new SeekPoint(3 * SECOND, 1, 1, 0L))));
+        new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(
+                List.of(new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(3 * SECOND, 1, 1, 0L, false)),
+                List.of(new SegmentWindow(0L, SECOND / 2, 4L), new SegmentWindow(3 * SECOND, 3 * SECOND + 1, 2L))));
         files.add(file(root, ReplayManifest.ArtifactType.INDEX, index));
     }
 

@@ -344,7 +344,7 @@
           "type": "number",
           "minimum": 0
         },
-        "seekPoints": {
+        "anchors": {
           "type": "number",
           "minimum": 0
         },
@@ -359,7 +359,7 @@
         "files",
         "segments",
         "checkpoints",
-        "seekPoints",
+        "anchors",
         "findings"
       ]
     },

@@ -43,7 +43,7 @@ class ReplayAnalyzerTest {
         assertEquals(ReplayReport.SCHEMA, report.schema());
         assertTrue(report.requirements().formatReadable());
         assertEquals(TestReplay.ADAPTER, report.requirements().adapterId());
-        assertEquals(5, report.replay().files());
+        assertEquals(4, report.replay().files());
         assertNull(report.recording(), "the test replay was recorded without diagnostics");
     }
 
@@ -92,7 +92,7 @@ class ReplayAnalyzerTest {
         ReplayReport.Verification verification = analyze().verification();
 
         assertTrue(verification.passed(), verification.findings().toString());
-        assertEquals(new ReplayReport.Verification(5, 2, 2, 2, List.of()), verification);
+        assertEquals(new ReplayReport.Verification(4, 2, 1, 2, List.of()), verification);
     }
 
     @Test
@@ -117,7 +117,7 @@ class ReplayAnalyzerTest {
     void findsChangedMissingAndUnlistedFiles() throws Exception {
         TestReplay.write(root);
         Files.write(root.resolve("tracks/0/segments/00000001.segment"), new byte[] {0}, StandardOpenOption.APPEND);
-        Files.delete(root.resolve("tracks/0/checkpoints/00000001.checkpoint"));
+        Files.delete(root.resolve("tracks/0/checkpoints/00000000.checkpoint"));
         Files.writeString(root.resolve("notes.txt"), "left behind");
 
         ReplayReport report = analyze();
@@ -126,9 +126,35 @@ class ReplayAnalyzerTest {
         Map<String, ReplayReport.Finding> byPath = report.verification().findings().stream()
                 .collect(Collectors.toMap(ReplayReport.Finding::path, Function.identity(), (first, second) -> first));
         assertEquals(ReplayReport.Severity.ERROR, byPath.get("tracks/0/segments/00000001.segment").severity());
-        assertEquals(ReplayReport.Severity.ERROR, byPath.get("tracks/0/checkpoints/00000001.checkpoint").severity());
+        assertEquals(ReplayReport.Severity.ERROR, byPath.get("tracks/0/checkpoints/00000000.checkpoint").severity());
         assertEquals(ReplayReport.Severity.WARNING, byPath.get("notes.txt").severity());
         assertEquals(4L, report.tracks().getFirst().frames(), "the intact segment is still measured");
+    }
+
+    @Test
+    void findsAnIndexThatContradictsTheCheckpointFilesOrSegments() throws Exception {
+        TestReplay.write(root);
+        TrackDescriptor track = TestReplay.TRACK;
+        // The index says the second barrier has a checkpoint, and describes the
+        // first segment with a window the segment does not have.
+        Files.delete(root.resolve("tracks/0/index.bin"));
+        new dev.voldechse.replayframework.format.index.ReplayIndexWriter().write(
+                root.resolve("tracks/0/index.bin"),
+                dev.voldechse.replayframework.format.index.ReplayIndex.of(
+                        List.of(new dev.voldechse.replayframework.format.index.SeekPoint(0L, 0, 0, 0L, true),
+                                new dev.voldechse.replayframework.format.index.SeekPoint(3 * SECOND, 1, 1, 0L, true)),
+                        List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, SECOND, 4L),
+                                new dev.voldechse.replayframework.format.index.SegmentWindow(
+                                        3 * SECOND, 3 * SECOND + 1, 2L))));
+
+        List<ReplayReport.Finding> findings = analyze().verification().findings().stream()
+                .filter(finding -> finding.severity() == ReplayReport.Severity.ERROR)
+                .filter(finding -> finding.path().equals("tracks/0/index.bin"))
+                .toList();
+
+        assertEquals(track.id(), 0);
+        assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("barrier 1")), findings.toString());
+        assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("segment 0")), findings.toString());
     }
 
     @Test

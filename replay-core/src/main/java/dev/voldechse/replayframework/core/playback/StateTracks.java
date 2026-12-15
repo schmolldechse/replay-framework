@@ -82,7 +82,7 @@ final class StateTracks implements AutoCloseable {
 
     /** No state tracks; for playbacks built without them. */
     static StateTracks none(StateDecoder bridge) {
-        return new StateTracks(List.of(), ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))), 0L,
+        return new StateTracks(List.of(), ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, false)), List.of()), 0L,
                 bridge, track -> CompletableFuture.failedFuture(new IllegalStateException("no tracks")));
     }
 
@@ -134,7 +134,7 @@ final class StateTracks implements AutoCloseable {
 
     /** The checkpoint of a track at the barrier before a position and its frames up to the position. */
     private CompletionStage<Read> read(TrackDescriptor track, Duration position) {
-        SeekPoint barrier = reference.seekCheckpointFloor(position)
+        SeekPoint barrier = reference.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
         int ordinal = barrier.checkpointOrdinal();

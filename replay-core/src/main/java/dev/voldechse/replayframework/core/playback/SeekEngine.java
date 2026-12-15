@@ -102,7 +102,7 @@ final class SeekEngine {
                     new IllegalArgumentException("target exceeds nanosecond range", exception));
         }
 
-        SeekPoint point = index.seekCheckpointFloor(Duration.ofNanos(targetNanos)).orElse(null);
+        SeekPoint point = index.seekFloor(Duration.ofNanos(targetNanos)).orElse(null);
         if (point == null) {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("replay index has no floor checkpoint"));
@@ -231,7 +231,7 @@ final class SeekEngine {
                 || context.cursor().elapsedNanos() > context.positionNanos()) {
             return false;
         }
-        SeekPoint currentCheckpoint = index.seekCheckpointFloor(
+        SeekPoint currentCheckpoint = index.seekFloor(
                         Duration.ofNanos(context.positionNanos()))
                 .orElse(null);
         return targetCheckpoint.equals(currentCheckpoint);

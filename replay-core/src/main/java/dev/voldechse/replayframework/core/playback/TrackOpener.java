@@ -13,18 +13,16 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -200,6 +198,10 @@ final class TrackOpener {
     }
 
     private CompletionStage<List<RawPacketFrame>> fetchAndDecodeCheckpoint(PreparedTrack track, SeekPoint point) {
+        if (!point.checkpointStored()) {
+            // The track had no content at this barrier: its state there is empty.
+            return CompletableFuture.completedFuture(List.of());
+        }
         ReplayManifest.ArtifactFile artifact = track.checkpoints().get(point.checkpointOrdinal());
         if (artifact == null) {
             return CompletableFuture.failedFuture(new CorruptReplayArtifactException(
@@ -216,10 +218,6 @@ final class TrackOpener {
     private ReplayIndex readIndex(Path source) {
         try {
             ReplayIndex index = indexReader.read(source);
-            if (index.points().isEmpty()) {
-                throw new CompletionException(new CorruptReplayArtifactException(
-                        "replay index must contain at least one seek point"));
-            }
             return index;
         } catch (IOException exception) {
             throw new CompletionException(exception);
@@ -244,80 +242,49 @@ final class TrackOpener {
     }
 
     /**
-     * The segments of one track with their time windows. A track may have no
-     * segments; then its index holds only checkpoint anchors.
+     * The segments of one track with their time windows, which its index
+     * declares. A track may have no segments; then its index holds only
+     * barrier positions.
      */
     static List<SegmentCache.SegmentRef> buildSegmentRefs(
             ReplayManifest manifest,
             TrackDescriptor track,
             ReplayIndex index) {
-        List<ReplayManifest.ArtifactFile> artifacts = manifest.files(track).stream()
-                .filter(file -> file.type() == ReplayManifest.ArtifactType.SEGMENT)
-                .sorted(Comparator.comparing(ReplayManifest.ArtifactFile::path))
-                .toList();
-        if (artifacts.isEmpty()) {
-            for (SeekPoint point : index.points()) {
-                if (point.elapsedNanos() > manifest.durationNanos()
-                        || point.segmentOrdinal() != 0 || point.frameOffset() != 0L) {
-                    throw corrupt("index of a track without segments references a segment");
-                }
+        for (SeekPoint point : index.points()) {
+            if (point.elapsedNanos() > manifest.durationNanos()) {
+                throw corrupt("index point exceeds replay duration");
             }
-            return List.of();
         }
-
         Map<Integer, ReplayManifest.ArtifactFile> filesByOrdinal = new HashMap<>();
-        for (ReplayManifest.ArtifactFile artifact : artifacts) {
+        for (ReplayManifest.ArtifactFile artifact : manifest.files(track)) {
+            if (artifact.type() != ReplayManifest.ArtifactType.SEGMENT) {
+                continue;
+            }
             int ordinal = parseOrdinal(artifact.trackPath(), SEGMENT_PATH, "segment");
             if (filesByOrdinal.putIfAbsent(ordinal, artifact) != null) {
                 throw corrupt("duplicate segment ordinal: " + ordinal);
             }
         }
-
-        Map<Integer, List<SeekPoint>> framePointsBySegment = new HashMap<>();
-        Set<Integer> seenCheckpointOrdinals = new HashSet<>();
-        for (SeekPoint point : index.points()) {
-            if (point.elapsedNanos() > manifest.durationNanos()) {
-                throw corrupt("index point exceeds replay duration");
-            }
-            if (!filesByOrdinal.containsKey(point.segmentOrdinal())) {
-                throw corrupt("index references a missing segment artifact");
-            }
-            // The first point for each checkpoint ordinal is its seek anchor,
-            // not a frame contained by the referenced segment. An anchor can
-            // intentionally point at the sealed end of the preceding segment.
-            if (seenCheckpointOrdinals.add(point.checkpointOrdinal())) {
-                continue;
-            }
-            framePointsBySegment.computeIfAbsent(
-                            point.segmentOrdinal(), ignored -> new ArrayList<>())
-                    .add(point);
+        List<SegmentWindow> windows = index.segments();
+        if (filesByOrdinal.size() != windows.size()) {
+            throw corrupt("index and manifest disagree on the segments of the track");
         }
-
-        List<SegmentCache.SegmentRef> result = new ArrayList<>(filesByOrdinal.size());
-        long previousEnd = 0L;
-        for (Map.Entry<Integer, ReplayManifest.ArtifactFile> entry : filesByOrdinal.entrySet()
-                .stream()
-                .sorted(Map.Entry.comparingByKey())
-                .toList()) {
-            int ordinal = entry.getKey();
-            List<SeekPoint> points = framePointsBySegment.remove(ordinal);
-            if (points == null || points.isEmpty()) {
-                throw corrupt("segment has no frame index point: " + ordinal);
+        List<SegmentCache.SegmentRef> result = new ArrayList<>(windows.size());
+        for (int ordinal = 0; ordinal < windows.size(); ordinal++) {
+            ReplayManifest.ArtifactFile file = filesByOrdinal.get(ordinal);
+            if (file == null) {
+                throw corrupt("index references a missing segment artifact: " + ordinal);
             }
-            long start = points.stream().mapToLong(SeekPoint::elapsedNanos).min().orElseThrow();
-            long end = points.stream().mapToLong(SeekPoint::elapsedNanos).max().orElseThrow();
-            if (end < start || start < previousEnd) {
-                throw corrupt("segment time windows are not ordered");
+            SegmentWindow window = windows.get(ordinal);
+            if (window.endNanos() > manifest.durationNanos()) {
+                throw corrupt("segment exceeds replay duration: " + ordinal);
             }
-            result.add(new SegmentCache.SegmentRef(ordinal, entry.getValue(), start, end));
-            previousEnd = end;
-        }
-        if (!framePointsBySegment.isEmpty()) {
-            throw corrupt("index references a missing segment artifact");
+            result.add(new SegmentCache.SegmentRef(ordinal, file, window.startNanos(), window.endNanos()));
         }
         return List.copyOf(result);
     }
 
+    /** The checkpoint artifacts by barrier ordinal; they are exactly the barriers the index declares as stored. */
     private static Map<Integer, ReplayManifest.ArtifactFile> buildCheckpointFiles(
             ReplayManifest manifest,
             TrackDescriptor track,
@@ -332,11 +299,17 @@ final class TrackOpener {
                 throw corrupt("duplicate checkpoint ordinal: " + ordinal);
             }
         }
+        int stored = 0;
         for (SeekPoint point : index.points()) {
-            if (!result.containsKey(point.checkpointOrdinal())) {
-                throw corrupt("index references a missing checkpoint artifact: "
-                        + point.checkpointOrdinal());
+            if (point.checkpointStored() != result.containsKey(point.checkpointOrdinal())) {
+                throw corrupt("index and manifest disagree on checkpoint " + point.checkpointOrdinal());
             }
+            if (point.checkpointStored()) {
+                stored++;
+            }
+        }
+        if (stored != result.size()) {
+            throw corrupt("manifest has a checkpoint artifact the index does not declare");
         }
         return Map.copyOf(result);
     }

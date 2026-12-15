@@ -29,7 +29,8 @@ class StateTracksTest {
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     /** Barriers at 0 and 10 seconds. */
     private static final ReplayIndex REFERENCE = ReplayIndex.of(List.of(
-            new SeekPoint(0L, 0, 0, 0L), new SeekPoint(10_000_000_000L, 1, 0, 0L)));
+            new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(10_000_000_000L, 1, 0, 0L, true)),
+            List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 12_000_000_000L, 2L)));
 
     private final AtomicInteger opened = new AtomicInteger();
     private final AtomicInteger checkpointReads = new AtomicInteger();
@@ -112,8 +113,8 @@ class StateTracksTest {
                 opening -> {
                     opened.incrementAndGet();
                     return CompletableFuture.completedFuture(new MergedTrackData.Track(track, Map.of(
-                            0, new SeekPoint(0L, 0, 0, 0L),
-                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L))));
+                            0, new SeekPoint(0L, 0, 0, 0L, true),
+                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L, true))));
                 });
     }
 

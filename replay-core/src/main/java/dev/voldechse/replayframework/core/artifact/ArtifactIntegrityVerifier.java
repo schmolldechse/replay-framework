@@ -66,6 +66,17 @@ public final class ArtifactIntegrityVerifier {
     }
 
     /**
+     * Computes the SHA-256 digest of a local regular file.
+     *
+     * @param source local regular file
+     * @return the lowercase hex digest
+     * @throws IOException when the source is missing, unsafe or cannot be read
+     */
+    public String sha256(Path source) throws IOException {
+        return digest(source).sha256();
+    }
+
+    /**
      * Verifies the exact byte size and SHA-256 digest declared by a manifest member.
      *
      * @param source local downloaded or staged artifact

@@ -9,14 +9,17 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Writes the uncompressed seek index of a track.
+ * Writes the index of a track.
  *
- * <p>Layout after the magic {@code RFI1} and the format version: point count
- * (VarInt), then per point elapsed time (VarLong), checkpoint ordinal
- * (VarInt), segment ordinal (VarInt) and frame offset (VarLong).</p>
+ * <p>Layout after the magic {@code RFI1} and the format version: seek point
+ * count (VarInt), then per seek point the time since the previous one
+ * (VarLong), segment ordinal (VarInt), frame offset (VarLong) and whether a
+ * checkpoint is stored (VarInt, 0 or 1); then segment count (VarInt) and per
+ * segment the time since the end of the previous one (VarLong), its duration
+ * (VarLong) and frame count (VarLong). A seek point's checkpoint ordinal is
+ * its position.</p>
  */
 public final class ReplayIndexWriter {
-
 
     /** Creates a stateless index writer. */
     public ReplayIndexWriter() {
@@ -34,11 +37,21 @@ public final class ReplayIndexWriter {
         AtomicFiles.write(target, output -> {
             BinaryArtifact.writeStart(output, ReplayFormatVersions.Artifact.INDEX);
             Wire.writeVarInt(output, index.points().size());
+            long previous = 0L;
             for (SeekPoint point : index.points()) {
-                Wire.writeVarLong(output, point.elapsedNanos());
-                Wire.writeVarInt(output, point.checkpointOrdinal());
+                Wire.writeVarLong(output, point.elapsedNanos() - previous);
+                previous = point.elapsedNanos();
                 Wire.writeVarInt(output, point.segmentOrdinal());
                 Wire.writeVarLong(output, point.frameOffset());
+                Wire.writeVarInt(output, point.checkpointStored() ? 1 : 0);
+            }
+            Wire.writeVarInt(output, index.segments().size());
+            previous = 0L;
+            for (SegmentWindow window : index.segments()) {
+                Wire.writeVarLong(output, window.startNanos() - previous);
+                Wire.writeVarLong(output, window.endNanos() - window.startNanos());
+                Wire.writeVarLong(output, window.frameCount());
+                previous = window.endNanos();
             }
         });
     }

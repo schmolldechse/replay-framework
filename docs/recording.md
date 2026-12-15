@@ -333,9 +333,10 @@ per event. [Virtual observers](virtual-observer.md) and the
 [capture source policy](capture-source-policy.md) describe both paths.
 
 A single virtual writer thread owns the session's artifact state. It drains the
-queue in order, routes every frame to its [track](recording-tracks.md), rotates
-each track's segments when structural limits are reached, and records seek
-points. The checkpoint scheduler requests regular snapshots from the adapter.
+queue in order, routes every frame to its [track](recording-tracks.md) and rotates
+each track's segments when structural limits are reached. A track's index
+records one anchor per checkpoint barrier and the time window of each
+segment, not one entry per frame. The checkpoint scheduler requests regular snapshots from the adapter.
 Checkpoint frames and normal packet frames remain separate artifact inputs so
 the playback engine can reset to a stable snapshot and then apply only the
 required delta range.
@@ -350,19 +351,23 @@ packets as post-checkpoint deltas. Snapshot scheduling latency therefore cannot
 backdate world state or cause the same relative delta to straddle both sides of
 the checkpoint.
 
-Each checkpoint seek point records the ordinal of its segment and the exact
+Each barrier anchor records the ordinal of its segment and the exact
 uncompressed segment-body offset at the state boundary. Segment decoding keeps
 the start offset of every frame so playback can resume at that byte boundary,
 including when the first required delta has the same replay timestamp as the
 checkpoint. The offset is therefore part of seek correctness rather than only
-an optimization hint.
+an optimization hint. A track without content at the barrier gets the
+anchor but no checkpoint file, so a recording with many tracks does not write
+a file per track and barrier.
 
 Finalization stops new capture admission, unregisters the sink, and lets the
 writer drain every packet already reserved by a racing producer. The finalizer
 then transitions the catalog to `FINALIZING`, validates the sealed segment and
 checkpoint lists of every track, writes each track's `index.bin`, enforces any pending-upload budget,
-creates the manifest, publishes the artifacts, and commits the `AVAILABLE`
-transition. It uses one finalization stage per session, so repeated `stop()`
+creates the manifest, uploads the sealed artifacts from the workspace with
+at most four uploads in flight, publishes them, and commits the `AVAILABLE`
+transition together with the SHA-256 digest of the manifest. Playback and
+reports open a replay only when the stored manifest has that digest. It uses one finalization stage per session, so repeated `stop()`
 calls cannot produce competing publication attempts.
 
 ## Workspaces and recovery

@@ -211,7 +211,7 @@ first) and returns a `ReplayReport`, written as `report.json` by
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
 | packets | packet types per track by frames and bytes, named from `diagnostics.json` |
 | density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |
-| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, seek points on frame boundaries, equal checkpoint counts across tracks, frames of a packet type the adapter never captures; unlisted files as warnings |
+| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, anchors on frame boundaries and consistent with the checkpoint files and segment headers, equal anchor counts across tracks, frames of a packet type the adapter never captures; unlisted files as warnings |
 
 A frame of a packet type whose diagnostics entry has `captureByDefault: false`
 produces one warning per track and packet type. Diagnostics from before the

@@ -28,7 +28,9 @@ import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -165,22 +167,29 @@ final class ReplayFinalizerTest {
 
     @Test
     void acceptsATrackThatOnlyCheckpointsContain() {
-        ReplayFinalizer.validateSeekPoints(List.of(
-                new SeekPoint(0L, 0, 0, 0L),
-                new SeekPoint(30_000_000_000L, 1, 0, 0L),
-                new SeekPoint(60_000_000_000L, 2, 0, 0L)), 0, 3);
+        ReplayFinalizer.validateIndex(ReplayIndex.of(List.of(
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(30_000_000_000L, 1, 0, 0L, false),
+                new SeekPoint(60_000_000_000L, 2, 0, 0L, true)), List.of()), 0);
     }
 
     @Test
-    void rejectsASeekPointIntoASegmentOfATrackWithoutSegments() {
+    void rejectsAnIndexWhoseSegmentsAreNotTheTracksSegments() {
+        ReplayIndex index = ReplayIndex.of(
+                List.of(new SeekPoint(0L, 0, 0, 0L, true)),
+                List.of(new SegmentWindow(0L, 10L, 2L)));
         assertThrows(ReplayFinalizer.ArtifactValidationException.class,
-                () -> ReplayFinalizer.validateSeekPoints(List.of(
-                        new SeekPoint(0L, 0, 0, 0L),
-                        new SeekPoint(30_000_000_000L, 1, 0, 128L)), 0, 2));
+                () -> ReplayFinalizer.validateIndex(index, 0));
         assertThrows(ReplayFinalizer.ArtifactValidationException.class,
-                () -> ReplayFinalizer.validateSeekPoints(List.of(
-                        new SeekPoint(0L, 0, 0, 0L),
-                        new SeekPoint(30_000_000_000L, 1, 1, 0L)), 1, 2));
+                () -> ReplayFinalizer.validateIndex(index, 2));
+        ReplayFinalizer.validateIndex(index, 1);
+    }
+
+    @Test
+    void rejectsAnIndexThatDoesNotStartAtTheBeginning() {
+        assertThrows(ReplayFinalizer.ArtifactValidationException.class,
+                () -> ReplayFinalizer.validateIndex(ReplayIndex.of(
+                        List.of(new SeekPoint(5L, 0, 0, 0L, true)), List.of()), 0));
     }
 
     @Test
@@ -205,7 +214,7 @@ final class ReplayFinalizerTest {
                     fixture.replayId,
                     ArtifactKey.of("manifest.json")).toCompletableFuture().join());
             assertTrue(Files.isRegularFile(
-                    fixture.workspace.resolve("tracks/0/checkpoints/00000000.checkpoint")));
+                    fixture.workspace.resolve("tracks/0/index.bin")));
             assertTrue(Files.exists(fixture.workspace));
             assertTrue(fixture.cleanedWorkspaces.isEmpty());
         } finally {
@@ -537,6 +546,7 @@ final class ReplayFinalizerTest {
                     0L,
                     0L,
                     0L,
+                    Optional.empty(),
                     command.createdAt(),
                     Optional.empty(),
                     Optional.empty(),
@@ -571,14 +581,14 @@ final class ReplayFinalizerTest {
                         new StatusTransitionConflictException(command.replayId(), command.expectedStatus()));
             }
             transitions.add(command.nextStatus());
-            ReplayMetrics metrics = command.metrics().orElse(new ReplayMetrics(0L, 0L, 0L, 0L, 0L));
+            ReplayMetrics metrics = command.metrics().orElse(new ReplayMetrics(0L, 0L, 0L, 0L, 0L, "0".repeat(64)));
             row = new ReplayRow(
                     row.replayId(), row.title(), row.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
                     command.failure().map(FailureDetails::description), row.adapterId(),
                     row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.storageBackend(), row.storageKey(),
                     metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
-                    metrics.segmentCount(), metrics.checkpointCount(), row.createdAt(),
+                    metrics.segmentCount(), metrics.checkpointCount(), Optional.of(metrics.manifestSha256()), row.createdAt(),
                     command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
                     command.completedAt(), row.metadata(), row.metadataRevision(), row.entityVersion() + 1L);
             return CompletableFuture.completedFuture(row);
@@ -625,6 +635,7 @@ final class ReplayFinalizerTest {
                 0L,
                 0L,
                 0L,
+                Optional.of("0".repeat(64)),
                 Instant.parse("2026-08-25T08:00:00Z"),
                 Optional.empty(),
                 Optional.empty(),
@@ -694,7 +705,7 @@ final class ReplayFinalizerTest {
             if (command.nextStatus() == RecordingStatus.FAILED) {
                 failureTransitions.add(command);
             }
-            ReplayMetrics metrics = command.metrics().orElse(new ReplayMetrics(0L, 0L, 0L, 0L, 0L));
+            ReplayMetrics metrics = command.metrics().orElse(new ReplayMetrics(0L, 0L, 0L, 0L, 0L, "0".repeat(64)));
             ReplayRow updated = new ReplayRow(
                     current.replayId(), current.title(), current.description(), command.nextStatus(),
                     command.completionReason(), command.failure().map(FailureDetails::code),
@@ -702,7 +713,7 @@ final class ReplayFinalizerTest {
                     current.protocolVersion(), current.formatVersion(), current.payloadVersion(), current.storageBackend(),
                     current.storageKey(), metrics.durationNanos(), metrics.totalBytes(),
                     metrics.packetCount(), metrics.segmentCount(), metrics.checkpointCount(),
-                    current.createdAt(), current.startedAt(), command.completedAt(), current.metadata(),
+                    Optional.of(metrics.manifestSha256()), current.createdAt(), current.startedAt(), command.completedAt(), current.metadata(),
                     current.metadataRevision(), current.entityVersion() + 1L);
             rows.put(command.replayId(), updated);
             return CompletableFuture.completedFuture(updated);

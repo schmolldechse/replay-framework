@@ -108,7 +108,7 @@ export interface Verification {
   files: number;
   segments: number;
   checkpoints: number;
-  seekPoints: number;
+  anchors: number;
   findings: Finding[];
 }
 /**

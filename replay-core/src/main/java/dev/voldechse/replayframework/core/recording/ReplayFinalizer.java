@@ -277,19 +277,18 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
             if (track.descriptor().id() != position) {
                 throw new ArtifactValidationException("track ids must follow their order");
             }
-            if (track.checkpointFiles().size() != artifacts.checkpointCount()) {
-                throw new ArtifactValidationException("checkpoint artifact count is inconsistent");
+            ReplayIndex index = track.index();
+            if (index.points().size() != artifacts.checkpointCount()) {
+                throw new ArtifactValidationException("seek point count is inconsistent");
             }
             Path trackDirectory = workspace.resolve(track.descriptor().directory()).normalize();
             if (!trackDirectory.startsWith(workspace)) {
                 throw new ArtifactValidationException("track directory escapes workspace");
             }
-            validateArtifactList(track.checkpointFiles(), "checkpoints", "checkpoint",
-                    session.replayId(), trackDirectory);
+            validateCheckpointFiles(track.checkpointFiles(), index, session.replayId(), trackDirectory);
             validateArtifactList(track.segmentFiles(), "segments", "segment",
                     session.replayId(), trackDirectory);
-            validateSeekPoints(track.seekPoints(), track.segmentFiles().size(),
-                    track.checkpointFiles().size());
+            validateIndex(index, track.segmentFiles().size());
             segments += track.segmentFiles().size();
 
             Path indexFile = trackDirectory.resolve("index.bin").normalize();
@@ -297,9 +296,9 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                 throw new ArtifactValidationException("index.bin already exists");
             }
             try {
-                indexWriter.write(indexFile, ReplayIndex.of(track.seekPoints()));
+                indexWriter.write(indexFile, index);
                 bytes = Math.addExact(bytes, totalBytes(
-                        track.segmentFiles(), track.checkpointFiles(), indexFile));
+                        track.segmentFiles(), track.checkpointFiles().values(), indexFile));
             } catch (IOException | ArithmeticException failure) {
                 throw new ArtifactValidationException("could not create replay index", failure);
             }
@@ -316,7 +315,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
         return new PreparedArtifacts(workspace, tracks);
     }
 
-    private static long totalBytes(List<Path> segmentFiles, List<Path> checkpointFiles, Path indexFile)
+    private static long totalBytes(
+            List<Path> segmentFiles, java.util.Collection<Path> checkpointFiles, Path indexFile)
             throws IOException {
         long bytes = 0L;
         for (Path source : segmentFiles) {
@@ -356,7 +356,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
             return;
         }
 
-        final CompletionStage<ReplayManifest> publishStage;
+        final CompletionStage<ReplayArtifactPublisher.PublishedReplay> publishStage;
         try {
             publishStage = Objects.requireNonNull(
                     artifactPublisher.publish(request), "artifact publisher result");
@@ -365,21 +365,22 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                     "replay artifact publish", failure);
             return;
         }
-        publishStage.whenCompleteAsync((manifest, failure) -> {
+        publishStage.whenCompleteAsync((published, failure) -> {
             if (failure != null) {
                 fail(session, result, ReplayFailureCode.STORAGE_ERROR,
                         "replay artifact publish", unwrap(failure));
                 return;
             }
             try {
-                validateManifest(manifest, session, artifacts, descriptor);
+                validateManifest(published.manifest(), session, artifacts, descriptor);
             } catch (Throwable validationFailure) {
                 fail(session, result, ReplayFailureCode.CORRUPT_DATA,
                         "published replay manifest", validationFailure);
                 return;
             }
             writeMarkers(session).whenCompleteAsync(
-                    (ignored, markerFailure) -> persistAvailable(session, reason, artifacts, result),
+                    (ignored, markerFailure) -> persistAvailable(
+                            session, reason, artifacts, published.manifestSha256(), result),
                     executor);
         }, executor);
     }
@@ -416,6 +417,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
             DefaultRecordingSession session,
             ReplayCompletionReason reason,
             RecordingSegmentAppender.RecordingArtifacts artifacts,
+            String manifestSha256,
             CompletableFuture<RecordingSession> result) {
         final CompletionStage<ReplayRepository.ReplayRow> transition;
         try {
@@ -433,7 +435,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
                                     artifacts.payloadBytes(),
                                     artifacts.packetCount(),
                                     artifacts.segmentCount(),
-                                    artifacts.checkpointCount())))),
+                                    artifacts.checkpointCount(),
+                                    manifestSha256)))),
                     "available transition result");
         } catch (Throwable failure) {
             fail(session, result, ReplayFailureCode.DATABASE_ERROR,
@@ -581,26 +584,42 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler 
     }
 
     /**
-     * Checks that every seek point of a track references artifacts that exist.
-     * A track without segments, such as the state track of a subject that only
-     * checkpoints contain, anchors each checkpoint at segment 0, offset 0,
-     * as playback expects.
+     * Checks that a track's index starts at the beginning of the recording and
+     * names the segments the track has. A track without segments anchors each
+     * barrier at segment 0, offset 0, as playback expects.
      */
-    static void validateSeekPoints(
-            List<SeekPoint> seekPoints,
-            int segmentCount,
-            int checkpointCount) {
-        if (seekPoints.isEmpty() || !seekPoints.getFirst().equals(new SeekPoint(0L, 0, 0, 0L))) {
+    static void validateIndex(ReplayIndex index, int segmentCount) {
+        SeekPoint first = index.points().getFirst();
+        if (first.elapsedNanos() != 0L || first.segmentOrdinal() != 0 || first.frameOffset() != 0L) {
             throw new ArtifactValidationException("seek index does not contain the initial checkpoint");
         }
-        ReplayIndex.of(seekPoints);
-        for (SeekPoint point : seekPoints) {
-            if (point.checkpointOrdinal() >= checkpointCount
-                    || (segmentCount == 0
-                    ? point.segmentOrdinal() != 0 || point.frameOffset() != 0L
-                    : point.segmentOrdinal() >= segmentCount)) {
-                throw new ArtifactValidationException("seek point references a missing artifact");
+        if (index.segments().size() != segmentCount) {
+            throw new ArtifactValidationException("segment window count is inconsistent");
+        }
+    }
+
+    /**
+     * Checks that a track has exactly the checkpoint files its index declares
+     * as stored, each in the checkpoint directory of its track under its
+     * ordinal.
+     */
+    static void validateCheckpointFiles(
+            java.util.Map<Integer, Path> checkpointFiles,
+            ReplayIndex index,
+            dev.voldechse.replayframework.api.id.ReplayId replayId,
+            Path trackDirectory) {
+        for (SeekPoint point : index.points()) {
+            Path file = checkpointFiles.get(point.checkpointOrdinal());
+            if (point.checkpointStored() != (file != null)) {
+                throw new ArtifactValidationException("checkpoint file does not match its seek point");
             }
+            if (file != null) {
+                validateArtifact(file, trackDirectory, "checkpoints", "checkpoint",
+                        point.checkpointOrdinal(), replayId);
+            }
+        }
+        if (checkpointFiles.size() > index.points().size()) {
+            throw new ArtifactValidationException("checkpoint file without a seek point");
         }
     }
 

@@ -251,6 +251,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Singleton
     DefaultReplayDiagnosticsService provideDiagnosticsService(
             ReplayArtifactReader reader,
+            ReplayRepository replayRepository,
             dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ReplayAdapter adapter,
@@ -266,12 +267,14 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
                 settings.inspector().enabled(),
                 reader,
+                replayRepository,
                 adapter,
                 configuration.playback().workDirectory().resolve("inspections"),
                 runtimeExecutor);
         diagnosticsService = new DefaultReplayDiagnosticsService(
                 new ReplayReportBuilder(
                         reader,
+                        replayRepository,
                         storage,
                         manifestCodec,
                         configuration.playback().workDirectory().resolve("reports"),

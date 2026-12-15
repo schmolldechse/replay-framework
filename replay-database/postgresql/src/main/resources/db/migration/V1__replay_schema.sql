@@ -32,6 +32,7 @@ CREATE TABLE replay (
     packet_count BIGINT NOT NULL DEFAULT 0 CHECK (packet_count >= 0),
     segment_count BIGINT NOT NULL DEFAULT 0 CHECK (segment_count >= 0),
     checkpoint_count BIGINT NOT NULL DEFAULT 0 CHECK (checkpoint_count >= 0),
+    manifest_sha256 TEXT CHECK (manifest_sha256 ~ '^[0-9a-f]{64}$'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
@@ -48,7 +49,7 @@ CREATE TABLE replay (
     ),
     CONSTRAINT replay_available_complete CHECK (
         status <> 'AVAILABLE'
-        OR (completion_reason IS NOT NULL AND completed_at IS NOT NULL)
+        OR (completion_reason IS NOT NULL AND completed_at IS NOT NULL AND manifest_sha256 IS NOT NULL)
     ),
     CONSTRAINT replay_failed_diagnosed CHECK (
         status <> 'FAILED'

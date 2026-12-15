@@ -68,7 +68,7 @@ final class RecordingBudgetAndRotationTest {
     }
 
     @Test
-    void rotatesWithoutDroppingFramesAndPublishesTheInitialCheckpoint(@TempDir Path workspace)
+    void rotatesWithoutDroppingFramesAndIndexesEverySegment(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(0L, 0, new byte[] {1, 2, 3, 4}));
@@ -95,9 +95,12 @@ final class RecordingBudgetAndRotationTest {
         }
         assertEquals(3, frames.size());
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
-        assertEquals(1, artifacts.tracks().getFirst().checkpointFiles().size());
-        assertEquals(0, new ReplayCheckpointReader()
-                .read(artifacts.tracks().getFirst().checkpointFiles().get(0), GLOBAL).ordinal());
+        TrackWriter.TrackArtifacts track = artifacts.tracks().getFirst();
+        // The initial checkpoint is empty: its barrier is an anchor, not a file.
+        assertEquals(0, track.checkpointFiles().size());
+        assertEquals(List.of(false), track.index().points().stream().map(point -> point.checkpointStored()).toList());
+        assertEquals(track.segmentFiles().size(), track.index().segments().size());
+        assertTrue(track.segmentFiles().size() > 1, "the segment limit rotated");
     }
 
     @Test
@@ -165,16 +168,13 @@ final class RecordingBudgetAndRotationTest {
 
         assertEquals(2L, artifacts.checkpointCount());
         assertEquals(2L, artifacts.packetCount());
-        assertEquals(List.of(0, 1), artifacts.tracks().getFirst().checkpointFiles().stream()
-                .map(path -> {
-                    try {
-                        return new ReplayCheckpointReader().read(path, GLOBAL).ordinal();
-                    } catch (Exception failure) {
-                        throw new AssertionError(failure);
-                    }
-                }).toList());
-        assertEquals(0, artifacts.tracks().getFirst().seekPoints().get(artifacts.tracks().getFirst().seekPoints().size() - 1).segmentOrdinal());
-        assertTrue(artifacts.tracks().getFirst().seekPoints().get(artifacts.tracks().getFirst().seekPoints().size() - 1).frameOffset() > 0L);
+        TrackWriter.TrackArtifacts track = artifacts.tracks().getFirst();
+        assertEquals(2, track.index().points().size());
+        // The initial barrier had no content, so only the periodic one has a file.
+        assertEquals(List.of(1), List.copyOf(track.checkpointFiles().keySet()));
+        assertEquals(1, new ReplayCheckpointReader().read(track.checkpointFiles().get(1), GLOBAL).ordinal());
+        assertEquals(List.of(false, true),
+                track.index().points().stream().map(point -> point.checkpointStored()).toList());
     }
 
     @Test
@@ -238,16 +238,15 @@ final class RecordingBudgetAndRotationTest {
                 .read(artifacts.tracks().getFirst().checkpointFiles().get(1), GLOBAL);
         assertEquals(15L, checkpoint.elapsedNanos());
 
-        var checkpointPoint = artifacts.tracks().getFirst().seekPoints().stream()
-                .filter(point -> point.checkpointOrdinal() == 1 && point.elapsedNanos() == 15L)
-                .findFirst()
-                .orElseThrow();
-        var firstPostCheckpointDelta = artifacts.tracks().getFirst().seekPoints().stream()
-                .filter(point -> point.checkpointOrdinal() == 1 && point.elapsedNanos() == 18L)
-                .findFirst()
-                .orElseThrow();
-        assertEquals(checkpointPoint.segmentOrdinal(), firstPostCheckpointDelta.segmentOrdinal());
-        assertEquals(checkpointPoint.frameOffset(), firstPostCheckpointDelta.frameOffset());
+        var track = artifacts.tracks().getFirst();
+        var anchor = track.index().points().get(1);
+        assertEquals(15L, anchor.elapsedNanos());
+        assertTrue(anchor.checkpointStored());
+        // The barrier lies between the frames at 12 and 18, so the anchor is
+        // after the first two frames of the segment and before the third.
+        assertEquals(0, anchor.segmentOrdinal());
+        assertTrue(anchor.frameOffset() > 0L);
+        assertEquals(3L, track.index().segments().getFirst().frameCount());
     }
 
     @Test

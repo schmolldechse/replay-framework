@@ -1,19 +1,28 @@
 package dev.voldechse.replayframework.format.index;
 
 /**
- * Immutable location used by the replay time index.
+ * Where playback of a track resumes after one checkpoint barrier: the
+ * barrier's checkpoint and the first frame after it.
  *
- * @param elapsedNanos replay time in nanoseconds
- * @param checkpointOrdinal checkpoint to apply before deltas
- * @param segmentOrdinal segment containing the delta position
- * @param frameOffset offset in the uncompressed segment body; for a checkpoint
- *     anchor this is the first delta not represented by the checkpoint
+ * <p>A track has one seek point per barrier of the recording, and the point's
+ * checkpoint ordinal is its position in the index. The checkpoint itself is a
+ * separate artifact that exists only when the track had content at the
+ * barrier.</p>
+ *
+ * @param elapsedNanos replay time of the barrier in nanoseconds
+ * @param checkpointOrdinal ordinal of the barrier
+ * @param segmentOrdinal segment containing the first frame after the barrier
+ * @param frameOffset offset of that frame in the uncompressed segment body
+ * @param checkpointStored whether the barrier has a checkpoint artifact; a
+ *     track without content at the barrier has none, and its state there is
+ *     empty
  */
 public record SeekPoint(
         long elapsedNanos,
         int checkpointOrdinal,
         int segmentOrdinal,
-        long frameOffset) {
+        long frameOffset,
+        boolean checkpointStored) {
 
     /** Validates the nonnegative wire coordinates. */
     public SeekPoint {
