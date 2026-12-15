@@ -140,7 +140,10 @@ folds them into a per-world active set with reference-counted recipients: an
 add is kept as a full state, an update only while the bar is active in the
 recipient's world, and a remove only when it removes the last recipient in
 that world. The checkpoint writes a full add for every bar active in that
-world.
+world. If the last recipient disconnects without a remove packet, capture
+publishes a synthetic remove at the close before dropping the recipient;
+linear playback and a seek after the disconnect therefore agree on the bar's
+absence.
 
 Mob-effect packets are sent only to the affected player or a vehicle's
 passengers, so they are captured from those connections and keyed by entity

@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.bossbar.BossBar;
@@ -79,6 +80,30 @@ public final class BossBarCaptureState {
         }
     }
 
+    /**
+     * Returns the bars whose last recipient is this connection.
+     *
+     * <p>The caller publishes a synthetic remove before
+     * {@link #removeRecipient(UUID)} drops the state. A bar that still has
+     * another recipient is not returned.</p>
+     *
+     * @param recipient connection that is closing
+     * @return bars and the worlds in which the connection was the last recipient
+     */
+    public synchronized List<Removal> lastRecipientRemovals(UUID recipient) {
+        if (recipient == null) {
+            return List.of();
+        }
+        List<Removal> removals = new ArrayList<>();
+        for (Map.Entry<UUID, Entry> bar : bars.entrySet()) {
+            Entry entry = bar.getValue();
+            if (entry.recipients.size() == 1 && entry.recipients.containsKey(recipient)) {
+                removals.add(new Removal(bar.getKey(), Set.copyOf(entry.recipients.values())));
+            }
+        }
+        return List.copyOf(removals);
+    }
+
     /** Forgets all bars of one connection or scene. */
     public synchronized void removeRecipient(UUID recipient) {
         if (recipient == null) {
@@ -116,6 +141,22 @@ public final class BossBarCaptureState {
             copy.addFlag(flag);
         }
         return copy;
+    }
+
+    /**
+     * One bar that disappears when its recipient disconnects.
+     *
+     * @param barId the bar's lifecycle ID
+     * @param worlds the worlds in which the recipient had it
+     */
+    public record Removal(UUID barId, Set<String> worlds) {
+        public Removal {
+            Objects.requireNonNull(barId, "barId");
+            worlds = Set.copyOf(Objects.requireNonNull(worlds, "worlds"));
+            if (worlds.isEmpty()) {
+                throw new IllegalArgumentException("a boss-bar removal needs a world");
+            }
+        }
     }
 
     private static final class Entry {

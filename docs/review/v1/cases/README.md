@@ -11,8 +11,8 @@ the first release.
 - **Status of this directory:** the analysis and work plan, with an
   implementation status on each case. Cases 006, 007, 021, 034, 038 (Phase 1)
   and 012 are implemented; 022 is implemented and its real-client acceptance
-  evidence is recorded, with a narrow transition-barrier edge documented in
-  its case file.
+  evidence is recorded, including the transition-barrier and boss-bar
+  disconnect fixes documented in its case file.
 
 The cases are written so that a new session can pick one up without reading
 the entire review. Each case names its source findings, the current behavior,
@@ -145,7 +145,8 @@ checkpoint policy and coverage contract, all-online player profiles, the
 per-world boss-bar reference count, effect capture/removal, the passenger and
 leash closure and the playback boss-bar gate are in place. Automated
 verification is green; the real-client acceptance is recorded in the case
-file, including the narrow transition-barrier edge left for follow-up. Case 012 (capture
+file, including the transition-barrier state fallback and the synthetic
+boss-bar remove on disconnect. Case 012 (capture
 disposition) is implemented in the working tree on `epic/v1`: definitions
 declare `SCENE`, `RECIPIENT_STATE`, `CONFIGURABLE` or `DISCARD`, the registry
 derives capture eligibility, the bridge routes by it, the core rejects control
@@ -222,7 +223,7 @@ worthwhile before v1, **P3** justified candidate for a later release.
 | 019 | [Map contents in the scene](019-map-contents.md) | P3 | M | 010, 022 |
 | 020 | [Container sampling below the one-second interval](020-container-sampling.md) | P3 | S | 012 |
 | 021 | [Path-independent seek: cursor fix and state-hash tests](021-path-independent-seek.md) – implemented; adapter-decoder fixture hash pending (022) | P1 | M | – |
-| 022 | [Checkpoint completeness](022-checkpoint-completeness.md) – implemented; acceptance recorded; transition-barrier edge documented | P1 | M–L | 021 |
+| 022 | [Checkpoint completeness](022-checkpoint-completeness.md) – implemented; acceptance recorded; transition and disconnect fixes included | P1 | M–L | 021 |
 | 023 | [Dimension-safe open and atomic world switch](023-dimension-safe-open-and-world-switch.md) | P1 | S–M | 021, 029 |
 | 024 | [Playback teardown and detach](024-playback-teardown.md) | P2 | S | 018, 022 |
 | 025 | [Pause and speed: freeze the client simulation](025-pause-and-speed-simulation.md) | P2 | M | 022, 024 |

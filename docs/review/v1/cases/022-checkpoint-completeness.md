@@ -226,6 +226,10 @@ model the delta stream describes. The fix makes that contract explicit:
 - `.\gradlew.bat build --continue` successful (147 tasks).
 - The adapter drift allowlist was reviewed and its fingerprints updated for
   the intentionally changed shared/version-specific files.
+- `Paper26_2SnapshotProviderTest` and `Paper26_3SnapshotProviderTest` cover
+  the online-player state fallback; `BossBarCaptureStateTest` covers
+  last-recipient removal. The bridge and version hooks compile for both
+  adapters.
 
 ### Real-client acceptance (2026-12-15)
 
@@ -255,27 +259,42 @@ noise, not a replay failure; the intended B pair is the one at the edge with
 UUID `fbbbf36a-7a0e-4b4c-bd3b-92a5da1cb3de`. A clean rerun was not required
 for this change.
 
+### Follow-up edge checks
+
+Two diagnostic recordings reproduced the edge cases that were still open
+after the first acceptance run.
+
+**Transition barrier, `419ea3d8-b6c5-4058-87af-a6653fc154ff`** (22.047 s,
+five checkpoints): both players were moved into the Nether one tick before a
+5-second barrier and returned two ticks after it. The moving player's state
+track was empty at the barrier even though a state frame existed just before
+it: ABissl at 10.00 s vs. checkpoint 10.048 s, Voldechse at 15.00 s vs.
+15.047 s, and ABissl at 20.00 s vs. 20.047 s. The snapshot provider now
+includes the state of online players that no selected checkpoint chunk
+covers, so these state tracks no longer depend on the destination eye having
+opened.
+
+**Boss-bar disconnect, `5c6df32d-ba4e-4f36-a796-cff6721d64b9`** (6.086 s,
+four checkpoints): a probe bar was shown only to the subject, which was then
+kicked. The checkpoint at 2.077 s contained the bar, the checkpoint at
+4.177 s did not, and the replay contained no remove packet. Capture now
+publishes a synthetic remove when the last recipient disconnects without one.
+
 ### Remaining work
 
 The tab-list criterion is covered by the full profile packet in every
 checkpoint, sampled from the server `PlayerList`; no separate `tab_list`
 packet is captured by design.
 
-A barrier that coincides exactly with a dimension change can leave the moving
-player's subject state out of that barrier's checkpoint. The timed acceptance
-run places the transition between barriers, so this narrow edge was not
-exercised. It is a follow-up, not a regression of the normal seek path.
-
 The real 26.2 artifact in `replay-runtime-paper/run/replay-backup-2026-11-27`
 was not folded by a committed fixture test. The adapter-level checkpoint
 fixture and the 021 state-hash harness remain the reproducible automated
 base.
 
-Known limitation: when the last recipient of a boss bar disconnects without a
-remove packet, capture drops the bar from its index; the bar disappears from a
-seeked view at the next checkpoint, but a linear viewer may keep it until
-then. A synthetic remove on disconnect would need a version-specific packet
-factory and is left for case 024/036.
+The scene entity of a moving player can still arrive in the delta just after
+a barrier that coincides with a dimension change, if the destination eye has
+not opened yet. The subject state is now complete; the scene follows the
+linear stream's own packet order.
 
 
 ## Effort

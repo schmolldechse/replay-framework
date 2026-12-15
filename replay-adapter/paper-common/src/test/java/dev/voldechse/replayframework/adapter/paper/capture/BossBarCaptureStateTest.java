@@ -60,6 +60,19 @@ final class BossBarCaptureStateTest {
     }
 
     @Test
+    void reportsOnlyBarsWhoseLastRecipientCloses() {
+        BossBarCaptureState state = new BossBarCaptureState();
+        state.add(ALEX, "minecraft:overworld", BAR, bar("fight", 0.5f));
+        state.add(STEVE, "minecraft:overworld", BAR, bar("fight", 0.5f));
+
+        assertTrue(state.lastRecipientRemovals(ALEX).isEmpty());
+        state.remove(STEVE, BAR);
+        assertEquals(
+                List.of(new BossBarCaptureState.Removal(BAR, java.util.Set.of("minecraft:overworld"))),
+                state.lastRecipientRemovals(ALEX));
+    }
+
+    @Test
     void movesRecipientsWithTheirWorldAndForgetsDisconnectedOnes() {
         BossBarCaptureState state = new BossBarCaptureState();
         state.add(ALEX, "minecraft:overworld", BAR, bar("fight", 0.5f));

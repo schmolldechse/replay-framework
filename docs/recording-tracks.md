@@ -164,7 +164,7 @@ client needs to start that track at that moment.
 |---|---|
 | `WORLD` | the scene of that world within the watch's coverage, including the boss bars active for at least one recipient in that world |
 | `GLOBAL` | the tab list and all online player profiles |
-| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject |
+| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
 | `BLOCK_STATE` | the contents of every container of that world within the coverage |
 
 All tracks share the barrier's ordinal and time. A track created later

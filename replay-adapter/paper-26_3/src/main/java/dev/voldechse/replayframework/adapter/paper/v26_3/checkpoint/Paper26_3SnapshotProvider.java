@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
 import dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3AmbientValues;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3SubjectStates;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
@@ -244,10 +245,36 @@ public final class Paper26_3SnapshotProvider
                         capturePointSource.get(), "capturePointSource returned null");
         CheckpointSnapshot snapshot = Objects.requireNonNull(
                 worldAccess.snapshot(scope, chunks), "worldAccess returned null snapshot");
+        snapshot = includeOnlinePlayerStates(snapshot, worldAccess.onlinePlayerStates());
         return point == null
                 ? snapshot
                 : new CheckpointSnapshot(
                         java.util.Optional.of(point), snapshot.packets(), snapshot.subjects(), snapshot.blockStates());
+    }
+
+    /**
+     * Adds the state of online players that the selected chunks did not cover.
+     * A dimension change can put a player outside every selected chunk for one
+     * barrier; that player's state still belongs to the checkpoint.
+     */
+    private static CheckpointSnapshot includeOnlinePlayerStates(
+            CheckpointSnapshot snapshot,
+            List<CheckpointSnapshot.Subject> onlinePlayerStates) {
+        if (onlinePlayerStates.isEmpty()) {
+            return snapshot;
+        }
+        Set<UUID> recorded = new HashSet<>();
+        for (CheckpointSnapshot.Subject subject : snapshot.subjects()) {
+            recorded.add(subject.subject().subject().id());
+        }
+        List<CheckpointSnapshot.Subject> subjects = new ArrayList<>(snapshot.subjects());
+        for (CheckpointSnapshot.Subject subject : onlinePlayerStates) {
+            if (recorded.add(subject.subject().subject().id())) {
+                subjects.add(subject);
+            }
+        }
+        return new CheckpointSnapshot(
+                snapshot.capturePoint(), snapshot.packets(), subjects, snapshot.blockStates());
     }
 
     private static CompletionStage<Void> allOf(List<CompletionStage<Void>> stages) {
@@ -330,6 +357,9 @@ public final class Paper26_3SnapshotProvider
 
         /** The boss bars active for at least one recipient in this world. */
         List<BossBarSnapshot> activeBossBars(String worldKey);
+
+        /** The detached state of online players that the selected chunks may omit. */
+        List<CheckpointSnapshot.Subject> onlinePlayerStates();
 
         CompletionStage<Void> preload(String worldKey, List<ChunkCoordinate> chunks);
 
@@ -547,6 +577,18 @@ public final class Paper26_3SnapshotProvider
             });
             return new CheckpointSnapshot(
                     java.util.Optional.empty(), packets, subjects, blockStates);
+        }
+
+        @Override
+        public List<CheckpointSnapshot.Subject> onlinePlayerStates() {
+            List<CheckpointSnapshot.Subject> states = new ArrayList<>();
+            for (ServerPlayer player : net.minecraft.server.MinecraftServer.getServer()
+                    .getPlayerList().getPlayers()) {
+                Paper26_3SubjectStates.snapshotPlayer(player).ifPresent(subject ->
+                        states.add(new CheckpointSnapshot.Subject(
+                                subject.subject(), List.<Object>copyOf(subject.packets()))));
+            }
+            return List.copyOf(states);
         }
 
         private void addGlobalPackets(

@@ -167,6 +167,33 @@ final class Paper26_2SnapshotProviderTest {
                 .isCompletedExceptionally());
     }
 
+    @Test
+    void addsOnlinePlayerStateWhenNoSelectedChunkContainsIt() {
+        ExecutorService mainThread = Executors.newSingleThreadExecutor();
+        try {
+            RecordingWorldAccess access = new RecordingWorldAccess();
+            java.util.UUID player = java.util.UUID.randomUUID();
+            access.onlinePlayerStates.set(List.of(new CheckpointSnapshot.Subject(
+                    new dev.voldechse.replayframework.adapter.CaptureSubject(
+                            dev.voldechse.replayframework.format.track.TrackSubject.player(player),
+                            "moving"),
+                    List.of())));
+            Paper26_2SnapshotProvider provider = new Paper26_2SnapshotProvider(
+                    scheduler(mainThread), access);
+
+            CheckpointSnapshot snapshot = provider.snapshot(new CheckpointEncoder.CheckpointRequest(
+                            RecordingScope.builder().build(), 0L, 0L,
+                            CheckpointEncoder.CheckpointKind.PERIODIC))
+                    .toCompletableFuture()
+                    .join();
+
+            assertTrue(snapshot.subjects().stream()
+                    .anyMatch(subject -> subject.subject().subject().id().equals(player)));
+        } finally {
+            mainThread.shutdownNow();
+        }
+    }
+
     private static Paper26_2SnapshotProvider.MainThreadScheduler scheduler(
             ExecutorService executor) {
         return task -> CompletableFuture.supplyAsync(task, executor);
@@ -182,6 +209,8 @@ final class Paper26_2SnapshotProviderTest {
                 new AtomicReference<>();
         private final AtomicReference<CompletionStage<Void>> preloadResult =
                 new AtomicReference<>(CompletableFuture.completedFuture(null));
+        private final AtomicReference<List<CheckpointSnapshot.Subject>> onlinePlayerStates =
+                new AtomicReference<>(List.of());
 
         @Override
         public List<String> worldKeys() {
@@ -210,6 +239,11 @@ final class Paper26_2SnapshotProviderTest {
         public List<dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot> activeBossBars(
                 String worldKey) {
             return List.of();
+        }
+
+        @Override
+        public List<CheckpointSnapshot.Subject> onlinePlayerStates() {
+            return onlinePlayerStates.get();
         }
 
         @Override

@@ -10,7 +10,7 @@
 # The check fails on an unlisted difference, a changed fingerprint or a
 # stale entry. Keep this list small and review every change.
 
-api-change | java/dev/voldechse/replayframework/adapter/paper/vX/checkpoint/PaperXSnapshotProvider.java | 97c99e227e299629cdbdc385eafc5e2880f89e2229f7866401c205b37f863dcc | 39812a6db7fab2abd1ed6ed5dcb05df747f7b3d03244b70693e623ebc0f4b499 | Paper 26.3 takes UpdateInterval.periodic(1) instead of an int
+api-change | java/dev/voldechse/replayframework/adapter/paper/vX/checkpoint/PaperXSnapshotProvider.java | 114a53a6d54e7197eef04262f2883b413f4b092d7ec6b672a6ff5c7bc2f9956d | ddc6d60e92da42d5a64d414a013b6825d28d949a599b4a98be83c1c674dfbc3d | Paper 26.3 takes UpdateInterval.periodic(1) instead of an int; player-state fallback is shared
 api-change | java/dev/voldechse/replayframework/adapter/paper/vX/packet/clientbound/definition/chat/IdNPlayerChatPacketDefinition.java | eb62c2d43db45cdd248b8e561ce94351c05976b57a764dbcbb08a8182cf58c51 | 125a4efdcbcd441d60daf7b56022a8805ccce2856bf5d1743b19fed610512f7d | Paper 26.3 models unsignedContent() as an Optional
 api-change | java/dev/voldechse/replayframework/adapter/paper/vX/packet/clientbound/definition/effect/EffectPacketDefinitions.java | 83023c4c5ce3fde54d1b7807e8062b45152c488f1ee1fd26348cc290b404e565 | f6785304f7fe94ec9dfbcb8f452066cbff044001cbdf8fc30626dfa34b33439f | 26.3 adds the swing_animation definition
 api-change | java/dev/voldechse/replayframework/adapter/paper/vX/packet/clientbound/definition/effect/IdNAnimatePacketDefinition.java | 55df35c2dae72ed5cb1775e61c9991e215e33362a2caa49ab3ebad2941ca1b7f | a99db7c8d331ce98e9077d2ba507e3978b826c957dc50f47dc96c3301283b4e1 | 26.3 moves hand swings to swing_animation

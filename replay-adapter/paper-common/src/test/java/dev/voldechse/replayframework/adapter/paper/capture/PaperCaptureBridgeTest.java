@@ -191,6 +191,11 @@ class PaperCaptureBridgeTest {
         public Object blockDestruction(int breakerId, Object position, int progress) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public Object bossBarRemove(UUID barId) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private static final class UnsupportedArgusPlatform implements ArgusPlatform {

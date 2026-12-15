@@ -22,6 +22,7 @@ import dev.voldechse.replayframework.format.track.TrackSubject;
 import io.netty.channel.Channel;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -278,6 +279,59 @@ public final class PaperCaptureBridge implements CaptureBridge {
     }
 
     /**
+     * Closes one connection. A boss bar whose last recipient leaves without a
+     * remove packet gets a synthetic remove first, so a linear stream and a
+     * seek after the disconnect agree on the bar's absence.
+     */
+    private void connectionClosed(UUID connectionId) {
+        try {
+            List<BossBarCaptureState.Removal> removals =
+                    captureState.bossBars().lastRecipientRemovals(connectionId);
+            for (BossBarCaptureState.Removal removal : removals) {
+                publishBossBarRemoval(removal);
+            }
+            captureState.removeConnection(connectionId);
+        } catch (Throwable failure) {
+            fail(failure);
+        }
+    }
+
+    private void publishBossBarRemoval(BossBarCaptureState.Removal removal) {
+        CaptureBridge.PacketSink currentSink = sink;
+        if (state.get() != State.INSTALLED
+                || currentSink == null
+                || !currentSink.hasActiveSinks()) {
+            return;
+        }
+        Object packet = hooks.bossBarRemove(removal.barId());
+        Optional<PacketCodec.EncodedPacket> encoded = hooks.encodeObserved(packet);
+        if (encoded.isEmpty()) {
+            return;
+        }
+        PacketCodec.EncodedPacket wire = encoded.get();
+        PacketDescriptor descriptor = descriptor(wire.packetId());
+        ClientboundPacketDefinition<?> definition = definition(wire.packetId());
+        for (String world : removal.worlds()) {
+            UUID synthetic = UUID.nameUUIDFromBytes((
+                    "replay:bossbar-disconnect:" + removal.barId() + ':' + world)
+                    .getBytes(StandardCharsets.UTF_8));
+            captureState.world(synthetic, world);
+            captureOrder.publish(point -> {
+                CaptureContext context = definition.captureContext(
+                        packet, descriptor, synthetic, captureState, point.serverTick());
+                Optional<Object> identity = definition.recipientCopies().identity(packet, wire.payload());
+                if (identity.isPresent()) {
+                    context = context.asRecipientCopy(new RecipientCopy(synthetic, identity.get()));
+                }
+                currentSink.accept(new CaptureBridge.CapturePacket(
+                        point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                        PacketPhase.PLAY, wire.packetId(), wire.payload(), context));
+            });
+            captureState.removeConnection(synthetic);
+        }
+    }
+
+    /**
      * Publishes one packet of an Argus scene. The scene is already merged, so
      * neither recipient suppression nor copy deduplication applies; the
      * packet definition still supplies the capture context.
@@ -500,7 +554,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             ClientboundTap.install(channel.pipeline(), new ClientboundTap(
                     hooks::unbundle,
                     message -> capture(channel, message),
-                    () -> hooks.player(channel).ifPresent(player -> captureState.removeConnection(player.id())),
+                    () -> hooks.player(channel).ifPresent(player -> connectionClosed(player.id())),
                     this::fail));
         } catch (Throwable failure) {
             fail(failure);
