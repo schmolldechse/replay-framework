@@ -188,9 +188,20 @@ framework.metadata().get(replayId).thenAccept(metadata -> {
 ```
 
 `ReplayMetadata` is immutable. It contains the replay ID, title, description,
-current revision number, and an immutable map of custom values. Use
-`value(ReplayMetadataKey<T>)` to retrieve a typed optional instead of casting
-the raw map yourself.
+current revision number, and the custom values split into two maps:
+
+- `values()` holds the values of keys this server can decode through their
+  registered codec. Use `value(ReplayMetadataKey<T>)` to retrieve a typed
+  optional instead of casting the raw map yourself.
+- `unknownValues()` holds every stored value this server cannot decode. That is
+  the normal case for a key whose plugin is no longer installed, and also covers
+  a registered key whose stored value no longer matches its codec. The raw
+  document node and a compact JSON display are preserved, so the value can be
+  inspected and removed later.
+
+The same typed values are returned by `framework.replays().find(...)` and
+`framework.replays().query(...)` as by `framework.metadata().get(...)`.
+`values()` never contains a raw document node.
 
 ## Apply optimistic revisions
 
@@ -214,8 +225,14 @@ A mutation is either a patch or a full replacement:
 
 - A patch may change `title`, `description`, set custom values with `put`, and
   remove custom values with `remove`.
+- `putRaw(Key, Node)` sets an unregistered key as an opaque JSON value. It is
+  refused for a registered key; use the typed `put` so the codec stays the
+  authority.
+- `remove(Key)` removes any value without requiring a registration. This is how
+  a stale key from a plugin that is gone is cleaned up.
+- A patch that touches another key preserves every unknown value unchanged.
 - A replacement uses `replaceWith(ReplayMetadata)` and cannot be combined with
-  patch changes.
+  patch changes. Its unknown values are part of the new snapshot.
 - Every mutation must specify a non-negative `expectedRevision` and make at
   least one change.
 
@@ -267,6 +284,12 @@ codec. Derived record codecs and the built-in codecs have one; a codec you write
 yourself is edited as JSON unless you give it a shape with `shaped`. See
 [editing from the viewer](diagnostics.md#editing-from-the-viewer) for the
 rules.
+
+Keys this server cannot decode are shown as raw JSON fields and can be removed
+without a registration. A registered key whose stored value drifted is shown
+the same way until its value fits the codec again. The editor therefore opens
+for a replay whose plugin was removed; it no longer refuses the whole replay
+because of one stale key.
 
 ## Query by fixed fields and metadata
 

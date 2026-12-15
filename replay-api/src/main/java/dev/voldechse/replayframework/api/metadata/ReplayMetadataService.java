@@ -29,6 +29,9 @@ public interface ReplayMetadataService {
     /**
      * Loads the current metadata snapshot asynchronously.
      *
+     * <p>A stored key this server does not know does not fail the snapshot.
+     * It is available through {@link ReplayMetadata#unknownValues()}.</p>
+     *
      * @param replayId replay identifier
      * @return current snapshot
      */

@@ -3,10 +3,13 @@ package dev.voldechse.replayframework.database.postgresql;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
@@ -154,6 +157,58 @@ class MetadataPersistenceTest {
                 assertEquals("replay_metadata_revision_operation", result.getString(4));
             }
         }
+    }
+
+    @Test
+    void keepsUnknownKeysAcrossPatchAndRemoval() throws Exception {
+        ReplayMetadataKey<String> arenaKey = stringKey("example:arena");
+        metadataService.register(arenaKey);
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId,
+                "Unknown key replay",
+                "",
+                "paper-26_2",
+                774,
+                1,
+                1,
+                ReplayStorageBackend.LOCAL,
+                "integration/" + replayId,
+                Instant.parse("2026-12-15T12:00:00Z"),
+                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+
+        metadataService.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(0L)
+                .put(arenaKey, "castle")
+                .build()).toCompletableFuture().join();
+        var withUnknown = metadataService.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(1L)
+                .putRaw(Key.key("other:key"), StringNode.of("kept"))
+                .build()).toCompletableFuture().join();
+
+        assertEquals("castle", withUnknown.value(arenaKey).orElseThrow());
+        assertEquals(Optional.of("\"kept\""),
+                withUnknown.unknown(Key.key("other:key")).map(UnknownMetadataValue::display));
+
+        var patched = metadataService.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(2L)
+                .title("Renamed")
+                .build()).toCompletableFuture().join();
+
+        assertEquals("Renamed", patched.title());
+        assertEquals("castle", patched.value(arenaKey).orElseThrow());
+        assertEquals(Optional.of("\"kept\""),
+                patched.unknown(Key.key("other:key")).map(UnknownMetadataValue::display));
+
+        var removed = metadataService.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(3L)
+                .remove(Key.key("other:key"))
+                .build()).toCompletableFuture().join();
+
+        assertTrue(removed.unknownKeys().isEmpty());
+        assertEquals(Optional.of("castle"), removed.value(arenaKey));
+        assertTrue(metadataService.history(replayId).toCompletableFuture().join().get(1)
+                .snapshot().unknownKeys().contains(Key.key("other:key")));
     }
 
     @Test

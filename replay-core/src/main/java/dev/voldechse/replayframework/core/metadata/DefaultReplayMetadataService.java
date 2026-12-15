@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.core.metadata;
 
 import com.google.inject.Inject;
-import dev.voldechse.replayframework.api.document.node.Document;
-import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevision;
@@ -10,6 +8,7 @@ import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
+import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,12 +24,13 @@ import net.kyori.adventure.key.Key;
 /**
  * Core implementation of the public typed metadata service.
  *
- * <p>The service owns JSON/value conversion while the repository owns the atomic database
- * transaction. No persistence entity crosses this boundary.</p>
+ * <p>The service owns mutation planning while the repository owns the atomic
+ * database transaction. No persistence entity crosses this boundary.</p>
  */
 public final class DefaultReplayMetadataService implements ReplayMetadataService {
     private final MetadataRepository repository;
     private final MetadataRegistry registry;
+    private final MetadataDecoder decoder;
 
     /**
      * Creates a metadata service over the supplied internal repository port.
@@ -38,13 +38,28 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
      * @param repository internal metadata repository
      * @param registry runtime metadata definition registry
      */
-    @Inject
     public DefaultReplayMetadataService(
             MetadataRepository repository,
             MetadataRegistry registry) {
+        this(repository, registry, new MetadataDecoder(
+                Objects.requireNonNull(registry, "registry")));
+    }
+
+    /**
+     * Creates a metadata service with the shared metadata decoder.
+     *
+     * @param repository internal metadata repository
+     * @param registry runtime metadata definition registry
+     * @param decoder shared document decoder
+     */
+    @Inject
+    public DefaultReplayMetadataService(
+            MetadataRepository repository,
+            MetadataRegistry registry,
+            MetadataDecoder decoder) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.registry.register(dev.voldechse.replayframework.api.marker.ReplayMarkers.KEY);
+        this.decoder = Objects.requireNonNull(decoder, "decoder");
     }
 
     @Override
@@ -136,25 +151,40 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
                     replacement.title(),
                     replacement.description(),
                     nextRevision,
-                    replacement.values());
+                    replacement.values(),
+                    replacement.unknownValues());
         }
 
         Map<Key, Object> values = new LinkedHashMap<>(current.values());
+        Map<Key, UnknownMetadataValue> unknownValues =
+                new LinkedHashMap<>(current.unknownValues());
         mutation.valuesToSet().forEach((key, value) -> {
             validateValue(key, value);
             values.put(key, value);
+            unknownValues.remove(key);
         });
-        mutation.valuesToRemove().forEach(key -> {
-            registry.require(key);
+        mutation.rawValuesToSet().forEach((key, value) -> {
+            if (registry.find(key).isPresent()) {
+                throw new IllegalArgumentException(
+                        "metadata key is registered; use a typed value: " + key.asString());
+            }
             values.remove(key);
+            unknownValues.put(key, new UnknownMetadataValue(key, value));
         });
+        // Removing a key deliberately requires no registration: a stale key
+        // from a plugin that is gone must be removable.
+        for (Key key : mutation.valuesToRemove()) {
+            values.remove(key);
+            unknownValues.remove(key);
+        }
 
         return new ReplayMetadata(
                 mutation.replayId(),
                 mutation.title().orElse(current.title()),
                 mutation.description().orElse(current.description()),
                 nextRevision,
-                values);
+                values,
+                unknownValues);
     }
 
     private MetadataRepository.MetadataSnapshot toPortSnapshot(ReplayMetadata metadata) {
@@ -163,52 +193,16 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
                 metadata.title(),
                 metadata.description(),
                 metadata.revision(),
-                encodeValues(metadata.values()));
-    }
-
-    private Document encodeValues(Map<Key, Object> values) {
-        Document.Builder encoded = Document.builder();
-        values.forEach((key, value) -> encoded.put(key.asString(), encodeValue(key, value)));
-        return encoded.build();
-    }
-
-    private Node encodeValue(Key key, Object value) {
-        MetadataRegistry.RegisteredKey<?> registered = registry.require(key);
-        validateValue(registered, key, value);
-        try {
-            return MetadataValues.encode(registered.definition(), value);
-        } catch (RuntimeException exception) {
-            throw new IllegalStateException(
-                    "cannot encode metadata key: " + key.asString(), exception);
-        }
+                decoder.encode(metadata));
     }
 
     private ReplayMetadata decodeSnapshot(MetadataRepository.MetadataSnapshot snapshot) {
-        Map<Key, Object> values = new LinkedHashMap<>();
-        for (Map.Entry<String, Node> entry : snapshot.values().entries().entrySet()) {
-            Key key;
-            try {
-                key = Key.key(entry.getKey());
-            } catch (RuntimeException exception) {
-                throw new IllegalStateException(
-                        "invalid metadata key: " + entry.getKey(), exception);
-            }
-            MetadataRegistry.RegisteredKey<?> registered = registry.require(key);
-            try {
-                Object decoded = MetadataValues.decode(registered.definition(), entry.getValue());
-                validateValue(registered, key, decoded);
-                values.put(key, decoded);
-            } catch (RuntimeException exception) {
-                throw new IllegalStateException(
-                        "cannot decode metadata key: " + key.asString(), exception);
-            }
-        }
-        return new ReplayMetadata(
+        return decoder.decode(
                 snapshot.replayId(),
                 snapshot.title(),
                 snapshot.description(),
                 snapshot.revision(),
-                values);
+                snapshot.values());
     }
 
     private void validateValues(Map<Key, Object> values) {
@@ -234,7 +228,8 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     private static boolean sameSnapshot(ReplayMetadata left, ReplayMetadata right) {
         return left.title().equals(right.title())
                 && left.description().equals(right.description())
-                && left.values().equals(right.values());
+                && left.values().equals(right.values())
+                && left.unknownValues().equals(right.unknownValues());
     }
 
     private static MetadataRevisionOperation operation(MetadataMutation mutation) {
@@ -244,6 +239,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
         if (mutation.title().isEmpty()
                 && mutation.description().isEmpty()
                 && mutation.valuesToSet().isEmpty()
+                && mutation.rawValuesToSet().isEmpty()
                 && !mutation.valuesToRemove().isEmpty()) {
             return MetadataRevisionOperation.REMOVE;
         }

@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorListener;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorSession;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
@@ -165,7 +166,6 @@ class MetadataEditorTest {
 
         assertRefused(browser, "\"set\":{\"example:mode\":\"\\\"DUEL\\\"\"}", "not a valid value for example:mode");
         assertRefused(browser, "\"set\":{\"example:arena\":\"castle\"}", "not valid JSON");
-        assertRefused(browser, "\"set\":{\"other:key\":\"1\"}", "not a registered");
         assertRefused(browser, "\"title\":\"  \"", "title");
         assertRefused(browser, "\"title\":\"Final\",\"set\":{\"example:arena\":\"\\\"castle\\\"\"}",
                 "nothing would change");
@@ -173,6 +173,51 @@ class MetadataEditorTest {
                 + "\"title\":\"x\"}}");
         assertTrue(stale.get("message").getAsString().contains("changed since"));
         assertEquals(0, notices);
+    }
+
+    @Test
+    void unknownKeysCanBeSetPreservedAndRemovedThroughTheEditor() throws Exception {
+        Document values = Document.builder().put("gone:key", 1).build();
+        MetadataRepository.MetadataSnapshot readable = repository.current;
+        repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
+        try {
+            MetadataEditorSession session = start();
+            try {
+                TestBrowser browser = browser(session);
+                String setCode = code(browser.ask(propose(1,
+                        "\"set\":{\"other:key\":\"{\\\"kept\\\":true}\"}")));
+                ReplayMetadata written = join(session.apply(setCode));
+
+                assertEquals(1, written.revision());
+                assertTrue(written.value(ARENA).isEmpty());
+                assertEquals(Optional.of("{\"kept\":true}"),
+                        written.unknown(Key.key("other:key")).map(UnknownMetadataValue::display));
+                assertEquals(Optional.of("1"),
+                        written.unknown(Key.key("gone:key")).map(UnknownMetadataValue::display));
+
+                String removeOther = code(browser.ask(
+                        "{\"type\":\"propose\",\"request\":2,\"draft\":{\"revision\":1,"
+                                + "\"remove\":[\"other:key\"]}}"));
+                ReplayMetadata removed = join(session.apply(removeOther));
+
+                assertEquals(2, removed.revision());
+                assertTrue(removed.unknown(Key.key("other:key")).isEmpty());
+                assertEquals(Optional.of("1"),
+                        removed.unknown(Key.key("gone:key")).map(UnknownMetadataValue::display));
+
+                String removeGone = code(browser.ask(
+                        "{\"type\":\"propose\",\"request\":3,\"draft\":{\"revision\":2,"
+                                + "\"remove\":[\"gone:key\"]}}"));
+                ReplayMetadata cleared = join(session.apply(removeGone));
+
+                assertEquals(3, cleared.revision());
+                assertTrue(cleared.unknownKeys().isEmpty());
+            } finally {
+                session.close();
+            }
+        } finally {
+            repository.current = readable;
+        }
     }
 
     @Test
@@ -228,8 +273,9 @@ class MetadataEditorTest {
         JsonObject newest = browser.ask("{\"type\":\"history\",\"request\":1}").getAsJsonObject("history");
 
         assertEquals(50, newest.getAsJsonArray("revisions").size());
-        assertEquals("[\"gone:key\"]",
-                newest.getAsJsonArray("revisions").get(0).getAsJsonObject().get("unreadable").toString());
+        JsonObject newestSnapshot = newest.getAsJsonArray("revisions").get(0).getAsJsonObject();
+        assertEquals("[]", newestSnapshot.get("unreadable").toString());
+        assertEquals("\"a60\"", newestSnapshot.getAsJsonObject("values").get("gone:key").getAsString());
         assertEquals(11, newest.get("next").getAsInt());
         JsonObject rest = browser.ask("{\"type\":\"history\",\"request\":2,\"before\":11}")
                 .getAsJsonObject("history");
@@ -238,17 +284,24 @@ class MetadataEditorTest {
     }
 
     @Test
-    void aReplayWithUnregisteredKeysIsRefusedAndTakesNoPlace() {
+    void aReplayWithUnregisteredKeysOpensAndShowsThemAsRawJson() throws Exception {
         Document values = Document.builder().put("gone:key", 1).build();
         MetadataRepository.MetadataSnapshot readable = repository.current;
         repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
-
-        for (int attempt = 0; attempt <= DefaultMetadataEditorService.MAX_OPEN; attempt++) {
-            CompletionException failure = assertThrows(CompletionException.class, this::start);
-            assertTrue(failure.getCause().getMessage().contains("gone:key"), failure.getCause().getMessage());
+        try {
+            MetadataEditorSession session = start();
+            try {
+                JsonObject overview = browser(session).ask("{\"type\":\"overview\",\"request\":1}")
+                        .getAsJsonObject("overview");
+                JsonObject unknown = field(overview, "gone:key");
+                assertEquals("{\"kind\":\"any\"}", unknown.get("type").toString());
+                assertEquals("1", unknown.get("value").getAsString());
+            } finally {
+                session.close();
+            }
+        } finally {
+            repository.current = readable;
         }
-        repository.current = readable;
-        start().close();
     }
 
     @Test

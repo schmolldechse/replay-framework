@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
-import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.type.ValueType;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.api.metadata.MetadataRevision;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,7 +26,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -188,7 +188,7 @@ class TreeMetadataTest {
     }
 
     @Test
-    void reportsThePathInsideABrokenTree() {
+    void keepsABrokenTreeAsOpaqueValueAndNamesItInItsDisplayText() {
         String rounds = MetadataValues.text(MetadataValues.encode(ROUNDS, List.of(round(1), round(2))));
         String killer = "\"killer\":\"" + ALEX + "\"";
         int secondRound = rounds.indexOf(killer, rounds.indexOf(killer) + 1);
@@ -197,12 +197,11 @@ class TreeMetadataTest {
         Document values = Document.of("arena:rounds", json(broken));
         ReplayId replayId = ReplayId.random();
 
-        CompletionException failure = assertThrows(CompletionException.class,
-                () -> service(new Repository(replayId, values)).get(replayId).toCompletableFuture().join());
+        ReplayMetadata metadata = service(new Repository(replayId, values))
+                .get(replayId).toCompletableFuture().join();
 
-        Throwable cause = failure.getCause().getCause();
-        assertTrue(cause.getMessage().contains("[1].kills[0].killer: expected UUID, got \"not-a-uuid\""),
-                cause.getMessage());
+        assertTrue(metadata.value(ROUNDS).isEmpty());
+        assertEquals(Optional.of(broken), metadata.unknown(ROUNDS.key()).map(UnknownMetadataValue::display));
     }
 
     @Test
