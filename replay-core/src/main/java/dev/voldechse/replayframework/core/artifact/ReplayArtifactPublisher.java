@@ -137,7 +137,26 @@ public final class ReplayArtifactPublisher {
                 });
     }
 
+    /**
+     * A replay whose manifest is already published was committed by an earlier attempt whose caller
+     * did not learn of it; it is not uploaded again. Whatever else an earlier attempt left behind is
+     * removed first, so a retry starts from a clean staging area.
+     */
     private CompletionStage<PublishedReplay> publishInto(Path work, PublishRequest request) {
+        return storage.exists(request.replayId(), ArtifactKey.of(MANIFEST_PATH))
+                .thenCompose(published -> published
+                        ? describeOnly(work, request)
+                        : storage.delete(request.replayId())
+                                .thenCompose(ignored -> stageAndUpload(work, request)));
+    }
+
+    private CompletionStage<PublishedReplay> describeOnly(Path work, PublishRequest request) {
+        return CompletableFuture.supplyAsync(
+                        () -> artifactSpecs(request).stream().map(this::describe).toList(), executor)
+                .thenCompose(files -> writeManifest(work, request, files));
+    }
+
+    private CompletionStage<PublishedReplay> stageAndUpload(Path work, PublishRequest request) {
         return storage.stage(request.replayId())
                 .thenCompose(staging -> validateStaging(staging, request.replayId())
                         .thenCompose(ignored -> uploadArtifacts(staging, artifactSpecs(request)))

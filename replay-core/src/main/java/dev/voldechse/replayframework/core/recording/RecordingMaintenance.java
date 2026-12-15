@@ -33,6 +33,7 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private final Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery;
     private final RecordingWorkspaces workspaces;
+    private final RecordingResumption resumption;
     private final Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
@@ -50,6 +51,7 @@ public final class RecordingMaintenance implements AutoCloseable {
     public RecordingMaintenance(
             Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery,
             RecordingWorkspaces workspaces,
+            RecordingResumption resumption,
             Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup,
             Clock clock,
             ScheduledExecutorService scheduler,
@@ -60,6 +62,7 @@ public final class RecordingMaintenance implements AutoCloseable {
             Duration orphanGrace) {
         this.recovery = Objects.requireNonNull(recovery, "recovery");
         this.workspaces = Objects.requireNonNull(workspaces, "workspaces");
+        this.resumption = Objects.requireNonNull(resumption, "resumption");
         this.statusLookup = Objects.requireNonNull(statusLookup, "statusLookup");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -72,13 +75,53 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     /** Runs one startup pass: lease recovery, then workspace cleanup. */
     public CompletionStage<RecordingRecoveryService.RecoveryReport> recoverNow() {
-        final CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage;
-        try {
-            recoveryStage = Objects.requireNonNull(
-                    recovery.apply(clock.instant()), "recovery result");
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
+        return resumePublications().thenCompose(ignored -> {
+            final CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage;
+            try {
+                recoveryStage = Objects.requireNonNull(
+                        recovery.apply(clock.instant()), "recovery result");
+            } catch (Throwable failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+            return recovered(recoveryStage);
+        });
+    }
+
+    /**
+     * Continues the publication of every recording that sealed before the
+     * last stop. It runs before recovery, so the recordings it takes over
+     * hold a fresh lease when recovery looks at expired ones.
+     */
+    private CompletionStage<Void> resumePublications() {
+        return CompletableFuture.supplyAsync(workspaces::list, executor).thenCompose(ids -> {
+            CompletionStage<Void> chain = CompletableFuture.completedFuture(null);
+            for (ReplayId id : ids) {
+                chain = chain.thenCompose(ignored -> {
+                    try {
+                        return resumption.resume(id, workspaces.path(id))
+                                .handle((started, failure) -> {
+                                    if (failure != null) {
+                                        LOGGER.log(System.Logger.Level.WARNING,
+                                                "could not continue the publication of " + id, failure);
+                                    } else if (Boolean.TRUE.equals(started)) {
+                                        LOGGER.log(System.Logger.Level.INFO,
+                                                "Continuing the publication of recording " + id);
+                                    }
+                                    return (Void) null;
+                                });
+                    } catch (Throwable failure) {
+                        LOGGER.log(System.Logger.Level.WARNING,
+                                "could not continue the publication of " + id, failure);
+                        return CompletableFuture.<Void>completedFuture(null);
+                    }
+                });
+            }
+            return chain;
+        });
+    }
+
+    private CompletionStage<RecordingRecoveryService.RecoveryReport> recovered(
+            CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage) {
         return recoveryStage.thenCompose(report -> {
             logRecovery(report);
             return cleanup().thenApply(cleanup -> {

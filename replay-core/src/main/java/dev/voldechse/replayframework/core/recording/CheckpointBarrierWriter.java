@@ -10,7 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 
 /**
  * Writes the checkpoint barriers of a recording: the initial one, and each
@@ -23,12 +29,19 @@ import java.util.concurrent.CompletionException;
 final class CheckpointBarrierWriter {
     private final CheckpointScheduler scheduler;
     private final TrackSet tracks;
+    private static final java.time.Duration CAPTURE_TIMEOUT = java.time.Duration.ofSeconds(30);
+    private static final java.time.Duration POLL = java.time.Duration.ofMillis(100);
+    /** How long a capture may still finish after the recording was told to stop. */
+    private static final java.time.Duration STOP_GRACE = java.time.Duration.ofSeconds(2);
     private final long recordingStartCaptureTimeNanos;
+    private final BooleanSupplier stopRequested;
 
     CheckpointBarrierWriter(
             CheckpointScheduler scheduler,
             TrackSet tracks,
-            long recordingStartCaptureTimeNanos) {
+            long recordingStartCaptureTimeNanos,
+            BooleanSupplier stopRequested) {
+        this.stopRequested = Objects.requireNonNull(stopRequested, "stopRequested");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.tracks = Objects.requireNonNull(tracks, "tracks");
         this.recordingStartCaptureTimeNanos = recordingStartCaptureTimeNanos;
@@ -54,14 +67,7 @@ final class CheckpointBarrierWriter {
      */
     ReplayCheckpoint write(CheckpointEncoder.CheckpointRequest request, PacketDrain drain)
             throws IOException {
-        CheckpointEncoder.CheckpointCapture capture;
-        try {
-            capture = scheduler.capture(request).toCompletableFuture().join();
-        } catch (CompletionException exception) {
-            throw new AdapterCheckpointException(WriterFailures.unwrap(exception));
-        } catch (RuntimeException exception) {
-            throw new AdapterCheckpointException(exception);
-        }
+        CheckpointEncoder.CheckpointCapture capture = awaitCapture(request);
         if (capture == null) {
             throw new CorruptWriterException(
                     new IllegalArgumentException("checkpoint encoder returned null capture"));
@@ -105,6 +111,56 @@ final class CheckpointBarrierWriter {
             throw new CorruptWriterException(invariantFailure);
         }
         return canonical;
+    }
+
+    /**
+     * Waits for the adapter's capture, which needs the server thread. The wait ends when the
+     * recording was stopped meanwhile and a grace period passed (a server that shuts down blocks that thread, so the
+     * capture would never finish) or after {@link #CAPTURE_TIMEOUT}.
+     *
+     * @throws Abandoned when the recording was stopped before the capture finished
+     */
+    private CheckpointEncoder.CheckpointCapture awaitCapture(CheckpointEncoder.CheckpointRequest request) {
+        CompletableFuture<CheckpointEncoder.CheckpointCapture> capture = scheduler.capture(request).toCompletableFuture();
+        long deadline = System.nanoTime() + CAPTURE_TIMEOUT.toNanos();
+        long stoppedAt = 0L;
+        try {
+            while (true) {
+                try {
+                    return capture.get(POLL.toMillis(), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException pending) {
+                    long now = System.nanoTime();
+                    if (stoppedAt == 0L && stopRequested.getAsBoolean()) {
+                        stoppedAt = now;
+                    }
+                    if (stoppedAt != 0L && now - stoppedAt > STOP_GRACE.toNanos()) {
+                        throw new Abandoned();
+                    }
+                    if (now - deadline > 0L) {
+                        throw new AdapterCheckpointException(pending);
+                    }
+                }
+            }
+        } catch (ExecutionException exception) {
+            throw new AdapterCheckpointException(WriterFailures.unwrap(exception));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AdapterCheckpointException(interrupted);
+        } catch (CancellationException | CompletionException exception) {
+            throw new AdapterCheckpointException(WriterFailures.unwrap(exception));
+        }
+    }
+
+    /** Forgets the requested barrier after {@link Abandoned}. */
+    void abandon() {
+        scheduler.abandonPending();
+    }
+
+    /** The recording ended before a requested barrier could be captured; it is left out. */
+    static final class Abandoned extends RuntimeException {
+        private Abandoned() {
+            super("checkpoint abandoned: the recording is ending", null, false, false);
+        }
     }
 
     /** Writes the queued packets captured before a barrier's capture point. */

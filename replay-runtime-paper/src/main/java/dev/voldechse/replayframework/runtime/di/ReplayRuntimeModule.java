@@ -42,6 +42,7 @@ import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingLeaseManager;
 import dev.voldechse.replayframework.core.recording.RecordingMaintenance;
+import dev.voldechse.replayframework.core.recording.RecordingResumption;
 import dev.voldechse.replayframework.core.recording.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeModule;
 import dev.voldechse.replayframework.core.recording.RecordingWorkspaces;
@@ -135,7 +136,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         install(new RecordingRuntimeModule(
                 adapter,
                 ReplayStorageBackend.valueOf(configuration.storage().backend().name()),
-                configuration.recording().workspaceRoot()));
+                configuration.recording().workspaceRoot(),
+                configuration.recording().publishRetryWindow()));
         install(new PlaybackRuntimeModule());
         OptionalBinder.newOptionalBinder(binder(), ServerProbe.class)
                 .setBinding().toInstance(new PaperServerProbe(plugin));
@@ -220,7 +222,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             Clock clock,
             Executor executor) {
         return new RecordingRecoveryService(
-                leaseRepository, replayRepository, artifactReader, clock, executor);
+                leaseRepository, replayRepository, artifactReader, clock, executor,
+                configuration.recording().publishRetryWindow());
     }
 
     @Provides
@@ -228,6 +231,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     RecordingMaintenance provideRecordingMaintenance(
             RecordingRecoveryService recovery,
             RecordingWorkspaces workspaces,
+            RecordingResumption resumption,
             ReplayRepository replayRepository,
             Clock clock,
             @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
@@ -236,6 +240,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         return new RecordingMaintenance(
                 recovery::recoverExpired,
                 workspaces,
+                resumption,
                 replayId -> replayRepository.find(replayId)
                         .thenApply(row -> row.map(ReplayRepository.ReplayRow::status)),
                 clock,

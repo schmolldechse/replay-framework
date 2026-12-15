@@ -34,11 +34,14 @@ public final class RecordingRuntimeModule extends AbstractModule {
     private final ReplayAdapter adapter;
     private final ReplayStorageBackend storageBackend;
     private final RecordingWorkspaces workspaces;
+    private final java.time.Duration publishRetryWindow;
 
     public RecordingRuntimeModule(
             ReplayAdapter adapter,
             ReplayStorageBackend storageBackend,
-            Path workspaceRoot) {
+            Path workspaceRoot,
+            java.time.Duration publishRetryWindow) {
+        this.publishRetryWindow = Objects.requireNonNull(publishRetryWindow, "publishRetryWindow");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.storageBackend = Objects.requireNonNull(storageBackend, "storageBackend");
         this.workspaces = new RecordingWorkspaces(workspaceRoot);
@@ -135,7 +138,14 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 new MetadataMarkerWriter(metadata),
                 executor,
                 clock,
-                workspaces::delete);
+                workspaces::delete,
+                publishRetryWindow);
+    }
+
+    @Provides
+    @Singleton
+    RecordingResumption provideRecordingResumption(ReplayFinalizer finalizer) {
+        return finalizer;
     }
 
     @Provides

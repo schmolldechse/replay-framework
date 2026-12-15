@@ -122,6 +122,11 @@ final class SessionPacketQueue {
         return Optional.of(entry.packet());
     }
 
+    /** Returns true once no new packet is admitted, whether or not the queue has drained. */
+    boolean closing() {
+        return state.get() != State.OPEN;
+    }
+
     /** Returns true only after closing has been observed and the queue drained. */
     boolean closed() {
         return state.get() == State.CLOSED;

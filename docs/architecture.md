@@ -76,14 +76,16 @@ flowchart TD
 
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]
-    finalizing --> prepare["Write index, validate artifacts,<br/>build manifest, verify integrity"]
+    finalizing --> prepare["Seal workspace (index, tracks, commit marker),<br/>validate artifacts, build manifest"]
     prepare --> publish["Publish to Local, S3, or SFTP"]
     publish --> available["Transition catalog to AVAILABLE"]
+    publish -->|storage or database unreachable| retry["Repeat with backoff until the retry window ends;<br/>a restart continues from the seal"]
+    retry --> publish
 
     router -->|adapter or sink failure| failed
     queue -->|byte reservation overflow| failed
     writer -->|write or checkpoint failure| failed
-    finalizing -->|validation, storage, or database failure| failed
+    finalizing -->|corrupt data, or retry window ended| failed
 ```
 
 The scene of a recording comes from its own [virtual observers](virtual-observer.md):

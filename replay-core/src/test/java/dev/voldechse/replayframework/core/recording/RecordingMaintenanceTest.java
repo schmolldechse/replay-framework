@@ -88,6 +88,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 now -> CompletableFuture.completedFuture(emptyReport()),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.failedFuture(new IllegalStateException("database")),
                 CLOCK,
                 scheduler,
@@ -114,6 +115,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 now -> CompletableFuture.failedFuture(new IllegalStateException("database")),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.completedFuture(Optional.empty()),
                 CLOCK,
                 scheduler,
@@ -147,6 +149,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 recovery,
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.completedFuture(Optional.empty()),
                 CLOCK,
                 scheduler,
@@ -172,6 +175,7 @@ class RecordingMaintenanceTest {
         return new RecordingMaintenance(
                 now -> CompletableFuture.completedFuture(emptyReport()),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 id -> CompletableFuture.completedFuture(Optional.ofNullable(statuses.get(id))),
                 CLOCK,
                 scheduler,

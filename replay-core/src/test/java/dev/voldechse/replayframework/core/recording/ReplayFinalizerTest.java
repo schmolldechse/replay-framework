@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
+import dev.voldechse.replayframework.api.recording.MarkResult;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
@@ -120,29 +121,30 @@ final class ReplayFinalizerTest {
             var kill = dev.voldechse.replayframework.api.marker.MarkerKey.of(
                     net.kyori.adventure.key.Key.key("test", "kill"), Kill.class);
 
-            assertTrue(session.mark(kill, new Kill("bow"), "<red>"));
-            assertTrue(session.mark());
+            assertEquals(MarkResult.KEPT, session.mark(kill, new Kill("bow"), "<red>"));
+            assertEquals(MarkResult.KEPT, session.mark());
             RecordingSession completed = session.stop().toCompletableFuture().join();
 
             assertEquals(RecordingStatus.AVAILABLE, completed.status());
             assertEquals(2, fixture.writtenMarkers.size());
             assertEquals(Optional.of(new Kill("bow")), fixture.writtenMarkers.getFirst().data(kill));
             assertEquals(Optional.of("<red>"), fixture.writtenMarkers.getFirst().style());
-            assertFalse(session.mark(), "a finished recording takes no marker");
+            assertEquals(MarkResult.NOT_RECORDING, session.mark(), "a finished recording takes no marker");
         } finally {
             fixture.close();
         }
     }
 
     @Test
-    void aFailedMarkerWriteDoesNotFailTheRecording(@TempDir Path temporaryDirectory) throws Exception {
+    void aFailedMarkerWriteIsRepeatedUntilItSucceeds(@TempDir Path temporaryDirectory) throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
         try {
-            fixture.markerWriteFails = true;
+            fixture.markerWriteFailures.set(2);
             RecordingSession session = fixture.start();
-            assertTrue(session.mark());
+            assertEquals(MarkResult.KEPT, session.mark());
 
             assertEquals(RecordingStatus.AVAILABLE, session.stop().toCompletableFuture().join().status());
+            assertEquals(1, fixture.writtenMarkers.size(), "the markers are written once, by the attempt that worked");
         } finally {
             fixture.close();
         }
@@ -154,9 +156,9 @@ final class ReplayFinalizerTest {
         try {
             RecordingSession session = fixture.start();
             for (int index = 0; index < dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS; index++) {
-                assertTrue(session.mark());
+                assertEquals(MarkResult.KEPT, session.mark());
             }
-            assertFalse(session.mark());
+            assertEquals(MarkResult.LIMIT_REACHED, session.mark());
             session.stop().toCompletableFuture().join();
             assertEquals(dev.voldechse.replayframework.api.marker.ReplayMarkers.MAX_MARKERS,
                     fixture.writtenMarkers.size());
@@ -193,30 +195,136 @@ final class ReplayFinalizerTest {
     }
 
     @Test
-    void pendingUploadBudgetFailureKeepsSealedArtifacts(@TempDir Path temporaryDirectory)
+    void aDatabaseOutageDuringPublicationIsRetriedWithoutFailingTheRecording(
+            @TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.repository.availableFailures.set(3);
+            RecordingSession session = fixture.start();
+
+            RecordingSession completed = session.stop().toCompletableFuture().join();
+
+            assertEquals(RecordingStatus.AVAILABLE, completed.status());
+            assertEquals(RecordingStatus.AVAILABLE, fixture.repository.row().status());
+            assertEquals(List.of(
+                    RecordingStatus.RECORDING,
+                    RecordingStatus.FINALIZING,
+                    RecordingStatus.AVAILABLE), fixture.repository.transitions);
+            assertFalse(Files.exists(fixture.workspace));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void threeFailedUploadsAreRetriedUntilTheReplayIsAvailable(@TempDir Path temporaryDirectory)
             throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
         try {
-            RecordingSession session = fixture.start(
-                    dev.voldechse.replayframework.api.recording.ReplayBudget.builder()
-                            .maxSegmentBytes(64L)
-                            .maxQueueBytes(1024L)
-                            .maxPendingUploadBytes(1L)
-                            .build());
+            fixture.stageFailures.set(3);
+            RecordingSession session = fixture.start();
+
             RecordingSession completed = session.stop().toCompletableFuture().join();
 
-            assertEquals(0, fixture.diagnostics.retainedRecordingCount());
+            assertEquals(RecordingStatus.AVAILABLE, completed.status());
+            assertEquals(4, fixture.stages.get(), "three failed attempts and the one that worked");
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("manifest.json")).toCompletableFuture().join());
+            assertFalse(Files.exists(fixture.workspace));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aCrashBetweenUploadAndCatalogTransitionIsRepairedWithoutUploadingAgain(
+            @TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.repository.availableFailures.set(1);
+            // The server goes down right after the upload, before the catalog says AVAILABLE.
+            fixture.repository.onAvailableFailure = fixture.finalizer::suspend;
+            RecordingSession session = fixture.start();
+            session.stop().toCompletableFuture().handle((ignored, failure) -> null).join();
+
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("manifest.json")).toCompletableFuture().join());
+            assertEquals(RecordingStatus.FINALIZING, fixture.repository.row().status());
+            assertEquals(1, fixture.stages.get());
+
+            fixture.leaseManager.release(fixture.replayId).toCompletableFuture().join();
+            assertTrue(fixture.newFinalizer(Duration.ofHours(1))
+                    .resume(fixture.replayId, fixture.workspace).toCompletableFuture().join());
+
+            assertEquals(RecordingStatus.AVAILABLE, fixture.repository.row().status());
+            assertEquals(1, fixture.stages.get(), "the published replay is not uploaded again");
+            assertFalse(Files.exists(fixture.workspace));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void anEndedRetryWindowFailsTheRecordingAndKeepsItsWorkspace(
+            @TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory, Duration.ZERO);
+        try {
+            fixture.repository.availableFailures.set(1000);
+            RecordingSession session = fixture.start();
+
+            RecordingSession completed = session.stop().toCompletableFuture().join();
+
             assertEquals(RecordingStatus.FAILED, completed.status());
-            assertEquals(ReplayFailureCode.STORAGE_ERROR,
-                    completed.failureCode().orElseThrow());
+            assertEquals(ReplayFailureCode.DATABASE_ERROR, completed.failureCode().orElseThrow());
             assertEquals(RecordingStatus.FAILED, fixture.repository.row().status());
+            assertTrue(Files.isRegularFile(fixture.workspace.resolve("sealed.json")));
+            assertTrue(fixture.cleanedWorkspaces.isEmpty());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aSealedRecordingIsPublishedAfterTheServerRestarts(@TempDir Path temporaryDirectory)
+            throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            session.mark();
+            fixture.finalizer.suspend();
+            session.stop().toCompletableFuture().handle((ignored, failure) -> null).join();
+
+            assertTrue(Files.isRegularFile(fixture.workspace.resolve("sealed.json")));
+            assertEquals(RecordingStatus.RECORDING, fixture.repository.row().status());
             assertFalse(fixture.storage.exists(
                     fixture.replayId,
                     ArtifactKey.of("manifest.json")).toCompletableFuture().join());
-            assertTrue(Files.isRegularFile(
-                    fixture.workspace.resolve("tracks/0/index.bin")));
-            assertTrue(Files.exists(fixture.workspace));
-            assertTrue(fixture.cleanedWorkspaces.isEmpty());
+
+            // The restarted server has no lease of its own yet.
+            fixture.leaseManager.release(fixture.replayId).toCompletableFuture().join();
+            ReplayFinalizer restarted = fixture.newFinalizer(Duration.ofHours(1));
+            assertTrue(restarted.resume(fixture.replayId, fixture.workspace)
+                    .toCompletableFuture().join());
+
+            assertEquals(RecordingStatus.AVAILABLE, fixture.repository.row().status());
+            assertTrue(fixture.storage.exists(
+                    fixture.replayId,
+                    ArtifactKey.of("manifest.json")).toCompletableFuture().join());
+            assertEquals(1, fixture.writtenMarkers.size());
+            assertFalse(Files.exists(fixture.workspace));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aWorkspaceWithoutASealHasNothingToResume(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            assertFalse(fixture.finalizer.resume(ReplayId.random(), temporaryDirectory)
+                    .toCompletableFuture().join());
         } finally {
             fixture.close();
         }
@@ -254,7 +362,8 @@ final class ReplayFinalizerTest {
                 catalog,
                 reader,
                 Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
-                Runnable::run)
+                Runnable::run,
+                Duration.ofMinutes(30))
                 .recoverExpired(Instant.parse("2026-08-25T10:00:00Z"))
                 .toCompletableFuture()
                 .join();
@@ -268,6 +377,38 @@ final class ReplayFinalizerTest {
                 .allMatch(command -> command.failure().orElseThrow().code() == ReplayFailureCode.SERVER_CRASH));
         assertEquals(5, leases.released.size());
         assertEquals(List.of(initializing, recording, finalizing), report.failed());
+    }
+
+    @Test
+    void recoveryLeavesAFinalizingRowAlonePublishingStillHasTime(@TempDir Path temporaryDirectory) {
+        RecoveryLeaseFixture leases = new RecoveryLeaseFixture();
+        RecoveryCatalogFixture catalog = new RecoveryCatalogFixture();
+        ReplayId finalizing = ReplayId.parse("55555555-5555-5555-5555-555555555553");
+        leases.rows.add(lease(finalizing));
+        catalog.rows.put(finalizing, row(finalizing, RecordingStatus.FINALIZING));
+        LocalReplayStorage storage = new LocalReplayStorage(
+                temporaryDirectory.resolve("recovery-storage"), Runnable::run);
+        ReplayArtifactReader reader = new ReplayArtifactReader(
+                storage,
+                new ReplayManifestCodec(),
+                new ArtifactIntegrityVerifier(),
+                Runnable::run,
+                temporaryDirectory.resolve("reader-work"));
+
+        RecordingRecoveryService.RecoveryReport report = new RecordingRecoveryService(
+                leases,
+                catalog,
+                reader,
+                Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
+                Runnable::run,
+                Duration.ofHours(2))
+                .recoverExpired(Instant.parse("2026-08-25T10:00:00Z"))
+                .toCompletableFuture()
+                .join();
+
+        assertEquals(0, report.failedRecordings());
+        assertTrue(catalog.failureTransitions.isEmpty());
+        assertTrue(leases.released.isEmpty(), "the lease row dates how long the publication has waited");
     }
 
     @Test
@@ -360,10 +501,18 @@ final class ReplayFinalizerTest {
         private final CatalogFixture repository = new CatalogFixture();
         private final List<dev.voldechse.replayframework.api.marker.Marker> writtenMarkers =
                 new CopyOnWriteArrayList<>();
-        private volatile boolean markerWriteFails;
+        private final java.util.concurrent.atomic.AtomicInteger markerWriteFailures =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.atomic.AtomicInteger stageFailures =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.atomic.AtomicInteger stages =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final ReplayArtifactPublisher publisher;
+        private final ReplayAdapter adapter;
+        private final ReplayFinalizer finalizer;
         private final ReplayFinalizer.MarkerWriter markerWriter = (replayId, markers) -> {
-            if (markerWriteFails) {
-                return CompletableFuture.failedFuture(new IllegalStateException("metadata is down"));
+            if (markerWriteFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+                return CompletableFuture.failedFuture(new java.io.UncheckedIOException(new IOException("metadata is down")));
             }
             writtenMarkers.addAll(markers);
             return CompletableFuture.completedFuture(null);
@@ -376,6 +525,10 @@ final class ReplayFinalizerTest {
         private final RecordingCoordinator coordinator;
 
         private FinalizerFixture(Path temporaryDirectory) throws IOException {
+            this(temporaryDirectory, Duration.ofHours(1));
+        }
+
+        private FinalizerFixture(Path temporaryDirectory, Duration retryWindow) throws IOException {
             workspace = Files.createDirectories(temporaryDirectory.resolve("workspace")).toRealPath();
             storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
             PacketRegistry registry = PacketRegistry.of(List.of(new PacketDescriptor(
@@ -388,7 +541,7 @@ final class ReplayFinalizerTest {
                     true,
                     true,
                     "test/state")));
-            ReplayAdapter adapter = adapter(registry);
+            adapter = adapter(registry);
             leaseManager = new RecordingLeaseManager(
                     leaseRepository,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
@@ -397,25 +550,13 @@ final class ReplayFinalizerTest {
                     scheduler,
                     Runnable::run,
                     UUID.fromString("44444444-4444-4444-4444-444444444444"));
-            ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
-                    storage,
+            publisher = new ReplayArtifactPublisher(
+                    failingStorage(),
                     new ReplayManifestCodec(),
                     new ArtifactIntegrityVerifier(),
                     Runnable::run,
                     temporaryDirectory.resolve("publisher-work"));
-            ReplayFinalizer finalizer = new ReplayFinalizer(
-                    repository,
-                    publisher,
-                    new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
-                    adapter,
-                    leaseManager,
-                    markerWriter,
-                    Runnable::run,
-                    Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
-                    path -> {
-                        cleanedWorkspaces.add(path);
-                        deleteRecursively(path);
-                    });
+            finalizer = newFinalizer(retryWindow);
             AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
             dev.voldechse.replayframework.core.capture.CaptureRouter router =
                     new dev.voldechse.replayframework.core.capture.CaptureRouter(
@@ -447,6 +588,45 @@ final class ReplayFinalizerTest {
                     diagnostics,
                     TestWorldDimensions.ANY);
             coordinatorRef.set(coordinator);
+        }
+
+        /** The storage the publisher uses: {@code stage} fails while {@link #stageFailures} is positive. */
+        private dev.voldechse.replayframework.storage.ReplayStorage failingStorage() {
+            return (dev.voldechse.replayframework.storage.ReplayStorage) java.lang.reflect.Proxy.newProxyInstance(
+                    dev.voldechse.replayframework.storage.ReplayStorage.class.getClassLoader(),
+                    new Class<?>[] {dev.voldechse.replayframework.storage.ReplayStorage.class},
+                    (proxy, method, arguments) -> {
+                        if (method.getName().equals("stage")) {
+                            stages.incrementAndGet();
+                            if (stageFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+                                return CompletableFuture.failedFuture(
+                                        new IOException("storage is unreachable"));
+                            }
+                        }
+                        try {
+                            return method.invoke(storage, arguments);
+                        } catch (java.lang.reflect.InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    });
+        }
+
+        private ReplayFinalizer newFinalizer(Duration retryWindow) {
+            return new ReplayFinalizer(
+                    repository,
+                    publisher,
+                    new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
+                    adapter,
+                    leaseManager,
+                    markerWriter,
+                    Runnable::run,
+                    Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
+                    path -> {
+                        cleanedWorkspaces.add(path);
+                        deleteRecursively(path);
+                    },
+                    retryWindow,
+                    Duration.ofMillis(1));
         }
 
         private RecordingSession start() {
@@ -525,6 +705,10 @@ final class ReplayFinalizerTest {
     private static final class CatalogFixture implements ReplayRepository {
         private final List<RecordingStatus> transitions = new CopyOnWriteArrayList<>();
         private ReplayRow row;
+        private final java.util.concurrent.atomic.AtomicInteger availableFailures =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private volatile Runnable onAvailableFailure = () -> {
+        };
 
         @Override
         public synchronized CompletionStage<ReplayRow> create(ReplayCreate command) {
@@ -579,6 +763,11 @@ final class ReplayFinalizerTest {
                     || row.status() != command.expectedStatus()) {
                 return CompletableFuture.failedFuture(
                         new StatusTransitionConflictException(command.replayId(), command.expectedStatus()));
+            }
+            if (command.nextStatus() == RecordingStatus.AVAILABLE
+                    && availableFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+                onAvailableFailure.run();
+                return CompletableFuture.failedFuture(new IllegalArgumentException("database is down"));
             }
             transitions.add(command.nextStatus());
             ReplayMetrics metrics = command.metrics().orElse(new ReplayMetrics(0L, 0L, 0L, 0L, 0L, "0".repeat(64)));

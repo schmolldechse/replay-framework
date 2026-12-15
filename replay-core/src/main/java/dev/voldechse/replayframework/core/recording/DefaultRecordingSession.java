@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.MarkerKey;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
+import dev.voldechse.replayframework.api.recording.MarkResult;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
@@ -113,22 +114,22 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
-    public <T> boolean mark(MarkerKey<T> key, T value, String style) {
+    public <T> MarkResult mark(MarkerKey<T> key, T value, String style) {
         Objects.requireNonNull(key, "key");
         if (status.get() != RecordingStatus.RECORDING) {
-            return false;
+            return MarkResult.NOT_RECORDING;
         }
         Marker marker = Marker.of(metrics().duration(), key, value, style);
         if (marker.data().toString().length() > ReplayMarkers.MAX_DATA_LENGTH) {
-            return false;
+            return MarkResult.TOO_LARGE;
         }
         synchronized (markers) {
             if (markers.size() >= ReplayMarkers.MAX_MARKERS) {
-                return false;
+                return MarkResult.LIMIT_REACHED;
             }
             markers.add(marker);
         }
-        return true;
+        return MarkResult.KEPT;
     }
 
     /** @return the markers set so far, in the order they were set */

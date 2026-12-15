@@ -75,11 +75,11 @@ public interface RecordingSession {
      * @param style how the marker looks in the playback overlay, a MiniMessage
      *     text of which the first colour is used; {@code null} for the default
      * @param <T> the type of the data
-     * @return {@code true} when the marker was kept; {@code false} when the
+     * @return the outcome: {@link MarkResult#KEPT}, or why the marker was not kept: the
      *     recording is not running, the replay has {@link ReplayMarkers#MAX_MARKERS}
      *     markers or the data is longer than {@link ReplayMarkers#MAX_DATA_LENGTH}
      */
-    <T> boolean mark(MarkerKey<T> key, T value, String style);
+    <T> MarkResult mark(MarkerKey<T> key, T value, String style);
 
     /**
      * Marks the current time with the default look.
@@ -87,18 +87,18 @@ public interface RecordingSession {
      * @param key the kind of the marker
      * @param value the data of the marker
      * @param <T> the type of the data
-     * @return whether the marker was kept, see {@link #mark(MarkerKey, Object, String)}
+     * @return the outcome, see {@link #mark(MarkerKey, Object, String)}
      */
-    default <T> boolean mark(MarkerKey<T> key, T value) {
+    default <T> MarkResult mark(MarkerKey<T> key, T value) {
         return mark(key, value, null);
     }
 
     /**
      * Marks the current time with no data.
      *
-     * @return whether the marker was kept, see {@link #mark(MarkerKey, Object, String)}
+     * @return the outcome, see {@link #mark(MarkerKey, Object, String)}
      */
-    default boolean mark() {
+    default MarkResult mark() {
         return mark(ReplayMarkers.PLAIN, null, null);
     }
 

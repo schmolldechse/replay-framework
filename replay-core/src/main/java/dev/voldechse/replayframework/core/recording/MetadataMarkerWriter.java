@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 
-/** Writes the markers of a recording as one metadata revision. */
+/** Writes the markers of a recording as one metadata revision; writing them again changes nothing. */
 final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
     private static final int ATTEMPTS = 3;
 
@@ -35,7 +35,13 @@ final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
         return metadata.get(replayId)
                 .thenCompose(current -> {
                     List<Marker> merged = new ArrayList<>(current.value(ReplayMarkers.KEY).orElse(List.of()));
-                    merged.addAll(markers);
+                    // A marker that is already stored was written by an earlier attempt.
+                    java.util.Set<Marker> stored = java.util.Set.copyOf(merged);
+                    for (Marker marker : markers) {
+                        if (!stored.contains(marker)) {
+                            merged.add(marker);
+                        }
+                    }
                     return metadata.apply(MetadataMutation.builder(replayId)
                             .expectedRevision(current.revision())
                             .put(ReplayMarkers.KEY, ReplayMarkers.normalize(merged))

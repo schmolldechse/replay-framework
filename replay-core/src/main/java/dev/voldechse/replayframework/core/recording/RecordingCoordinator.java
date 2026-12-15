@@ -218,12 +218,16 @@ public final class RecordingCoordinator {
             closed.set(true);
             activeSessions = List.copyOf(sessions.values());
         }
+        // A sealed recording that is still publishing is not lost: its seal and its
+        // catalog row stay, and the next start continues the publication.
+        finalizationHandler.suspend();
         List<CompletionStage<Void>> stages = new ArrayList<>();
         for (DefaultRecordingSession session : activeSessions) {
             RecordingStatus expected = session.status();
             if (expected == RecordingStatus.AVAILABLE
                     || expected == RecordingStatus.FAILED
-                    || expected == RecordingStatus.DELETING) {
+                    || expected == RecordingStatus.DELETING
+                    || expected == RecordingStatus.FINALIZING) {
                 continue;
             }
             if (!session.markShutdownFailed()) {
@@ -418,6 +422,13 @@ public final class RecordingCoordinator {
     void onLeaseLost(ReplayId replayId, Throwable cause) {
         for (DefaultRecordingSession session : sessions.values()) {
             if (replayId.equals(session.replayId())) {
+                if (session.status() == RecordingStatus.FINALIZING) {
+                    // The recording is sealed on disk and its publication retries; a lease
+                    // lost to a database outage does not take the recording with it.
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "lease of finalizing recording " + replayId + " lost", cause);
+                    return;
+                }
                 failSession(
                         session,
                         session.status(),
@@ -478,5 +489,9 @@ public final class RecordingCoordinator {
         CompletionStage<RecordingSession> finalize(
                 DefaultRecordingSession session,
                 ReplayCompletionReason reason);
+
+        /** Stops further publication attempts; sealed recordings are continued at the next start. */
+        default void suspend() {
+        }
     }
 }

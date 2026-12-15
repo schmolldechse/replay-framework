@@ -166,8 +166,7 @@ the hook cannot be loaded, recordings have none of them.
 `ReplayBudget` separates required structural limits from optional session
 limits. `maxSegmentBytes` is mandatory and rotates the uncompressed packet
 stream into manageable segments. Optional limits include segment duration,
-total duration, total bytes, packets, segments, queue bytes, and pending upload
-bytes.
+total duration, total bytes, packets, segments, and queue bytes.
 
 ```java
 ReplayBudget budget = ReplayBudget.builder()
@@ -248,13 +247,15 @@ session.mark();                 // a point without data
   that colours the marker in the Studio playback overlay. Only the tags that
   colour (colours, gradients, rainbow, transition) are read, and the first
   colour is used; any other tag is ignored.
-- `mark(...)` returns `false` when the recording is not running, when the
-  replay already has 1,024 markers or when the data is longer than 4,096
-  characters as JSON.
+- `mark(...)` returns a `MarkResult`: `KEPT`, or why the marker was not kept:
+  `NOT_RECORDING` when the recording is not running, `LIMIT_REACHED` when the
+  replay already has 1,024 markers, `TOO_LARGE` when the data is longer than
+  4,096 characters as JSON.
 - Markers are kept in memory and written as one metadata revision when the
   recording ends, as the value `replay:markers` (`ReplayMarkers.KEY`). A
-  recording that fails or is cut short by a crash loses them. If writing fails,
-  the recording still becomes `AVAILABLE` and the failure is logged.
+  recording that fails or is cut short before it is sealed loses them. They are
+  part of the seal, and writing them is repeated with the rest of the
+  publication; writing the same markers again changes nothing.
 - A marker of a kind nobody has registered, for instance because its plugin
   was removed, stays in the replay and appears in the editor as plain fields.
 
@@ -283,20 +284,23 @@ flowchart LR
 
 - `INITIALIZING`: catalog creation, scope resolution, and capture preparation.
 - `RECORDING`: the session accepts captured packets.
-- `FINALIZING`: capture has stopped; queues are drained, indexes and manifests
-  are produced, artifact integrity is verified, and the artifact is published.
+- `FINALIZING`: capture has stopped; queues are drained, the workspace is
+  sealed, and the artifact is published from the seal. An unreachable storage
+  or database does not end this state: the publication is repeated for up to
+  `recording.publishRetryWindow`.
 - `AVAILABLE`: artifact and catalog are ready for playback.
 - `FAILED`: the replay is not playable. Inspect `failureCode()` and the safe
   diagnostic description. It can be deleted and keeps its failure while it is
   `DELETING`.
 - `DELETING`: the catalog entry and artifact are being removed.
 
-Queue overflow, adapter failure, storage failure, database failure, corruption,
-an incompatible adapter, an internal failure, or an interrupted server may
-produce `FAILED`. The runtime does not publish a partial replay as available.
-During normal server shutdown it first attempts clean finalization; a shutdown
-timeout forces remaining recordings to fail instead of advertising uncertain
-artifacts.
+Queue overflow, adapter failure, a lost lease, corruption, an incompatible
+adapter, an internal failure, an interrupted server, or a storage or database
+that stayed unreachable for the whole retry window may produce `FAILED`. The
+runtime does not publish a partial replay as available. During normal server
+shutdown it first attempts clean finalization; a shutdown timeout fails the
+recordings that are still being written. A recording that is already sealed
+keeps its workspace and its `FINALIZING` row, and the next start publishes it.
 
 ## Internal recording pipeline
 
@@ -362,13 +366,22 @@ a file per track and barrier.
 
 Finalization stops new capture admission, unregisters the sink, and lets the
 writer drain every packet already reserved by a racing producer. The finalizer
-then transitions the catalog to `FINALIZING`, validates the sealed segment and
-checkpoint lists of every track, writes each track's `index.bin`, enforces any pending-upload budget,
-creates the manifest, uploads the sealed artifacts from the workspace with
-at most four uploads in flight, publishes them, and commits the `AVAILABLE`
-transition together with the SHA-256 digest of the manifest. Playback and
-reports open a replay only when the stored manifest has that digest. It uses one finalization stage per session, so repeated `stop()`
-calls cannot produce competing publication attempts.
+then seals the workspace (the `index.bin` of every track, `tracks.json` and the
+commit marker `sealed.json`) and publishes from the seal: it transitions the
+catalog to `FINALIZING`, validates the segment and checkpoint lists of every
+track, creates the manifest, uploads the sealed artifacts from the workspace
+with at most four uploads in flight, publishes them, writes the markers, and
+commits the `AVAILABLE` transition together with the SHA-256 digest of the
+manifest. Playback and reports open a replay only when the stored manifest has
+that digest. A storage or database failure repeats the publication with a
+growing delay until `recording.publishRetryWindow` ends; an upload that already
+published its manifest is not uploaded again. It uses one finalization stage
+per replay, so repeated `stop()` calls and a restart cannot produce competing
+publication attempts.
+
+A capture checkpoint needs the server thread. A recording that has been told to
+stop does not wait for one that is still pending after two seconds: it seals
+without that barrier, so a server that shuts down cannot stall the recording.
 
 ## Workspaces and recovery
 
@@ -377,6 +390,11 @@ Each recording writes its transient files below
 local index and the optional diagnostics file. The workspace is not part of the
 published replay; playback reads the storage backend.
 
+- When a recording ends, the finalizer seals its workspace: it writes the
+  index of every track and `tracks.json`, then `sealed.json` as the commit
+  marker, which also holds the reason, the counters and the markers. Every
+  publication reads only the seal, so the first attempt, a retry and the
+  continuation after a restart are the same path.
 - When a recording reaches `AVAILABLE`, the finalizer deletes its workspace.
 - A `FAILED` recording keeps its workspace for `recording.keepFailedWork`
   (default seven days) so an operator can inspect the sealed segments and
@@ -387,9 +405,12 @@ published replay; playback reads the storage backend.
   staging root itself are never deleted.
 
 The runtime runs a recovery pass during startup, after Flyway and before the
-framework service is published. It marks recordings whose lease expired during
-a crash as `FAILED` with `SERVER_CRASH`, releases the leases and logs the
-affected replay IDs. A periodic pass repeats the recovery every half lease TTL,
+framework service is published. First it continues the publication of every
+workspace that has a seal and whose catalog row is `RECORDING` or `FINALIZING`.
+Then it marks recordings whose lease expired during a crash as `FAILED` with
+`SERVER_CRASH`, releases the leases and logs the affected replay IDs. A
+`FINALIZING` recording is skipped until its lease has been expired for longer
+than `recording.publishRetryWindow`. A periodic pass repeats the recovery every half lease TTL,
 so a fast restart cannot miss an expired lease. A failed recovery pass is
 logged; the periodic pass retries it, and the runtime still starts.
 
@@ -399,8 +420,10 @@ are removed at the next startup when they are older than one hour.
 
 ### Salvage limitation
 
-A crash can leave sealed segments and checkpoints in the workspace, but the
-index is written only during finalization. v1 marks such a recording `FAILED`
+A crash after the workspace was sealed loses nothing: the next start publishes
+it. A crash before that can leave sealed segments and checkpoints in the
+workspace, but the index is written only when the recording is sealed. v1 marks
+such a recording `FAILED`
 and never promotes a partial recording to `AVAILABLE`; it does not repair the
 files into a playable replay. A repair tool that reconstructs the index and
 validates the artifacts is post-v1. The failed workspace remains available for

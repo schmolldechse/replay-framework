@@ -149,7 +149,8 @@ class RecordingRecoveryPersistenceTest {
                 replayRepository,
                 reader,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                Runnable::run);
+                Runnable::run,
+                Duration.ofMinutes(30));
 
         RecordingRecoveryService.RecoveryReport report = service
                 .recoverExpired(NOW)

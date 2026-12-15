@@ -39,6 +39,19 @@ class MetadataMarkerWriterTest {
     }
 
     @Test
+    void writingTheSameMarkersAgainChangesNothing() {
+        ReplayId replayId = ReplayId.random();
+        Repository repository = new Repository(replayId, false);
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(
+                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+
+        writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
+        writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
+
+        assertEquals(2, read(repository).size());
+    }
+
+    @Test
     void doesNotWriteARevisionWithoutMarkers() {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
