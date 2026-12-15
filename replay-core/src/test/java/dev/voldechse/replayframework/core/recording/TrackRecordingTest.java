@@ -218,6 +218,7 @@ class TrackRecordingTest {
                     throw new AssertionError("unexpected writer failure: " + code, cause);
                 },
                 artifacts -> {
-                });
+                },
+                TestWorldDimensions.ANY);
     }
 }

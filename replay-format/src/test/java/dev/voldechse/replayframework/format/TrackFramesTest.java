@@ -28,7 +28,7 @@ class TrackFramesTest {
     private static final String OVERWORLD = "minecraft:overworld";
     private static final String NETHER = "minecraft:the_nether";
     private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
-    private static final TrackDescriptor OVERWORLD_TRACK = TrackDescriptor.world(1, OVERWORLD);
+    private static final TrackDescriptor OVERWORLD_TRACK = TrackDescriptor.world(1, OVERWORLD, new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
     private static final TrackDescriptor ALEX = TrackDescriptor.state(
             2, TrackSubject.player(UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex");
 
@@ -114,12 +114,12 @@ class TrackFramesTest {
     @Test
     void descriptorsMatchTheirKind() {
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), ""));
+                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), "", Optional.empty(), Optional.of(new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), ""));
+                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), "", Optional.empty(), Optional.empty()));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), ""));
-        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " "));
+                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), "", Optional.empty(), Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " ", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)));
         assertEquals("tracks/2", ALEX.directory());
     }
 

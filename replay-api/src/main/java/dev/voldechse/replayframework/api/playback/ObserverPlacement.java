@@ -1,16 +1,30 @@
 package dev.voldechse.replayframework.api.playback;
 
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.Location;
 import org.bukkit.World;
 
-/** Selects a safe target world and optionally an exact observer location. */
+/** Selects the viewer's world and optionally an exact observer location. */
 public sealed interface ObserverPlacement
         permits ObserverPlacement.Automatic, ObserverPlacement.Fixed {
 
-    /** Uses a replay-derived position in the supplied target world. */
+    /**
+     * Uses a replay-derived position in the viewer world the supplier returns
+     * for the recorded world the playback shows first.
+     */
+    static ObserverPlacement automatic(ViewerWorlds worlds) {
+        return new Automatic(worlds);
+    }
+
+    /**
+     * Uses a replay-derived position in one world. The playback shows the
+     * recorded world of the best position and fails before it sends anything
+     * when the world's dimension does not fit that recorded world.
+     */
     static ObserverPlacement automatic(World targetWorld) {
-        return new Automatic(targetWorld);
+        Objects.requireNonNull(targetWorld, "targetWorld");
+        return new Automatic(recorded -> CompletableFuture.completedFuture(targetWorld));
     }
 
     /** Uses an exact developer-supplied location after safety validation. */
@@ -18,10 +32,10 @@ public sealed interface ObserverPlacement
         return new Fixed(target);
     }
 
-    /** Automatic replay-anchor placement in one loaded Paper world. */
-    record Automatic(World targetWorld) implements ObserverPlacement {
+    /** Automatic replay-anchor placement in the world the supplier returns. */
+    record Automatic(ViewerWorlds worlds) implements ObserverPlacement {
         public Automatic {
-            Objects.requireNonNull(targetWorld, "targetWorld");
+            Objects.requireNonNull(worlds, "worlds");
         }
     }
 

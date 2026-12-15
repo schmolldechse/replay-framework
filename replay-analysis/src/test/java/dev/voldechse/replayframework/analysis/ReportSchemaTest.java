@@ -33,7 +33,7 @@ class ReportSchemaTest {
     @Test
     void aFreshReportFitsTheSchema() throws Exception {
         List<TrackDescriptor> tracks = List.of(
-                TrackDescriptor.world(1, "minecraft:overworld"),
+                TrackDescriptor.world(1, "minecraft:overworld", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)),
                 TrackDescriptor.state(2, TrackSubject.player(UUID.randomUUID()), "Steve"));
         TestReplay.write(root, tracks);
         TestReplay.addDiagnostics(root, tracks);

@@ -435,7 +435,8 @@ final class ReplayFinalizerTest {
                     Runnable::run,
                     event -> {
                     },
-                    diagnostics);
+                    diagnostics,
+                    TestWorldDimensions.ANY);
             coordinatorRef.set(coordinator);
         }
 

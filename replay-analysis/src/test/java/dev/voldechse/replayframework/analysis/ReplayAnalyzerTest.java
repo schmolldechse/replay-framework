@@ -157,7 +157,7 @@ class ReplayAnalyzerTest {
     private static final UUID NAMED_ID = UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65");
     private static final UUID SECOND_NAMED_ID = UUID.fromString("c7d964c6-ea9c-46ae-89bd-07adcba86e4d");
     private static final List<TrackDescriptor> SUBJECTS = List.of(
-            TrackDescriptor.world(1, "myserver:arena"),
+            TrackDescriptor.world(1, "myserver:arena", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)),
             TrackDescriptor.state(2, TrackSubject.player(PLAYER_ID), "Steve"),
             TrackDescriptor.state(3, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""),
             TrackDescriptor.state(4, TrackSubject.entity(NAMED_ID), "minecraft:mule", "Steve's mule"),

@@ -65,9 +65,10 @@ final class RecordingSegmentAppender implements AutoCloseable {
             CheckpointScheduler checkpointScheduler,
             Consumer<ReplayCompletionReason> budgetStop,
             BiConsumer<ReplayFailureCode, Throwable> failure,
-            Consumer<RecordingArtifacts> completion) {
+            Consumer<RecordingArtifacts> completion,
+            WorldDimensions dimensions) {
         this(workspace, adapterId, recordingStartCaptureTimeNanos, queue, initialCheckpoint, budget,
-                checkpointScheduler, budgetStop, failure, completion, Optional.empty());
+                checkpointScheduler, budgetStop, failure, completion, dimensions, Optional.empty());
     }
 
     RecordingSegmentAppender(
@@ -81,6 +82,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             Consumer<ReplayCompletionReason> budgetStop,
             BiConsumer<ReplayFailureCode, Throwable> failure,
             Consumer<RecordingArtifacts> completion,
+            WorldDimensions dimensions,
             Optional<RecordingDiagnosticsCollector> diagnostics) {
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.workspace = requireWorkspace(workspace);
@@ -88,7 +90,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         this.queue = Objects.requireNonNull(queue, "queue");
         this.initialCheckpoint = Objects.requireNonNull(initialCheckpoint, "initialCheckpoint");
         this.budgetTracker = new RecordingBudgetTracker(Objects.requireNonNull(budget, "budget"));
-        this.tracks = new TrackSet(this.workspace, requireAdapterId(adapterId), budget);
+        this.tracks = new TrackSet(this.workspace, requireAdapterId(adapterId), budget, dimensions);
         this.barriers = new CheckpointBarrierWriter(
                 Objects.requireNonNull(checkpointScheduler, "checkpointScheduler"),
                 tracks,

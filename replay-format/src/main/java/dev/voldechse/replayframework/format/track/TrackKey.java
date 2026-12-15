@@ -73,7 +73,17 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * @param label the name a person gave the subject; may be empty
      */
     public TrackDescriptor describe(int id, String label) {
-        return new TrackDescriptor(id, kind, world, subject, label, Optional.empty());
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.empty(), Optional.empty());
+    }
+
+    /**
+     * The descriptor of the track of a world.
+     *
+     * @param id the track's ID
+     * @param dimension the dimension the world is in
+     */
+    public TrackDescriptor describe(int id, WorldDimension dimension) {
+        return new TrackDescriptor(id, kind, world, subject, "", Optional.empty(), Optional.of(dimension));
     }
 
     /**
@@ -84,6 +94,6 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * @param type the entity's type
      */
     public TrackDescriptor describe(int id, String label, String type) {
-        return new TrackDescriptor(id, kind, world, subject, label, Optional.of(type));
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.of(type), Optional.empty());
     }
 }

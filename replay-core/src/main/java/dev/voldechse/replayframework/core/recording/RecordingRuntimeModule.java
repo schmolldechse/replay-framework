@@ -152,7 +152,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
             ReplayEventDispatcher events,
             RecordingCoordinatorReference reference,
             ReplayDiagnostics diagnostics,
-            ServerProbe serverProbe) {
+            ServerProbe serverProbe,
+            WorldDimensions worldDimensions) {
         RecordingCoordinator coordinator = new RecordingCoordinator(
                 replayAdapter,
                 captureRouter,
@@ -164,7 +165,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 executor,
                 events::publish,
                 diagnostics,
-                serverProbe);
+                serverProbe,
+                worldDimensions);
         reference.bind(coordinator);
         return coordinator;
     }

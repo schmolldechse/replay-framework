@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.studio.viewer;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,28 +43,42 @@ final class ViewerWorlds {
     }
 
     /**
-     * Creates the first viewer world of a viewer, in the given dimension.
-     * Runs on the server thread.
+     * Reserves the names of a viewer's worlds. The worlds themselves are
+     * created when the playback asks for them, in the dimension of the
+     * recorded world it shows. Runs on the server thread.
      */
-    World create(UUID viewerId, ReplayId replayId, World.Environment environment) {
+    void reserve(UUID viewerId, ReplayId replayId) {
         String baseName = PREFIX + viewerId.toString().replace("-", "")
                 + "-" + replayId.value().toString().replace("-", "");
         if (baseNames.putIfAbsent(viewerId, baseName) != null) {
             throw new IllegalStateException("Viewer already has viewer worlds: " + viewerId);
         }
-        return forDimension(viewerId, environment);
     }
 
-    /** The viewer world of a dimension; created the first time it is needed. */
-    World forDimension(UUID viewerId, World.Environment environment) {
+    /**
+     * The viewer world that shows a recorded world: one per viewer and
+     * dimension, created the first time it is needed. Runs on the server thread.
+     */
+    World forDimension(UUID viewerId, RecordedWorld recorded) {
         String baseName = baseNames.get(viewerId);
         if (baseName == null) {
             throw new IllegalStateException("Viewer has no viewer worlds: " + viewerId);
         }
         return worlds
                 .computeIfAbsent(viewerId, ignored -> new ConcurrentHashMap<>())
-                .computeIfAbsent(environment, created -> createWorld(
+                .computeIfAbsent(environmentOf(recorded), created -> createWorld(
                         baseName + "-" + created.name().toLowerCase(Locale.ROOT), created));
+    }
+
+    /** The environment of the dimension type a world was recorded in. */
+    static World.Environment environmentOf(RecordedWorld recorded) {
+        return switch (recorded.dimensionType()) {
+            case "minecraft:overworld", "minecraft:overworld_caves" -> World.Environment.NORMAL;
+            case "minecraft:the_nether" -> World.Environment.NETHER;
+            case "minecraft:the_end" -> World.Environment.THE_END;
+            default -> throw new IllegalArgumentException(
+                    "Studio cannot create a viewer world for the dimension type " + recorded.dimensionType());
+        };
     }
 
     /**

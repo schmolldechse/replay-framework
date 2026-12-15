@@ -45,7 +45,6 @@ final class ViewerSessionRegistry {
         private final CompletableFuture<PlaybackSession> openResult = new CompletableFuture<>();
         private final AtomicBoolean playerRestored = new AtomicBoolean();
         private volatile PlayerSnapshot snapshot;
-        private volatile World viewerWorld;
         private volatile CompletionStage<PlaybackSession> playbackOpen;
         private volatile PlaybackSession playback;
 
@@ -80,10 +79,6 @@ final class ViewerSessionRegistry {
             return playerRestored.compareAndSet(false, true);
         }
 
-        World viewerWorld() {
-            return viewerWorld;
-        }
-
         CompletionStage<PlaybackSession> playbackOpen() {
             return playbackOpen;
         }
@@ -113,13 +108,6 @@ final class ViewerSessionRegistry {
                 throw new IllegalStateException("Viewer player state is already stored");
             }
             snapshot = Objects.requireNonNull(value, "value");
-        }
-
-        void viewerWorld(World value) {
-            if (viewerWorld != null) {
-                throw new IllegalStateException("Viewer world is already attached");
-            }
-            viewerWorld = Objects.requireNonNull(value, "value");
         }
 
         void playbackOpen(CompletionStage<PlaybackSession> value) {
@@ -179,11 +167,6 @@ final class ViewerSessionRegistry {
     void attachSnapshot(ViewerSession entry, PlayerSnapshot snapshot) {
         requireOwned(entry);
         entry.snapshot(snapshot);
-    }
-
-    void attachViewerWorld(ViewerSession entry, World world) {
-        requireOwned(entry);
-        entry.viewerWorld(world);
     }
 
     void attachPlaybackOpen(ViewerSession entry, CompletionStage<PlaybackSession> playbackOpen) {

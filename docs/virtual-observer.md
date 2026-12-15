@@ -391,8 +391,9 @@ A client can show one world at a time: a chunk of another dimension has a
 different height and breaks the client's connection. Playback therefore
 sends a viewer the global track and one world track. It starts with the
 world of the anchor the viewer is placed at and switches when the
-integration calls `PlaybackSession.viewWorld(...)`. The framework never
-moves the viewer to another world by itself; see
+integration calls `PlaybackSession.switchWorld(...)`, which also lets it move
+the viewer into a world of the new dimension. The recorded dimension is part of
+the replay, so playback refuses a viewer world that cannot show it; see
 [playback](playback.md#worlds-and-recorded-players).
 
 ## Playback center

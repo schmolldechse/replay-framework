@@ -272,8 +272,9 @@ void list(Player player, ReplayFramework framework) {
 ### 5. Play and leave
 
 A playback needs the replay, the viewer and a placement. This plugin plays in
-the viewer's current world; a real integration moves the viewer into a world
-of its own first ([prepare the viewer](playback.md#prepare-the-viewer)):
+the viewer's current world, which must have the dimension the replay starts in;
+a real integration supplies a world of its own per dimension
+([prepare the viewer](playback.md#prepare-the-viewer)):
 
 ```java
 void play(Player player, ReplayId replay, ReplayFramework framework) {
