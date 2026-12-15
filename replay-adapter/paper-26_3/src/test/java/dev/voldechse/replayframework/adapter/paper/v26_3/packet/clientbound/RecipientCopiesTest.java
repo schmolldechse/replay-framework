@@ -62,6 +62,8 @@ class RecipientCopiesTest {
         expected.put("explode", "keyed by ClientboundExplodePacket");
         expected.put("level_event", "keyed by ClientboundLevelEventPacket");
         expected.put("player_chat", "keyed by ClientboundPlayerChatPacket");
+        expected.put("remove_mob_effect", "keyed by ClientboundRemoveMobEffectPacket");
+        expected.put("update_mob_effect", "keyed by ClientboundUpdateMobEffectPacket");
         expected.put("game_event", "delivered by the scene");
         expected.put("initialize_border", "delivered by the scene");
         expected.put("set_border_center", "delivered by the scene");

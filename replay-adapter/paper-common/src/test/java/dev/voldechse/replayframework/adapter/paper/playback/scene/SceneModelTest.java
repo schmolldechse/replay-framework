@@ -52,6 +52,15 @@ class SceneModelTest {
     }
 
     @Test
+    void removalOfAProfileForgetsTheName() {
+        scene.apply(new SceneChange.PlayerName(ALEX, "Alex"));
+
+        scene.apply(new SceneChange.PlayerNamesRemoved(List.of(ALEX)));
+
+        assertTrue(scene.players().isEmpty());
+    }
+
+    @Test
     void aRelativeTeleportAddsOnlyItsRelativeAxes() {
         scene.apply(spawn(7, ALEX, PLAYER, OVERWORLD, 10, 64, 20));
 

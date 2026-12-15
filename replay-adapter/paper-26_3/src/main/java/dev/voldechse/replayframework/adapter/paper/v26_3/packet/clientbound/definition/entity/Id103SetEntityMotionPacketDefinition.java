@@ -23,15 +23,8 @@ final class Id103SetEntityMotionPacketDefinition extends RebuildingPacketDefinit
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundSetEntityMotionPacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
     }
 
     @Override

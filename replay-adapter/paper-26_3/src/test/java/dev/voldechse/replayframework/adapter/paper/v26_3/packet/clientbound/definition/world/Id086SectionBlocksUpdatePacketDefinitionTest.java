@@ -76,8 +76,9 @@ final class Id086SectionBlocksUpdatePacketDefinitionTest {
                 PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
         assertEquals(
-                PacketCheckpointFamily.BLOCK_ENTITY,
-                Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().orElseThrow());
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY,
+                Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).classification().checkpointRestore());
+        assertTrue(Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().isEmpty());
     }
 
     @Test

@@ -15,7 +15,7 @@ another world is read only when someone asks for it.
 | Kind | Keyed by | Role | Contents | Read during playback |
 |---|---|---|---|---|
 | `GLOBAL` | nothing | scene | world-wide packets: chat, tab list, player profiles | always |
-| `WORLD` | world | scene | the scene of one world: chunks, blocks, entities, effects, time, weather, border | the viewed world always; other worlds when players there are queried |
+| `WORLD` | world | scene | the scene of one world: chunks, blocks, entities, effects, boss bars, time, weather, border | the viewed world always; other worlds when players there are queried |
 | `STATE` | subject | state | the state of one subject that the scene does not show | when the subject's state is queried |
 | `BLOCK_STATE` | world | state | the contents of the containers of one world: chests, barrels, furnaces and more | when a container's contents are queried |
 
@@ -162,9 +162,9 @@ client needs to start that track at that moment.
 
 | Track | Checkpoint contents |
 |---|---|
-| `WORLD` | the scene of that world within the watch's coverage |
-| `GLOBAL` | the tab list |
-| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject |
+| `WORLD` | the scene of that world within the watch's coverage, including the boss bars active for at least one recipient in that world |
+| `GLOBAL` | the tab list and all online player profiles |
+| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
 | `BLOCK_STATE` | the contents of every container of that world within the coverage |
 
 All tracks share the barrier's ordinal and time. A track created later
@@ -314,6 +314,11 @@ recorded for it:
 | `SubjectState.VITALS` | `Vitals` | players | health, food and saturation |
 | `SubjectState.EXPERIENCE` | `Experience` | players | level, progress and total |
 | `SubjectState.EFFECTS` | `Effects` | players | active status effects; the server tells only the player about them, so they are sampled every tick |
+
+The scene's entity effects come from the same `update_mob_effect`/`remove_mob_effect`
+packets the server sends to the affected player or a vehicle's passengers. The
+checkpoint writes the active effects; removals remain delta-only, so an early
+removal survives a seek.
 
 `sections()` lists the item sections the subject has, in order. The result
 is empty when the subject is not part of the recording at the current

@@ -253,12 +253,12 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 5 | `minecraft:block_destruction` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
 | 6 | `minecraft:block_entity_data` | world | stateful | replayed | yes | eye, broadcast | with complete data also the contents of containers, read by Argus into the block state track |
 | 7 | `minecraft:block_event` | world | ephemeral | replayed | no | ears, identical copies |  |
-| 8 | `minecraft:block_update` | world | stateful | replayed | yes | eye, broadcast |  |
-| 9 | `minecraft:boss_event` | effect | stateful | replayed, IDs rewritten | yes | ears, identical copies |  |
+| 8 | `minecraft:block_update` | world | stateful | replayed | no | eye, broadcast |  |
+| 9 | `minecraft:boss_event` | effect | stateful | replayed, IDs rewritten | yes | eyes and players, per-world reference counted |  |
 | 10 | `minecraft:change_difficulty` | world | stateful | viewer-local | no | - |  |
 | 11 | `minecraft:chunk_batch_finished` | connection | control | blocked | no | - |  |
 | 12 | `minecraft:chunk_batch_start` | connection | control | blocked | no | - |  |
-| 13 | `minecraft:chunks_biomes` | world | stateful | replayed | yes | eye, broadcast |  |
+| 13 | `minecraft:chunks_biomes` | world | stateful | replayed | no | eye, broadcast |  |
 | 14 | `minecraft:clear_titles` | ui | stateful | viewer-local | no | - |  |
 | 15 | `minecraft:command_suggestions` | ui | ephemeral | viewer-local | no | - |  |
 | 16 | `minecraft:commands` | ui | stateful | viewer-local | no | - |  |
@@ -280,29 +280,29 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 32 | `minecraft:disconnect` | connection | control | blocked | no | - |  |
 | 33 | `minecraft:disguised_chat` | chat | ephemeral | replayed | no | ears, identical copies, world-wide | public chat only |
 | 34 | `minecraft:entity_event` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
 | 37 | `minecraft:add_transient_block` | world | ephemeral | replayed | no | eye, broadcast | new in 26.3: a falling block that cannot place itself shows its state briefly |
-| 38 | `minecraft:forget_level_chunk` | world | stateful | replayed | yes | eye, membership |  |
+| 38 | `minecraft:forget_level_chunk` | world | stateful | replayed | no | eye, membership |  |
 | 39 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 40 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
 | 41 | `minecraft:game_test_highlight_pos` | diagnostic | control | blocked | no | - |  |
 | 42 | `minecraft:mount_screen_open` | ui | stateful | viewer-local | no | - |  |
-| 43 | `minecraft:hurt_animation` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 44 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 43 | `minecraft:hurt_animation` | effect | ephemeral | viewer-local, discarded | no | - |  |
+| 44 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | 45 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 46 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
 | 47 | `minecraft:level_event` | world | ephemeral | replayed | no | ears, keyed copies |  |
 | 48 | `minecraft:level_particles` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
-| 49 | `minecraft:light_update` | world | stateful | replayed | yes | eye, broadcast |  |
+| 49 | `minecraft:light_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 50 | `minecraft:login` | connection | control | blocked | no | - |  |
 | 51 | `minecraft:low_disk_space_warning` | ui | ephemeral | viewer-local | no | - |  |
 | 52 | `minecraft:map_item_data` | world | stateful | viewer-local | no | - |  |
 | 53 | `minecraft:merchant_offers` | ui | stateful | viewer-local | no | - |  |
-| 54 | `minecraft:move_entity_pos` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast | a relative step; seeks replay it |
-| 55 | `minecraft:move_entity_pos_rot` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast | a relative step; seeks replay it |
-| 56 | `minecraft:move_minecart_along_track` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| 57 | `minecraft:move_entity_rot` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast | a relative step; seeks replay it |
+| 54 | `minecraft:move_entity_pos` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast | a relative step; seeks replay it |
+| 55 | `minecraft:move_entity_pos_rot` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast | a relative step; seeks replay it |
+| 56 | `minecraft:move_minecart_along_track` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
+| 57 | `minecraft:move_entity_rot` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast | a relative step; seeks replay it |
 | 58 | `minecraft:move_vehicle` | entity | ephemeral | viewer-local | no | - |  |
 | 59 | `minecraft:open_book` | ui | ephemeral | viewer-local | no | - |  |
 | 60 | `minecraft:open_screen` | ui | ephemeral | viewer-local | no | - |  |
@@ -315,7 +315,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 67 | `minecraft:player_combat_end` | player | ephemeral | viewer-local | no | - |  |
 | 68 | `minecraft:player_combat_enter` | player | ephemeral | viewer-local | no | - |  |
 | 69 | `minecraft:player_combat_kill` | player | ephemeral | viewer-local | no | - |  |
-| 70 | `minecraft:player_info_remove` | player | stateful | replayed, IDs rewritten | yes | ears, identical copies, world-wide | tab list |
+| 70 | `minecraft:player_info_remove` | player | stateful | replayed, IDs rewritten | no | ears, identical copies, world-wide | tab list |
 | 71 | `minecraft:player_info_update` | player | stateful | replayed, IDs rewritten | yes | ears, identical copies, world-wide | tab list and player profiles |
 | 72 | `minecraft:player_look_at` | player | ephemeral | viewer-local | no | - |  |
 | 73 | `minecraft:player_position` | player | stateful | viewer-local | no | - |  |
@@ -323,32 +323,32 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 75 | `minecraft:recipe_book_add` | ui | stateful | viewer-local | no | - |  |
 | 76 | `minecraft:recipe_book_remove` | ui | stateful | viewer-local | no | - |  |
 | 77 | `minecraft:recipe_book_settings` | ui | stateful | viewer-local | no | - |  |
-| 78 | `minecraft:remove_entities` | entity | stateful | replayed, IDs rewritten | yes | eye, membership |  |
-| 79 | `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| 78 | `minecraft:remove_entities` | entity | stateful | replayed, IDs rewritten | no | eye, membership |  |
+| 79 | `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | players and passengers, keyed copies |  |
 | 80 | `minecraft:reset_score` | scoreboard | stateful | viewer-local | no | - |  |
 | 81 | `minecraft:resource_pack_pop` | connection | control | blocked | no | - |  |
 | 82 | `minecraft:resource_pack_push` | connection | control | blocked | no | - |  |
 | 83 | `minecraft:post_effects` | player | stateful | viewer-local | no | - | new in 26.3: the player's own screen post effects, sent only to that player |
 | 84 | `minecraft:respawn` | player | stateful | viewer-local | no | - |  |
-| 85 | `minecraft:rotate_head` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| 86 | `minecraft:section_blocks_update` | world | stateful | replayed | yes | eye, broadcast |  |
+| 85 | `minecraft:rotate_head` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
+| 86 | `minecraft:section_blocks_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 87 | `minecraft:select_advancements_tab` | ui | ephemeral | viewer-local | no | - |  |
 | 88 | `minecraft:server_data` | ui | stateful | viewer-local | no | - |  |
 | 89 | `minecraft:set_action_bar_text` | ui | ephemeral | viewer-local | no | - |  |
-| 90 | `minecraft:set_border_center` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
-| 91 | `minecraft:set_border_lerp_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
-| 92 | `minecraft:set_border_size` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
-| 93 | `minecraft:set_border_warning_delay` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
-| 94 | `minecraft:set_border_warning_distance` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 90 | `minecraft:set_border_center` | world | stateful | replayed | no | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
+| 91 | `minecraft:set_border_lerp_size` | world | stateful | replayed | no | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
+| 92 | `minecraft:set_border_size` | world | stateful | replayed | no | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
+| 93 | `minecraft:set_border_warning_delay` | world | stateful | replayed | no | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
+| 94 | `minecraft:set_border_warning_distance` | world | stateful | replayed | no | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | 95 | `minecraft:set_camera` | player | stateful | viewer-local | no | - |  |
 | 96 | `minecraft:set_chunk_cache_center` | world | stateful | viewer-local | no | view-local |  |
 | 97 | `minecraft:set_chunk_cache_radius` | world | stateful | viewer-local | no | view-local |  |
 | 98 | `minecraft:set_cursor_item` | ui | stateful | viewer-local | no | - |  |
-| 99 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus as an ambient value |
+| 99 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | 100 | `minecraft:set_display_objective` | scoreboard | stateful | viewer-local | no | - |  |
 | 101 | `minecraft:set_entity_data` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 102 | `minecraft:set_entity_link` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| 103 | `minecraft:set_entity_motion` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| 103 | `minecraft:set_entity_motion` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 104 | `minecraft:set_equipment` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 105 | `minecraft:set_experience` | player | stateful | viewer-local | no | own state |  |
 | 106 | `minecraft:set_health` | player | stateful | viewer-local | no | own state |  |
@@ -373,14 +373,14 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 125 | `minecraft:tab_list` | ui | stateful | viewer-local | no | - |  |
 | 126 | `minecraft:tag_query` | diagnostic | control | blocked | no | - |  |
 | 127 | `minecraft:take_item_entity` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
-| 128 | `minecraft:teleport_entity` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| 128 | `minecraft:teleport_entity` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 129 | `minecraft:test_instance_block_status` | diagnostic | control | blocked | no | - |  |
 | 130 | `minecraft:ticking_state` | connection | control | blocked | no | - |  |
 | 131 | `minecraft:ticking_step` | connection | control | blocked | no | - |  |
 | 132 | `minecraft:transfer` | connection | control | blocked | no | - |  |
 | 133 | `minecraft:update_advancements` | player | stateful | viewer-local | no | - |  |
 | 134 | `minecraft:update_attributes` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| 135 | `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| 135 | `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | players and passengers, keyed copies |  |
 | 136 | `minecraft:update_recipes` | ui | stateful | viewer-local | no | - |  |
 | 137 | `minecraft:update_tags` | world | stateful | viewer-local | no | - |  |
 | 138 | `minecraft:projectile_power` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |

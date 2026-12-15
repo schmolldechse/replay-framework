@@ -24,15 +24,8 @@ final class Id055MoveMinecartAlongTrackPacketDefinition extends RebuildingPacket
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundMoveMinecartPacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
     }
 
     @Override

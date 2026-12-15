@@ -96,8 +96,9 @@ final class Id048LightUpdatePacketDefinitionTest {
         assertTrue(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
         assertEquals(
-                PacketCheckpointFamily.CHUNK_LIGHT,
-                Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().orElseThrow());
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY,
+                Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).classification().checkpointRestore());
+        assertTrue(Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().isEmpty());
         assertTrue(Paper26_2ClientboundPacketCatalog.explicitlyClassifies(TYPE_NAME));
     }
 

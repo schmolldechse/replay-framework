@@ -116,9 +116,40 @@ class CheckpointAssemblerTest {
         assertThrows(IncompatibleAdapterException.class, () -> new CheckpointAssembler(
                 registry,
                 new ClientboundPacketDefinitionCatalog<>(List.of(orphan)),
-                ignored -> CompletableFuture.completedFuture(new CheckpointSnapshot(List.of())),
+                source(new CheckpointSnapshot(List.of()), coverage(orphan)),
                 CheckpointAssemblerTest::encode,
                 Runnable::run));
+    }
+
+    @Test
+    void refusesASnapshotDescriptorWithoutDeclaredGenerator() {
+        TestDefinition missing = new TestDefinition(
+                60, "minecraft:test_missing_generator", PacketCheckpointFamily.ENTITY_SPAWN, false, true);
+        PacketRegistry registry = PacketRegistry.of(List.of(missing.descriptor()));
+
+        assertThrows(IncompatibleAdapterException.class, () -> new CheckpointAssembler(
+                registry,
+                new ClientboundPacketDefinitionCatalog<>(List.of(missing)),
+                source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
+                CheckpointAssemblerTest::encode,
+                Runnable::run));
+    }
+
+    @Test
+    void acceptsADeltaOnlyCheckpointDescriptorWithoutGenerator() {
+        TestDefinition deltaOnly = new TestDefinition(
+                70, "minecraft:test_delta_only", null, false, true, true);
+        PacketRegistry registry = PacketRegistry.of(List.of(deltaOnly.descriptor()));
+
+        CheckpointAssembler assembler = new CheckpointAssembler(
+                registry,
+                new ClientboundPacketDefinitionCatalog<>(List.of(deltaOnly)),
+                source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
+                CheckpointAssemblerTest::encode,
+                Runnable::run);
+
+        assertEquals(0, assembler.capture(request()).toCompletableFuture().join()
+                .initializationFrames().size());
     }
 
     @Test
@@ -133,9 +164,30 @@ class CheckpointAssemblerTest {
         return new CheckpointAssembler(
                 PacketRegistry.of(definitions.stream().map(TestDefinition::descriptor).toList()),
                 new ClientboundPacketDefinitionCatalog<>(definitions),
-                ignored -> CompletableFuture.completedFuture(snapshot),
+                source(snapshot, coverage(CHUNK, PLAYER_INFO, SPAWN)),
                 codec,
                 Runnable::run);
+    }
+
+    private static SnapshotSource source(CheckpointSnapshot snapshot, CheckpointCoverage coverage) {
+        return new SnapshotSource() {
+            @Override
+            public CompletionStage<CheckpointSnapshot> snapshot(
+                    CheckpointEncoder.CheckpointRequest request) {
+                return CompletableFuture.completedFuture(snapshot);
+            }
+
+            @Override
+            public CheckpointCoverage coverage() {
+                return coverage;
+            }
+        };
+    }
+
+    private static CheckpointCoverage coverage(TestDefinition... definitions) {
+        return new CheckpointCoverage(java.util.Arrays.stream(definitions)
+                .map(TestDefinition::identifier)
+                .collect(java.util.stream.Collectors.toSet()));
     }
 
     private static EncodedPacket encode(PacketBlueprint blueprint) {
@@ -172,8 +224,16 @@ class CheckpointAssemblerTest {
         private TestDefinition(
                 int packetId, String identifier, PacketCheckpointFamily family, boolean worldWide,
                 boolean checkpointRelevant) {
+            this(packetId, identifier, family, worldWide, checkpointRelevant, false);
+        }
+
+        private TestDefinition(
+                int packetId, String identifier, PacketCheckpointFamily family, boolean worldWide,
+                boolean checkpointRelevant, boolean deltaOnly) {
             super(packetId, identifier, checkpointRelevant
-                    ? PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE)
+                    ? (deltaOnly
+                            ? PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly()
+                            : PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE))
                     : PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE));
             this.family = family;
             this.worldWide = worldWide;

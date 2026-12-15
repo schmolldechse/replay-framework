@@ -1,25 +1,28 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.effect;
 
-import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
-import net.minecraft.network.protocol.game.ClientboundHurtAnimationPacket;
 
 /**
- * Complete read/rewrite/rebuild contract for {@code minecraft:hurt_animation}.
+ * Viewer-local hurt feedback for the player who was hit.
  *
- * <p>The packet plays a directional damage animation on its target entity.
- * Remap that entity into the replay identity space and preserve the yaw as
- * sent; it is a relative direction, so normalizing it would alter the recorded
- * value. Reject non-finite yaws before they reach the client's animation path.</p>
+ * <p>Paper's {@code ServerPlayer.indicateDamage} sends this packet only through
+ * the damaged player's own connection; {@code LivingEntity.indicateDamage} is
+ * empty, so no other entity broadcasts it. The entity ID names the victim for
+ * that client's animation lookup and the yaw gives its personal damage
+ * direction; neither makes this a scene packet.</p>
+ *
+ * <p>The observer-visible hurt animation is a different packet:
+ * {@link Id025DamageEventPacketDefinition damage_event}, which
+ * {@code ServerLevel.broadcastDamageEvent} sends to tracking players and whose
+ * client handler sets the hurt time and sound. {@code hurt_animation} is
+ * therefore {@link PacketDescriptor.PlaybackScope#VIEWER_LOCAL} and is
+ * discarded; it must not be reclassified as a scene broadcast.</p>
  */
-final class Id042HurtAnimationPacketDefinition extends RebuildingPacketDefinition<
-        Paper26_2ReplayPacketRewriter,
-        ClientboundHurtAnimationPacket,
-        Id042HurtAnimationPacketDefinition.Value> {
+final class Id042HurtAnimationPacketDefinition
+        extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {
 
     static final int PACKET_ID = 0x2A;
     static final String IDENTIFIER = "minecraft:hurt_animation";
@@ -29,39 +32,6 @@ final class Id042HurtAnimationPacketDefinition extends RebuildingPacketDefinitio
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.ephemeral(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
-                ClientboundHurtAnimationPacket.class);
-    }
-
-    @Override
-    protected Value read(ClientboundHurtAnimationPacket packet) {
-        return new Value(packet.id(), packet.yaw());
-    }
-
-    @Override
-    protected ValueRewriteResult<Value> rewrite(
-            Value value,
-            Paper26_2ReplayPacketRewriter context) {
-        return ValueRewriteResult.send(
-                new Value(context.mapEntityId(value.entityId()), value.yaw()));
-    }
-
-    @Override
-    protected ClientboundHurtAnimationPacket rebuild(Value value) {
-        return new ClientboundHurtAnimationPacket(value.entityId(), value.yaw());
-    }
-
-    record Value(int entityId, float yaw) {
-
-        Value {
-            if (!Float.isFinite(yaw)) {
-                throw new IncompatibleAdapterException("hurt_animation yaw must be finite");
-            }
-        }
-    }
-
-    @Override
-    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+                        PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
     }
 }

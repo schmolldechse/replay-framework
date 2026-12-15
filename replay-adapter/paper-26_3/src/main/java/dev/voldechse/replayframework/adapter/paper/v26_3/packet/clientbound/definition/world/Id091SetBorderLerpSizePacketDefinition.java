@@ -30,15 +30,8 @@ final class Id091SetBorderLerpSizePacketDefinition extends RebuildingPacketDefin
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly(),
                 ClientboundSetBorderLerpSizePacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE);
     }
 
     @Override

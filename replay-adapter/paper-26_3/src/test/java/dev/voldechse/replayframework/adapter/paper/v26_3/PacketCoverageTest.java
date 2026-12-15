@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.List;
@@ -61,7 +62,7 @@ class PacketCoverageTest {
             stateful(0x28, "game_rule_values", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             control(0x29, "game_test_highlight_pos"),
             stateful(0x2A, "mount_screen_open", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            ephemeral(0x2B, "hurt_animation", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+            ephemeral(0x2B, "hurt_animation", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x2C, "initialize_border", PacketDescriptor.PlaybackScope.SAFE),
             control(0x2D, "keep_alive"),
             stateful(0x2E, "level_chunk_with_light", PacketDescriptor.PlaybackScope.SAFE),
@@ -199,9 +200,14 @@ class PacketCoverageTest {
             assertEquals(expected.packetId(), descriptor.packetId());
             assertEquals(descriptor.packetId(), definition.packetId());
             assertTrue(Paper26_3PacketRegistry.explicitlyClassifies(descriptor.typeName()));
-            if (descriptor.checkpointRelevant()) {
+            if (definition.checkpointRestore() == dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.SNAPSHOT) {
                 assertTrue(definition.checkpointFamily().isPresent(),
                         "checkpoint family missing for " + descriptor.typeName());
+                assertTrue(Paper26_3CheckpointCoverage.COVERAGE.generates(definition.identifier()),
+                        "checkpoint generator missing for " + descriptor.typeName());
+            } else {
+                assertTrue(definition.checkpointFamily().isEmpty(),
+                        "delta-only checkpoint packet declares a family: " + descriptor.typeName());
             }
 
             assertEquals(expected.disposition(), descriptor.disposition(), descriptor.typeName());

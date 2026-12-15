@@ -50,7 +50,8 @@ final class Id124SystemChatPacketDefinition
     public boolean suppressesRecipientState(
             Object decodedPacket,
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
+            long serverTick,
+            String recipientWorld) {
         return !(isPublic(decodedPacket));
     }
 

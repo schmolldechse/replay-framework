@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
+
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
@@ -35,7 +37,7 @@ final class Paper26_3NativePacketCodecTest {
     }
 
     @Test
-    void encodesCheckpointRelevantBorderCenterState() {
+    void rejectsDeltaOnlyBorderCenterStateAsCheckpointPacket() {
         PaperPacketRegistry registry = Paper26_3PacketRegistry.discover();
         PacketBlueprint blueprint = new PacketBlueprint(
                 "play.clientbound.minecraft:set_border_center",
@@ -48,25 +50,8 @@ final class Paper26_3NativePacketCodecTest {
                 GameProtocols.CLIENTBOUND_TEMPLATE.bind(
                         net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
 
-        var encoded = codec.encode(blueprint);
-
-        assertEquals("play.clientbound.minecraft:set_border_center", encoded.descriptorTypeName());
-        assertEquals(PacketPhase.PLAY, encoded.phase());
-        assertEquals(
-                PacketDescriptor.Direction.CLIENTBOUND, encoded.direction());
-        assertEquals(0x5A, encoded.packetId());
-        assertEquals(PacketCheckpointFamily.GLOBAL_STATE,
-                encoded.family());
-        assertEquals("minecraft:world", encoded.worldKey());
-        assertEquals("global", encoded.targetKey());
-        var payload = io.netty.buffer.Unpooled.wrappedBuffer(encoded.payload());
-        try {
-            assertEquals(32.0, payload.readDouble());
-            assertEquals(-16.0, payload.readDouble());
-            assertFalse(payload.isReadable());
-        } finally {
-            payload.release();
-        }
+        assertThrows(IncompatibleAdapterException.class, () -> codec.encode(blueprint));
+        codec.close();
     }
 
     @Test
@@ -144,8 +129,7 @@ final class Paper26_3NativePacketCodecTest {
         new CheckpointAssembler(
                 registry,
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                ignored -> CompletableFuture.completedFuture(
-                        new CheckpointSnapshot(java.util.List.of())),
+                Paper26_3TestSnapshotSource.of(new CheckpointSnapshot(java.util.List.of())),
                 ignored -> null,
                 Runnable::run);
     }

@@ -96,7 +96,8 @@ final class Id066PlayerChatPacketDefinition
     public boolean suppressesRecipientState(
             Object decodedPacket,
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
+            long serverTick,
+            String recipientWorld) {
         return !(PublicChat.isPublic(ClientboundPlayerChatPacket.class.cast(decodedPacket).chatType()));
     }
 

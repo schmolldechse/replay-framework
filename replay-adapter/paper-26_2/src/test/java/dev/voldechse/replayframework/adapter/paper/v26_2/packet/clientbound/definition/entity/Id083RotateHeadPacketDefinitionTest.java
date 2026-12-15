@@ -67,8 +67,9 @@ final class Id083RotateHeadPacketDefinitionTest {
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES,
                 definition.classification().playbackScope());
         assertEquals(
-                PacketCheckpointFamily.ENTITY_METADATA,
-                Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().orElseThrow());
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY,
+                Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).classification().checkpointRestore());
+        assertTrue(Paper26_2ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().isEmpty());
     }
 
     @Test

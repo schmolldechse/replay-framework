@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.world;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
+
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 
@@ -219,8 +221,7 @@ final class Id115SetTimePacketDefinitionTest {
         var encoder = new CheckpointAssembler(
                 Paper26_3PacketRegistry.discover(),
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                ignored -> CompletableFuture.completedFuture(
-                        new CheckpointSnapshot(List.of(blueprint))),
+                Paper26_3TestSnapshotSource.of(new CheckpointSnapshot(List.of(blueprint))),
                 candidate -> new EncodedPacket(
                         candidate.descriptorTypeName(),
                         PacketPhase.PLAY,

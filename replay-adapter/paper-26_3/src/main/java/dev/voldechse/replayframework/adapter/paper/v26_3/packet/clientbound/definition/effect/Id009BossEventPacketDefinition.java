@@ -1,15 +1,20 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.effect;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.capture.BossBarCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
+import io.papermc.paper.adventure.PaperAdventure;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.kyori.adventure.bossbar.BossBar;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.world.BossEvent;
@@ -44,6 +49,93 @@ final class Id009BossEventPacketDefinition extends RebuildingPacketDefinition<
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
         return java.util.Optional.of(
                 dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE);
+    }
+
+    @Override
+    public CaptureContext captureContext(
+            Object decodedPacket,
+            PacketDescriptor descriptor,
+            UUID connectionId,
+            PacketCaptureState state,
+            long serverTick) {
+        Value value = read(ClientboundBossEventPacket.class.cast(decodedPacket));
+        String world = state.world(connectionId).orElse(null);
+        if (world != null) {
+            BossBarCaptureState bars = state.bossBars();
+            Operation operation = value.operation();
+            if (operation instanceof Add add) {
+                bars.add(connectionId, world, value.id(), bar(add));
+            } else if (operation instanceof Remove) {
+                bars.remove(connectionId, value.id());
+            } else if (operation instanceof UpdateProgress update) {
+                bars.update(value.id(), bar -> bar.progress(update.progress()));
+            } else if (operation instanceof UpdateName update) {
+                bars.update(value.id(), bar -> bar.name(PaperAdventure.asAdventure(update.name())));
+            } else if (operation instanceof UpdateStyle update) {
+                bars.update(value.id(), bar -> bar
+                        .color(BossBar.Color.valueOf(update.color().name()))
+                        .overlay(BossBar.Overlay.valueOf(update.overlay().name())));
+            } else if (operation instanceof UpdateProperties update) {
+                bars.update(value.id(), bar -> {
+                    flag(bar, BossBar.Flag.DARKEN_SCREEN, update.darkenScreen());
+                    flag(bar, BossBar.Flag.PLAY_BOSS_MUSIC, update.playMusic());
+                    flag(bar, BossBar.Flag.CREATE_WORLD_FOG, update.createWorldFog());
+                });
+            }
+        }
+        return super.captureContext(decodedPacket, descriptor, connectionId, state, serverTick);
+    }
+
+    @Override
+    public boolean suppressesRecipientState(
+            Object decodedPacket,
+            PacketCaptureState state,
+            long serverTick,
+            String recipientWorld) {
+        return suppresses(ClientboundBossEventPacket.class.cast(decodedPacket), state, recipientWorld);
+    }
+
+    @Override
+    public boolean suppressesObserved(
+            Object decodedPacket,
+            PacketCaptureState state,
+            long serverTick,
+            String world) {
+        return suppresses(ClientboundBossEventPacket.class.cast(decodedPacket), state, world);
+    }
+
+    private boolean suppresses(
+            ClientboundBossEventPacket packet,
+            PacketCaptureState state,
+            String world) {
+        Value value = read(packet);
+        if (value.operation() instanceof Add) {
+            return false;
+        }
+        if (world == null) {
+            return true;
+        }
+        return !state.bossBars().activeInWorld(value.id(), world);
+    }
+
+    private static BossBar bar(Add add) {
+        BossBar bar = BossBar.bossBar(
+                PaperAdventure.asAdventure(add.name()),
+                add.progress(),
+                BossBar.Color.valueOf(add.color().name()),
+                BossBar.Overlay.valueOf(add.overlay().name()));
+        flag(bar, BossBar.Flag.DARKEN_SCREEN, add.darkenScreen());
+        flag(bar, BossBar.Flag.PLAY_BOSS_MUSIC, add.playMusic());
+        flag(bar, BossBar.Flag.CREATE_WORLD_FOG, add.createWorldFog());
+        return bar;
+    }
+
+    private static void flag(BossBar bar, BossBar.Flag flag, boolean present) {
+        if (present) {
+            bar.addFlag(flag);
+        } else {
+            bar.removeFlag(flag);
+        }
     }
 
     @Override

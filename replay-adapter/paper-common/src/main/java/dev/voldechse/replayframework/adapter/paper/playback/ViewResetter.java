@@ -8,8 +8,8 @@ package dev.voldechse.replayframework.adapter.paper.playback;
  */
 public interface ViewResetter {
 
-    /** Notes one packet that was sent to the viewer. */
-    void observe(Object packet);
+    /** Notes one packet that was sent to the viewer. Returns whether it may be sent. */
+    boolean observe(Object packet);
 
     /** Removes what the replay shows, before the view is rebuilt by a seek. */
     void reset();

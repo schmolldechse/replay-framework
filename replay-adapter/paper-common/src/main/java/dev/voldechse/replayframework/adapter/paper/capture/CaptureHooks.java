@@ -69,6 +69,9 @@ public interface CaptureHooks {
     /** The native packet of a block-breaking progress. */
     Object blockDestruction(int breakerId, Object position, int progress);
 
+    /** The native remove packet of a boss bar. */
+    Object bossBarRemove(UUID barId);
+
     /**
      * The player of a connection.
      *

@@ -30,6 +30,13 @@ public sealed interface SceneChange {
         }
     }
 
+    /** Player profiles the server removed from the tab list. */
+    record PlayerNamesRemoved(List<UUID> ids) implements SceneChange {
+        public PlayerNamesRemoved {
+            ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
+        }
+    }
+
     /** An entity appears in a world. */
     record Spawn(int entityId, UUID id, Key type, String world, Position position) implements SceneChange {
         public Spawn {

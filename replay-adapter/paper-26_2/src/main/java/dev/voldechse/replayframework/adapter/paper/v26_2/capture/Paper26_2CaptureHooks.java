@@ -133,6 +133,11 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     }
 
     @Override
+    public Object bossBarRemove(java.util.UUID barId) {
+        return net.minecraft.network.protocol.game.ClientboundBossEventPacket.createRemovePacket(barId);
+    }
+
+    @Override
     public void watchConnections(Consumer<Channel> action) {
         Objects.requireNonNull(action, "action");
         io.papermc.paper.network.ChannelInitializeListenerHolder.addListener(CONNECTION_LISTENER_KEY, action::accept);
