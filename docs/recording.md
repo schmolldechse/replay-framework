@@ -148,6 +148,19 @@ predicate is called on normalized chat text, so it must be non-blocking and
 must not perform database, network, or Bukkit operations. Custom payload
 capture is closed by default; explicitly allow every accepted channel.
 
+Only public chat is recorded: a message counts as public when every online
+player received it, such as a message to all players, a death, join, quit or
+advancement message. The protocol does not tell a message for everyone from
+one a plugin sent to a group, so staff, party and team chat, whispers and
+command feedback are not recorded, and neither is any chat while fewer than
+two players are online. A plugin that sends one text to every online player
+one by one is recorded as a broadcast. See the
+[capture source policy](capture-source-policy.md#chat).
+
+Sounds, local level events, block events and block-breaking progress come from
+the server hook, so a sound a plugin plays for one player is not recorded. If
+the hook cannot be loaded, recordings have none of them.
+
 ## Set budgets and checkpoints
 
 `ReplayBudget` separates required structural limits from optional session

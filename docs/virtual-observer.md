@@ -73,7 +73,7 @@ one source, so no scene change is recorded twice.
 | eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
 | sampled world state | `OBSERVER` | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
 | sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, chat, player profiles, the tab list |
+| ears | `PLAYER_ONLY` | packets the server sends to listed players only: particles, global level events, explosions, boss bars, chat that every online player received, player profiles, the tab list |
 | own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
 | server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position, taken where it sends them, also those it keeps from the acting player |
 
@@ -311,9 +311,10 @@ dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
 border by itself, also while a replay is paused.
 
 **Ears.** Everything else is captured from the connections of real players:
-sounds, entity sounds, particles, level events, block events, block-break
-progress, explosions, boss bars, chat, player profiles
-and the tab list. The server builds most of them
+particles, global level events, explosions, boss bars, chat that every online
+player received, player profiles and the tab list. Sounds, local level events,
+block events and block-break progress come from the
+[server's sends](#server-sends) instead. The server builds most of them
 once and sends the same packet to every recipient in range; others it
 builds per recipient. How each packet's copies are merged is declared by its
 definition, see [recipient copies](capture-source-policy.md#recipient-copies).
@@ -343,13 +344,14 @@ the server and loads it, because a process cannot attach to itself. The
 agent then checks that both methods changed. Java warns once at startup about
 a dynamically loaded agent; `-XX:+EnableDynamicAgentLoading` silences it and
 a later Java version will require it. If loading fails, the plugin warns and
-the recording keeps the ears' packets.
+the recording has none of these events.
 
-**Merging.** The bridge publishes each packet as the copy of one more
-recipient, the server, in the world of the event. Copies that players receive
-carry the same identity and merge with it, so a recording keeps one event
-whether nobody, one or several players were in range. A packet an eye
-delivers, or one that is recorded from the scene only, is not taken.
+**Source.** The hook is the only source of these packets. The bridge publishes
+each one once, in the world of the event, whether nobody, one or several
+players were in range. Copies that players receive of the same kind of packet
+are dropped, because the server sends the same packet to one player when a
+plugin plays a sound for that player only. A packet an eye delivers, or one
+that is recorded from the scene only, is not taken.
 
 Particles and explosions do not pass these two methods: the server builds
 them per player. With no player in range they are not recorded.
@@ -414,13 +416,17 @@ Measurements depend on the server version and build; each
 - **Particles and explosions nobody receives.** These are built per player, so
   they are recorded only when a player is in range. Sounds, level events and
   block-breaking progress are also recorded without one, see
-  [server sends](#server-sends). Without the agent loaded, they are recorded
-  only when a player in range receives them, and a sound a player causes
-  itself only when a second player hears it.
+  [server sends](#server-sends). Without the agent loaded, they are not
+  recorded at all.
+- **Private sounds and effects.** A sound a plugin plays for one player, such
+  as a kill confirmation, is not recorded, because it does not pass the hook.
+  A `stop_sound` sent to one player can still reach the recording.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,
-  never reaches an eye. Packets plugins send to all players in range reach
-  the recording like any other.
+  never reaches an eye. A packet a plugin sends to every player in a loop can
+  reach an eye too, but an eye never delivers the packets of the ears: they
+  are recorded from the connections, and a message counts as public chat
+  only when every online player received it.
 - **Checkpoint corners.** See [coverage and checkpoints](#coverage-and-checkpoints).
 - **Overlapping recordings** encode the packets they share once each.
 - **Server thread.** Scene packets are encoded on the server thread.

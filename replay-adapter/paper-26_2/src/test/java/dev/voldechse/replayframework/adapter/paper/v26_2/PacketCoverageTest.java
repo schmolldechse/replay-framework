@@ -52,7 +52,7 @@ class PacketCoverageTest {
             control(0x1E, "debug_sample"),
             ephemeral(0x1F, "delete_chat", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             control(0x20, "disconnect"),
-            ephemeral(0x21, "disguised_chat", PacketDescriptor.PlaybackScope.SAFE),
+            configurable(0x21, "disguised_chat", PacketDescriptor.PlaybackScope.SAFE),
             ephemeral(0x22, "entity_event", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x23, "entity_position_sync", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             ephemeral(0x24, "explode", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),

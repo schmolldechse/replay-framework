@@ -81,7 +81,7 @@ flowchart LR
   `replay-adapter/server-hook`, which hooks `PlayerList.broadcast` and
   `ServerLevel.destroyBlockProgress`. `Paper26_2CaptureHooks` names the native
   dimension, level and packet types; the shared bridge publishes each packet
-  on the server thread as the copy of one more recipient (see
+  on the server thread as the one scene event (see
   [server sends](../virtual-observer.md#server-sends)).
 
 Every path publishes through one capture-order allocator, so timestamps,
@@ -226,9 +226,9 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 2 | `minecraft:animate` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
 | 3 | `minecraft:award_stats` | player | stateful | viewer-local | no | - |  |
 | 4 | `minecraft:block_changed_ack` | world | control | blocked | no | - |  |
-| 5 | `minecraft:block_destruction` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
+| 5 | `minecraft:block_destruction` | effect | ephemeral | replayed, IDs rewritten | no | server sends | the hook is the only source |
 | 6 | `minecraft:block_entity_data` | world | stateful | replayed | yes | eye, broadcast | with complete data also the contents of containers, read by Argus into the block state track |
-| 7 | `minecraft:block_event` | world | ephemeral | replayed | no | ears, identical copies |  |
+| 7 | `minecraft:block_event` | world | ephemeral | replayed | no | server sends | the hook is the only source |
 | 8 | `minecraft:block_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 9 | `minecraft:boss_event` | effect | stateful | replayed, IDs rewritten | yes | eyes and players, per-world reference counted |  |
 | 10 | `minecraft:change_difficulty` | world | stateful | viewer-local | no | - |  |
@@ -254,7 +254,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 30 | `minecraft:debug_sample` | diagnostic | control | blocked | no | - |  |
 | 31 | `minecraft:delete_chat` | chat | ephemeral | viewer-local | no | - |  |
 | 32 | `minecraft:disconnect` | connection | control | blocked | no | - |  |
-| 33 | `minecraft:disguised_chat` | chat | ephemeral | replayed | no | ears, identical copies, world-wide | public chat only |
+| 33 | `minecraft:disguised_chat` | chat | configurable | replayed | no | ears, copies to all players, world-wide | public chat only; `includeChat` and `chatFilter` apply |
 | 34 | `minecraft:entity_event` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
 | 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
@@ -267,7 +267,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | 44 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 45 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
-| 46 | `minecraft:level_event` | world | ephemeral | replayed | no | ears, keyed copies |  |
+| 46 | `minecraft:level_event` | world | ephemeral | replayed | no | server sends; global events: ears, keyed copies | local events come from the hook only |
 | 47 | `minecraft:level_particles` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
 | 48 | `minecraft:light_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 49 | `minecraft:login` | connection | control | blocked | no | - |  |
@@ -286,7 +286,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 62 | `minecraft:pong_response` | connection | control | blocked | no | - |  |
 | 63 | `minecraft:place_ghost_recipe` | ui | ephemeral | viewer-local | no | - |  |
 | 64 | `minecraft:player_abilities` | player | stateful | viewer-local | no | - |  |
-| 65 | `minecraft:player_chat` | chat | configurable | replayed | no | ears, keyed copies, world-wide | replayed as `disguised_chat`; whispers and team messages are not recorded |
+| 65 | `minecraft:player_chat` | chat | configurable | replayed | no | ears, copies to all players, world-wide | replayed as `disguised_chat`; whispers, team and group messages are not recorded |
 | 66 | `minecraft:player_combat_end` | player | ephemeral | viewer-local | no | - |  |
 | 67 | `minecraft:player_combat_enter` | player | ephemeral | viewer-local | no | - |  |
 | 68 | `minecraft:player_combat_kill` | player | ephemeral | viewer-local | no | - |  |
@@ -337,12 +337,12 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 113 | `minecraft:set_time` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus |
 | 114 | `minecraft:set_title_text` | ui | stateful | viewer-local | no | - |  |
 | 115 | `minecraft:set_titles_animation` | ui | stateful | viewer-local | no | - |  |
-| 116 | `minecraft:sound_entity` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
-| 117 | `minecraft:sound` | effect | ephemeral | replayed | no | ears, identical copies |  |
+| 116 | `minecraft:sound_entity` | effect | ephemeral | replayed, IDs rewritten | no | server sends | the hook is the only source |
+| 117 | `minecraft:sound` | effect | ephemeral | replayed | no | server sends | the hook is the only source |
 | 118 | `minecraft:start_configuration` | connection | control | blocked | no | - |  |
 | 119 | `minecraft:stop_sound` | effect | ephemeral | replayed | no | ears, identical copies |  |
 | 120 | `minecraft:store_cookie` | connection | control | blocked | no | - |  |
-| 121 | `minecraft:system_chat` | chat | configurable | replayed | no | ears, identical copies, world-wide | death, join, quit and advancement broadcasts only |
+| 121 | `minecraft:system_chat` | chat | configurable | replayed | no | ears, copies to all players, world-wide | only what every online player received; the action bar is not recorded |
 | 122 | `minecraft:tab_list` | ui | stateful | viewer-local | no | - |  |
 | 123 | `minecraft:tag_query` | diagnostic | control | blocked | no | - |  |
 | 124 | `minecraft:take_item_entity` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |

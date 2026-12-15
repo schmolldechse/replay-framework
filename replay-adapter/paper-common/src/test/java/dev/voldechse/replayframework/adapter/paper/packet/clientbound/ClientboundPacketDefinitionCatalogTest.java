@@ -152,6 +152,32 @@ class ClientboundPacketDefinitionCatalogTest {
         assertFalse(RecipientCopies.undeclared().declared());
     }
 
+    @Test
+    void recipientCopiesNameWhereTheSceneEventComesFrom() {
+        assertTrue(RecipientCopies.sentByServer().sentByServer("packet"));
+        assertTrue(RecipientCopies.sentByServer().declared());
+        assertTrue(RecipientCopies.sentByServer().identity("packet", new byte[] {1}).isEmpty());
+        assertFalse(RecipientCopies.identicalPayload().sentByServer("packet"));
+        assertFalse(RecipientCopies.identicalPayload().needsAllPlayers());
+
+        RecipientCopies unlessGlobal = RecipientCopies.sentByServerUnless(
+                String.class, text -> text.startsWith("global"), String::length);
+        assertTrue(unlessGlobal.sentByServer("local"));
+        assertFalse(unlessGlobal.sentByServer("global event"));
+        assertEquals(
+                unlessGlobal.identity("global a", new byte[] {1}),
+                unlessGlobal.identity("global b", new byte[] {2}));
+        assertThrows(IncompatibleAdapterException.class, () -> unlessGlobal.sentByServer(7));
+
+        assertTrue(RecipientCopies.deliveredToAllPlayers().needsAllPlayers());
+        assertEquals(
+                RecipientCopies.deliveredToAllPlayers().identity("a", new byte[] {1, 2}),
+                RecipientCopies.deliveredToAllPlayers().identity("b", new byte[] {1, 2}));
+        RecipientCopies toAllByLength = RecipientCopies.deliveredToAllPlayers(String.class, String::length);
+        assertTrue(toAllByLength.needsAllPlayers());
+        assertEquals(toAllByLength.identity("abc", new byte[] {1}), toAllByLength.identity("xyz", new byte[] {2}));
+    }
+
     private static ClientboundPacketDefinition<Object> declared(
             int packetId, String identifier, PacketClassification classification) {
         return new ClientboundPacketDefinition<>(packetId, identifier, classification) {

@@ -247,8 +247,9 @@ retaining a partial segment.
 Chat reaches the viewer as the public saw it. Public player chat is replayed
 as unsigned disguised chat with its original decoration, because signatures
 and message indexes belong to the recorded connection. Whispers and team
-messages are never recorded, and of the system messages only death, join,
-quit and advancement broadcasts are; see the
+messages are never recorded, and of the system messages only those every
+online player received are, such as death, join, quit and advancement
+messages; see the
 [capture source policy](capture-source-policy.md). The action bar, titles,
 scoreboards and other HUD state of recorded players stay out of the viewer's
 client.

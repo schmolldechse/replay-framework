@@ -5,22 +5,39 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * How copies of a player-only packet that several players received are
- * recognized.
+ * recognized, and where the scene takes the event from.
  *
  * <p>The server sends sounds, particles, chat and similar events to every
  * player in range. A recording observes such a packet once per recipient and
  * must keep one event. Every definition of a recorded player-only packet
  * names one of these kinds; there is no default, because only the packet's
  * server code tells which one applies.</p>
+ *
+ * <p>A copy at a connection does not tell whether the server meant it for
+ * everyone or for that player only. The kinds therefore name the source of the
+ * scene event instead of inferring it from who received a copy:</p>
+ *
+ * <ul>
+ *   <li>{@link #identicalPayload()} and {@link #keyedBy(Class, Function)}: a
+ *       copy at any connection is the event, and the copies merge;</li>
+ *   <li>{@link #sentByServer()}: the server hands the packet to a path the
+ *       server hook watches, so the hook is the only source and every copy at
+ *       a connection is dropped as a private effect;</li>
+ *   <li>{@link #deliveredToAllPlayers()}: the event is public only when every
+ *       online player received it, and then it is one event.</li>
+ * </ul>
  */
 public abstract sealed class RecipientCopies {
 
     private static final RecipientCopies UNDECLARED = new Unique(false);
     private static final RecipientCopies UNIQUE = new Unique(true);
-    private static final RecipientCopies IDENTICAL_PAYLOAD = new IdenticalPayload();
+    private static final RecipientCopies IDENTICAL_PAYLOAD = new IdenticalPayload(false);
+    private static final RecipientCopies ALL_PLAYERS_IDENTICAL_PAYLOAD = new IdenticalPayload(true);
+    private static final RecipientCopies SENT_BY_SERVER = new SentByServer();
     private static final RecipientCopies DELIVERED_BY_SCENE = new DeliveredByScene();
 
     private RecipientCopies() {
@@ -45,7 +62,53 @@ public abstract sealed class RecipientCopies {
      * @param identity the event's identity
      */
     public static <P> RecipientCopies keyedBy(Class<P> packetType, Function<? super P, ?> identity) {
-        return new Keyed<>(packetType, identity);
+        return new Keyed<>(packetType, identity, false);
+    }
+
+    /**
+     * The server hands this packet to a path the server hook watches, such as
+     * the sound of a block that is broken. The hook reports every such event,
+     * with or without a player in range, so it is the only source of the scene
+     * event. A copy a connection receives is never scene data, because a
+     * plugin can send the same packet to one player.
+     */
+    public static RecipientCopies sentByServer() {
+        return SENT_BY_SERVER;
+    }
+
+    /**
+     * Like {@link #sentByServer()}, except for packets the server builds per
+     * recipient and no hook sees. Those merge like
+     * {@link #keyedBy(Class, Function)}.
+     *
+     * @param packetType the native packet class
+     * @param builtPerRecipient whether the server builds this packet per recipient
+     * @param identity the identity of such a packet; it must implement value equality
+     */
+    public static <P> RecipientCopies sentByServerUnless(
+            Class<P> packetType,
+            Predicate<? super P> builtPerRecipient,
+            Function<? super P, ?> identity) {
+        return new SentByServerUnless<>(packetType, builtPerRecipient, identity);
+    }
+
+    /**
+     * The server sends equal bytes to every recipient, and the event is public
+     * only when every online player received it, such as a message to all
+     * players. Of several copies a recording keeps one event.
+     */
+    public static RecipientCopies deliveredToAllPlayers() {
+        return ALL_PLAYERS_IDENTICAL_PAYLOAD;
+    }
+
+    /**
+     * Like {@link #deliveredToAllPlayers()} for a packet the server builds per
+     * recipient. The identity holds only the fields that describe the event and
+     * must implement value equality.
+     */
+    public static <P> RecipientCopies deliveredToAllPlayers(
+            Class<P> packetType, Function<? super P, ?> identity) {
+        return new Keyed<>(packetType, identity, true);
     }
 
     /**
@@ -69,6 +132,16 @@ public abstract sealed class RecipientCopies {
 
     /** Whether observations through player connections are dropped. */
     public boolean fromSceneOnly() {
+        return false;
+    }
+
+    /** Whether the server hook is the only source of the scene event of this packet. */
+    public boolean sentByServer(Object decodedPacket) {
+        return false;
+    }
+
+    /** Whether the event is public only when every online player received it. */
+    public boolean needsAllPlayers() {
         return false;
     }
 
@@ -100,6 +173,17 @@ public abstract sealed class RecipientCopies {
     }
 
     private static final class IdenticalPayload extends RecipientCopies {
+        private final boolean toAllPlayers;
+
+        private IdenticalPayload(boolean toAllPlayers) {
+            this.toAllPlayers = toAllPlayers;
+        }
+
+        @Override
+        public boolean needsAllPlayers() {
+            return toAllPlayers;
+        }
+
         @Override
         public Optional<Object> identity(Object decodedPacket, byte[] payload) {
             return Optional.of(new PayloadIdentity(payload));
@@ -107,7 +191,7 @@ public abstract sealed class RecipientCopies {
 
         @Override
         public String toString() {
-            return "identical payload";
+            return toAllPlayers ? "identical payload to all players" : "identical payload";
         }
     }
 
@@ -128,13 +212,72 @@ public abstract sealed class RecipientCopies {
         }
     }
 
+    private static final class SentByServer extends RecipientCopies {
+        @Override
+        public boolean sentByServer(Object decodedPacket) {
+            return true;
+        }
+
+        @Override
+        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+            return Optional.empty();
+        }
+
+        @Override
+        public String toString() {
+            return "sent by the server";
+        }
+    }
+
+    private static final class SentByServerUnless<P> extends RecipientCopies {
+        private final Class<P> packetType;
+        private final Predicate<? super P> builtPerRecipient;
+        private final Keyed<P> perRecipient;
+
+        private SentByServerUnless(
+                Class<P> packetType,
+                Predicate<? super P> builtPerRecipient,
+                Function<? super P, ?> identity) {
+            this.packetType = Objects.requireNonNull(packetType, "packetType");
+            this.builtPerRecipient = Objects.requireNonNull(builtPerRecipient, "builtPerRecipient");
+            this.perRecipient = new Keyed<>(packetType, identity, false);
+        }
+
+        @Override
+        public boolean sentByServer(Object decodedPacket) {
+            if (!packetType.isInstance(decodedPacket)) {
+                throw new IncompatibleAdapterException(
+                        "recipient copy source expects " + packetType.getName()
+                                + " but got " + decodedPacket.getClass().getName());
+            }
+            return !builtPerRecipient.test(packetType.cast(decodedPacket));
+        }
+
+        @Override
+        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+            return perRecipient.identity(decodedPacket, payload);
+        }
+
+        @Override
+        public String toString() {
+            return "sent by the server unless keyed by " + packetType.getSimpleName();
+        }
+    }
+
     private static final class Keyed<P> extends RecipientCopies {
         private final Class<P> packetType;
         private final Function<? super P, ?> identity;
+        private final boolean toAllPlayers;
 
-        private Keyed(Class<P> packetType, Function<? super P, ?> identity) {
+        private Keyed(Class<P> packetType, Function<? super P, ?> identity, boolean toAllPlayers) {
             this.packetType = Objects.requireNonNull(packetType, "packetType");
             this.identity = Objects.requireNonNull(identity, "identity");
+            this.toAllPlayers = toAllPlayers;
+        }
+
+        @Override
+        public boolean needsAllPlayers() {
+            return toAllPlayers;
         }
 
         @Override
@@ -150,7 +293,8 @@ public abstract sealed class RecipientCopies {
 
         @Override
         public String toString() {
-            return "keyed by " + packetType.getSimpleName();
+            return (toAllPlayers ? "to all players, keyed by " : "keyed by ")
+                    + packetType.getSimpleName();
         }
     }
 

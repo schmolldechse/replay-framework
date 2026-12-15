@@ -69,9 +69,6 @@ final class Id066PlayerChatPacketDefinition
             return PacketRewriteResult.fail(
                     "decoded packet type does not match " + IDENTIFIER);
         }
-        if (!PublicChat.isPublic(playerChat.chatType())) {
-            return PacketRewriteResult.drop("chat message was addressed to selected players");
-        }
         if (playerChat.filterMask().isFullyFiltered()) {
             return PacketRewriteResult.drop("fully filtered player chat has no visible replay text");
         }
@@ -91,30 +88,27 @@ final class Id066PlayerChatPacketDefinition
                 Id033DisguisedChatPacketDefinition.PACKET_ID);
     }
 
-    /** Private messages are never recorded; see {@link PublicChat}. */
-    @Override
-    public boolean suppressesRecipientState(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick,
-            String recipientWorld) {
-        return !(PublicChat.isPublic(ClientboundPlayerChatPacket.class.cast(decodedPacket).chatType()));
-    }
-
-    /** Public chat is not a place: every recording of the world accepts it. */
+    /** Chat is not a place: every recording of the world accepts it. */
     @Override
     public boolean worldWide() {
         return true;
     }
 
-    /** Index and packed signatures are per recipient; sender, its message index and the signed body name the message. */
+    /**
+     * Recorded only when every online player received it, so a whisper or a
+     * message to a group never becomes scene data. Index and packed signatures
+     * are per recipient; sender, its message index, the chat type and the
+     * signed body name the message. The chat type tells the two sides of a
+     * whisper apart.
+     */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
+        return RecipientCopies.deliveredToAllPlayers(
                 net.minecraft.network.protocol.game.ClientboundPlayerChatPacket.class,
                 packet -> java.util.List.of(
                         packet.sender(),
                         packet.index(),
+                        packet.chatType(),
                         packet.body().content(),
                         packet.body().timeStamp(),
                         packet.body().salt()));

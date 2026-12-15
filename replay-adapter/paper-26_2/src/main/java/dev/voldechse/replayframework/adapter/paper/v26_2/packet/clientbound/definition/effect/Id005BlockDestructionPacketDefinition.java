@@ -92,9 +92,9 @@ final class Id005BlockDestructionPacketDefinition extends RebuildingPacketDefini
         }
     }
 
-    /** Built per recipient with equal content. */
+    /** The server hands it to a path the hook watches; the hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.sentByServer();
     }
 }

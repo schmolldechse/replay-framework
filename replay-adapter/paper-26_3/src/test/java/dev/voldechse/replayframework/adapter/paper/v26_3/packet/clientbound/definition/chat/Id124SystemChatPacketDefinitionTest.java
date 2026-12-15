@@ -106,21 +106,24 @@ final class Id124SystemChatPacketDefinitionTest {
     }
 
     @Test
-    void neitherRecordsNorReplaysMessagesToOnePlayer() {
+    void doesNotRecordTheActionBarOfOnePlayer() {
         var definition = new Id124SystemChatPacketDefinition();
         var state = Paper26_3CaptureTestState.create();
-        for (ClientboundSystemChatPacket privateMessage : new ClientboundSystemChatPacket[] {
-            new ClientboundSystemChatPacket(
-                    Component.translatable("commands.gamemode.success.self", "Creative"), false),
-            new ClientboundSystemChatPacket(Component.literal("Recording started"), false),
-            new ClientboundSystemChatPacket(
-                    Component.translatable("death.attack.fall", "Alex"), true)
-        }) {
-            assertTrue(definition.suppressesRecipientState(privateMessage, state, 0L, null));
-            assertEquals(
-                    PacketRewriteResult.Decision.DROP_LOCAL,
-                    definition.rewrite(privateMessage, descriptor(), rewriter()).decision());
-        }
+        ClientboundSystemChatPacket overlay = new ClientboundSystemChatPacket(
+                Component.translatable("death.attack.fall", "Alex"), true);
+        ClientboundSystemChatPacket plugin = new ClientboundSystemChatPacket(
+                Component.literal("Recording started"), false);
+
+        assertTrue(definition.suppressesRecipientState(overlay, state, 0L, null));
+        assertFalse(definition.suppressesRecipientState(plugin, state, 0L, null));
+    }
+
+    @Test
+    void isChatOnlyWhenEveryPlayerReceivedIt() {
+        var definition = new Id124SystemChatPacketDefinition();
+
+        assertTrue(definition.recipientCopies().needsAllPlayers());
+        assertTrue(definition.worldWide());
     }
 
     @Test
