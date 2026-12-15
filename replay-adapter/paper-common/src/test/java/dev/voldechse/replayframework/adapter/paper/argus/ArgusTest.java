@@ -442,6 +442,21 @@ class ArgusTest {
         assertEquals(WORLD_SCOPE, watch.coverage());
     }
 
+    @Test
+    void exposesTheLatestAnchorOfEachOnlinePlayer() {
+        platform.online(alex(OVERWORLD, 10.5, 64.0, -3.5, true));
+        step();
+
+        assertEquals(Optional.of(alex(OVERWORLD, 10.5, 64.0, -3.5, true)), argus.player(ALEX));
+        assertEquals(Optional.empty(), argus.player(SAM));
+
+        platform.online(sam(OVERWORLD, 100.5, 64.0, 2.5));
+        step();
+
+        assertEquals(Optional.empty(), argus.player(ALEX));
+        assertEquals(Optional.of(sam(OVERWORLD, 100.5, 64.0, 2.5)), argus.player(SAM));
+    }
+
     private void step() {
         tick.incrementAndGet();
         argus.tick();

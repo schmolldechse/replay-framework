@@ -176,6 +176,13 @@ players are irrelevant here, because each player receives only its own
 state. A configured viewer-local payload is also kept as perspective data in
 the recipient's state track; it is never part of the scene and never replayed.
 
+Such a packet carries no position of its own. In a recording with a region,
+capture therefore places it at the recipient's latest player anchor, which
+Argus samples for every online player on each server tick. The anchor is at
+most one tick old. A recipient outside the scope is not recorded; a world-wide
+scope does not need the position. This rule applies to every recipient-state
+packet, not only to `set_health` and `set_experience`.
+
 A player's inventory and selected slot are not declared. The server does
 not send a player every change of them: in creative mode the client sets
 its slots itself, and while a container is open the inventory is updated

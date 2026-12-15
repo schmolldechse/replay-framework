@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
@@ -245,7 +246,7 @@ public final class Paper26_2SnapshotProvider
                         capturePointSource.get(), "capturePointSource returned null");
         CheckpointSnapshot snapshot = Objects.requireNonNull(
                 worldAccess.snapshot(scope, chunks), "worldAccess returned null snapshot");
-        snapshot = includeOnlinePlayerStates(snapshot, worldAccess.onlinePlayerStates());
+        snapshot = includeOnlinePlayerStates(snapshot, worldAccess.onlinePlayerStates(scope));
         return point == null
                 ? snapshot
                 : new CheckpointSnapshot(
@@ -358,8 +359,8 @@ public final class Paper26_2SnapshotProvider
         /** The boss bars active for at least one recipient in this world. */
         List<BossBarSnapshot> activeBossBars(String worldKey);
 
-        /** The detached state of online players that the selected chunks may omit. */
-        List<CheckpointSnapshot.Subject> onlinePlayerStates();
+        /** The detached state of online players that the selected chunks may omit, within the scope. */
+        List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope);
 
         CompletionStage<Void> preload(String worldKey, List<ChunkCoordinate> chunks);
 
@@ -580,10 +581,15 @@ public final class Paper26_2SnapshotProvider
         }
 
         @Override
-        public List<CheckpointSnapshot.Subject> onlinePlayerStates() {
+        public List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope) {
             List<CheckpointSnapshot.Subject> states = new ArrayList<>();
             for (ServerPlayer player : net.minecraft.server.MinecraftServer.getServer()
                     .getPlayerList().getPlayers()) {
+                String world = player.level().dimension().identifier().toString();
+                if (!ScopeMembership.contains(
+                        scope, world, player.getX(), player.getY(), player.getZ())) {
+                    continue;
+                }
                 Paper26_2SubjectStates.snapshotPlayer(player).ifPresent(subject ->
                         states.add(new CheckpointSnapshot.Subject(
                                 subject.subject(), List.<Object>copyOf(subject.packets()))));

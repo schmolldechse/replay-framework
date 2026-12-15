@@ -12,8 +12,10 @@ import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
+import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
@@ -233,8 +235,21 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     context = context.asWorldWide();
                 }
                 if (decision.recipientState()) {
-                    // The recipient's own state, such as its health. It
-                    // belongs to the recipient's state track.
+                    // The recipient's own state, such as its health. It has no
+                    // packet position, so the scope uses the player's latest
+                    // anchor. Apply it before the subject route overwrites the
+                    // context route.
+                    Optional<PlayerAnchor> anchor = argus.player(connectionId);
+                    if (anchor.isPresent()) {
+                        PlayerAnchor subject = anchor.get();
+                        context = CaptureContexts.atPosition(
+                                context,
+                                Key.key(subject.world()),
+                                subject.x(),
+                                subject.y(),
+                                subject.z());
+                    }
+                    // It belongs to the recipient's state track.
                     context = context.withSubject(new CaptureSubject(
                             TrackSubject.player(connectionId), connectionName));
                 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
@@ -11,9 +12,11 @@ import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +50,23 @@ class RecordingScopeFilterTest {
                 ARENA, packet(context(OVERWORLD, new BlockPosition(200, 64, 10)))));
         assertFalse(RecordingRuntimeModule.acceptsScope(
                 ARENA, packet(context(OVERWORLD, null))));
+    }
+
+    @Test
+    void aRegionAcceptsARecipientStatePacketAtItsSubjectsPosition() {
+        CaptureSubject subject = new CaptureSubject(
+                TrackSubject.player(UUID.fromString("00000000-0000-0000-0000-000000000001")),
+                "Alex");
+
+        assertTrue(RecordingRuntimeModule.acceptsScope(
+                ARENA,
+                packet(context(OVERWORLD, new BlockPosition(10, 64, 10)).withSubject(subject))));
+        assertFalse(RecordingRuntimeModule.acceptsScope(
+                ARENA,
+                packet(context(OVERWORLD, new BlockPosition(200, 64, 10)).withSubject(subject))));
+        assertFalse(RecordingRuntimeModule.acceptsScope(
+                ARENA,
+                packet(context(OVERWORLD, null).withSubject(subject))));
     }
 
     @Test
