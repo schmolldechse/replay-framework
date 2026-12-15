@@ -184,7 +184,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
      * itself.
      */
     private void capture(Channel channel, Object message) {
-        if (state.get() != State.INSTALLED) {
+        // Without an active recording there is no consumer for the packet or
+        // its state. The index is seeded from the checkpoint when a recording
+        // starts.
+        CaptureBridge.PacketSink currentSink = sink;
+        if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
             return;
         }
         Optional<CaptureHooks.ConnectionPlayer> player = hooks.player(channel);
@@ -237,9 +241,9 @@ public final class PaperCaptureBridge implements CaptureBridge {
                         }
                     }
                 }
-                CaptureBridge.PacketSink currentSink = sink;
-                if (publish && currentSink != null) {
-                    currentSink.accept(new CaptureBridge.CapturePacket(
+                CaptureBridge.PacketSink publishSink = sink;
+                if (publish && publishSink != null && publishSink.hasActiveSinks()) {
+                    publishSink.accept(new CaptureBridge.CapturePacket(
                             point.captureTimeNanos(), point.serverTick(), point.sequence(),
                             PacketPhase.PLAY, packetId, payload, context));
                 }
