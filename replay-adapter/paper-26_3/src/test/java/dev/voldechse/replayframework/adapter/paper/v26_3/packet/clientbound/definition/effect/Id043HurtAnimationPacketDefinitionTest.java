@@ -57,7 +57,7 @@ final class Id043HurtAnimationPacketDefinitionTest {
         assertEquals("minecraft:hurt_animation", Id043HurtAnimationPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(

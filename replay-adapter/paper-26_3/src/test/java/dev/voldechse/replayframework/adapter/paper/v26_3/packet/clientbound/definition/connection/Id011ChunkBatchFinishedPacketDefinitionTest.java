@@ -43,7 +43,7 @@ final class Id011ChunkBatchFinishedPacketDefinitionTest {
         assertEquals(0x0B, Id011ChunkBatchFinishedPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -159,7 +159,7 @@ final class Id011ChunkBatchFinishedPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 11,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

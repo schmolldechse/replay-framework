@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured viewer-local sign editor policy for {@code minecraft:open_sign_editor}.
+ * Discarded viewer-local sign editor policy for {@code minecraft:open_sign_editor}.
  *
  * <p>The packet opens an editing screen for the recorded player's sign interaction.
  * Playback drops it before decode so it cannot open an editor in the observer's

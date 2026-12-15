@@ -60,7 +60,7 @@ final class Id063PongResponsePacketDefinitionTest {
     }
 
     @Test
-    void classifiesPongResponseAsCapturedButNonReplayableConnectionControl() {
+    void classifiesPongResponseAsDiscardedAndNonReplayableConnectionControl() {
         var definition = new Id063PongResponsePacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -68,7 +68,7 @@ final class Id063PongResponsePacketDefinitionTest {
         assertEquals("minecraft:pong_response", Id063PongResponsePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -95,7 +95,7 @@ final class Id063PongResponsePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -253,7 +253,7 @@ final class Id063PongResponsePacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

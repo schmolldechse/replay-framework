@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured viewer-local container screen policy for {@code minecraft:open_screen}.
+ * Discarded viewer-local container screen policy for {@code minecraft:open_screen}.
  *
  * <p>The packet replaces the receiving player's active menu and title.
  * Playback drops it before decode so recorded UI state cannot replace the

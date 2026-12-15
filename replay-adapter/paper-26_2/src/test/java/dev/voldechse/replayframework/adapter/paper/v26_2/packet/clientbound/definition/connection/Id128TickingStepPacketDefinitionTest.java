@@ -36,14 +36,14 @@ final class Id128TickingStepPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTickStepAsCapturedUnsafeControl() {
+    void classifiesTickStepAsDiscardedUnsafeControl() {
         var definition = new Id128TickingStepPacketDefinition();
 
         assertEquals(128, definition.packetId());
         assertEquals(0x80, Id128TickingStepPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -158,7 +158,7 @@ final class Id128TickingStepPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 Id128TickingStepPacketDefinition.PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,

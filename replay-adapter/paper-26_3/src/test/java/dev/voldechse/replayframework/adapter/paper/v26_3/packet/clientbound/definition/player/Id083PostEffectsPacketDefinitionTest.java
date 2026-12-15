@@ -93,7 +93,7 @@ final class Id083PostEffectsPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 true,
                 false,
                 "paper-26.3/" + TYPE_NAME,

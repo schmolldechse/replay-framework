@@ -8,8 +8,8 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
 /**
  * Viewer-local contract for {@code minecraft:set_subtitle_text}.
  *
- * <p>The component is the receiving client's pending subtitle for a title sequence. Retain it
- * in the recording, but drop it before decode and forwarding so playback cannot replace the
+ * <p>The component is the receiving client's pending subtitle for a title sequence. It is not
+ * captured; playback is blocked before decode and forwarding so it cannot replace the
  * observer's own title state.</p>
  */
 final class Id114SetSubtitleTextPacketDefinition

@@ -44,7 +44,7 @@ final class Id012ChunkBatchStartPacketDefinitionTest {
         assertEquals(0x0C, Id012ChunkBatchStartPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -132,7 +132,7 @@ final class Id012ChunkBatchStartPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 12,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

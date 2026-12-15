@@ -4,10 +4,10 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured connection-control contract for {@code minecraft:store_cookie}.
+ * Discarded connection-control contract for {@code minecraft:store_cookie}.
  *
  * <p>The key and bounded byte payload modify the receiving client's persistent cookie store.
- * Retain the frame for recording fidelity and diagnostics, but never apply another connection's
+ * Discard the frame before capture, but never apply another connection's
  * cookie data to the replay observer.</p>
  */
 final class Id120StoreCookiePacketDefinition

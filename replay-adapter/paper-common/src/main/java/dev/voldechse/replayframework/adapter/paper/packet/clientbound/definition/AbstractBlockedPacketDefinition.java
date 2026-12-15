@@ -4,12 +4,13 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 
 /**
- * Captured PLAY transport data that must not enter packet-local playback.
+ * Known PLAY transport data that is never captured.
  *
- * <p>The control classification keeps the original frame available for stream
- * validation and diagnostics while making it non-replayable, non-checkpoint
- * data with an unsafe playback scope. {@link ClientboundPacketDefinition} therefore
- * rejects the descriptor before invoking a codec or a rewrite hook.</p>
+ * <p>The control classification makes it non-captured, non-replayable and
+ * non-checkpoint data with an unsafe playback scope. The registry still lists
+ * the packet type in diagnostics, but a recording receives no frame.
+ * {@link ClientboundPacketDefinition} therefore rejects the descriptor before
+ * invoking a codec or a rewrite hook.</p>
  *
  * @param <C> playback-session context type
  */

@@ -56,7 +56,7 @@ final class Id127TakeItemEntityPacketDefinitionTest {
         assertEquals("minecraft:take_item_entity", Id127TakeItemEntityPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES,

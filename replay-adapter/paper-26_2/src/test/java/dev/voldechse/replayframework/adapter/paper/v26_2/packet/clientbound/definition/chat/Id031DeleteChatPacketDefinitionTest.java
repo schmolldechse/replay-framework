@@ -59,7 +59,7 @@ final class Id031DeleteChatPacketDefinitionTest {
         assertEquals("minecraft:delete_chat", Id031DeleteChatPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -266,7 +266,7 @@ final class Id031DeleteChatPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.EPHEMERAL,
-                true,
+                false,
                 replayable,
                 false,
                 "paper-26.2/" + TYPE_NAME,

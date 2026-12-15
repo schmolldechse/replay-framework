@@ -19,7 +19,7 @@ final class Id029DebugEventPacketDefinitionTest {
     }
 
     @Test
-    void registersAsCapturedBlockedControlData() {
+    void registersAsDiscardedBlockedControlData() {
         DiagnosticPacketDefinitionTestSupport.assertDefinition(
                 new Id029DebugEventPacketDefinition(),
                 DiagnosticPacketDefinitions.definitions(),

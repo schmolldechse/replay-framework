@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  *
  * <p>The text becomes the receiving client's current title and is presented according to the
  * separately delivered title animation timings. It belongs to the recorded player's HUD, so
- * replay captures the packet but drops it before decoding or forwarding to preserve the
+ * replay discards the packet before decoding or forwarding to preserve the
  * observer's own title state.</p>
  */
 final class Id114SetTitleTextPacketDefinition

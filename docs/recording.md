@@ -116,9 +116,18 @@ reported in the server log. The options are described in detail under
 
 ## Configure packet capture
 
-`CapturePolicy` controls public, per-recording choices. The version adapter
-still rejects connection-control and unsupported packets regardless of the
-policy.
+`CapturePolicy` controls public, per-recording choices. Independently of the
+policy, every packet definition declares one capture disposition:
+
+- `SCENE` packets enter the scene,
+- `RECIPIENT_STATE` packets enter the receiving player's state track,
+- `CONFIGURABLE` packets are captured only when the policy allows them,
+- `DISCARD` packets are connection-control, unsupported or viewer-local data
+  and never become recording data.
+
+The adapter therefore rejects connection-control, unsupported, viewer-local
+and non-recipient-state packets before a recording sees them, regardless of
+the policy.
 
 ```java
 CapturePolicy policy = CapturePolicy.builder()

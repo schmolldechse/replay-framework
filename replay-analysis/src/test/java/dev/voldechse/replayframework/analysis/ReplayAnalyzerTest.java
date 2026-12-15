@@ -96,6 +96,24 @@ class ReplayAnalyzerTest {
     }
 
     @Test
+    void warnsAboutFramesTheAdapterNeverCaptures() throws Exception {
+        TestReplay.write(root);
+        TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK), List.of(
+                new RecordingDiagnostics.PacketType(
+                        7, "play.clientbound.minecraft:block_update", "STATEFUL", true),
+                new RecordingDiagnostics.PacketType(
+                        9, "play.clientbound.minecraft:keep_alive", "CONTROL", false)));
+
+        ReplayReport report = analyze();
+
+        assertTrue(report.verification().findings().stream()
+                .anyMatch(finding -> finding.severity() == ReplayReport.Severity.WARNING
+                        && finding.message().contains("keep_alive")));
+        assertFalse(report.verification().findings().stream()
+                .anyMatch(finding -> finding.message().contains("block_update")));
+    }
+
+    @Test
     void findsChangedMissingAndUnlistedFiles() throws Exception {
         TestReplay.write(root);
         Files.write(root.resolve("tracks/0/segments/00000001.segment"), new byte[] {0}, StandardOpenOption.APPEND);

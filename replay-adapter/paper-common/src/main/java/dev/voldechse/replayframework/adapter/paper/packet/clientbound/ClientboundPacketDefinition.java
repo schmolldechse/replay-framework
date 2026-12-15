@@ -100,6 +100,37 @@ public abstract class ClientboundPacketDefinition<C> {
     }
 
     /**
+     * What capture does with this packet.
+     *
+     * <p>Connection control, unsupported data and viewer-local packets that
+     * describe neither their recipient nor user-configurable data are
+     * discarded. A recipient-state packet is captured only when
+     * {@link #recipientState()} matches the concrete packet; otherwise the
+     * bridge discards it as well. Configurable packets stay subject to the
+     * recording's {@code CapturePolicy}.</p>
+     */
+    public CaptureDisposition captureDisposition() {
+        if (classification.disposition() == dev.voldechse.replayframework.adapter.PacketDisposition.CONTROL
+                || classification.disposition()
+                        == dev.voldechse.replayframework.adapter.PacketDisposition.UNSUPPORTED) {
+            return CaptureDisposition.DISCARD;
+        }
+        if (recipientState() != RecipientState.none()) {
+            return CaptureDisposition.RECIPIENT_STATE;
+        }
+        if (classification.disposition()
+                == dev.voldechse.replayframework.adapter.PacketDisposition.CONFIGURABLE) {
+            return CaptureDisposition.CONFIGURABLE;
+        }
+        if (classification.playbackScope()
+                        == dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.VIEWER_LOCAL
+                || distribution() == PacketDistribution.VIEW_LOCAL) {
+            return CaptureDisposition.DISCARD;
+        }
+        return CaptureDisposition.SCENE;
+    }
+
+    /**
      * Whether recordings take this packet from player connections into the
      * scene: only listed players receive it, and playback replays it to the
      * viewer.

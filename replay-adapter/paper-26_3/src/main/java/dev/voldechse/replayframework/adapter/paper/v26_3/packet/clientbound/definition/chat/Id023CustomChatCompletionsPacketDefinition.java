@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * set of custom chat suggestions. Player-name suggestions are managed
  * separately and cannot be removed through this packet. Applying the recorded
  * connection's set would contaminate the observer's own suggestions, so the
- * raw frame is captured but dropped before decode during playback. Genuine
+ * raw frame is discarded but dropped before decode during playback. Genuine
  * live suggestion updates remain untouched.</p>
  */
 final class Id023CustomChatCompletionsPacketDefinition

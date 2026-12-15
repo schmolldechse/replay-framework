@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Captures the server command that manually advances client processing by a number of ticks.
+ * Describes the server command that manually advances client processing by a number of ticks.
  *
  * <p>It only has an effect while the recipient's client ticking is frozen, so replaying it could
  * advance the observing client's own simulation rather than restore recorded scene state.</p>

@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  *
  * <p>The score owner is arbitrary scoreboard text rather than an entity ID.
  * The score and its optional display formatting belong to the recorded
- * connection's scoreboard, so retain this packet in recordings but drop it
+ * connection's scoreboard, so discard this packet but drop it
  * before decoding or forwarding it during playback.</p>
  */
 final class Id110SetScorePacketDefinition

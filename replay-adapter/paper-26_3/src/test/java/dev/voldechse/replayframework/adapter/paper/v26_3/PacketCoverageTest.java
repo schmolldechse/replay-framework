@@ -123,15 +123,15 @@ class PacketCoverageTest {
             stateful(0x66, "set_entity_link", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x67, "set_entity_motion", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x68, "set_equipment", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
-            stateful(0x69, "set_experience", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x6A, "set_health", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            recipientState(0x69, "set_experience"),
+            recipientState(0x6A, "set_health"),
             stateful(0x6B, "set_held_slot", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x6C, "set_objective", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x6D, "set_passengers", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x6E, "set_player_inventory", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x6F, "set_player_team", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x70, "set_score", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x71, "set_simulation_distance", PacketDescriptor.PlaybackScope.SAFE),
+            localDistributionStateful(0x71, "set_simulation_distance"),
             stateful(0x72, "set_subtitle_text", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x73, "set_time", PacketDescriptor.PlaybackScope.SAFE),
             stateful(0x74, "set_title_text", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
@@ -228,7 +228,7 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 PacketDescriptor.PlaybackScope.UNSAFE);
@@ -240,10 +240,32 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.STATEFUL,
-                true,
+                scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 true,
                 scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 scope);
+    }
+
+    private static ExpectedPacket recipientState(int packetId, String identifier) {
+        return new ExpectedPacket(
+                packetId,
+                typeName(identifier),
+                PacketDisposition.STATEFUL,
+                true,
+                true,
+                false,
+                PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+    }
+
+    private static ExpectedPacket localDistributionStateful(int packetId, String identifier) {
+        return new ExpectedPacket(
+                packetId,
+                typeName(identifier),
+                PacketDisposition.STATEFUL,
+                false,
+                true,
+                true,
+                PacketDescriptor.PlaybackScope.SAFE);
     }
 
     private static ExpectedPacket ephemeral(
@@ -252,7 +274,7 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.EPHEMERAL,
-                true,
+                scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 true,
                 false,
                 scope);

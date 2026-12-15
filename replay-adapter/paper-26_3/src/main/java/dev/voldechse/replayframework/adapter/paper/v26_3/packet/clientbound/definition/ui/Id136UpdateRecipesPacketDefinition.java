@@ -6,12 +6,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Viewer-local recording policy for {@code minecraft:update_recipes}.
+ * Viewer-local discard policy for {@code minecraft:update_recipes}.
  *
  * <p>This packet replaces the receiving client's recipe-property filters and
  * stonecutter choices. It belongs to the recorded connection, not to the
- * observer's scene. The inherited {@link ClientboundPacketDefinition} policy retains the
- * raw frame during capture and drops it before decoding its registry-backed
+ * observer's scene. The inherited {@link ClientboundPacketDefinition} policy discards the raw frame before capture and drops it before decoding its registry-backed
  * payload during neutral-observer playback.</p>
  */
 final class Id136UpdateRecipesPacketDefinition

@@ -217,6 +217,8 @@ generated from the definitions' declarations.
 | Checkpoint | whether checkpoints contain it and seeks rebuild it |
 | Source | `eye, broadcast` and `eye, membership`: from the eyes, see [merging](../virtual-observer.md#one-scene-from-many-eyes); `view-local`: one view's own state, never recorded; `ears`: from player connections with the [recipient-copy](../capture-source-policy.md#recipient-copies) declaration, `world-wide` into the global track; `own state`: the recipient's state track |
 
+A `-` source means the definition's capture disposition is `DISCARD`: no frame is written even when a player receives the packet. Only `set_health` and `set_experience` use `own state`; player inventories and selected slots are sampled by Argus.
+
 | ID | Packet | Domain | Category | Playback | Checkpoint | Source | Notes |
 |---:|---|---|---|---|---|---|---|
 | 0 | `minecraft:bundle_delimiter` | connection | control | blocked | no | - | a bundle boundary; never injected into an established connection |

@@ -4,10 +4,9 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import java.util.Objects;
 
-/** Immutable capture, playback and checkpoint policy owned by one packet definition. */
+/** Immutable playback and checkpoint policy owned by one packet definition. */
 public record PacketClassification(
         PacketDisposition disposition,
-        boolean captureByDefault,
         boolean replayable,
         boolean checkpointRelevant,
         PacketDescriptor.PlaybackScope playbackScope) {
@@ -35,25 +34,23 @@ public record PacketClassification(
         return new PacketClassification(
                 PacketDisposition.STATEFUL,
                 true,
-                true,
                 scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 scope);
     }
 
     public static PacketClassification ephemeral(PacketDescriptor.PlaybackScope scope) {
         return new PacketClassification(
-                PacketDisposition.EPHEMERAL, true, true, false, scope);
+                PacketDisposition.EPHEMERAL, true, false, scope);
     }
 
     public static PacketClassification configurable(PacketDescriptor.PlaybackScope scope) {
         return new PacketClassification(
-                PacketDisposition.CONFIGURABLE, true, true, false, scope);
+                PacketDisposition.CONFIGURABLE, true, false, scope);
     }
 
     public static PacketClassification control() {
         return new PacketClassification(
                 PacketDisposition.CONTROL,
-                true,
                 false,
                 false,
                 PacketDescriptor.PlaybackScope.UNSAFE);
@@ -62,7 +59,6 @@ public record PacketClassification(
     public static PacketClassification unsupported() {
         return new PacketClassification(
                 PacketDisposition.UNSUPPORTED,
-                true,
                 false,
                 false,
                 PacketDescriptor.PlaybackScope.UNSAFE);

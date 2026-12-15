@@ -65,8 +65,9 @@ A later route replaces an earlier one, so a packet can never claim two
 tracks.
 
 - A packet names a subject when its definition declares it as the
-  recipient's own state (`RecipientState`), or when Argus sampled it for an
-  entity.
+  recipient's own state (`RecipientState`), when it is a configured
+  viewer-local payload that is kept as perspective data, or when Argus
+  sampled it for an entity.
 - A packet is block state when Argus read it from a container block; see
   [containers](#containers).
 - A packet is world-wide when its definition says so: public chat, system

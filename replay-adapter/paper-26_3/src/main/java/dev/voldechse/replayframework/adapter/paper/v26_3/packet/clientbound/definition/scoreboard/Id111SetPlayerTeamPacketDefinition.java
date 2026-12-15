@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  *
  * <p>The packet creates, changes or removes teams in the receiving client's
  * scoreboard and applies team presentation to its members. Those teams belong
- * to the recorded connection, so replay keeps the packet but drops it before
+ * to the recorded connection, so the packet is discarded before
  * decoding or forwarding it to preserve the observer's scoreboard.</p>
  */
 final class Id111SetPlayerTeamPacketDefinition

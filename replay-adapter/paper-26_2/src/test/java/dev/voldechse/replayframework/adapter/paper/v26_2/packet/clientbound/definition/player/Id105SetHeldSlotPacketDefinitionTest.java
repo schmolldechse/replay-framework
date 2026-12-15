@@ -52,7 +52,7 @@ final class Id105SetHeldSlotPacketDefinitionTest {
     }
 
     @Test
-    void classifiesHeldSlotAsCapturedViewerLocalPlayerState() {
+    void classifiesHeldSlotAsDiscardedViewerLocalPlayerState() {
         var definition = new Id105SetHeldSlotPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -60,7 +60,7 @@ final class Id105SetHeldSlotPacketDefinitionTest {
         assertEquals("minecraft:set_held_slot", Id105SetHeldSlotPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
@@ -82,7 +82,7 @@ final class Id105SetHeldSlotPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());

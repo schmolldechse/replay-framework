@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * <p>This packet creates, updates, or removes a scoreboard objective in the
  * receiving client's scoreboard. Those objectives belong to the recorded
  * connection, so replaying them would replace or alter the observer's own
- * scoreboard. Keep the packet in the recording, but drop it before decoding
+ * scoreboard. Do not capture the packet, but drop it before decoding
  * or forwarding it during playback.</p>
  */
 final class Id106SetObjectivePacketDefinition

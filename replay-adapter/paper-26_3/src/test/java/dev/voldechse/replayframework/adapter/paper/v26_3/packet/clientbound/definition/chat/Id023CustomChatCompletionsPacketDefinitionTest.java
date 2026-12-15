@@ -59,7 +59,7 @@ final class Id023CustomChatCompletionsPacketDefinitionTest {
                 Id023CustomChatCompletionsPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -330,7 +330,7 @@ final class Id023CustomChatCompletionsPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 replayable,
                 false,
                 "paper-26.3/" + TYPE_NAME,

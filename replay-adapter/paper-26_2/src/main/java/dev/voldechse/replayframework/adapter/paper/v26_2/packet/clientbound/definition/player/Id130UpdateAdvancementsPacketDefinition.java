@@ -6,11 +6,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local capture and playback policy for minecraft:update_advancements.
+ * Viewer-local playback policy for minecraft:update_advancements.
  *
- * <p>The raw packet remains available in the recording. It changes the recorded player's
- * advancement progress and screen visibility, so neutral-observer playback drops it before
- * decoding or forwarding it; otherwise the observer's own advancement state would be replaced.</p>
+ * <p>The raw packet is discarded before capture. It changes the recorded player's advancement
+ * progress and screen visibility, so neutral-observer playback drops it before decoding or
+ * forwarding it; otherwise the observer's own advancement state would be replaced.</p>
  */
 final class Id130UpdateAdvancementsPacketDefinition
         extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {

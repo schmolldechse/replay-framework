@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local capture and playback policy for {@code minecraft:clear_dialog} in PLAY.
+ * Viewer-local playback policy for {@code minecraft:clear_dialog} in PLAY.
  *
  * <p>The marker packet closes a dialog on its receiving connection. Neutral-observer playback
  * must leave dialogs opened by the observer untouched.</p>

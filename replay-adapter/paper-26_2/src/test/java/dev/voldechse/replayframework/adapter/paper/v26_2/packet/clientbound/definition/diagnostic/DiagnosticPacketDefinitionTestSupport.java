@@ -43,7 +43,7 @@ final class DiagnosticPacketDefinitionTestSupport {
         assertEquals(expectedId, definition.packetId());
         assertEquals("play.clientbound." + identifier, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -167,7 +167,7 @@ final class DiagnosticPacketDefinitionTestSupport {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 definition.packetId(),
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + definition.typeName(),

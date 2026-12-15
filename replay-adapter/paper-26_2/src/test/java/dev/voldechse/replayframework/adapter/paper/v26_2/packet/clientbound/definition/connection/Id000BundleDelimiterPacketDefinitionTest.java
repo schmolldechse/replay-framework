@@ -37,14 +37,14 @@ final class Id000BundleDelimiterPacketDefinitionTest {
     }
 
     @Test
-    void capturesDelimiterAsUnsafeTransportControl() {
+    void discardsDelimiterAsUnsafeTransportControl() {
         var definition = new Id000BundleDelimiterPacketDefinition();
 
         assertEquals(0, definition.packetId());
         assertEquals(0x00, Id000BundleDelimiterPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -61,7 +61,7 @@ final class Id000BundleDelimiterPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 0,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,

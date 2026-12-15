@@ -58,7 +58,7 @@ final class Id057MoveEntityRotPacketDefinitionTest {
         assertEquals("minecraft:move_entity_rot", Id057MoveEntityRotPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

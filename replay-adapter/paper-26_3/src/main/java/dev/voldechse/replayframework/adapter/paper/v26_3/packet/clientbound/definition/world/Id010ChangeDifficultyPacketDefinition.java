@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Viewer-local contract for {@code minecraft:change_difficulty}.
  *
  * <p>The difficulty and its lock flag describe state installed in the
- * receiving client's connection. They remain useful recording data, but
+ * receiving client's connection. They are not replay data, but
  * replaying them would overwrite the neutral observer's live server state.
  * The {@link ClientboundPacketDefinition} base therefore drops every payload before
  * decode.</p>

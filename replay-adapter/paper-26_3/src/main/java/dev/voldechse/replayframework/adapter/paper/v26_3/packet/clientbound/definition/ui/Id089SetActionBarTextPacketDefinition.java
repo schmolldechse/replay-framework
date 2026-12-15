@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * {@code minecraft:set_action_bar_text}.
  *
  * <p>The message belongs to the recorded player's HUD and has no protocol
- * duration or clear operation. Capture it as a replay event, but preserve the
+ * duration or clear operation. Do not capture it, but preserve the
  * observer's own action bar during playback.</p>
  */
 final class Id089SetActionBarTextPacketDefinition
