@@ -280,6 +280,10 @@ kicked. The checkpoint at 2.077 s contained the bar, the checkpoint at
 4.177 s did not, and the replay contained no remove packet. Capture now
 publishes a synthetic remove when the last recipient disconnects without one.
 
+The diagnostic recordings were made before the two fixes; a post-fix client
+rerun is optional and not part of this change. The new unit tests and the
+full build cover both code paths.
+
 ### Remaining work
 
 The tab-list criterion is covered by the full profile packet in every
