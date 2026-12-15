@@ -4,9 +4,12 @@ import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +40,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
     private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
     private final List<ArgusWatch> watches = new ArrayList<>();
     private volatile List<PlayerAnchor> online = List.of();
+    private volatile Map<UUID, PlayerAnchor> onlineByPlayer = Map.of();
     private Set<UUID> onlineIds = Set.of();
     private volatile boolean closed;
 
@@ -68,6 +72,18 @@ public final class Argus implements SceneObservation, AutoCloseable {
         return ArgusWatch.coverage(request.scope(), eyes);
     }
 
+    /**
+     * The last anchor of an online player from the latest tick.
+     *
+     * <p>Packet capture uses it to place recipient-state packets, which carry
+     * no position of their own, in the recording scope. The anchor is at most
+     * one server tick old.</p>
+     */
+    public Optional<PlayerAnchor> player(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        return Optional.ofNullable(onlineByPlayer.get(playerId));
+    }
+
     @Override
     public Watch watch(Request request) {
         Objects.requireNonNull(request, "request");
@@ -87,6 +103,11 @@ public final class Argus implements SceneObservation, AutoCloseable {
         try {
             List<PlayerAnchor> players = List.copyOf(services.platform().players());
             online = players;
+            Map<UUID, PlayerAnchor> byPlayer = new HashMap<>(players.size());
+            for (PlayerAnchor player : players) {
+                byPlayer.put(player.id(), player);
+            }
+            onlineByPlayer = Map.copyOf(byPlayer);
             for (Runnable command = commands.poll(); command != null; command = commands.poll()) {
                 command.run();
             }

@@ -16,7 +16,8 @@ import net.kyori.adventure.key.Key;
  *
  * @param disposition verified packet category, when known
  * @param world packet world, when the adapter can identify it
- * @param position exact packet position, when the packet carries one
+ * @param position exact packet position, or the position of the packet's
+ *                 subject or entity when the packet only identifies it
  * @param normalizedChat normalized chat text, when the packet is chat
  * @param customPayloadChannel exact custom-payload channel, when applicable
  * @param origin source the packet was observed through

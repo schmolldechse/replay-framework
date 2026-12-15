@@ -242,7 +242,7 @@ final class Paper26_2SnapshotProviderTest {
         }
 
         @Override
-        public List<CheckpointSnapshot.Subject> onlinePlayerStates() {
+        public List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope) {
             return onlinePlayerStates.get();
         }
 
