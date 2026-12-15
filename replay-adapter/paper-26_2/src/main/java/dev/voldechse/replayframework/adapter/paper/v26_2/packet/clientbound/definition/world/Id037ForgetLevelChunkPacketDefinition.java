@@ -30,15 +30,8 @@ final class Id037ForgetLevelChunkPacketDefinition extends RebuildingPacketDefini
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly(),
                 ClientboundForgetLevelChunkPacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.CHUNK_LIGHT);
     }
 
     @Override

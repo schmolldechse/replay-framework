@@ -21,6 +21,7 @@ public abstract class ClientboundPacketDefinition<C> {
     private static final String TYPE_PREFIX = "play.clientbound.";
 
     private final int packetId;
+    private final String identifier;
     private final String typeName;
     private final PacketClassification classification;
 
@@ -36,6 +37,7 @@ public abstract class ClientboundPacketDefinition<C> {
             throw new IllegalArgumentException("identifier must be a Minecraft packet identifier");
         }
         this.packetId = packetId;
+        this.identifier = identifier;
         this.typeName = TYPE_PREFIX + identifier;
         this.classification = Objects.requireNonNull(classification, "classification");
     }
@@ -45,12 +47,22 @@ public abstract class ClientboundPacketDefinition<C> {
         return packetId;
     }
 
+    /** Returns the version-independent Minecraft identifier of this packet. */
+    public final String identifier() {
+        return identifier;
+    }
+
     public final String typeName() {
         return typeName;
     }
 
     public final PacketClassification classification() {
         return classification;
+    }
+
+    /** Whether a snapshot generator writes this packet into a checkpoint. */
+    public final CheckpointRestore checkpointRestore() {
+        return classification.checkpointRestore();
     }
 
     /** Returns this packet's checkpoint family when it contributes snapshot state. */
@@ -164,11 +176,35 @@ public abstract class ClientboundPacketDefinition<C> {
     /**
      * Suppresses an observation that must not become part of the scene, for
      * example a chat message addressed to one player.
+     *
+     * @param recipientWorld the world of the connection that received the packet;
+     *                       may be {@code null} when it is not known yet
      */
     public boolean suppressesRecipientState(
             Object decodedPacket,
             PacketCaptureState state,
-            long serverTick) {
+            long serverTick,
+            String recipientWorld) {
+        Objects.requireNonNull(decodedPacket, "decodedPacket");
+        Objects.requireNonNull(state, "state");
+        if (serverTick < 0L) {
+            throw new IllegalArgumentException("serverTick must not be negative");
+        }
+        return false;
+    }
+
+    /**
+     * Suppresses a packet a virtual observer saw when it does not change the
+     * neutral scene state, such as a per-recipient boss-bar removal while
+     * another recipient still has the bar.
+     *
+     * @param world the world of the observed scene; may be {@code null}
+     */
+    public boolean suppressesObserved(
+            Object decodedPacket,
+            PacketCaptureState state,
+            long serverTick,
+            String world) {
         Objects.requireNonNull(decodedPacket, "decodedPacket");
         Objects.requireNonNull(state, "state");
         if (serverTick < 0L) {

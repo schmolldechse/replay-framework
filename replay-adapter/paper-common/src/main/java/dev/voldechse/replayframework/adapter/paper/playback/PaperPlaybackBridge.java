@@ -362,7 +362,9 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
             case DROP_LOCAL -> { }
             case SEND -> {
                 Object packet = result.packet().orElseThrow();
-                resetter.observe(packet);
+                if (!resetter.observe(packet)) {
+                    return;
+                }
                 PacketDescriptor output = result.outputPacketId()
                         .map(packetId -> registry.find(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, packetId)
                                 .filter(PacketDescriptor::replayable)

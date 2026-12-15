@@ -249,8 +249,11 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         }
     }
 
-    /** Every checkpoint packet is PLAY clientbound, registered once, and has a family. */
+    /** Every snapshot-restored descriptor has a declared generator, and nothing else does. */
     private void validateGeneratorMatrix() {
+        CheckpointCoverage coverage = Objects.requireNonNull(
+                snapshots.coverage(), "snapshot source returned null coverage");
+        Set<String> generated = new HashSet<>(coverage.identifiers());
         Set<String> seen = new HashSet<>();
         for (PacketDescriptor descriptor : registry.descriptors()) {
             if (!descriptor.checkpointRelevant()) {
@@ -262,7 +265,34 @@ public final class CheckpointAssembler implements CheckpointEncoder {
             if (descriptor.phase() != PLAY || descriptor.direction() != CLIENTBOUND) {
                 throw incompatible("checkpoint descriptor is not PLAY clientbound: " + descriptor.typeName());
             }
-            familyFor(descriptor.typeName());
+            ClientboundPacketDefinition<?> definition = catalog.find(descriptor.typeName())
+                    .orElseThrow(() -> incompatible(
+                            "checkpoint descriptor has no definition: " + descriptor.typeName()));
+            if (!definition.classification().checkpointRelevant()) {
+                throw incompatible(
+                        "registry and definition disagree about checkpoint relevance: "
+                                + descriptor.typeName());
+            }
+            if (definition.checkpointRestore()
+                    == dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY) {
+                if (definition.checkpointFamily().isPresent()) {
+                    throw incompatible(
+                            "delta-only checkpoint descriptor declares a family: "
+                                    + descriptor.typeName());
+                }
+                continue;
+            }
+            if (definition.checkpointFamily().isEmpty()) {
+                throw incompatible("checkpoint descriptor has no family: " + descriptor.typeName());
+            }
+            if (!generated.remove(definition.identifier())) {
+                throw incompatible(
+                        "checkpoint descriptor has no declared generator: " + descriptor.typeName());
+            }
+        }
+        if (!generated.isEmpty()) {
+            throw incompatible(
+                    "checkpoint coverage names unknown or non-snapshot descriptors: " + generated);
         }
     }
 

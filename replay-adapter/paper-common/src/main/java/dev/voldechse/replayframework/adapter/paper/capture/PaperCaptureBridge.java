@@ -178,6 +178,12 @@ public final class PaperCaptureBridge implements CaptureBridge {
         captureState.seedEntityPosition(entityId, worldKey, x, y, z);
     }
 
+    /** The boss bars active for at least one recipient in this world. */
+    public java.util.List<dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot> activeBossBars(
+            String worldKey) {
+        return captureState.bossBars().activeInWorld(worldKey);
+    }
+
     /**
      * Captures one packet object a player is sent, on the connection's event
      * loop. Only PLAY packets of a player in the game are recorded. The
@@ -232,7 +238,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
                             TrackSubject.player(connectionId), connectionName));
                 }
                 boolean publish = true;
-                if (definition.suppressesRecipientState(message, captureState, point.serverTick())) {
+                if (definition.suppressesRecipientState(
+                        message,
+                        captureState,
+                        point.serverTick(),
+                        captureState.world(connectionId).orElse(null))) {
                     publish = false;
                 } else if (definition.distribution().observable()) {
                     // The scene comes from the virtual observers; a connection
@@ -287,11 +297,17 @@ public final class PaperCaptureBridge implements CaptureBridge {
         // Definitions key packet-owned state by connection. A scene takes
         // the place of a connection that stays in one world.
         captureState.world(sceneId, world);
-        captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
-                point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                PacketPhase.PLAY, encoded.packetId(), encoded.payload(),
-                definition.captureContext(packet, descriptor, sceneId, captureState, point.serverTick())
-                        .observedBy(observationId))));
+        captureOrder.publish(point -> {
+            CaptureContext context = definition.captureContext(
+                            packet, descriptor, sceneId, captureState, point.serverTick())
+                    .observedBy(observationId);
+            if (definition.suppressesObserved(packet, captureState, point.serverTick(), world)) {
+                return;
+            }
+            currentSink.accept(new CaptureBridge.CapturePacket(
+                    point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                    PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context));
+        });
     }
 
     /**

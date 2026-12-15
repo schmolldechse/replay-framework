@@ -116,7 +116,7 @@ final class Id124SystemChatPacketDefinitionTest {
             new ClientboundSystemChatPacket(
                     Component.translatable("death.attack.fall", "Alex"), true)
         }) {
-            assertTrue(definition.suppressesRecipientState(privateMessage, state, 0L));
+            assertTrue(definition.suppressesRecipientState(privateMessage, state, 0L, null));
             assertEquals(
                     PacketRewriteResult.Decision.DROP_LOCAL,
                     definition.rewrite(privateMessage, descriptor(), rewriter()).decision());
@@ -130,7 +130,7 @@ final class Id124SystemChatPacketDefinitionTest {
                 Component.translatable("multiplayer.player.joined", "Alex"), false);
 
         assertFalse(definition.suppressesRecipientState(
-                joined, Paper26_3CaptureTestState.create(), 0L));
+                joined, Paper26_3CaptureTestState.create(), 0L, null));
         assertTrue(definition.worldWide());
         assertTrue(definition.recipientCopies().identity(joined, new byte[] {1}).isPresent());
     }

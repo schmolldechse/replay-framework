@@ -435,6 +435,13 @@ are essential. A damaged artifact, a missing floor checkpoint, or an
 incompatible adapter prevents reliable playback and results in failure rather
 than a best-effort partial view.
 
+A checkpoint reconstructs the tab list from all online player profiles at its
+barrier and the boss bars active for at least one recipient in the viewed
+world. The bridge drops boss-bar updates and removals for IDs the viewer does
+not know; a per-recipient removal therefore cannot delete a bar that another
+recipient still has. Block destruction progress is a transient visual: a seek
+removes existing cracks and does not restore their progress at the barrier.
+
 ## Tune buffering per session
 
 `PlaybackBufferOptions` controls session-local resources:

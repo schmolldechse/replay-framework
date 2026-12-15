@@ -88,7 +88,7 @@ final class Id053MoveEntityPosPacketDefinitionTest {
         assertEquals(6.25, position.x());
         assertEquals(63.25, position.y());
         assertEquals(0.0, position.z());
-        assertFalse(definition.suppressesRecipientState(packet, captureState, 17L));
+        assertFalse(definition.suppressesRecipientState(packet, captureState, 17L, null));
     }
 
     @Test

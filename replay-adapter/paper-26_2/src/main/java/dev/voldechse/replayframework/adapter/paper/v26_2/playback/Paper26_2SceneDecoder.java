@@ -29,6 +29,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
@@ -85,6 +86,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
         }
         return switch (typeName.substring(PREFIX.length())) {
             case "player_info_update" -> names(decoder.apply(frame));
+            case "player_info_remove" -> namesRemoved(decoder.apply(frame));
             case "add_entity" -> spawn(frame, decoder.apply(frame));
             case "move_entity_pos" -> move(frame, knownEntity, true, false);
             case "move_entity_pos_rot" -> move(frame, knownEntity, true, true);
@@ -113,6 +115,13 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
             }
         }
         return changes;
+    }
+
+    private static List<SceneChange> namesRemoved(Object packet) {
+        if (!(packet instanceof ClientboundPlayerInfoRemovePacket remove)) {
+            return List.of();
+        }
+        return List.of(new SceneChange.PlayerNamesRemoved(remove.profileIds()));
     }
 
     private static List<SceneChange> spawn(RawPacketFrame frame, Object packet) {

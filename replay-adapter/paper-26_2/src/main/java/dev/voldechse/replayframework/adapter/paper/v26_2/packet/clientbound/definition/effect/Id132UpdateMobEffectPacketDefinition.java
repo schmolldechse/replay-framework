@@ -155,7 +155,12 @@ final class Id132UpdateMobEffectPacketDefinition
     }
 
     @Override
-    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies recipientCopies() {
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.keyedBy(
+                ClientboundUpdateMobEffectPacket.class,
+                packet -> new EffectKey(packet.getEntityId(), packet.getEffect()));
+    }
+
+    private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
     }
 }

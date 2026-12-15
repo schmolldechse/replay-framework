@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.capture.BossBarCaptureState;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import java.util.Map;
@@ -18,6 +19,7 @@ public final class CaptureStateIndex implements PacketCaptureState {
             new ConcurrentHashMap<>();
     private final Map<Integer, EntityPosition> checkpointEntityPositions =
             new ConcurrentHashMap<>();
+    private final BossBarCaptureState bossBars = new BossBarCaptureState();
 
     @Override
     public Optional<String> world(UUID connectionId) {
@@ -33,8 +35,14 @@ public final class CaptureStateIndex implements PacketCaptureState {
             String previousWorld = connectionWorlds.put(connectionId, nextWorld);
             if (previousWorld != null && !previousWorld.equals(nextWorld)) {
                 connectionEntityPositions.keySet().removeIf(key -> key.connectionId().equals(connectionId));
+                bossBars.moveRecipient(connectionId, nextWorld);
             }
         }
+    }
+
+    @Override
+    public BossBarCaptureState bossBars() {
+        return bossBars;
     }
 
     @Override
@@ -133,6 +141,7 @@ public final class CaptureStateIndex implements PacketCaptureState {
         if (entityId != null) {
             remove(entityId);
         }
+        bossBars.removeRecipient(connectionId);
     }
 
     public void clear() {
@@ -140,6 +149,7 @@ public final class CaptureStateIndex implements PacketCaptureState {
         connectionEntityIds.clear();
         connectionEntityPositions.clear();
         checkpointEntityPositions.clear();
+        bossBars.clear();
     }
 
     private record ConnectionEntity(UUID connectionId, int entityId) {

@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
@@ -61,6 +62,16 @@ class Paper26_3SceneDecoderTest {
         assertEquals(2, moved.x(), 1.0e-9);
         assertEquals(63, moved.y(), 1.0e-9);
         assertEquals(0.5, moved.z(), 1.0e-9);
+    }
+
+    @Test
+    void removesTheNameWhenTheProfileIsRemoved() {
+        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
+
+        observe("player_info_remove", 0,
+                new ClientboundPlayerInfoRemovePacket(List.of(ALEX)), Optional.empty());
+
+        assertTrue(scene.players().isEmpty());
     }
 
     @Test

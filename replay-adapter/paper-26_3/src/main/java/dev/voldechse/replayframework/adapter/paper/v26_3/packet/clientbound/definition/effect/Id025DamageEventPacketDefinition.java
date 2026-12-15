@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.def
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
@@ -16,9 +17,20 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Complete read/rewrite/rebuild contract for {@code minecraft:damage_event}.
  *
- * <p>This ordered scene effect identifies the damaged entity and can identify
- * both the causing entity and the direct source independently. The protocol
- * uses {@code -1} as the absent-entity sentinel for either source reference.
+ * <p>This is the observer-visible damage event. {@code LivingEntity.hurtServer}
+ * calls {@code Level.broadcastDamageEvent}; {@code ServerLevel} sends
+ * {@code ClientboundDamageEventPacket} to the tracking players and the damaged
+ * entity itself. The Argus eyes therefore receive it as a neutral scene copy,
+ * while copies from player connections are dropped because the definition is
+ * {@link PacketDistribution#BROADCAST broadcast}. Its client handler
+ * ({@code LivingEntity.handleDamageEvent}) sets the hurt time and plays the
+ * hurt sound. It is ephemeral and not checkpointed; the personal
+ * {@link Id043HurtAnimationPacketDefinition hurt_animation} packet is a
+ * different, viewer-local packet.</p>
+ *
+ * <p>The packet identifies the damaged entity and can identify both the
+ * causing entity and the direct source independently. The protocol uses
+ * {@code -1} as the absent-entity sentinel for either source reference.
  * A source position is optional and, when present, takes precedence over both
  * entity references when the client reconstructs the damage source. The
  * registry-bound damage type holder is retained so the connection codec can

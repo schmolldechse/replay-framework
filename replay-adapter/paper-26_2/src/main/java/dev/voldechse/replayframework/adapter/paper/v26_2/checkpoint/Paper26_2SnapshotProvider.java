@@ -2,8 +2,11 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot;
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2AmbientValues;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
@@ -14,20 +17,26 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import com.google.common.collect.ImmutableMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.PropertyMap;
+import io.papermc.paper.adventure.PaperAdventure;
+import net.kyori.adventure.bossbar.BossBar;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
@@ -44,6 +53,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.bukkit.Chunk;
@@ -81,11 +91,22 @@ public final class Paper26_2SnapshotProvider
             JavaPlugin owner,
             Supplier<CheckpointEncoder.CapturePoint> capturePointSource,
             EntityPositionSeeder entityPositionSeeder) {
+        this(owner, capturePointSource, entityPositionSeeder, worldKey -> List.of());
+    }
+
+    /** Creates a provider that also restores the active boss bars of a world. */
+    public Paper26_2SnapshotProvider(
+            JavaPlugin owner,
+            Supplier<CheckpointEncoder.CapturePoint> capturePointSource,
+            EntityPositionSeeder entityPositionSeeder,
+            Function<String, List<BossBarSnapshot>> bossBars) {
         Objects.requireNonNull(owner, "owner");
         Server server = Objects.requireNonNull(owner.getServer(), "owner.server");
         this.scheduler = new BukkitMainThreadScheduler(owner, server);
         this.worldAccess = new LivePaper26_2WorldAccess(
-                server, Objects.requireNonNull(entityPositionSeeder, "entityPositionSeeder"));
+                server,
+                Objects.requireNonNull(entityPositionSeeder, "entityPositionSeeder"),
+                Objects.requireNonNull(bossBars, "bossBars"));
         this.capturePointSource = capturePointSource == null
                 ? () -> new CheckpointEncoder.CapturePoint(
                         System.nanoTime(), server.getCurrentTick(), Integer.MAX_VALUE)
@@ -106,6 +127,11 @@ public final class Paper26_2SnapshotProvider
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.worldAccess = Objects.requireNonNull(worldAccess, "worldAccess");
         this.capturePointSource = capturePointSource;
+    }
+
+    @Override
+    public CheckpointCoverage coverage() {
+        return Paper26_2CheckpointCoverage.COVERAGE;
     }
 
     @Override
@@ -299,6 +325,12 @@ public final class Paper26_2SnapshotProvider
 
         List<ChunkCoordinate> loadedChunks(String worldKey);
 
+        /** Every online player's profile, detached and ready for a GLOBAL checkpoint. */
+        java.util.Optional<ClientboundPlayerInfoUpdatePacket> playerProfiles();
+
+        /** The boss bars active for at least one recipient in this world. */
+        List<BossBarSnapshot> activeBossBars(String worldKey);
+
         CompletionStage<Void> preload(String worldKey, List<ChunkCoordinate> chunks);
 
         CheckpointSnapshot snapshot(
@@ -383,10 +415,15 @@ public final class Paper26_2SnapshotProvider
     private static final class LivePaper26_2WorldAccess implements Paper26_2WorldAccess {
         private final Server server;
         private final EntityPositionSeeder entityPositionSeeder;
+        private final Function<String, List<BossBarSnapshot>> bossBars;
 
-        private LivePaper26_2WorldAccess(Server server, EntityPositionSeeder entityPositionSeeder) {
+        private LivePaper26_2WorldAccess(
+                Server server,
+                EntityPositionSeeder entityPositionSeeder,
+                Function<String, List<BossBarSnapshot>> bossBars) {
             this.server = server;
             this.entityPositionSeeder = entityPositionSeeder;
+            this.bossBars = bossBars;
         }
 
         @Override
@@ -402,6 +439,38 @@ public final class Paper26_2SnapshotProvider
             return java.util.Arrays.stream(world.getLoadedChunks())
                     .map(chunk -> new ChunkCoordinate(chunk.getX(), chunk.getZ()))
                     .toList();
+        }
+
+        @Override
+        public java.util.Optional<ClientboundPlayerInfoUpdatePacket> playerProfiles() {
+            List<ServerPlayer> players = new ArrayList<>(
+                    net.minecraft.server.MinecraftServer.getServer().getPlayerList().getPlayers());
+            if (players.isEmpty()) {
+                return java.util.Optional.empty();
+            }
+            players.sort(Comparator.comparing(player -> player.getUUID().toString()));
+            ClientboundPlayerInfoUpdatePacket initializing =
+                    ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(players);
+            List<ClientboundPlayerInfoUpdatePacket.Entry> detachedEntries =
+                    initializing.entries().stream()
+                            .map(entry -> new ClientboundPlayerInfoUpdatePacket.Entry(
+                                    entry.profileId(),
+                                    detachProfile(entry.profile()),
+                                    entry.listed(),
+                                    entry.latency(),
+                                    entry.gameMode(),
+                                    entry.displayName(),
+                                    entry.showHat(),
+                                    entry.listOrder(),
+                                    entry.chatSession()))
+                            .toList();
+            return java.util.Optional.of(new ClientboundPlayerInfoUpdatePacket(
+                    initializing.actions(), detachedEntries));
+        }
+
+        @Override
+        public List<BossBarSnapshot> activeBossBars(String worldKey) {
+            return bossBars.apply(worldKey);
         }
 
         @Override
@@ -466,6 +535,16 @@ public final class Paper26_2SnapshotProvider
                 }
                 addEntityPackets(packets, level, worldKey, entry.getValue());
             }
+            playerProfiles().ifPresent(profiles -> {
+                String profileWorld = selectedByWorld.isEmpty()
+                        ? server.getWorlds().getFirst().getKey().toString()
+                        : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
+                packets.add(blueprint(
+                        profiles,
+                        PacketCheckpointFamily.GLOBAL_STATE,
+                        profileWorld,
+                        "players"));
+            });
             return new CheckpointSnapshot(
                     java.util.Optional.empty(), packets, subjects, blockStates);
         }
@@ -474,13 +553,6 @@ public final class Paper26_2SnapshotProvider
                 List<PacketBlueprint> packets,
                 ServerLevel level,
                 String worldKey) {
-            packets.add(blueprint(
-                    new ClientboundChangeDifficultyPacket(
-                            level.getLevelData().getDifficulty(),
-                            level.getLevelData().isDifficultyLocked()),
-                    PacketCheckpointFamily.GLOBAL_STATE,
-                    worldKey,
-                    "difficulty"));
             for (AmbientValue<?> value : Paper26_2AmbientValues.of(level)) {
                 List<Object> current = value.current();
                 for (int index = 0; index < current.size(); index++) {
@@ -495,6 +567,13 @@ public final class Paper26_2SnapshotProvider
                     PacketCheckpointFamily.GLOBAL_STATE,
                     worldKey,
                     "simulation-distance"));
+            for (BossBarSnapshot bossBar : activeBossBars(worldKey)) {
+                packets.add(blueprint(
+                        bossBarAdd(bossBar),
+                        PacketCheckpointFamily.GLOBAL_STATE,
+                        worldKey,
+                        "bossbar:" + bossBar.id()));
+            }
         }
 
         private void addEntityPackets(
@@ -502,19 +581,42 @@ public final class Paper26_2SnapshotProvider
                 ServerLevel level,
                 String worldKey,
                 Set<ChunkCoordinate> chunks) {
-            List<ServerPlayer> players = new ArrayList<>();
-            for (Entity entity : level.getAllEntities()) {
+            List<Entity> entities = new ArrayList<>();
+            level.getAllEntities().forEach(entities::add);
+            Map<Integer, EntitySelection.Relation> relations = new LinkedHashMap<>();
+            Map<Integer, List<Integer>> leashedByHolder = new HashMap<>();
+            Set<Integer> selected = new HashSet<>();
+            for (Entity entity : entities) {
                 ChunkCoordinate coordinate = new ChunkCoordinate(
                         Math.floorDiv((int) Math.floor(entity.getX()), 16),
                         Math.floorDiv((int) Math.floor(entity.getZ()), 16));
-                if (!chunks.contains(coordinate)) {
+                if (chunks.contains(coordinate)) {
+                    selected.add(entity.getId());
+                }
+                Integer vehicle = entity.getVehicle() == null ? null : entity.getVehicle().getId();
+                List<Integer> passengers = entity.getPassengers().stream()
+                        .map(Entity::getId)
+                        .toList();
+                Integer leashHolder = entity instanceof net.minecraft.world.entity.Leashable leashable
+                                && leashable.getLeashHolder() != null
+                        ? leashable.getLeashHolder().getId()
+                        : null;
+                relations.put(entity.getId(), new EntitySelection.Relation(
+                        entity.getId(), vehicle, passengers, leashHolder, List.of()));
+                if (leashHolder != null) {
+                    leashedByHolder.computeIfAbsent(leashHolder, ignored -> new ArrayList<>())
+                            .add(entity.getId());
+                }
+            }
+            relations.replaceAll((id, relation) ->
+                    relation.leashed(leashedByHolder.getOrDefault(id, List.of())));
+            Set<Integer> included = EntitySelection.include(selected, relations.values());
+            for (Entity entity : entities) {
+                if (!included.contains(entity.getId())) {
                     continue;
                 }
                 entityPositionSeeder.seed(
                         entity.getId(), worldKey, entity.getX(), entity.getY(), entity.getZ());
-                if (entity instanceof ServerPlayer player) {
-                    players.add(player);
-                }
                 String targetKey = "entity:" + entity.getId();
                 packets.add(blueprint(
                         entity.getAddEntityPacket(new SnapshotServerEntity(level, entity)),
@@ -590,30 +692,6 @@ public final class Paper26_2SnapshotProvider
                     }
                 }
             }
-            if (!players.isEmpty()) {
-                players.sort(Comparator.comparing(player -> player.getUUID().toString()));
-                ClientboundPlayerInfoUpdatePacket initializing =
-                        ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(players);
-                List<ClientboundPlayerInfoUpdatePacket.Entry> detachedEntries =
-                        initializing.entries().stream()
-                                .map(entry -> new ClientboundPlayerInfoUpdatePacket.Entry(
-                                        entry.profileId(),
-                                        detachProfile(entry.profile()),
-                                        entry.listed(),
-                                        entry.latency(),
-                                        entry.gameMode(),
-                                        entry.displayName(),
-                                        entry.showHat(),
-                                        entry.listOrder(),
-                                        entry.chatSession()))
-                                .toList();
-                packets.add(blueprint(
-                        new ClientboundPlayerInfoUpdatePacket(
-                                initializing.actions(), detachedEntries),
-                        PacketCheckpointFamily.GLOBAL_STATE,
-                        worldKey,
-                        "players"));
-            }
         }
 
         private static GameProfile detachProfile(GameProfile profile) {
@@ -624,6 +702,31 @@ public final class Paper26_2SnapshotProvider
                     profile.id(),
                     profile.name(),
                     new PropertyMap(ImmutableMultimap.copyOf(profile.properties())));
+        }
+
+        private static ClientboundBossEventPacket bossBarAdd(BossBarSnapshot snapshot) {
+            BossBar bar = snapshot.bar();
+            BossEvent event = new SnapshotBossEvent(
+                    snapshot.id(),
+                    PaperAdventure.asVanilla(bar.name()),
+                    BossEvent.BossBarColor.valueOf(bar.color().name()),
+                    BossEvent.BossBarOverlay.valueOf(bar.overlay().name()));
+            event.setProgress(bar.progress());
+            event.setDarkenScreen(bar.hasFlag(BossBar.Flag.DARKEN_SCREEN));
+            event.setPlayBossMusic(bar.hasFlag(BossBar.Flag.PLAY_BOSS_MUSIC));
+            event.setCreateWorldFog(bar.hasFlag(BossBar.Flag.CREATE_WORLD_FOG));
+            return ClientboundBossEventPacket.createAddPacket(event);
+        }
+
+        /** Detached value carrier used only by the native packet factory. */
+        private static final class SnapshotBossEvent extends BossEvent {
+            private SnapshotBossEvent(
+                    UUID id,
+                    Component name,
+                    BossBarColor color,
+                    BossBarOverlay overlay) {
+                super(id, name, color, overlay);
+            }
         }
 
         /**

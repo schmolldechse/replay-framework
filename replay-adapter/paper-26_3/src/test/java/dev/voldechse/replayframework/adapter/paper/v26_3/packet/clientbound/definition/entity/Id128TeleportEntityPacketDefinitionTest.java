@@ -68,8 +68,10 @@ final class Id128TeleportEntityPacketDefinitionTest {
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES,
                 definition.classification().playbackScope());
-        assertEquals(PacketCheckpointFamily.ENTITY_METADATA,
-                Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().orElseThrow());
+        assertEquals(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY,
+                Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).classification().checkpointRestore());
+        assertTrue(Paper26_3ClientboundPacketCatalog.catalog().require(TYPE_NAME).checkpointFamily().isEmpty());
     }
 
     @Test

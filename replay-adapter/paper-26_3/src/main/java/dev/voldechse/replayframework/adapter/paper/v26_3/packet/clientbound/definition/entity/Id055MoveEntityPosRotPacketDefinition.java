@@ -30,20 +30,8 @@ final class Id055MoveEntityPosRotPacketDefinition extends RebuildingPacketDefini
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundMoveEntityPacket.PosRot.class);
-    }
-
-    /**
-     * A relative step changes where the client places the entity, so it is
-     * state: a seek replays it, otherwise every later step starts from a
-     * wrong position.
-     */
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
     }
 
 

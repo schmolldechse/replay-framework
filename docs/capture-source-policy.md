@@ -115,7 +115,7 @@ identifier; which kind a packet has is decided per adapter and listed in its
 | Kind | Meaning | Examples |
 |---|---|---|
 | `identicalPayload` | equal bytes for every recipient, often one packet object | sounds, particles, block events, local level events, boss bar, tab list |
-| `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, player chat without its recipient index |
+| `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, player chat without its recipient index, mob effect without its remaining duration |
 | `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, sampled by Argus |
 | `unique` | every observation is an event of its own | |
 
@@ -133,6 +133,19 @@ position, so this practically affects only repeated identical particles.
 
 A definition may also suppress an observation that must not become part of
 the scene at all, such as a chat message addressed to one player.
+
+Boss bars need one more step. The server sends `add` and `remove` only to the
+affected player and updates to every player of the bar. Capture therefore
+folds them into a per-world active set with reference-counted recipients: an
+add is kept as a full state, an update only while the bar is active in the
+recipient's world, and a remove only when it removes the last recipient in
+that world. The checkpoint writes a full add for every bar active in that
+world.
+
+Mob-effect packets are sent only to the affected player or a vehicle's
+passengers, so they are captured from those connections and keyed by entity
+and effect. Hurt animation is personal feedback for the hit player and is
+discarded instead of becoming scene state.
 
 A message the server sends as player chat to some recipients and as
 disguised chat to recipients that hide the sender is recorded once per form.

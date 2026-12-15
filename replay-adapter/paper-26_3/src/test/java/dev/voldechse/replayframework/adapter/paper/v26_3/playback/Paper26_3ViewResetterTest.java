@@ -1,8 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.playback;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import java.util.ArrayList;
@@ -45,6 +47,22 @@ class Paper26_3ViewResetterTest {
 
         resetter.reset();
         assertEquals(2, writes.size());
+    }
+
+    @Test
+    void dropsBossBarUpdatesAndRemovalsForUnknownIds() {
+        List<Object> writes = new ArrayList<>();
+        Paper26_3ViewResetter resetter = resetter(writes);
+        UUID bar = UUID.fromString("00000000-0000-0000-0000-000000000031");
+
+        assertFalse(resetter.observe(ClientboundBossEventPacket.createUpdateProgressPacket(bossEvent(bar))));
+        assertFalse(resetter.observe(ClientboundBossEventPacket.createRemovePacket(bar)));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createAddPacket(bossEvent(bar))));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createUpdateProgressPacket(bossEvent(bar))));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createRemovePacket(bar)));
+
+        resetter.reset();
+        assertEquals(List.of(), writes);
     }
 
     @Test

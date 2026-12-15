@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2;
 
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -27,8 +29,10 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import net.kyori.adventure.key.Key;
 import net.minecraft.network.PacketListener;
@@ -93,8 +97,8 @@ final class Paper26_2CheckpointFixtureTest {
         CheckpointAssembler encoder = new CheckpointAssembler(
                 registry,
                 Paper26_2ClientboundPacketCatalog.catalog(),
-                ignored -> CompletableFuture.completedFuture(
-                        new CheckpointSnapshot(packets)),
+                source(new CheckpointSnapshot(packets), coverage(
+                        "minecraft:set_entity_data", "minecraft:update_attributes")),
                 blueprint -> {
                     encodedTargets.add(blueprint.targetKey());
                     int packetId = packetIds.get(blueprint.descriptorTypeName());
@@ -123,6 +127,65 @@ final class Paper26_2CheckpointFixtureTest {
         }
         assertEquals(expectedTargets, encodedTargets);
         assertEquals(expectedTargets.size(), checkpoint.initializationFrames().size());
+    }
+
+    @Test
+    void ordersGlobalProfilesAndBossBarsBeforeEntitySpawns() {
+        DescriptorSpec profile = descriptor("minecraft:player_info_update", 1);
+        DescriptorSpec bossBar = descriptor("minecraft:boss_event", 2);
+        DescriptorSpec spawn = descriptor("minecraft:add_entity", 3);
+        PacketRegistry registry = PacketRegistry.of(List.of(
+                profile.descriptor(), bossBar.descriptor(), spawn.descriptor()));
+        CheckpointSnapshot snapshot = new CheckpointSnapshot(List.of(
+                blueprint("minecraft:add_entity", PacketCheckpointFamily.ENTITY_SPAWN,
+                        "minecraft:world", "entity:9"),
+                blueprint("minecraft:boss_event", PacketCheckpointFamily.GLOBAL_STATE,
+                        "minecraft:world", "bossbar:00000000-0000-0000-0000-00000000000b"),
+                blueprint("minecraft:player_info_update", PacketCheckpointFamily.GLOBAL_STATE,
+                        "minecraft:world", "players")));
+        CheckpointAssembler encoder = new CheckpointAssembler(
+                registry,
+                Paper26_2ClientboundPacketCatalog.catalog(),
+                source(snapshot, coverage(
+                        "minecraft:player_info_update",
+                        "minecraft:boss_event",
+                        "minecraft:add_entity")),
+                candidate -> new EncodedPacket(
+                        candidate.descriptorTypeName(),
+                        PacketPhase.PLAY,
+                        PacketDescriptor.Direction.CLIENTBOUND,
+                        switch (candidate.descriptorTypeName()) {
+                            case "play.clientbound.minecraft:player_info_update" -> 1;
+                            case "play.clientbound.minecraft:boss_event" -> 2;
+                            default -> 3;
+                        },
+                        candidate.family(),
+                        candidate.worldKey(),
+                        candidate.targetKey(),
+                        new byte[]{1}),
+                directExecutor());
+
+        CheckpointEncoder.CheckpointCapture capture = encoder.capture(
+                new CheckpointEncoder.CheckpointRequest(
+                        RecordingScope.builder().build(),
+                        0L,
+                        0L,
+                        CheckpointEncoder.CheckpointKind.INITIAL))
+                .toCompletableFuture()
+                .join();
+
+        List<RawPacketFrame> frames = capture.initializationFrames();
+        assertEquals(List.of(
+                        "play.clientbound.minecraft:boss_event",
+                        "play.clientbound.minecraft:player_info_update",
+                        "play.clientbound.minecraft:add_entity"),
+                frames.stream().map(frame -> registry.find(
+                                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        .orElseThrow().typeName()).toList());
+        assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
+        assertEquals(Optional.of("minecraft:world"), frames.get(0).world());
+        assertEquals(Optional.empty(), frames.get(1).world());
+        assertEquals(Optional.of("minecraft:world"), frames.get(2).world());
     }
 
     @Test
@@ -162,7 +225,16 @@ final class Paper26_2CheckpointFixtureTest {
         CheckpointAssembler encoder = new CheckpointAssembler(
                 registry,
                 Paper26_2ClientboundPacketCatalog.catalog(),
-                ignored -> CompletableFuture.completedFuture(snapshot),
+                source(snapshot, coverage(
+                        "minecraft:set_default_spawn_position",
+                        "minecraft:level_chunk_with_light",
+                        "minecraft:block_entity_data",
+                        "minecraft:set_time",
+                        "minecraft:add_entity",
+                        "minecraft:set_entity_data",
+                        "minecraft:set_equipment",
+                        "minecraft:set_passengers",
+                        "minecraft:update_mob_effect")),
                 blueprint -> new EncodedPacket(
                         blueprint.descriptorTypeName(),
                         PacketPhase.PLAY,
@@ -242,14 +314,32 @@ final class Paper26_2CheckpointFixtureTest {
                 () -> new CheckpointAssembler(
                         registry,
                         Paper26_2ClientboundPacketCatalog.catalog(),
-                        ignored -> CompletableFuture.completedFuture(
-                                new CheckpointSnapshot(List.of())),
+                        source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
                         ignored -> null,
                         directExecutor()));
     }
 
     private static Executor directExecutor() {
         return Runnable::run;
+    }
+
+    private static SnapshotSource source(CheckpointSnapshot snapshot, CheckpointCoverage coverage) {
+        return new SnapshotSource() {
+            @Override
+            public CompletionStage<CheckpointSnapshot> snapshot(
+                    CheckpointEncoder.CheckpointRequest request) {
+                return CompletableFuture.completedFuture(snapshot);
+            }
+
+            @Override
+            public CheckpointCoverage coverage() {
+                return coverage;
+            }
+        };
+    }
+
+    private static CheckpointCoverage coverage(String... identifiers) {
+        return CheckpointCoverage.of(identifiers);
     }
 
     private static DescriptorSpec descriptor(String typeName, int packetId) {

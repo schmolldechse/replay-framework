@@ -26,7 +26,7 @@ final class Id077RemoveEntitiesPacketDefinition extends RebuildingPacketDefiniti
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundRemoveEntitiesPacket.class);
     }
 
@@ -41,13 +41,6 @@ final class Id077RemoveEntitiesPacketDefinition extends RebuildingPacketDefiniti
         ClientboundRemoveEntitiesPacket packet = ClientboundRemoveEntitiesPacket.class.cast(decodedPacket);
         packet.getEntityIds().intStream().forEach(state::removeEntity);
         return super.captureContext(decodedPacket, descriptor, connectionId, state, serverTick);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
     }
 
     @Override

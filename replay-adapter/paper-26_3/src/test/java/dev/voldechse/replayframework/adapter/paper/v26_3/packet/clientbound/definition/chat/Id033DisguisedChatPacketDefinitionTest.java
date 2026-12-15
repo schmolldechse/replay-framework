@@ -137,11 +137,11 @@ final class Id033DisguisedChatPacketDefinitionTest {
         var state = dev.voldechse.replayframework.adapter.paper.v26_3.capture
                 .Paper26_3CaptureTestState.create();
 
-        assertTrue(definition.suppressesRecipientState(whisper, state, 0L));
+        assertTrue(definition.suppressesRecipientState(whisper, state, 0L, null));
         assertEquals(
                 PacketRewriteResult.Decision.DROP_LOCAL,
                 definition.rewrite(whisper, descriptor(), rewriter()).decision());
-        assertFalse(definition.suppressesRecipientState(chat, state, 0L));
+        assertFalse(definition.suppressesRecipientState(chat, state, 0L, null));
         assertTrue(definition.worldWide());
     }
 

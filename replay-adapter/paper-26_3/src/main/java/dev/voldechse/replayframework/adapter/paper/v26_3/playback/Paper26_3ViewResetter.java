@@ -60,10 +60,11 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
     }
 
-    /** Observes one successfully decoded and planned replay packet. */
+    /** Observes one successfully decoded and planned replay packet. Returns whether it may be sent. */
     @Override
-    public void observe(Object packet) {
+    public boolean observe(Object packet) {
         Objects.requireNonNull(packet, "packet");
+        boolean[] accept = {true};
 
         if (packet instanceof net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket crack) {
             if (crack.getProgress() >= 0 && crack.getProgress() < 10) {
@@ -108,7 +109,30 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
 
                 @Override
                 public void remove(UUID id) {
-                    state.bossBarIds.remove(id);
+                    accept[0] = state.bossBarIds.remove(id);
+                }
+
+                @Override
+                public void updateProgress(UUID id, float progress) {
+                    accept[0] = state.bossBarIds.contains(id);
+                }
+
+                @Override
+                public void updateName(UUID id, net.minecraft.network.chat.Component name) {
+                    accept[0] = state.bossBarIds.contains(id);
+                }
+
+                @Override
+                public void updateStyle(UUID id,
+                        net.minecraft.world.BossEvent.BossBarColor color,
+                        net.minecraft.world.BossEvent.BossBarOverlay overlay) {
+                    accept[0] = state.bossBarIds.contains(id);
+                }
+
+                @Override
+                public void updateProperties(UUID id, boolean darkenSky, boolean playMusic,
+                        boolean createWorldFog) {
+                    accept[0] = state.bossBarIds.contains(id);
                 }
             });
         }
@@ -146,6 +170,7 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         } else if (packet instanceof ClientboundPlayerInfoRemovePacket remove) {
             state.tabListProfileIds.removeAll(remove.profileIds());
         }
+        return accept[0];
     }
 
     /**

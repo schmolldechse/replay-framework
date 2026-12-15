@@ -68,6 +68,7 @@ public final class SceneModel {
     public synchronized void apply(SceneChange change) {
         switch (change) {
             case SceneChange.PlayerName name -> names.put(name.id(), name.name());
+            case SceneChange.PlayerNamesRemoved removed -> removed.ids().forEach(names::remove);
             case SceneChange.Spawn spawn -> entities.put(spawn.entityId(), new Entity(spawn));
             case SceneChange.Removed removed -> removed.entityIds().forEach(entities::remove);
             case SceneChange.ChunkContainers chunk -> forget(chunk.world(), chunk.chunkX(), chunk.chunkZ())

@@ -35,15 +35,8 @@ final class Id008BlockUpdatePacketDefinition extends RebuildingPacketDefinition<
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly(),
                 ClientboundBlockUpdatePacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.BLOCK_ENTITY);
     }
 
     @Override
