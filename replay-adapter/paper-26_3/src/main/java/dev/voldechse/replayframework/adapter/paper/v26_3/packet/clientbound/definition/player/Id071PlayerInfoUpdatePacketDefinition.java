@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.player;
 
 import com.google.common.collect.ImmutableMultimap;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
@@ -246,7 +247,7 @@ final class Id071PlayerInfoUpdatePacketDefinition extends RebuildingPacketDefini
 
     /** One packet object for every player. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.identicalPayload(CaptureAudience.SHARED_STATE);
     }
 }

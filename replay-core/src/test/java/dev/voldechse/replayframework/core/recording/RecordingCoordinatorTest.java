@@ -242,7 +242,7 @@ final class RecordingCoordinatorTest {
                         Optional.of("hello"),
                         Optional.empty())));
 
-        assertFalse(scope.accepts(chat));
+        assertTrue(scope.resolve(chat).isEmpty());
     }
 
     private static RecordingCoordinator coordinator(

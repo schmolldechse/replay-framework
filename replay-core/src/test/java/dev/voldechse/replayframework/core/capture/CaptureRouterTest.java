@@ -130,8 +130,8 @@ final class CaptureRouterTest {
             }
 
             @Override
-            public boolean accepts(CapturedPacket packet) {
-                return accepts;
+            public java.util.Optional<CapturedPacket> resolve(CapturedPacket packet) {
+                return accepts ? java.util.Optional.of(packet) : java.util.Optional.empty();
             }
 
             @Override

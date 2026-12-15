@@ -16,5 +16,10 @@ public enum CaptureOrigin {
      * tab list, a sound or a particle, or an effect it sends to everyone
      * except the acting player. Every recording accepts it.
      */
-    PLAYER_ONLY
+    PLAYER_ONLY,
+    /**
+     * A packet captured by the server-sends hook before the server distributes
+     * it around a position. It is the broadcast authority for its event.
+     */
+    SERVER_SENDS
 }

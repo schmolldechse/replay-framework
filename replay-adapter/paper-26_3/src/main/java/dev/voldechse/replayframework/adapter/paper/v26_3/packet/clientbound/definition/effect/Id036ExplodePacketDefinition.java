@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.effect;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
@@ -205,9 +206,10 @@ final class Id036ExplodePacketDefinition extends RebuildingPacketDefinition<
 
     /** Built per recipient with its own knockback; center, radius and block count name the explosion. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.keyedBy(
                 net.minecraft.network.protocol.game.ClientboundExplodePacket.class,
-                packet -> java.util.List.of(packet.center(), packet.radius(), packet.blockCount()));
+                packet -> java.util.List.of(packet.center(), packet.radius(), packet.blockCount()),
+                CaptureAudience.EAR_WORLD_INHERENT);
     }
 }

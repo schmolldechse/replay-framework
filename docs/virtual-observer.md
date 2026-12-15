@@ -57,9 +57,9 @@ flowchart LR
     merge --> route["Capture route"]
     sampled --> route
     subjects --> route
-    sends --> route
-    ears --> copies["Recipient-copy merge"]
-    copies --> route
+    sends --> delivery["Packet delivery<br/>ordering window and authority"]
+    ears --> delivery
+    delivery --> route
     own --> route
     route --> tracks["Tracks of the recording"]
 ```
@@ -73,9 +73,9 @@ one source, so no scene change is recorded twice.
 | eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
 | sampled world state | `OBSERVER` | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
 | sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, chat, player profiles, the tab list |
+| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, chat, titles, player profiles, the tab list |
 | own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
-| server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position, taken where it sends them, also those it keeps from the acting player |
+| server sends | `SERVER_SENDS` | the sounds, local level events, block events and block-breaking progress the server sends around a position, taken where it sends them as authority, also those it keeps from the acting player |
 
 A player connection publishes only packets no eye can receive. Scene packets
 it receives, and packets that describe one player's own view, such as its
@@ -307,16 +307,20 @@ its rate changes. Checkpoints store the same packets, so a seek also
 restores the weather. In playback the
 viewer's clocks stand and the recording sets them, so the time of day follows
 a pause and the playback speed. Copies of these packets that players receive are
-dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
+dropped (`PacketDelivery.deliveredByScene`). A client moves a resizing
 border by itself, also while a replay is paused.
 
 **Ears.** Everything else is captured from the connections of real players:
 sounds, entity sounds, particles, level events, block events, block-break
-progress, explosions, boss bars, chat, player profiles
+progress, explosions, boss bars, chat, titles, player profiles
 and the tab list. The server builds most of them
 once and sends the same packet to every recipient in range; others it
-builds per recipient. How each packet's copies are merged is declared by its
-definition, see [recipient copies](capture-source-policy.md#recipient-copies).
+builds per recipient. Each definition declares its copies' event identity and
+`CaptureAudience`; the shared delivery window collects copies over the
+one-tick ordering window, keeps a hook-confirmed event authoritative for
+copies still queued on busy connections, and attaches delivery facts; the
+recording then applies its scope and policy before merging scene copies. See
+[packet delivery](capture-source-policy.md#packet-delivery).
 
 When the last player leaves, no connection receives its tab-list removal.
 Argus publishes that removal from the server's player list instead.
@@ -345,11 +349,15 @@ a dynamically loaded agent; `-XX:+EnableDynamicAgentLoading` silences it and
 a later Java version will require it. If loading fails, the plugin warns and
 the recording keeps the ears' packets.
 
-**Merging.** The bridge publishes each packet as the copy of one more
-recipient, the server, in the world of the event. Copies that players receive
-carry the same identity and merge with it, so a recording keeps one event
-whether nobody, one or several players were in range. A packet an eye
-delivers, or one that is recorded from the scene only, is not taken.
+**Authority.** The bridge submits the hooked packet as the authority for its
+event in the world of the event (`CaptureOrigin.SERVER_SENDS`). Player
+connection copies of a `SERVER_AUTHORITY` event stay pending in the delivery
+window until the hook confirms it or the window closes. A confirmation clears
+the pending ear copies and publishes the hook's packet as the single public
+scene frame, whether nobody, one or several players were in range; without a
+confirmation the ear copies become private recipient effects under the
+recording's `CapturePolicy`. A packet an eye delivers, or one that is
+recorded from the scene only, is not taken.
 
 Particles and explosions do not pass these two methods: the server builds
 them per player. With no player in range they are not recorded.
@@ -412,11 +420,11 @@ Measurements depend on the server version and build; each
 ## Limits
 
 - **Particles and explosions nobody receives.** These are built per player, so
-  they are recorded only when a player is in range. Sounds, level events and
-  block-breaking progress are also recorded without one, see
-  [server sends](#server-sends). Without the agent loaded, they are recorded
-  only when a player in range receives them, and a sound a player causes
-  itself only when a second player hears it.
+  they are recorded only when a player is in range. Sounds, local level events,
+  block events and block-breaking progress are also recorded without one, see
+  [server sends](#server-sends). Without the agent loaded, unconfirmed copies
+  are recorded only as private recipient effects when a player in range
+  receives them, and are not promoted into the scene.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,
   never reaches an eye. Packets plugins send to all players in range reach
@@ -440,7 +448,7 @@ Everything except the eye itself is shared by all adapters.
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
 | `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
 | `ArgusPlatform`, `ArgusEye`, `AmbientValue` | `paper-common` | the interfaces one Minecraft version implements |
-| `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
+| `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `DeliveryAggregator`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order with the delivery window and checkpoint flush |
 | `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
@@ -462,7 +470,7 @@ A version adapter provides:
 |---|---|
 | Protocol registry | discovery of the live packet registry and its fingerprint |
 | Native codec | encoding and decoding of the version's packets |
-| Clientbound definitions | one per PLAY clientbound packet: playback policy, capture context, distribution, scene membership, recipient copies and recipient state |
+| Clientbound definitions | one per PLAY clientbound packet: playback policy, capture context, distribution, scene membership, packet delivery and recipient state |
 | `ArgusPlatform` | the eye, sampled world and subject state, the online players, the native packets Argus builds |
 | `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the native dimension, level and block-breaking packets for the shared capture bridge |
 | `SnapshotSource`, `CheckpointCodec` | the detached state of a coverage as native packets, and their encoding |

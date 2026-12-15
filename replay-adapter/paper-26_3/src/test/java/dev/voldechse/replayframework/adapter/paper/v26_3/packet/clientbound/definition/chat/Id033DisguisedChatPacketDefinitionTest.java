@@ -13,11 +13,13 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.api.recording.ChatKind;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -137,12 +139,24 @@ final class Id033DisguisedChatPacketDefinitionTest {
         var state = dev.voldechse.replayframework.adapter.paper.v26_3.capture
                 .Paper26_3CaptureTestState.create();
 
-        assertTrue(definition.suppressesRecipientState(whisper, state, 0L, null));
+        var whisperMetadata = definition.captureContext(
+                whisper, descriptor(), null, state, 0L).chat().orElseThrow();
+        assertTrue(whisperMetadata.vanillaPrivateType());
+        assertEquals(ChatKind.DISGUISED, whisperMetadata.kind());
         assertEquals(
                 PacketRewriteResult.Decision.DROP_LOCAL,
                 definition.rewrite(whisper, descriptor(), rewriter()).decision());
-        assertFalse(definition.suppressesRecipientState(chat, state, 0L, null));
+        var chatMetadata = definition.captureContext(
+                chat, descriptor(), null, state, 0L).chat().orElseThrow();
+        assertFalse(chatMetadata.vanillaPrivateType());
+        assertEquals(ChatKind.DISGUISED, chatMetadata.kind());
+        assertEquals(Optional.of("Alex"), chatMetadata.senderName());
+        assertEquals(
+                PacketRewriteResult.Decision.SEND,
+                definition.rewrite(chat, descriptor(), rewriter()).decision());
         assertTrue(definition.worldWide());
+        assertEquals(CaptureAudience.CHAT, definition.packetDelivery().audience(chat));
+        assertTrue(definition.packetDelivery().identity(chat, new byte[] {1}).isPresent());
     }
 
     @Test

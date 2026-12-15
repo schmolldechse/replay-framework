@@ -32,24 +32,25 @@ class RecordingScopeFilterTest {
 
     @Test
     void anObservedRecordingTakesItsSceneFromObservers() {
-        assertTrue(RecordingRuntimeModule.acceptsOrigin(true, packet(observed())));
-        assertTrue(RecordingRuntimeModule.acceptsOrigin(true, packet(context(OVERWORLD, null))));
+        assertTrue(RecordingRuntimeModule.acceptsOrigin(true, observed()));
+        assertTrue(RecordingRuntimeModule.acceptsOrigin(true, context(OVERWORLD, null)));
+        assertTrue(RecordingRuntimeModule.acceptsOrigin(false, context(OVERWORLD, null).asServerSends()));
     }
 
     @Test
     void aRecordingWithoutObserversTakesOnlyPlayerOnlyPackets() {
-        assertFalse(RecordingRuntimeModule.acceptsOrigin(false, packet(observed())));
-        assertTrue(RecordingRuntimeModule.acceptsOrigin(false, packet(context(OVERWORLD, null))));
+        assertFalse(RecordingRuntimeModule.acceptsOrigin(false, observed()));
+        assertTrue(RecordingRuntimeModule.acceptsOrigin(false, context(OVERWORLD, null)));
     }
 
     @Test
     void aRegionAcceptsLocatedPacketsInsideItOnly() {
         assertTrue(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(OVERWORLD, new BlockPosition(10, 64, 10)))));
+                ARENA, context(OVERWORLD, new BlockPosition(10, 64, 10))));
         assertFalse(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(OVERWORLD, new BlockPosition(200, 64, 10)))));
+                ARENA, context(OVERWORLD, new BlockPosition(200, 64, 10))));
         assertFalse(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(OVERWORLD, null))));
+                ARENA, context(OVERWORLD, null)));
     }
 
     @Test
@@ -60,33 +61,32 @@ class RecordingScopeFilterTest {
 
         assertTrue(RecordingRuntimeModule.acceptsScope(
                 ARENA,
-                packet(context(OVERWORLD, new BlockPosition(10, 64, 10)).withSubject(subject))));
+                context(OVERWORLD, new BlockPosition(10, 64, 10)).withSubject(subject)));
         assertFalse(RecordingRuntimeModule.acceptsScope(
                 ARENA,
-                packet(context(OVERWORLD, new BlockPosition(200, 64, 10)).withSubject(subject))));
+                context(OVERWORLD, new BlockPosition(200, 64, 10)).withSubject(subject)));
         assertFalse(RecordingRuntimeModule.acceptsScope(
-                ARENA,
-                packet(context(OVERWORLD, null).withSubject(subject))));
+                ARENA, context(OVERWORLD, null).withSubject(subject)));
     }
 
     @Test
     void aRegionAcceptsWorldWidePacketsOfItsWorldWithoutPosition() {
         assertTrue(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(OVERWORLD, null).asWorldWide())));
+                ARENA, context(OVERWORLD, null).asWorldWide()));
         assertTrue(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(OVERWORLD, new BlockPosition(200, 64, 10)).asWorldWide())));
+                ARENA, context(OVERWORLD, new BlockPosition(200, 64, 10)).asWorldWide()));
         assertFalse(RecordingRuntimeModule.acceptsScope(
-                ARENA, packet(context(NETHER, null).asWorldWide())));
+                ARENA, context(NETHER, null).asWorldWide()));
     }
 
     @Test
     void aRegionAcceptsEveryPacketOfItsObserversWhereverItHappened() {
         java.util.UUID observation = java.util.UUID.randomUUID();
 
-        assertTrue(RecordingRuntimeModule.acceptsScope(ARENA, packet(
-                context(OVERWORLD, new BlockPosition(200, 300, 10)).observedBy(observation))));
-        assertTrue(RecordingRuntimeModule.acceptsScope(ARENA, packet(
-                context(OVERWORLD, null).observedBy(observation))));
+        assertTrue(RecordingRuntimeModule.acceptsScope(ARENA, context(
+                OVERWORLD, new BlockPosition(200, 300, 10)).observedBy(observation)));
+        assertTrue(RecordingRuntimeModule.acceptsScope(ARENA, context(
+                OVERWORLD, null).observedBy(observation)));
     }
 
     @Test
@@ -100,9 +100,9 @@ class RecordingScopeFilterTest {
                 Set.of(),
                 packet -> true);
 
-        assertFalse(scope.accepts(packet(context(PacketDisposition.CONTROL, OVERWORLD, null))));
-        assertFalse(scope.accepts(packet(context(PacketDisposition.UNSUPPORTED, OVERWORLD, null))));
-        assertTrue(scope.accepts(packet(context(PacketDisposition.STATEFUL, OVERWORLD, null))));
+        assertTrue(scope.resolve(packet(context(PacketDisposition.CONTROL, OVERWORLD, null))).isEmpty());
+        assertTrue(scope.resolve(packet(context(PacketDisposition.UNSUPPORTED, OVERWORLD, null))).isEmpty());
+        assertTrue(scope.resolve(packet(context(PacketDisposition.STATEFUL, OVERWORLD, null))).isPresent());
     }
 
     private static CaptureContext context(Key world, BlockPosition position) {

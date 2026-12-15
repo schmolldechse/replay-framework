@@ -46,7 +46,7 @@ packet definitions, the codec of its protocol and its access to the server.
 | `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
-| `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
+| `packet` | definition base classes, catalogs, packet delivery and state, capture context helpers | the definitions themselves |
 | `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: validates the live clientbound registries against the adapter's catalog (every PLAY packet has exactly one definition with the live ID) and builds the packet registry | reading the live registries into a `ProtocolSnapshot`; the Minecraft version, codec key prefix and catalog |
 
 Each version module implements every packet of its version itself: its own

@@ -57,6 +57,19 @@ public record CapturedPacket(
         return payload.clone();
     }
 
+    /** Returns this packet with the final capture context chosen by a sink. */
+    public CapturedPacket withContext(CaptureContext nextContext) {
+        Objects.requireNonNull(nextContext, "nextContext");
+        return new CapturedPacket(
+                captureTimeNanos,
+                serverTick,
+                sequence,
+                phase,
+                packetId,
+                payload,
+                nextContext);
+    }
+
     @Override
     public boolean equals(Object other) {
         if (this == other) {

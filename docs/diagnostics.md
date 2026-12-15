@@ -82,10 +82,9 @@ the replay analysis needs nothing else.
   counts of the whole server sampled once per second. The core knows no
   Paper; without a probe the load fields are absent.
 - **`health`** shows how close the capture queue came to its limit and what
-  the recording left out: packets outside its scope, and copies of one
-  packet sent to several players that were merged into one frame. Packets
-  the capture policy filters out are dropped by the adapter before any
-  recording sees them and are not counted.
+  the recording left out: packets outside its scope or rejected by its
+  capture policy, and copies of one scene delivery event that were merged
+  into one frame (`recipientCopiesMerged`).
 - A queue overflow ends the recording with `QUEUE_OVERFLOW`, and a failed
   recording publishes no artifacts, so it has no `diagnostics.json`.
 - **Best effort.** If the file cannot be written, the recording is published

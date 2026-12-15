@@ -1,21 +1,28 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.chat;
 
+import dev.voldechse.replayframework.adapter.CaptureChat;
 import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
-import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
+import dev.voldechse.replayframework.api.recording.ChatKind;
+import java.util.Optional;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 
 /**
  * Capture-policy contract for {@code minecraft:system_chat}.
  *
- * <p>Messages the server broadcasts to everyone, such as death, join, quit and
- * advancement messages, are recorded once and replayed. Messages to one player,
- * such as command feedback or the action bar, are neither recorded nor replayed.
- * The text of a recorded message stays eligible for chat-policy filtering.</p>
+ * <p>Messages broadcast by the server use the chat policy: vanilla public
+ * broadcasts such as death, join, quit and advancement messages are public,
+ * while other messages need full recipient coverage. A message to one player
+ * or an action-bar overlay is never public. The text stays eligible for
+ * chat-policy filtering.</p>
  */
 final class Id121SystemChatPacketDefinition
         extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {
@@ -39,45 +46,36 @@ final class Id121SystemChatPacketDefinition
             long serverTick) {
         CaptureContext base = super.captureContext(
                 decodedPacket, descriptor, connectionId, state, serverTick);
-        String text = ClientboundSystemChatPacket.class.cast(decodedPacket)
-                .content().getString();
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts
-                .withChat(base, text);
+        ClientboundSystemChatPacket packet = ClientboundSystemChatPacket.class.cast(decodedPacket);
+        String text = packet.content().getString();
+        return CaptureContexts.withChat(base, text, new CaptureChat(
+                ChatKind.SYSTEM,
+                Optional.empty(),
+                Optional.empty(),
+                "direct",
+                packet.overlay(),
+                VanillaChatRules.isPublicSystemMessage(packet.content(), packet.overlay())));
     }
 
-    /** Private messages are never recorded; see {@link PublicChat}. */
-    @Override
-    public boolean suppressesRecipientState(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick,
-            String recipientWorld) {
-        return !(isPublic(decodedPacket));
-    }
-
-    /** Public chat is not a place: every recording of the world accepts it. */
+    /** Chat is not a place: every recording of the world evaluates its coverage. */
     @Override
     public boolean worldWide() {
         return true;
     }
 
     @Override
-    protected dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult rewriteSafe(
+    protected PacketRewriteResult rewriteSafe(
             Object decodedPacket,
             Paper26_2ReplayPacketRewriter context) {
-        return isPublic(decodedPacket)
-                ? dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult.send(decodedPacket)
-                : dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult.drop("system message was addressed to one player");
-    }
-
-    private static boolean isPublic(Object decodedPacket) {
         ClientboundSystemChatPacket packet = ClientboundSystemChatPacket.class.cast(decodedPacket);
-        return PublicChat.isPublicSystemMessage(packet.content(), packet.overlay());
+        return !packet.overlay()
+                ? PacketRewriteResult.send(decodedPacket)
+                : PacketRewriteResult.drop("action bar does not belong to the scene");
     }
 
     /** A broadcast message has equal bytes for every recipient. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.identicalPayload(CaptureAudience.CHAT);
     }
 }

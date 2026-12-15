@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.effect;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
@@ -182,7 +183,7 @@ final class Id117SoundPacketDefinition extends ClientboundPacketDefinition<Paper
 
     /** One packet object for every recipient in range. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.identicalPayload(CaptureAudience.SERVER_AUTHORITY);
     }
 }

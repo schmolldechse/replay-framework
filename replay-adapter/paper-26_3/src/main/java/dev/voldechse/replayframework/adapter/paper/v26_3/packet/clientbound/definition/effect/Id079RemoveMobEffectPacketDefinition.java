@@ -60,10 +60,11 @@ final class Id079RemoveMobEffectPacketDefinition extends RebuildingPacketDefinit
     }
 
     @Override
-    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies recipientCopies() {
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.keyedBy(
+    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery packetDelivery() {
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery.keyedBy(
                 ClientboundRemoveMobEffectPacket.class,
-                packet -> new EffectKey(packet.entityId(), packet.effect()));
+                packet -> new EffectKey(packet.entityId(), packet.effect()),
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience.SHARED_STATE);
     }
 
     private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {

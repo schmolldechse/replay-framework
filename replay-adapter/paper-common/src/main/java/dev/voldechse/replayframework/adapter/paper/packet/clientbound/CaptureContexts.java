@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
+import dev.voldechse.replayframework.adapter.CaptureChat;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Objects;
@@ -25,7 +26,8 @@ public final class CaptureContexts {
                 Optional.of(Objects.requireNonNull(world, "world")),
                 Optional.of(position),
                 base.normalizedChat(),
-                base.customPayloadChannel());
+                base.customPayloadChannel(),
+                base.origin(), base.observation(), base.delivery(), base.chat(), base.route());
     }
 
     public static CaptureContext atBlockPosition(CaptureContext base, BlockPosition position) {
@@ -35,7 +37,8 @@ public final class CaptureContexts {
                 base.world(),
                 Optional.of(Objects.requireNonNull(position, "position")),
                 base.normalizedChat(),
-                base.customPayloadChannel());
+                base.customPayloadChannel(),
+                base.origin(), base.observation(), base.delivery(), base.chat(), base.route());
     }
 
     public static CaptureContext atEntity(
@@ -58,7 +61,22 @@ public final class CaptureContexts {
                 base.world(),
                 base.position(),
                 Optional.of(Objects.requireNonNull(text, "text")),
-                base.customPayloadChannel());
+                base.customPayloadChannel(),
+                base.origin(), base.observation(), base.delivery(), base.chat(), base.route());
+    }
+
+    public static CaptureContext withChat(
+            CaptureContext base, String text, CaptureChat chatMetadata) {
+        Objects.requireNonNull(base, "base");
+        Objects.requireNonNull(chatMetadata, "chatMetadata");
+        return new CaptureContext(
+                base.disposition(),
+                base.world(),
+                base.position(),
+                Optional.of(Objects.requireNonNull(text, "text")),
+                base.customPayloadChannel(),
+                base.origin(), base.observation(), base.delivery(),
+                Optional.of(chatMetadata), base.route());
     }
 
     public static CaptureContext withCustomPayloadChannel(CaptureContext base, Key channel) {
@@ -68,7 +86,8 @@ public final class CaptureContexts {
                 base.world(),
                 base.position(),
                 base.normalizedChat(),
-                Optional.of(Objects.requireNonNull(channel, "channel")));
+                Optional.of(Objects.requireNonNull(channel, "channel")),
+                base.origin(), base.observation(), base.delivery(), base.chat(), base.route());
     }
 
     private static int floor(double value) {

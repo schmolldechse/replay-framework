@@ -21,6 +21,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -57,7 +58,7 @@ final class Id087SetActionBarTextPacketDefinitionTest {
     }
 
     @Test
-    void classifiesActionBarMessageAsEphemeralViewerLocalUiEvent() {
+    void classifiesActionBarMessageAsConfigurableAnnouncement() {
         var definition = new Id087SetActionBarTextPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -66,13 +67,26 @@ final class Id087SetActionBarTextPacketDefinitionTest {
                 "minecraft:set_action_bar_text",
                 Id087SetActionBarTextPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
+        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
+                PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
+    }
+
+    @Test
+    void replaysDecodedAnnouncementUnchanged() {
+        var definition = new Id087SetActionBarTextPacketDefinition();
+        Object packet = new Object();
+
+        PacketRewriteResult result = definition.rewrite(packet, descriptor(), rewriter());
+
+        assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
+        assertEquals(Optional.of(packet), result.packet());
+        assertTrue(definition.worldWide());
+        assertTrue(definition.packetDelivery().declared());
     }
 
     @Test
@@ -93,11 +107,11 @@ final class Id087SetActionBarTextPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertFalse(descriptor.captureByDefault());
+        assertEquals(PacketDisposition.CONFIGURABLE, descriptor.disposition());
+        assertTrue(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
+        assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
         assertTrue(Paper26_2ClientboundPacketCatalog.explicitlyClassifies(TYPE_NAME));
     }
 
@@ -150,42 +164,7 @@ final class Id087SetActionBarTextPacketDefinitionTest {
         }
     }
 
-    @Test
-    void dropsValidAndMalformedMessagesBeforeCodecAccess() {
-        var definition = new Id087SetActionBarTextPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        List<byte[]> payloads = List.of(
-                nativePayload(Component.empty()),
-                nativePayload(Component.literal("Recorded action bar")),
-                nativePayload(Component.translatable("server.replay.actionbar")),
-                new byte[0],
-                new byte[] {0},
-                new byte[] {1},
-                new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07});
 
-        for (byte[] payload : payloads) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-            assertEquals(
-                    "recorded connection state does not belong to the observer",
-                    result.reason());
-        }
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingTheDecodedPacket() {
-        PacketRewriteResult result = new Id087SetActionBarTextPacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
 
     @Test
     void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
@@ -196,7 +175,7 @@ final class Id087SetActionBarTextPacketDefinitionTest {
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
                 descriptor(TYPE_NAME, PACKET_ID + 1,
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE));
+                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
 
         for (PacketDescriptor mismatch : mismatches) {
             assertThrows(IncompatibleAdapterException.class,
@@ -324,7 +303,7 @@ final class Id087SetActionBarTextPacketDefinitionTest {
     }
 
     private static PacketDescriptor descriptor() {
-        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE);
     }
 
     private static PacketDescriptor descriptor(
@@ -334,8 +313,8 @@ final class Id087SetActionBarTextPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
-                PacketDisposition.EPHEMERAL,
-                false,
+                PacketDisposition.CONFIGURABLE,
+                true,
                 true,
                 false,
                 "paper-26.2/" + typeName,

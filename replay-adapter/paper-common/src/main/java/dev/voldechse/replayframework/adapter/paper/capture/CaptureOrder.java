@@ -22,8 +22,23 @@ public final class CaptureOrder {
     /** Allocates one point and keeps the publication inside the same lock. */
     public void publish(Consumer<CheckpointEncoder.CapturePoint> publication) {
         Objects.requireNonNull(publication, "publication");
+        exclusive(publisher -> publisher.publish(publication));
+    }
+
+    /**
+     * Runs work that may publish zero or more packets while holding the
+     * publication lock. Every publication gets its own ordered point.
+     */
+    public void exclusive(Consumer<Publisher> work) {
+        Objects.requireNonNull(work, "work");
         synchronized (publicationLock) {
-            publication.accept(nextPoint());
+            work.accept(new Publisher() {
+                @Override
+                public void publish(Consumer<CheckpointEncoder.CapturePoint> publication) {
+                    Objects.requireNonNull(publication, "publication");
+                    publication.accept(nextPoint());
+                }
+            });
         }
     }
 
@@ -32,6 +47,25 @@ public final class CaptureOrder {
         synchronized (publicationLock) {
             return nextPoint();
         }
+    }
+
+    /**
+     * Publishes packets and allocates the checkpoint barrier in one lock
+     * acquisition, so nothing can slip between the flush and the barrier.
+     */
+    public CheckpointEncoder.CapturePoint barrierAfter(Consumer<Publisher> work) {
+        Objects.requireNonNull(work, "work");
+        synchronized (publicationLock) {
+            work.accept(publication -> publication.accept(nextPoint()));
+            return nextPoint();
+        }
+    }
+
+    /** Allocates points for publications while the capture order lock is held. */
+    @FunctionalInterface
+    public interface Publisher {
+        /** Publishes one callback with a point ordered at the current position. */
+        void publish(Consumer<CheckpointEncoder.CapturePoint> publication);
     }
 
     private CheckpointEncoder.CapturePoint nextPoint() {

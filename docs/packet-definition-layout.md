@@ -140,7 +140,7 @@ packet/clientbound/definition/connection/
 
 | Package | Owns |
 |---|---|
-| `packet` | protocol identifiers, native packet types, classification, distribution, recipient copies and state, decode/encode and packet-specific read/rewrite/rebuild logic |
+| `packet` | protocol identifiers, native packet types, classification, distribution, packet delivery and state, decode/encode and packet-specific read/rewrite/rebuild logic |
 | `argus` | the eye and the state Argus samples from the server |
 | `capture` | the connection handlers, the version half of the server hook, source tagging, ordering and frame emission |
 | `checkpoint` | authoritative snapshots and checkpoint ordering |

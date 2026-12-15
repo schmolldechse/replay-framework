@@ -21,6 +21,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,7 +54,7 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTitleTimingAsStatefulViewerLocalUiState() {
+    void classifiesTitleTimingAsConfigurableAnnouncement() {
         var definition = new Id117SetTitlesAnimationPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -62,13 +63,26 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
                 "minecraft:set_titles_animation",
                 Id117SetTitlesAnimationPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
+        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
+                PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
+    }
+
+    @Test
+    void replaysDecodedAnnouncementUnchanged() {
+        var definition = new Id117SetTitlesAnimationPacketDefinition();
+        Object packet = new Object();
+
+        PacketRewriteResult result = definition.rewrite(packet, descriptor(), rewriter());
+
+        assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
+        assertEquals(Optional.of(packet), result.packet());
+        assertTrue(definition.worldWide());
+        assertTrue(definition.packetDelivery().declared());
     }
 
     @Test
@@ -89,11 +103,11 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertFalse(descriptor.captureByDefault());
+        assertEquals(PacketDisposition.CONFIGURABLE, descriptor.disposition());
+        assertTrue(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
+        assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
         assertTrue(Paper26_3ClientboundPacketCatalog.explicitlyClassifies(TYPE_NAME));
     }
 
@@ -146,42 +160,7 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
         }
     }
 
-    @Test
-    void dropsValidAndMalformedTimingsBeforeCodecAccess() {
-        var definition = new Id117SetTitlesAnimationPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        List<byte[]> payloads = List.of(
-                nativePayload(0, 0, 0),
-                nativePayload(10, 70, 20),
-                nativePayload(Integer.MIN_VALUE, -1, Integer.MAX_VALUE),
-                new byte[0],
-                new byte[] {0},
-                new byte[11],
-                new byte[13]);
 
-        for (byte[] payload : payloads) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-            assertEquals(
-                    "recorded connection state does not belong to the observer",
-                    result.reason());
-        }
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingTheDecodedPacket() {
-        PacketRewriteResult result = new Id117SetTitlesAnimationPacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
 
     @Test
     void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
@@ -192,7 +171,7 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
                 descriptor(TYPE_NAME, PACKET_ID + 1,
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE));
+                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
 
         for (PacketDescriptor mismatch : mismatches) {
             assertThrows(IncompatibleAdapterException.class,
@@ -303,7 +282,7 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
     }
 
     private static PacketDescriptor descriptor() {
-        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE);
     }
 
     private static PacketDescriptor descriptor(
@@ -313,8 +292,8 @@ final class Id117SetTitlesAnimationPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
-                PacketDisposition.STATEFUL,
-                false,
+                PacketDisposition.CONFIGURABLE,
+                true,
                 true,
                 false,
                 "paper-26.3/" + typeName,

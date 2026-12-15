@@ -126,8 +126,9 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
 
         for (CaptureSink sink : sinks.get()) {
             try {
-                if (sink.accepts(captured)) {
-                    sink.enqueue(captured);
+                Optional<CapturedPacket> resolved = sink.resolve(captured);
+                if (resolved.isPresent()) {
+                    sink.enqueue(resolved.get());
                 }
             } catch (Throwable failure) {
                 removeSinkInstance(sink);

@@ -5,7 +5,8 @@ import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.capture.BossBarCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
@@ -332,7 +333,7 @@ final class Id009BossEventPacketDefinition extends RebuildingPacketDefinition<
 
     /** One packet object for every player of the boss bar. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.identicalPayload(CaptureAudience.SHARED_STATE);
     }
 }

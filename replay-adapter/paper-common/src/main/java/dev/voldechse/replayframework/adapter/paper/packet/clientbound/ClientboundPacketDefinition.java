@@ -94,12 +94,13 @@ public abstract class ClientboundPacketDefinition<C> {
     }
 
     /**
-     * How copies of this packet that several players received are recognized.
-     * Every definition of a {@link #recordedFromPlayers() packet recorded from
-     * player connections} must declare it; the catalog rejects it otherwise.
+     * How copies of this packet that several players received are recognized
+     * and who the event belongs to. Every definition of a
+     * {@link #recordedFromPlayers() packet recorded from player connections}
+     * must declare it; the catalog rejects it otherwise.
      */
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.undeclared();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.undeclared();
     }
 
     /**

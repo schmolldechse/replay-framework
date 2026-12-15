@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,73 +49,36 @@ final class Id014ClearTitlesPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTitleClearingAsViewerLocalUiState() {
+    void classifiesTitleClearingAsConfigurableAnnouncement() {
         var definition = new Id014ClearTitlesPacketDefinition();
 
         assertEquals(14, definition.packetId());
         assertEquals(0x0E, Id014ClearTitlesPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
+        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
+                PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
     }
 
     @Test
-    void dropsEveryPossibleBooleanWireValueBeforeDecodeOrEncode() {
+    void replaysDecodedAnnouncementUnchanged() {
         var definition = new Id014ClearTitlesPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
+        Object packet = new Object();
 
-        for (int rawBoolean = 0; rawBoolean <= 0xFF; rawBoolean++) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(new byte[] {(byte) rawBoolean}), descriptor(), codec, rewriter());
+        PacketRewriteResult result = definition.rewrite(packet, descriptor(), rewriter());
 
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-            assertEquals(
-                    "recorded connection state does not belong to the observer",
-                    result.reason());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
+        assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
+        assertEquals(Optional.of(packet), result.packet());
+        assertTrue(definition.worldWide());
+        assertTrue(definition.packetDelivery().declared());
     }
 
-    @Test
-    void dropsMalformedAndOverlongPayloadsBeforeDecodeOrEncode() {
-        var definition = new Id014ClearTitlesPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
 
-        for (byte[] payload : List.of(
-                new byte[0],
-                new byte[] {0, 1},
-                new byte[] {(byte) 0xFF, 0, 1, 2})) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
 
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingDecodedType() {
-        PacketRewriteResult result = new Id014ClearTitlesPacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
 
     @Test
     void rejectsDescriptorMismatchesBeforeApplyingLocalPolicy() {
@@ -138,7 +102,7 @@ final class Id014ClearTitlesPacketDefinitionTest {
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
                 descriptor(TYPE_NAME, 14, PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND, true,
-                        PacketDescriptor.PlaybackScope.SAFE));
+                        PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
 
         for (PacketDescriptor mismatch : mismatches) {
             assertThrows(
@@ -272,7 +236,7 @@ final class Id014ClearTitlesPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 true,
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+                PacketDescriptor.PlaybackScope.SAFE);
     }
 
     private static PacketDescriptor descriptor(
@@ -288,7 +252,7 @@ final class Id014ClearTitlesPacketDefinitionTest {
                 phase,
                 direction,
                 packetId,
-                PacketDisposition.STATEFUL,
+                PacketDisposition.CONFIGURABLE,
                 clientbound,
                 replayable,
                 false,

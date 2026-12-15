@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.capture;
 
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
+import java.util.Optional;
 
 /**
  * Non-blocking destination for one recording session in the central capture route.
@@ -14,8 +15,12 @@ public interface CaptureSink {
     /** Returns the unique recording session represented by this sink. */
     RecordingSessionId sessionId();
 
-    /** Returns whether this session accepts the packet's scope and policy. */
-    boolean accepts(CapturedPacket packet);
+    /**
+     * Resolves the packet's scope and capture policy into the captured packet
+     * with its final track route, or empty when this session does not record
+     * it.
+     */
+    Optional<CapturedPacket> resolve(CapturedPacket packet);
 
     /** Enqueues an accepted packet without blocking the caller. */
     void enqueue(CapturedPacket packet);

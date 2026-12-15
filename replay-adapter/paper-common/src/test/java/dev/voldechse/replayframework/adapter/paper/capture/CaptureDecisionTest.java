@@ -4,10 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
 import org.junit.jupiter.api.Test;
 
@@ -84,8 +85,8 @@ class CaptureDecisionTest {
             }
 
             @Override
-            public RecipientCopies recipientCopies() {
-                return RecipientCopies.unique();
+            public PacketDelivery packetDelivery() {
+                return PacketDelivery.unique(CaptureAudience.SHARED_STATE);
             }
         };
     }

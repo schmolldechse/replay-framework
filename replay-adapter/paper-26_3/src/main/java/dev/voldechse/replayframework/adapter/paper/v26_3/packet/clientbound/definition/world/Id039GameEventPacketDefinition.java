@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.world;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
@@ -90,7 +90,7 @@ final class Id039GameEventPacketDefinition extends RebuildingPacketDefinition<
 
     /** Weather is sampled by the scene; every other event concerns its recipient only. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.deliveredByScene();
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.deliveredByScene();
     }
 }

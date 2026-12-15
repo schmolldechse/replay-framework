@@ -1,13 +1,19 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.chat;
 
+import dev.voldechse.replayframework.adapter.CaptureChat;
 import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.api.recording.ChatKind;
+import java.util.List;
+import java.util.Optional;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
@@ -57,8 +63,13 @@ final class Id066PlayerChatPacketDefinition
             String filtered = packet.filterMask().apply(packet.body().content());
             text = filtered == null ? "" : filtered;
         }
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts
-                .withChat(base, text);
+        return CaptureContexts.withChat(base, text, new CaptureChat(
+                ChatKind.PLAYER,
+                Optional.of(packet.sender()),
+                Optional.of(packet.chatType().name().getString()),
+                VanillaChatRules.chatTypeKey(packet.chatType()),
+                VanillaChatRules.isPrivateType(packet.chatType()),
+                false));
     }
 
     @Override
@@ -69,7 +80,7 @@ final class Id066PlayerChatPacketDefinition
             return PacketRewriteResult.fail(
                     "decoded packet type does not match " + IDENTIFIER);
         }
-        if (!PublicChat.isPublic(playerChat.chatType())) {
+        if (VanillaChatRules.isPrivateType(playerChat.chatType())) {
             return PacketRewriteResult.drop("chat message was addressed to selected players");
         }
         if (playerChat.filterMask().isFullyFiltered()) {
@@ -91,17 +102,7 @@ final class Id066PlayerChatPacketDefinition
                 Id033DisguisedChatPacketDefinition.PACKET_ID);
     }
 
-    /** Private messages are never recorded; see {@link PublicChat}. */
-    @Override
-    public boolean suppressesRecipientState(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick,
-            String recipientWorld) {
-        return !(PublicChat.isPublic(ClientboundPlayerChatPacket.class.cast(decodedPacket).chatType()));
-    }
-
-    /** Public chat is not a place: every recording of the world accepts it. */
+    /** Chat is not a place: every recording of the world evaluates its coverage. */
     @Override
     public boolean worldWide() {
         return true;
@@ -109,14 +110,15 @@ final class Id066PlayerChatPacketDefinition
 
     /** Index and packed signatures are per recipient; sender, its message index and the signed body name the message. */
     @Override
-    public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
-                net.minecraft.network.protocol.game.ClientboundPlayerChatPacket.class,
-                packet -> java.util.List.of(
+    public PacketDelivery packetDelivery() {
+        return PacketDelivery.keyedBy(
+                ClientboundPlayerChatPacket.class,
+                packet -> List.of(
                         packet.sender(),
                         packet.index(),
                         packet.body().content(),
                         packet.body().timeStamp(),
-                        packet.body().salt()));
+                        packet.body().salt()),
+                CaptureAudience.CHAT);
     }
 }
