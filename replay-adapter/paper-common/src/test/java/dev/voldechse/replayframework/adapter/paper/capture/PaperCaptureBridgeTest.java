@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
@@ -105,6 +106,70 @@ class PaperCaptureBridgeTest {
         assertTrue(sink.packets.getFirst().context().position().isEmpty());
     }
 
+    @Test
+    void theServerHookIsTheOnlySourceOfASound() throws Exception {
+        PublicityHooks hooks = new PublicityHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+
+        capture(bridge, alex, PublicityHooks.SOUND);
+        assertEquals(0, sink.packets.size(), "a sound only one player received is not public");
+
+        publishSent(bridge, "minecraft:overworld", PublicityHooks.SOUND);
+        capture(bridge, alex, PublicityHooks.SOUND);
+        assertEquals(1, sink.packets.size(), "the hook supplies the sound once");
+        assertEquals(
+                "minecraft:overworld",
+                sink.packets.getFirst().context().world().orElseThrow().asString());
+    }
+
+    @Test
+    void recordsChatOnceWhenEveryOnlinePlayerReceivedIt() throws Exception {
+        PublicityHooks hooks = new PublicityHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+        Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
+
+        capture(bridge, alex, PublicityHooks.CHAT);
+        assertEquals(0, sink.packets.size());
+        capture(bridge, steve, PublicityHooks.CHAT);
+
+        assertEquals(1, sink.packets.size());
+    }
+
+    @Test
+    void doesNotRecordChatOnlyASubsetReceived() throws Exception {
+        PublicityHooks hooks = new PublicityHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+        Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
+        hooks.connect(bridge, PublicityHooks.NOTCH);
+
+        capture(bridge, alex, PublicityHooks.CHAT);
+        capture(bridge, steve, PublicityHooks.CHAT);
+
+        assertEquals(0, sink.packets.size());
+    }
+
+    @Test
+    void doesNotRecordChatWhileOnePlayerIsOnline() throws Exception {
+        PublicityHooks hooks = new PublicityHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+
+        capture(bridge, alex, PublicityHooks.CHAT);
+
+        assertEquals(0, sink.packets.size());
+    }
+
     private static JavaPlugin testPlugin() throws Exception {
         Class<?> unsafeType = Class.forName("sun.misc.Unsafe");
         Field unsafeField = unsafeType.getDeclaredField("theUnsafe");
@@ -143,6 +208,175 @@ class PaperCaptureBridgeTest {
         Method capture = PaperCaptureBridge.class.getDeclaredMethod("capture", Channel.class, Object.class);
         capture.setAccessible(true);
         capture.invoke(bridge, null, new Object());
+    }
+
+    private static void capture(PaperCaptureBridge bridge, Channel channel, Object message) throws Exception {
+        Method capture = PaperCaptureBridge.class.getDeclaredMethod("capture", Channel.class, Object.class);
+        capture.setAccessible(true);
+        capture.invoke(bridge, channel, message);
+    }
+
+    private static void publishSent(PaperCaptureBridge bridge, String world, Object packet) throws Exception {
+        Method publish = PaperCaptureBridge.class.getDeclaredMethod("publishSent", String.class, Object.class);
+        publish.setAccessible(true);
+        publish.invoke(bridge, world, packet);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void playerOnline(PaperCaptureBridge bridge, UUID player) throws Exception {
+        Field field = PaperCaptureBridge.class.getDeclaredField("onlineConnections");
+        field.setAccessible(true);
+        ((java.util.Set<UUID>) field.get(bridge)).add(player);
+    }
+
+    /**
+     * One sound the hook reports and one chat message every connection may
+     * receive, with the connections the test lets join.
+     */
+    private static final class PublicityHooks implements CaptureHooks {
+        private static final String SOUND = "sound";
+        private static final String CHAT = "chat";
+        private static final int SOUND_ID = 7;
+        private static final int CHAT_ID = 8;
+        private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
+        private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
+        private static final UUID NOTCH = UUID.fromString("00000000-0000-0000-0000-00000000000c");
+
+        private final java.util.Map<Channel, UUID> players = new java.util.HashMap<>();
+        private final PacketRegistry registry = PacketRegistry.of(List.of(
+                descriptor("test_sound", SOUND_ID), descriptor("test_chat", CHAT_ID)));
+        private final ClientboundPacketDefinitionCatalog<Object> definitions =
+                new ClientboundPacketDefinitionCatalog<>(List.of(
+                        definition(SOUND_ID, "minecraft:test_sound", RecipientCopies.sentByServer()),
+                        definition(CHAT_ID, "minecraft:test_chat", RecipientCopies.deliveredToAllPlayers())));
+        private final ArgusPlatform argus = new TestArgusPlatform();
+
+        private static PacketDescriptor descriptor(String name, int id) {
+            return new PacketDescriptor(
+                    "play.clientbound.minecraft:" + name,
+                    PacketPhase.PLAY,
+                    PacketDescriptor.Direction.CLIENTBOUND,
+                    id,
+                    PacketDisposition.EPHEMERAL,
+                    true,
+                    true,
+                    false,
+                    name,
+                    PacketDescriptor.PlaybackScope.SAFE);
+        }
+
+        private static ClientboundPacketDefinition<Object> definition(
+                int id, String identifier, RecipientCopies copies) {
+            return new ClientboundPacketDefinition<>(
+                    id, identifier, PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE)) {
+                @Override
+                public PacketDistribution distribution() {
+                    return PacketDistribution.PLAYER_ONLY;
+                }
+
+                @Override
+                public RecipientCopies recipientCopies() {
+                    return copies;
+                }
+            };
+        }
+
+        private Channel connect(PaperCaptureBridge bridge, UUID player) throws Exception {
+            Channel channel = new io.netty.channel.embedded.EmbeddedChannel();
+            players.put(channel, player);
+            playerOnline(bridge, player);
+            captureState(bridge).world(player, "minecraft:overworld");
+            return channel;
+        }
+
+        @Override
+        public PacketRegistry registry() {
+            return registry;
+        }
+
+        @Override
+        public ClientboundPacketDefinitionCatalog<?> definitions() {
+            return definitions;
+        }
+
+        @Override
+        public ArgusPlatform argus() {
+            return argus;
+        }
+
+        @Override
+        public long serverTick() {
+            return 0L;
+        }
+
+        @Override
+        public Channel channel(Player player) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<ConnectionPlayer> player(Channel channel) {
+            return Optional.ofNullable(players.get(channel))
+                    .map(id -> new ConnectionPlayer(id, "test"));
+        }
+
+        @Override
+        public List<Object> unbundle(Object message) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<PacketCodec.EncodedPacket> encodeSent(Channel channel, Object message) {
+            return Optional.of(encoded(message));
+        }
+
+        @Override
+        public Optional<PacketCodec.EncodedPacket> encodeObserved(Object packet) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public PacketCodec.EncodedPacket encodeState(Object packet) {
+            return encoded(packet);
+        }
+
+        private static PacketCodec.EncodedPacket encoded(Object message) {
+            return new PacketCodec.EncodedPacket(
+                    PacketPhase.PLAY,
+                    PacketDescriptor.Direction.CLIENTBOUND,
+                    SOUND.equals(message) ? SOUND_ID : CHAT_ID,
+                    message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public void watchConnections(Consumer<Channel> action) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void stopWatchingConnections() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String dimensionKey(Object dimension) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String levelKey(Object level) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Object blockDestruction(int breakerId, Object position, int progress) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Object bossBarRemove(UUID barId) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private static final class TestPlugin extends JavaPlugin {

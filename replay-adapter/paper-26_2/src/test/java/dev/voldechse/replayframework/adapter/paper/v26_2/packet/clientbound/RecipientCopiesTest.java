@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
@@ -53,15 +55,18 @@ class RecipientCopiesTest {
 
         Map<String, String> expected = new TreeMap<>();
         for (String identical : new String[] {
-                "block_destruction", "block_event", "boss_event", "disguised_chat",
-                "level_particles", "player_info_remove", "player_info_update",
-                "sound", "sound_entity", "stop_sound",
-                "system_chat"}) {
+                "boss_event", "level_particles", "player_info_remove", "player_info_update", "stop_sound"}) {
             expected.put(identical, "identical payload");
         }
+        for (String sent : new String[] {"block_destruction", "block_event", "sound", "sound_entity"}) {
+            expected.put(sent, "sent by the server");
+        }
+        for (String toAll : new String[] {"disguised_chat", "system_chat"}) {
+            expected.put(toAll, "identical payload to all players");
+        }
         expected.put("explode", "keyed by ClientboundExplodePacket");
-        expected.put("level_event", "keyed by ClientboundLevelEventPacket");
-        expected.put("player_chat", "keyed by ClientboundPlayerChatPacket");
+        expected.put("level_event", "sent by the server unless keyed by ClientboundLevelEventPacket");
+        expected.put("player_chat", "to all players, keyed by ClientboundPlayerChatPacket");
         expected.put("remove_mob_effect", "keyed by ClientboundRemoveMobEffectPacket");
         expected.put("update_mob_effect", "keyed by ClientboundUpdateMobEffectPacket");
         expected.put("game_event", "delivered by the scene");
@@ -93,14 +98,13 @@ class RecipientCopiesTest {
     @Test
     void globalLevelEventCopiesDifferOnlyInTheirProjectedPosition() {
         RecipientCopies copies = copies("level_event");
+        ClientboundLevelEventPacket global = new ClientboundLevelEventPacket(1023, new BlockPos(32, 70, 0), 0, true);
+        ClientboundLevelEventPacket moved = new ClientboundLevelEventPacket(1023, new BlockPos(-8, 64, 31), 0, true);
+        ClientboundLevelEventPacket local = new ClientboundLevelEventPacket(2001, new BlockPos(1, 64, 1), 5, false);
 
-        Object alex = identity(copies, new ClientboundLevelEventPacket(1023, new BlockPos(32, 70, 0), 0, true));
-        Object steve = identity(copies, new ClientboundLevelEventPacket(1023, new BlockPos(-8, 64, 31), 0, true));
-        Object local = identity(copies, new ClientboundLevelEventPacket(2001, new BlockPos(1, 64, 1), 5, false));
-        Object otherLocal = identity(copies, new ClientboundLevelEventPacket(2001, new BlockPos(2, 64, 1), 5, false));
-
-        assertEquals(alex, steve);
-        assertNotEquals(local, otherLocal);
+        assertEquals(identity(copies, global), identity(copies, moved));
+        assertFalse(copies.sentByServer(global));
+        assertTrue(copies.sentByServer(local));
     }
 
     @Test
@@ -115,6 +119,18 @@ class RecipientCopiesTest {
 
         assertEquals(alex, steve);
         assertNotEquals(alex, next);
+    }
+
+    @Test
+    void thePlayerChatTypeTellsTheSidesOfAWhisperApart() {
+        RecipientCopies copies = copies("player_chat");
+        UUID sender = UUID.randomUUID();
+        Instant sent = Instant.ofEpochSecond(1_000);
+
+        Object incoming = identity(copies, chat(0, sender, 4, "psst", sent, "commands.message.display.incoming"));
+        Object outgoing = identity(copies, chat(1, sender, 4, "psst", sent, "commands.message.display.outgoing"));
+
+        assertNotEquals(incoming, outgoing);
     }
 
     private static RecipientCopies copies(String packet) {
@@ -135,8 +151,13 @@ class RecipientCopiesTest {
 
     private static ClientboundPlayerChatPacket chat(
             int globalIndex, UUID sender, int index, String content, Instant sent) {
+        return chat(globalIndex, sender, index, content, sent, "chat.type.text");
+    }
+
+    private static ClientboundPlayerChatPacket chat(
+            int globalIndex, UUID sender, int index, String content, Instant sent, String translationKey) {
         ChatType type = new ChatType(
-                ChatTypeDecoration.withSender("chat.type.text"),
+                ChatTypeDecoration.withSender(translationKey),
                 ChatTypeDecoration.withSender("chat.type.text.narrate"));
         return new ClientboundPlayerChatPacket(
                 globalIndex, sender, index, null,

@@ -156,6 +156,15 @@ class ArgusTest {
     }
 
     @Test
+    void leavesPlayerOnlyPacketsToTheEars() {
+        FakeEye eye = openSingleEye();
+
+        eye.receive(new Chat());
+
+        assertTrue(published.isEmpty());
+    }
+
+    @Test
     void dropsTheWholePairingBundleOfAnEntityAnotherEyeHolds() {
         argus.watch(request(scope(TWO_EYES), OBSERVATION));
         argus.tick();
@@ -509,6 +518,9 @@ class ArgusTest {
 
     private static final class Local {}
 
+    /** What the server sends to the players it lists, and also to an eye when a loop reaches it. */
+    private static final class Chat {}
+
     private static final class Broken {}
 
     private static final class FakeEye implements ArgusEye {
@@ -606,6 +618,7 @@ class ArgusTest {
                         PacketDistribution.VIEW_MEMBERSHIP, SceneMembership.entitiesLost(remove.ids())));
                 case Move ignored -> Optional.of(new Definition(PacketDistribution.BROADCAST, null));
                 case Local ignored -> Optional.of(new Definition(PacketDistribution.VIEW_LOCAL, null));
+                case Chat ignored -> Optional.of(new Definition(PacketDistribution.PLAYER_ONLY, null));
                 case Broken ignored -> Optional.of(new Definition(
                         PacketDistribution.VIEW_MEMBERSHIP, null));
                 default -> Optional.empty();

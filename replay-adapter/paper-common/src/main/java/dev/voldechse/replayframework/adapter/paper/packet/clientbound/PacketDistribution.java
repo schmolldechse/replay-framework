@@ -9,9 +9,14 @@ package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
  */
 public enum PacketDistribution {
     /**
-     * The server sends the packet to listed players only, directly or
-     * through the player list: chat, the tab list, sounds, particles,
-     * inventories. Virtual observers never receive it. This is the default.
+     * The server sends the packet to players it lists, directly or through
+     * the player list: chat, the tab list, sounds, particles, inventories.
+     * Virtual observers never receive it. This is the default.
+     *
+     * <p>Seen at a connection, a packet the server hands to everyone in range
+     * and one a plugin sends to a single player are the same. The scene event
+     * of such a packet comes from where its definition says, see
+     * {@link RecipientCopies}.</p>
      */
     PLAYER_ONLY,
     /**

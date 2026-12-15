@@ -102,9 +102,9 @@ final class Id007BlockEventPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** One packet object for every recipient in range. */
+    /** The server hands it to a path the hook watches; the hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.sentByServer();
     }
 }

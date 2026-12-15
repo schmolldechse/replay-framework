@@ -141,7 +141,12 @@ final class WatchScene {
         }
         switch (definition.get().distribution()) {
             case VIEW_LOCAL -> { }
-            case BROADCAST, PLAYER_ONLY -> {
+            case PLAYER_ONLY -> {
+                // A loop over every player the server knows also reaches the
+                // eye, one packet object per recipient. The ears and the
+                // server hook are the only source of these packets.
+            }
+            case BROADCAST -> {
                 if (scene.broadcast(eye, packet, services.serverTick().getAsLong())) {
                     publish(packet);
                 }

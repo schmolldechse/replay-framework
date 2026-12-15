@@ -70,17 +70,27 @@ Java agent that inserts one call to `ServerHook` at the start of each. The
 plugin loads it into the running server (see
 [virtual observers](virtual-observer.md#server-sends)) and listens. The hook
 takes the dimension and the packet, and the capture bridge publishes the
-packet like the copy of one more recipient, the server itself. Copies that
-players receive of the same event carry the same identity and merge with it
-(see recipient copies below), so nothing is recorded twice.
+packet as the one scene event.
 
-A packet is published only when its definition is recorded from players and
-no eye delivers it. Particles and explosions do not pass these methods; the
-server builds them per player. They are recorded from the connections of
-players in range only.
+The hook is the only source of such an event. A copy a player's connection
+receives never becomes scene data, because the server sends the same kind of
+packet to one player when a plugin calls `player.playSound(...)`: a private
+"kill confirmed" sound looks the same at the connection as the sound of a
+broken block. The definitions of these packets declare
+`RecipientCopies.sentByServer()`: sounds, entity sounds, block events,
+block-breaking progress and local level events. A global level event does not
+pass the hook; the server sends it to each player separately, and it is
+recorded from the connections like any other player-only event. A packet is
+published only when its definition declares it and no eye delivers it.
+
+Particles and explosions do not pass these methods; the server builds them
+per player. They are recorded from the connections of players in range only.
+Case 017 covers them.
 
 If the agent cannot be loaded, for example because the server's Java forbids
-loading agents, capture warns once and records what players receive.
+loading agents, capture warns once and the recording has no sounds, local
+level events, block events or block-breaking progress. A recording does not
+guess them from what players receive.
 
 ## Thread boundary
 
@@ -114,10 +124,16 @@ identifier; which kind a packet has is decided per adapter and listed in its
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| `identicalPayload` | equal bytes for every recipient, often one packet object | sounds, particles, block events, local level events, boss bar, tab list |
-| `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, player chat without its recipient index, mob effect without its remaining duration |
+| `identicalPayload` | equal bytes for every recipient, often one packet object; a copy at any connection is the event | particles, boss bar, tab list |
+| `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, mob effect without its remaining duration |
+| `sentByServer` | the server hands the packet to a path the hook watches; the hook is the only source, and copies at connections are dropped as private | sounds, block events, block-breaking progress, local level events |
+| `deliveredToAllPlayers` | chat is public only when every online player received it; then it is one event | player chat, disguised chat, system chat |
 | `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, sampled by Argus |
 | `unique` | every observation is an event of its own | |
+
+A copy at a connection does not tell whether the server meant it for everyone
+or for that player only. The kinds therefore name where the scene event comes
+from instead of inferring it from who received a copy.
 
 The adapter attaches the identity to the packet as a `RecipientCopy`. Each
 recording merges copies itself, after deciding whether the packet belongs
@@ -132,7 +148,31 @@ recipients are merged into one. Sounds carry a random seed and most events a
 position, so this practically affects only repeated identical particles.
 
 A definition may also suppress an observation that must not become part of
-the scene at all, such as a chat message addressed to one player.
+the scene at all, such as the action bar of one player in a system message.
+
+### Chat
+
+The protocol has no flag that tells a message for everyone from one a plugin
+sent to a group, such as staff or party chat, and plugins use the standard
+chat type for both. A chat message is therefore public only when every online
+player received it. The bridge counts the copies of one event over the same
+two-tick window and records the message once, when the last online player's
+copy arrives. Whispers and team messages reach their two sides as different
+packets, because the chat type is part of the identity, so they never
+complete.
+
+The set of online players follows the join and quit events of the server,
+which come before the join and the quit message. With fewer than two players
+online, nothing counts as public chat: a message to the only player online
+reaches everyone online, and the protocol cannot show it was meant for that
+player. The chat policy of a recording (`includeChat`, `chatFilter`) applies
+to every message that is public.
+
+A plugin that sends the same text to every online player one by one, for
+example a message for staff while only staff are online, looks like a
+broadcast and is recorded.
+
+Titles and action bars are viewer-local and are not recorded.
 
 Boss bars need one more step. The server sends `add` and `remove` only to the
 affected player and updates to every player of the bar. Capture therefore
@@ -151,7 +191,8 @@ and effect. Hurt animation is personal feedback for the hit player and is
 discarded instead of becoming scene state.
 
 A message the server sends as player chat to some recipients and as
-disguised chat to recipients that hide the sender is recorded once per form.
+disguised chat to recipients that hide the sender is recorded once per form,
+each when its own recipients cover all online players.
 
 ## Recipient state
 

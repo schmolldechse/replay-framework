@@ -13,9 +13,11 @@ import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket;
  * Contract for {@code minecraft:disguised_chat}.
  *
  * <p>The packet contains chat content and a bound chat type: a
- * registry-backed decoration, sender name, and optional target name. A
- * message of a public chat type is recorded and replayed; a whisper or team
- * message is neither.</p>
+ * registry-backed decoration, sender name, and optional target name. The
+ * protocol does not say who may read it. It is recorded as chat only when
+ * every online player received it, so a whisper, a team message or a message
+ * a plugin sends to a group never becomes scene data. The text stays
+ * eligible for the chat policy of a recording.</p>
  */
 final class Id033DisguisedChatPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {
@@ -27,7 +29,7 @@ final class Id033DisguisedChatPacketDefinition
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.ephemeral(
+                PacketClassification.configurable(
                         PacketDescriptor.PlaybackScope.SAFE));
     }
 
@@ -46,35 +48,15 @@ final class Id033DisguisedChatPacketDefinition
                 .withChat(base, text);
     }
 
-    /** Private messages are never recorded; see {@link PublicChat}. */
-    @Override
-    public boolean suppressesRecipientState(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick,
-            String recipientWorld) {
-        return !(PublicChat.isPublic(ClientboundDisguisedChatPacket.class.cast(decodedPacket).chatType()));
-    }
-
-    /** Public chat is not a place: every recording of the world accepts it. */
+    /** Chat is not a place: every recording of the world accepts it. */
     @Override
     public boolean worldWide() {
         return true;
     }
 
-    @Override
-    protected dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult rewriteSafe(
-            Object decodedPacket,
-            Paper26_3ReplayPacketRewriter context) {
-        return PublicChat.isPublic(
-                        ClientboundDisguisedChatPacket.class.cast(decodedPacket).chatType())
-                ? dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult.send(decodedPacket)
-                : dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult.drop("chat message was addressed to selected players");
-    }
-
-    /** The server builds equal bytes for every recipient that hides the sender. */
+    /** The server builds equal bytes for every recipient that hides the sender; the chat type is part of them. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredToAllPlayers();
     }
 }

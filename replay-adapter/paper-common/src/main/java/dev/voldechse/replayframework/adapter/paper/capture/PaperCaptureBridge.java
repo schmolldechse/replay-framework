@@ -27,7 +27,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
@@ -36,7 +38,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -69,8 +73,19 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private volatile BukkitTask argusTask;
     /** Absent when the server could not be hooked. */
     private volatile ServerSends serverSends;
-    /** Installs the handlers on connections that opened before Paper's connection hook was watched. */
-    private final Listener joinListener = new Listener() {
+    /**
+     * The connections of the players online now, which {@link #allPlayers}
+     * measures coverage against. A player leaves it before the quit message
+     * is sent and joins it before the join message, so neither can wait for
+     * a copy that the player does not receive.
+     */
+    private final Set<UUID> onlineConnections = ConcurrentHashMap.newKeySet();
+    private final AllPlayersDelivery allPlayers = new AllPlayersDelivery(() -> onlineConnections);
+    /**
+     * Tracks who is online and installs the handlers on connections that
+     * opened before Paper's connection hook was watched.
+     */
+    private final Listener playerListener = new Listener() {
     };
     private volatile CaptureBridge.PacketSink sink;
     private volatile CaptureBridge.FailureHandler failureHandler;
@@ -265,14 +280,23 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     // only adds what no observer receives.
                     publish = false;
                 } else if (definition.recordedFromPlayers()) {
-                    // Each recording merges the copies other recipients
-                    // received; see RecipientCopy.
                     RecipientCopies copies = definition.recipientCopies();
-                    if (copies.fromSceneOnly()) {
+                    if (copies.fromSceneOnly() || copies.sentByServer(message)) {
+                        // The scene or the server hook supplies the event. A
+                        // copy a connection receives may be for this player only.
                         publish = false;
                     } else {
                         Optional<Object> identity = copies.identity(message, payload);
-                        if (identity.isPresent()) {
+                        if (copies.needsAllPlayers()) {
+                            // One event once every online player received it.
+                            publish = identity.isPresent()
+                                    && allPlayers.received(
+                                            List.of(packetId, identity.get()),
+                                            connectionId,
+                                            point.serverTick());
+                        } else if (identity.isPresent()) {
+                            // Each recording merges the copies other
+                            // recipients received; see RecipientCopy.
                             context = context.asRecipientCopy(new RecipientCopy(connectionId, identity.get()));
                         }
                     }
@@ -305,6 +329,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             for (BossBarCaptureState.Removal removal : removals) {
                 publishBossBarRemoval(removal);
             }
+            onlineConnections.remove(connectionId);
             captureState.removeConnection(connectionId);
         } catch (Throwable failure) {
             fail(failure);
@@ -406,8 +431,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
             serverSends = sends;
             owner.getLogger().info("Recording sounds and effects where the server sends them");
         } catch (IOException | RuntimeException failure) {
-            owner.getLogger().warning("The server could not be hooked, so sounds and effects are only recorded"
-                    + " when a player in range receives them: " + failure.getMessage());
+            owner.getLogger().warning("The server could not be hooked, so recordings have no sounds, level events,"
+                    + " block events or block-breaking progress: " + failure.getMessage());
         }
     }
 
@@ -446,9 +471,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
     }
 
     /**
-     * Records one packet the server sends around a position. The server is one
-     * more recipient that gets every such packet once, so the copies players
-     * receive are merged with it like copies of several players.
+     * Records one packet the server sends around a position. The hook is the
+     * only source of these events: it reports each of them once, with or
+     * without a player in range, and the copies players receive are dropped
+     * (see {@link RecipientCopies#sentByServer()}).
      */
     private void publishSent(String world, Object packet) {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
@@ -459,9 +485,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
         ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
         if (definition.distribution().observable()
                 || !definition.recordedFromPlayers()
-                || definition.recipientCopies().fromSceneOnly()) {
+                || !definition.recipientCopies().sentByServer(packet)) {
             return;
         }
+        // The definitions read the world of the event from a connection.
         UUID server = UUID.nameUUIDFromBytes(("replay:server-sends:" + world).getBytes(StandardCharsets.UTF_8));
         captureState.world(server, world);
         CaptureBridge.PacketSink currentSink = sink;
@@ -470,10 +497,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     packet, descriptor, server, captureState, point.serverTick());
             if (definition.worldWide()) {
                 context = context.asWorldWide();
-            }
-            Optional<Object> identity = definition.recipientCopies().identity(packet, encoded.payload());
-            if (identity.isPresent()) {
-                context = context.asRecipientCopy(new RecipientCopy(server, identity.get()));
             }
             currentSink.accept(new CaptureBridge.CapturePacket(
                     point.captureTimeNanos(), point.serverTick(), point.sequence(),
@@ -547,8 +570,22 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private void installChannelHandlers() {
         hooks.watchConnections(this::installChannelHandlers);
         Bukkit.getPluginManager().registerEvent(
-                PlayerJoinEvent.class, joinListener, EventPriority.MONITOR,
-                (listener, event) -> installChannelHandlers(((PlayerJoinEvent) event).getPlayer()),
+                PlayerJoinEvent.class, playerListener, EventPriority.MONITOR,
+                (listener, event) -> {
+                    Player player = ((PlayerJoinEvent) event).getPlayer();
+                    onlineConnections.add(player.getUniqueId());
+                    seedConnection(player);
+                    installChannelHandlers(player);
+                },
+                owner, false);
+        Bukkit.getPluginManager().registerEvent(
+                PlayerQuitEvent.class, playerListener, EventPriority.MONITOR,
+                (listener, event) -> onlineConnections.remove(
+                        ((PlayerQuitEvent) event).getPlayer().getUniqueId()),
+                owner, false);
+        Bukkit.getPluginManager().registerEvent(
+                PlayerChangedWorldEvent.class, playerListener, EventPriority.MONITOR,
+                (listener, event) -> seedConnection(((PlayerChangedWorldEvent) event).getPlayer()),
                 owner, false);
         for (Player player : Bukkit.getOnlinePlayers()) {
             installChannelHandlers(player);
@@ -578,7 +615,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
     private void uninstallChannelHandlers() {
         hooks.stopWatchingConnections();
-        HandlerList.unregisterAll(joinListener);
+        HandlerList.unregisterAll(playerListener);
+        onlineConnections.clear();
         try {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 Channel channel = hooks.channel(player);
@@ -597,20 +635,30 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
     }
 
+    /**
+     * Seeds the context of one connection: its world and its own entity. A
+     * connection learns both from packets only while a recording is active, so
+     * a player who joins or changes world before one starts has none.
+     */
+    private void seedConnection(Player player) {
+        UUID connectionId = player.getUniqueId();
+        String world = player.getWorld().getKey().toString();
+        int entityId = player.getEntityId();
+        var location = player.getLocation();
+        captureState.world(connectionId, world);
+        captureState.connectionEntityId(connectionId, entityId);
+        captureState.entityPosition(
+                connectionId, entityId, world, location.getX(), location.getY(), location.getZ());
+    }
+
     /** Seeds context for connections already online when capture is installed. */
     private void seedOnlineConnections() {
         if (!Bukkit.isPrimaryThread()) {
             throw incompatible("Paper capture must be installed on the server thread", null);
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
-            UUID connectionId = player.getUniqueId();
-            String world = player.getWorld().getKey().toString();
-            int entityId = player.getEntityId();
-            var location = player.getLocation();
-            captureState.world(connectionId, world);
-            captureState.connectionEntityId(connectionId, entityId);
-            captureState.entityPosition(
-                    connectionId, entityId, world, location.getX(), location.getY(), location.getZ());
+            onlineConnections.add(player.getUniqueId());
+            seedConnection(player);
         }
     }
 

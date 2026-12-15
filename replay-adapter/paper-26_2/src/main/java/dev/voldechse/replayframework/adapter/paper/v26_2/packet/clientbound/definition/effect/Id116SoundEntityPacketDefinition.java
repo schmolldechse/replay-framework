@@ -135,9 +135,9 @@ final class Id116SoundEntityPacketDefinition extends RebuildingPacketDefinition<
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atEntity(base, state, connectionId, packet.getId());
     }
 
-    /** One packet object for every recipient in range. */
+    /** The server hands it to a path the hook watches; the hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.sentByServer();
     }
 }

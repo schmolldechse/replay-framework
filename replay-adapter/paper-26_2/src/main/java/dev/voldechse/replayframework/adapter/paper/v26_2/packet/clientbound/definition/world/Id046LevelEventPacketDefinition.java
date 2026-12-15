@@ -86,13 +86,16 @@ final class Id046LevelEventPacketDefinition extends RebuildingPacketDefinition<
                         packet.getPos().getX(), packet.getPos().getY(), packet.getPos().getZ()));
     }
 
-    /** A global event is placed relative to each recipient; type and data name it. A local event is one packet object. */
+    /**
+     * A local event goes through the path the hook watches, so the hook is its
+     * source. A global event is sent to every player separately and placed
+     * relative to each recipient; type and data name it.
+     */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
+        return RecipientCopies.sentByServerUnless(
                 net.minecraft.network.protocol.game.ClientboundLevelEventPacket.class,
-                packet -> packet.isGlobalEvent()
-                        ? java.util.List.of(packet.getType(), packet.getData(), true)
-                        : java.util.List.of(packet.getType(), packet.getPos(), packet.getData(), false));
+                net.minecraft.network.protocol.game.ClientboundLevelEventPacket::isGlobalEvent,
+                packet -> java.util.List.of(packet.getType(), packet.getData()));
     }
 }
