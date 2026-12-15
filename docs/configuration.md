@@ -46,11 +46,20 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
     "validationTimeout": "PT5S",
     "idleTimeout": "PT5M",
     "maxLifetime": "PT30M",
+    "socketTimeout": "PT30S",
+    "statementTimeout": "PT20S",
     "databaseParallelism": 4,
     "databaseQueueCapacity": 256
   }
 }
 ```
+
+`socketTimeout` ends a database call the server does not answer, and
+`statementTimeout` makes the database stop a statement that runs too long;
+both apply to every connection of the pool. A recording lease is renewed every
+ten seconds and is valid for thirty, so a renewal that fails or times out is
+repeated until the lease would have expired; only then the recording fails
+with `DATABASE_ERROR`. Keep `socketTimeout` below the lease term of 30 seconds.
 
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
 packaged migrations before Hibernate validates the schema. Protect

@@ -65,6 +65,8 @@ class ReplayConfigurationLoaderTest {
                 "validationTimeout": "PT5S",
                 "idleTimeout": "PT5M",
                 "maxLifetime": "PT30M",
+                "socketTimeout": "PT30S",
+                "statementTimeout": "PT20S",
                 "databaseParallelism": 4,
                 "databaseQueueCapacity": 256
               },

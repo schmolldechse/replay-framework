@@ -67,6 +67,11 @@ public final class PostgresModule extends AbstractModule {
         hikari.setValidationTimeout(settings.validationTimeout().toMillis());
         hikari.setIdleTimeout(settings.idleTimeout().toMillis());
         hikari.setMaxLifetime(settings.maxLifetime().toMillis());
+        // Without these bounds a hung connection blocks a database thread for good
+        // and keeps a lease renewal from ever being retried.
+        hikari.addDataSourceProperty("socketTimeout", Long.toString(settings.socketTimeout().toSeconds()));
+        hikari.addDataSourceProperty(
+                "options", "-c statement_timeout=" + settings.statementTimeout().toMillis());
         return new HikariDataSource(hikari);
     }
 
@@ -97,6 +102,8 @@ public final class PostgresModule extends AbstractModule {
             Duration validationTimeout,
             Duration idleTimeout,
             Duration maxLifetime,
+            Duration socketTimeout,
+            Duration statementTimeout,
             int databaseParallelism,
             int databaseQueueCapacity) {
 
@@ -121,6 +128,8 @@ public final class PostgresModule extends AbstractModule {
             requirePositive(validationTimeout, "validationTimeout");
             requirePositive(idleTimeout, "idleTimeout");
             requirePositive(maxLifetime, "maxLifetime");
+            requirePositive(socketTimeout, "socketTimeout");
+            requirePositive(statementTimeout, "statementTimeout");
             if (databaseParallelism <= 0) {
                 throw new IllegalArgumentException("databaseParallelism must be positive");
             }
@@ -142,6 +151,8 @@ public final class PostgresModule extends AbstractModule {
                     + ", validationTimeout=" + validationTimeout
                     + ", idleTimeout=" + idleTimeout
                     + ", maxLifetime=" + maxLifetime
+                    + ", socketTimeout=" + socketTimeout
+                    + ", statementTimeout=" + statementTimeout
                     + ", databaseParallelism=" + databaseParallelism
                     + ", databaseQueueCapacity=" + databaseQueueCapacity
                     + ']';

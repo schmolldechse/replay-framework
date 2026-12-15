@@ -279,6 +279,8 @@ public final class ReplayRuntimeConfiguration {
         private final Duration validationTimeout;
         private final Duration idleTimeout;
         private final Duration maxLifetime;
+        private final Duration socketTimeout;
+        private final Duration statementTimeout;
         private final int databaseParallelism;
         private final int databaseQueueCapacity;
 
@@ -292,6 +294,8 @@ public final class ReplayRuntimeConfiguration {
                 Duration validationTimeout,
                 Duration idleTimeout,
                 Duration maxLifetime,
+                Duration socketTimeout,
+                Duration statementTimeout,
                 int databaseParallelism,
                 int databaseQueueCapacity) {
             this.jdbcUrl = requireNonBlank(jdbcUrl, "jdbcUrl");
@@ -313,6 +317,8 @@ public final class ReplayRuntimeConfiguration {
             this.validationTimeout = requirePositive(validationTimeout, "validationTimeout");
             this.idleTimeout = requirePositive(idleTimeout, "idleTimeout");
             this.maxLifetime = requirePositive(maxLifetime, "maxLifetime");
+            this.socketTimeout = requirePositive(socketTimeout, "socketTimeout");
+            this.statementTimeout = requirePositive(statementTimeout, "statementTimeout");
             if (databaseParallelism <= 0) {
                 throw new IllegalArgumentException("databaseParallelism must be positive");
             }
@@ -353,6 +359,14 @@ public final class ReplayRuntimeConfiguration {
 
         public Duration idleTimeout() {
             return idleTimeout;
+        }
+
+        public Duration socketTimeout() {
+            return socketTimeout;
+        }
+
+        public Duration statementTimeout() {
+            return statementTimeout;
         }
 
         public Duration maxLifetime() {

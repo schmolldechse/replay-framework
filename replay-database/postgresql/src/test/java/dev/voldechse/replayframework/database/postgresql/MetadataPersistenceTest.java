@@ -71,6 +71,8 @@ class MetadataPersistenceTest {
                 Duration.ofSeconds(5),
                 Duration.ofMinutes(5),
                 Duration.ofMinutes(30),
+                Duration.ofSeconds(30),
+                Duration.ofSeconds(20),
                 2,
                 16);
         injector = Guice.createInjector(new PostgresModule(configuration));

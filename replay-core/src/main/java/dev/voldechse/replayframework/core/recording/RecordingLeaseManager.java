@@ -23,14 +23,17 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Owns the runtime identity and heartbeat handles for active recordings.
  *
- * <p>Lease callbacks are deliberately kept outside the capture path. A
- * repository failure therefore stops only the affected recording and is
- * delivered on the configured callback executor.</p>
+ * <p>Lease callbacks are deliberately kept outside the capture path. A lease
+ * is lost only when the repository refuses it or its last confirmed expiry
+ * has passed; a failing renewal before that is retried. The loss stops only
+ * the affected recording and is delivered on the configured callback
+ * executor.</p>
  */
 public final class RecordingLeaseManager implements AutoCloseable {
 
     private static final Duration DEFAULT_TTL = Duration.ofSeconds(30);
     private static final Duration DEFAULT_HEARTBEAT_INTERVAL = Duration.ofSeconds(10);
+    private static final Duration RETRY_BASE = Duration.ofSeconds(1);
 
     private final LeaseRepository repository;
     private final Clock clock;
@@ -237,6 +240,8 @@ public final class RecordingLeaseManager implements AutoCloseable {
         private final AtomicReference<State> state = new AtomicReference<>(State.PENDING);
         private final AtomicBoolean renewInFlight = new AtomicBoolean();
         private volatile ScheduledFuture<?> heartbeatTask;
+        private volatile Instant confirmedExpiry = Instant.MIN;
+        private volatile int failedRenewals;
 
         private LeaseHandle(ReplayId replayId, LeaseLossHandler lossHandler) {
             this.replayId = replayId;
@@ -247,6 +252,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
             if (!state.compareAndSet(State.PENDING, State.ACTIVE)) {
                 return false;
             }
+            confirmedExpiry = row.expiresAt();
             try {
                 heartbeatTask = heartbeatExecutor.scheduleAtFixedRate(
                         () -> renew(row.replayId()),
@@ -275,7 +281,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
                 return;
             }
 
-            final CompletionStage<Boolean> renewal;
+            final CompletableFuture<Boolean> renewal;
             try {
                 renewal = Objects.requireNonNull(
                         repository.renew(new LeaseRepository.LeaseRenew(
@@ -283,20 +289,59 @@ public final class RecordingLeaseManager implements AutoCloseable {
                                 runtimeInstanceId,
                                 heartbeatAt,
                                 expiresAt)),
-                        "lease repository renew result");
+                        "lease repository renew result")
+                        .toCompletableFuture()
+                        .copy()
+                        .orTimeout(heartbeatInterval.toNanos(), TimeUnit.NANOSECONDS);
             } catch (Throwable failure) {
                 renewInFlight.set(false);
-                lose(failure);
+                renewalFailed(failure);
                 return;
             }
             renewal.whenComplete((renewed, failure) -> {
                 renewInFlight.set(false);
                 if (failure != null) {
-                    lose(unwrap(failure));
+                    renewalFailed(unwrap(failure));
                 } else if (!Boolean.TRUE.equals(renewed)) {
+                    // The repository refuses a lease that expired or changed owner.
                     lose(new LeaseRepository.LeaseNotActiveException(replayId));
+                } else {
+                    confirmedExpiry = expiresAt;
+                    failedRenewals = 0;
                 }
             });
+        }
+
+        /**
+         * A failed renewal says nothing about the lease: the database may be
+         * unreachable for a moment. The lease is lost only when its last
+         * confirmed expiry has passed; until then the renewal is retried with
+         * a short backoff.
+         */
+        private void renewalFailed(Throwable cause) {
+            if (state.get() != State.ACTIVE) {
+                return;
+            }
+            final Instant now;
+            try {
+                now = clock.instant();
+            } catch (RuntimeException failure) {
+                lose(failure);
+                return;
+            }
+            if (!now.isBefore(confirmedExpiry)) {
+                lose(cause);
+                return;
+            }
+            long delayMillis = Math.min(
+                    heartbeatInterval.toMillis(), RETRY_BASE.toMillis() << Math.min(failedRenewals, 4));
+            failedRenewals++;
+            try {
+                heartbeatExecutor.schedule(
+                        () -> renew(replayId), delayMillis, TimeUnit.MILLISECONDS);
+            } catch (RuntimeException rejected) {
+                // The fixed-rate heartbeat remains and tries again at its next tick.
+            }
         }
 
         private boolean beginRelease() {

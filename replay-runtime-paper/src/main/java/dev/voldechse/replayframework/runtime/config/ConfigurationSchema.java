@@ -91,12 +91,15 @@ final class ConfigurationSchema {
         static final Field<Duration> VALIDATION_TIMEOUT = POSITIVE_DURATION.field("validationTimeout");
         static final Field<Duration> IDLE_TIMEOUT = POSITIVE_DURATION.field("idleTimeout");
         static final Field<Duration> MAX_LIFETIME = POSITIVE_DURATION.field("maxLifetime");
+        static final Field<Duration> SOCKET_TIMEOUT = POSITIVE_DURATION.field("socketTimeout");
+        static final Field<Duration> STATEMENT_TIMEOUT = POSITIVE_DURATION.field("statementTimeout");
         static final Field<Integer> DATABASE_PARALLELISM = Codecs.INT.field("databaseParallelism");
         static final Field<Integer> DATABASE_QUEUE_CAPACITY = Codecs.INT.field("databaseQueueCapacity");
 
         static final Schema SCHEMA = Schema.builder().strict().fields(List.of(
                 JDBC_URL, USERNAME, PASSWORD, MINIMUM_IDLE, MAXIMUM_POOL_SIZE, CONNECTION_TIMEOUT,
-                VALIDATION_TIMEOUT, IDLE_TIMEOUT, MAX_LIFETIME, DATABASE_PARALLELISM,
+                VALIDATION_TIMEOUT, IDLE_TIMEOUT, MAX_LIFETIME, SOCKET_TIMEOUT, STATEMENT_TIMEOUT,
+                DATABASE_PARALLELISM,
                 DATABASE_QUEUE_CAPACITY)).build();
 
         static final Document EXAMPLE = Document.builder()
@@ -109,6 +112,8 @@ final class ConfigurationSchema {
                 .put(VALIDATION_TIMEOUT, Duration.ofSeconds(5))
                 .put(IDLE_TIMEOUT, Duration.ofMinutes(5))
                 .put(MAX_LIFETIME, Duration.ofMinutes(30))
+                .put(SOCKET_TIMEOUT, Duration.ofSeconds(30))
+                .put(STATEMENT_TIMEOUT, Duration.ofSeconds(20))
                 .put(DATABASE_PARALLELISM, 4)
                 .put(DATABASE_QUEUE_CAPACITY, 256)
                 .build();

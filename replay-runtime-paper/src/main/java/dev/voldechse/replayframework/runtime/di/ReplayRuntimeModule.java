@@ -378,6 +378,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 settings.validationTimeout(),
                 settings.idleTimeout(),
                 settings.maxLifetime(),
+                settings.socketTimeout(),
+                settings.statementTimeout(),
                 settings.databaseParallelism(),
                 settings.databaseQueueCapacity());
     }
