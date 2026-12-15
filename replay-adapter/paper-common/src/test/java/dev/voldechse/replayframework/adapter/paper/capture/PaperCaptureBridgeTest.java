@@ -55,6 +55,24 @@ class PaperCaptureBridgeTest {
     }
 
     @Test
+    void aPacketThatCannotBeCapturedFailsTheRunningRecordingsNotTheBridge() throws Exception {
+        CountingHooks hooks = new CountingHooks();
+        hooks.encodeFailure = new IllegalStateException("one packet is unusual");
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        TestSink sink = new TestSink(true);
+        installTestState(bridge, sink);
+
+        capture(bridge);
+
+        assertEquals(1, sink.aborted.size());
+        assertTrue(bridge.installed(), "the next recording starts on the same bridge");
+        hooks.encodeFailure = null;
+        capture(bridge);
+        assertEquals(2, hooks.encodes);
+        assertEquals(1, sink.aborted.size());
+    }
+
+    @Test
     void encodesOnceWithAnActiveSink() throws Exception {
         CountingHooks hooks = new CountingHooks();
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
@@ -404,6 +422,13 @@ class PaperCaptureBridgeTest {
         public boolean hasActiveSinks() {
             return active;
         }
+
+        @Override
+        public void abortActive(Throwable cause) {
+            aborted.add(cause);
+        }
+
+        private final List<Throwable> aborted = new ArrayList<>();
     }
 
     private static final class CollectingSink implements CaptureBridge.PacketSink {
@@ -418,11 +443,16 @@ class PaperCaptureBridgeTest {
         public boolean hasActiveSinks() {
             return true;
         }
+
+        @Override
+        public void abortActive(Throwable cause) {
+        }
     }
 
     private static final class CountingHooks implements CaptureHooks {
         private int playerLookups;
         private int encodes;
+        private RuntimeException encodeFailure;
 
         @Override
         public PacketRegistry registry() {
@@ -464,6 +494,9 @@ class PaperCaptureBridgeTest {
         @Override
         public Optional<PacketCodec.EncodedPacket> encodeSent(Channel channel, Object message) {
             encodes++;
+            if (encodeFailure != null) {
+                throw encodeFailure;
+            }
             return Optional.empty();
         }
 

@@ -296,7 +296,9 @@ flowchart LR
 
 Queue overflow, adapter failure, a lost lease, corruption, an incompatible
 adapter, an internal failure, an interrupted server, or a storage or database
-that stayed unreachable for the whole retry window may produce `FAILED`. The
+that stayed unreachable for the whole retry window may produce `FAILED`. A
+packet that cannot be captured fails the recordings running at that moment; the
+capture bridge stays installed and later recordings are not affected. The
 runtime does not publish a partial replay as available. During normal server
 shutdown it first attempts clean finalization; a shutdown timeout fails the
 recordings that are still being written. A recording that is already sealed

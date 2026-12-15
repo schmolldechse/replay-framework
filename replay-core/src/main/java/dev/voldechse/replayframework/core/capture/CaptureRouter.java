@@ -141,6 +141,15 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
         return !closed() && !sinks.get().isEmpty();
     }
 
+    @Override
+    public void abortActive(Throwable cause) {
+        Objects.requireNonNull(cause, "cause");
+        for (CaptureSink sink : sinks.get()) {
+            removeSinkInstance(sink);
+            reportSinkFailure(sink, cause);
+        }
+    }
+
     /**
      * Closes the router and atomically removes all sinks. This is an expected
      * lifecycle state, not an adapter failure.
