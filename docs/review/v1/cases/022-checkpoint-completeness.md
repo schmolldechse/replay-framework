@@ -280,9 +280,17 @@ kicked. The checkpoint at 2.077 s contained the bar, the checkpoint at
 4.177 s did not, and the replay contained no remove packet. Capture now
 publishes a synthetic remove when the last recipient disconnects without one.
 
-The diagnostic recordings were made before the two fixes; a post-fix client
-rerun is optional and not part of this change. The new unit tests and the
-full build cover both code paths.
+The post-fix diagnostic rerun confirmed both fixes:
+
+- **C, `f9454c6b-94e3-44d9-8cd3-2f66ed403d5c`** (22.081 s, five checkpoints):
+  both player state tracks contain their four frames at every periodic
+  barrier, including the barriers that coincided with the dimension changes.
+- **D, `8fb52772-3343-4cff-8d0f-1cfe2423b1eb`** (6.080 s, four checkpoints):
+  the probe bar is in the 2.069 s checkpoint and is removed by a synthetic
+  `boss_event` remove at 3.125 s; the 4.069 s checkpoint no longer contains
+  it. Linear playback and a seek after the disconnect now agree.
+
+All 138 and 111 artifact files passed their SHA-256 checks.
 
 ### Remaining work
 
