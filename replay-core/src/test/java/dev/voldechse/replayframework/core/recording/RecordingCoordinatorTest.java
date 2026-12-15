@@ -299,7 +299,8 @@ final class RecordingCoordinatorTest {
                 Runnable::run,
                 event -> {
                 },
-                diagnostics);
+                diagnostics,
+                TestWorldDimensions.ANY);
     }
 
     private static CheckpointEncoder defaultCheckpointEncoder(TestRepository repository) {

@@ -211,7 +211,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 5 | 3 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog |
+| 1 | 5 | 3 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it |
 
 ## Limits
 

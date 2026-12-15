@@ -287,7 +287,7 @@ final class Paper26_2CheckpointFixtureTest {
 
         dev.voldechse.replayframework.format.track.TrackDescriptor track = checkpoint.initializationFrames()
                 .getFirst().world()
-                .map(world -> dev.voldechse.replayframework.format.track.TrackDescriptor.world(1, world))
+                .map(world -> dev.voldechse.replayframework.format.track.TrackDescriptor.world(1, world, new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)))
                 .orElse(dev.voldechse.replayframework.format.track.TrackDescriptor.global(0));
         Path checkpointPath = temporaryDirectory.resolve("initial.rfc");
         new ReplayCheckpointWriter(checkpointPath, "paper-26.2", track)

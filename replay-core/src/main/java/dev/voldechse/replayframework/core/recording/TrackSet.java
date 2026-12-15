@@ -8,6 +8,8 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.WorldDimension;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,14 +29,16 @@ final class TrackSet {
     private final Path workspace;
     private final String adapterId;
     private final ReplayBudget budget;
+    private final WorldDimensions dimensions;
     private final Map<TrackKey, TrackWriter> tracks = new LinkedHashMap<>();
     /** The replay time of every checkpoint barrier, by ordinal. */
     private final List<Long> barrierTimes = new ArrayList<>();
 
-    TrackSet(Path workspace, String adapterId, ReplayBudget budget) {
+    TrackSet(Path workspace, String adapterId, ReplayBudget budget, WorldDimensions dimensions) {
         this.workspace = Objects.requireNonNull(workspace, "workspace");
         this.adapterId = Objects.requireNonNull(adapterId, "adapterId");
         this.budget = Objects.requireNonNull(budget, "budget");
+        this.dimensions = Objects.requireNonNull(dimensions, "dimensions");
     }
 
     /**
@@ -42,7 +46,13 @@ final class TrackSet {
      * the first barrier gets empty checkpoints for the earlier barriers, so
      * all tracks share their checkpoint ordinals.
      */
-    private static TrackDescriptor descriptor(TrackKeys.Track track, int id) {
+    private TrackDescriptor descriptor(TrackKeys.Track track, int id) {
+        if (track.key().kind() == TrackKind.WORLD) {
+            String world = track.key().world().orElseThrow();
+            WorldDimension dimension = dimensions.of(world).orElseThrow(() -> new CorruptWriterException(
+                    new IllegalStateException("the server knows no dimension for the world " + world)));
+            return track.key().describe(id, dimension);
+        }
         return track.type()
                 .map(type -> track.key().describe(id, track.label(), type))
                 .orElseGet(() -> track.key().describe(id, track.label()));

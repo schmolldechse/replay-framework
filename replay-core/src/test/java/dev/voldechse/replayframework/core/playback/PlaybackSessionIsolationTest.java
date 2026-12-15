@@ -265,23 +265,6 @@ final class PlaybackSessionIsolationTest {
     }
 
     @Test
-    void viewingAnotherWorldRebuildsTheViewAtTheSamePosition() {
-        TrackingBridge bridge = new TrackingBridge();
-        PlaybackTimeline timeline = timeline(new TrackingPlaybackData(), bridge);
-        timeline.prepare().toCompletableFuture().join();
-        timeline.seekTo(Duration.ofSeconds(5L)).toCompletableFuture().join();
-        int resets = bridge.resetCount.get();
-
-        PlaybackSnapshot snapshot = timeline.viewWorld(net.kyori.adventure.key.Key.key("minecraft:the_nether"))
-                .toCompletableFuture().join();
-
-        assertEquals(Duration.ofSeconds(5L), snapshot.position());
-        assertEquals(net.kyori.adventure.key.Key.key("minecraft:the_nether"), timeline.viewedWorld());
-        assertEquals(resets + 1, bridge.resetCount.get());
-        timeline.closeAsync().toCompletableFuture().join();
-    }
-
-    @Test
     void sessionsKeepTimelineStateAndResourcesIndependent() {
         PlaybackCoordinator coordinator = new PlaybackCoordinator();
         TrackingPlaybackData firstData = new TrackingPlaybackData();
@@ -541,7 +524,9 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
-            public CompletionStage<PlaybackSnapshot> viewWorld(net.kyori.adventure.key.Key world) {
+            public CompletionStage<PlaybackSnapshot> switchWorld(
+                    net.kyori.adventure.key.Key world,
+                    dev.voldechse.replayframework.api.playback.WorldMove move) {
                 return CompletableFuture.completedFuture(snapshot);
             }
 

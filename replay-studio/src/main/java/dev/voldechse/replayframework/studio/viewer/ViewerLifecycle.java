@@ -26,10 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
-import net.kyori.adventure.key.Key;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -235,8 +233,9 @@ public final class ViewerLifecycle {
 
     /**
      * Moves a viewer to a recorded player. When the player is in another
-     * recorded world, the viewer moves to a viewer world of that world's
-     * dimension first and the playback switches to that world.
+     * recorded world, the playback switches to that world and this moves the
+     * viewer to a viewer world of its dimension while the playback holds back
+     * the frames of both worlds.
      *
      * @param viewerId viewer UUID
      * @param target the recorded player to go to
@@ -255,26 +254,23 @@ public final class ViewerLifecycle {
                     .filter(candidate -> candidate.playback() != null)
                     .orElseThrow(() -> new IllegalStateException("Viewer has no active playback"));
             PlaybackSession session = entry.playback();
-            boolean switchWorld = !location.world().equals(session.viewedWorld());
-            World viewerWorld = switchWorld
-                    ? worlds.forDimension(viewerId, environmentOf(location.world()))
-                    : entry.player().getWorld();
-            Location destination = new Location(
-                    viewerWorld, location.x(), location.y(), location.z(),
-                    location.yaw(), location.pitch());
-            return entry.player()
-                    .teleportAsync(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)
-                    .thenCompose(arrived -> {
-                        if (!Boolean.TRUE.equals(arrived)) {
-                            return failed(new IllegalStateException("Viewer teleport was rejected"));
-                        }
-                        // The client is in the right dimension now; only then
-                        // may the frames of the other recorded world reach it.
-                        return switchWorld
-                                ? session.viewWorld(location.world()).thenApply(ignored -> (Void) null)
-                                : CompletableFuture.<Void>completedFuture(null);
-                    });
+            if (location.world().equals(session.viewedWorld())) {
+                return teleport(entry.player(), entry.player().getWorld(), location);
+            }
+            return session.switchWorld(location.world(), recorded -> onMain(
+                            () -> teleport(entry.player(), worlds.forDimension(viewerId, recorded), location))
+                    .thenCompose(Function.identity()))
+                    .thenApply(ignored -> (Void) null);
         }).thenCompose(Function.identity());
+    }
+
+    private CompletionStage<Void> teleport(Player player, World world, RecordedPlayer.Location location) {
+        Location destination = new Location(
+                world, location.x(), location.y(), location.z(), location.yaw(), location.pitch());
+        return player.teleportAsync(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)
+                .thenCompose(arrived -> Boolean.TRUE.equals(arrived)
+                        ? CompletableFuture.<Void>completedFuture(null)
+                        : failed(new IllegalStateException("Viewer teleport was rejected")));
     }
 
     /**
@@ -314,8 +310,7 @@ public final class ViewerLifecycle {
         // The file is written before anything about the player changes.
         PlayerSnapshot snapshot = recovery.save(player);
         registry.attachSnapshot(entry, snapshot);
-        World viewerWorld = worlds.create(entry.viewerId(), entry.replayId(), player.getWorld().getEnvironment());
-        registry.attachViewerWorld(entry, viewerWorld);
+        worlds.reserve(entry.viewerId(), entry.replayId());
         if (!registry.transition(
                 entry,
                 ViewerSessionRegistry.State.PACK_PENDING,
@@ -336,7 +331,10 @@ public final class ViewerLifecycle {
                 .replay(entry.replayId())
                 .viewer(player)
                 .buffer(configuration.bufferOptions())
-                .observerPlacement(ObserverPlacement.automatic(viewerWorld))
+                // The playback names the recorded world it starts in; the viewer
+                // world is created in that dimension, not guessed before.
+                .observerPlacement(ObserverPlacement.automatic(
+                        recorded -> onMain(() -> worlds.forDimension(entry.viewerId(), recorded))))
                 .build();
         CompletionStage<PlaybackSession> openStage = playbackService.open(request);
         if (openStage == null) {
@@ -354,37 +352,6 @@ public final class ViewerLifecycle {
             });
         });
         return entry.openResult();
-    }
-
-    /**
-     * Moves the viewer to a viewer world of the viewed world's dimension when
-     * the playback started in a dimension other than the viewer's own. The
-     * viewer keeps its place; the scene is built again in the new world.
-     */
-    private void alignDimension(ViewerSessionRegistry.ViewerSession entry, PlaybackSession session) {
-        World.Environment environment = environmentOf(session.viewedWorld());
-        Player player = entry.player();
-        if (player.getWorld().getEnvironment() == environment) {
-            return;
-        }
-        Location destination = player.getLocation().clone();
-        destination.setWorld(worlds.forDimension(entry.viewerId(), environment));
-        player.teleportAsync(destination, PlayerTeleportEvent.TeleportCause.PLUGIN)
-                .thenCompose(arrived -> Boolean.TRUE.equals(arrived)
-                        ? session.viewWorld(session.viewedWorld())
-                        : failed(new IllegalStateException("Viewer teleport was rejected")))
-                .whenComplete((ignored, failure) -> {
-                    if (failure != null) {
-                        logFailure("viewer dimension", entry, unwrap(failure));
-                    }
-                });
-    }
-
-    /** The dimension of a recorded world, read from the live world of the same key. */
-    private World.Environment environmentOf(Key recordedWorld) {
-        NamespacedKey key = NamespacedKey.fromString(recordedWorld.asString());
-        World live = key == null ? null : plugin.getServer().getWorld(key);
-        return live == null ? World.Environment.NORMAL : live.getEnvironment();
     }
 
     private void handlePlaybackOpened(
@@ -413,7 +380,6 @@ public final class ViewerLifecycle {
                         ViewerSessionRegistry.State.ACTIVE)) {
             try {
                 registry.attachPlayback(entry, session);
-                alignDimension(entry, session);
                 session.play();
                 entry.openResult().complete(session);
             } catch (Throwable attachFailure) {

@@ -25,6 +25,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
     private final StateTracks stateTracks;
     private final SceneTracks sceneTracks;
     private final PlaybackMetricsRecorder metrics;
+    private final ViewerDimensions dimensions;
     private final AtomicBoolean released = new AtomicBoolean();
 
     DefaultPlaybackSession(
@@ -33,7 +34,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
             UUID viewerId,
             PlaybackTimeline timeline,
             PlaybackCoordinator coordinator) {
-        this(id, replayId, viewerId, timeline, coordinator, null, null);
+        this(id, replayId, viewerId, timeline, coordinator, null, null, null);
     }
 
     DefaultPlaybackSession(
@@ -43,8 +44,9 @@ final class DefaultPlaybackSession implements PlaybackSession {
             PlaybackTimeline timeline,
             PlaybackCoordinator coordinator,
             StateTracks stateTracks,
-            SceneTracks sceneTracks) {
-        this(id, replayId, viewerId, timeline, coordinator, stateTracks, sceneTracks,
+            SceneTracks sceneTracks,
+            ViewerDimensions dimensions) {
+        this(id, replayId, viewerId, timeline, coordinator, stateTracks, sceneTracks, dimensions,
                 new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
                         System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE));
     }
@@ -57,7 +59,9 @@ final class DefaultPlaybackSession implements PlaybackSession {
             PlaybackCoordinator coordinator,
             StateTracks stateTracks,
             SceneTracks sceneTracks,
+            ViewerDimensions dimensions,
             PlaybackMetricsRecorder metrics) {
+        this.dimensions = dimensions;
         this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.sceneTracks = sceneTracks;
         this.id = Objects.requireNonNull(id, "id");
@@ -172,13 +176,25 @@ final class DefaultPlaybackSession implements PlaybackSession {
     }
 
     @Override
-    public CompletionStage<PlaybackSnapshot> viewWorld(net.kyori.adventure.key.Key world) {
+    public CompletionStage<PlaybackSnapshot> switchWorld(
+            net.kyori.adventure.key.Key world,
+            dev.voldechse.replayframework.api.playback.WorldMove move) {
         Objects.requireNonNull(world, "world");
-        if (sceneTracks != null) {
-            // The timeline plays the new world's track; the view is rebuilt next.
-            sceneTracks.view(world.asString());
+        Objects.requireNonNull(move, "move");
+        dev.voldechse.replayframework.api.playback.RecordedWorld target = dimensions == null
+                ? null
+                : dimensions.find(world.asString()).orElse(null);
+        if (target == null || sceneTracks == null) {
+            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "the replay has no recorded world " + world.asString()));
         }
-        return timeline.viewWorld(world);
+        return timeline.switchWorld(
+                world.asString(),
+                () -> Objects.requireNonNull(move.moveViewer(target), "move result"),
+                () -> {
+                    dimensions.requireFits(target);
+                    sceneTracks.view(world.asString());
+                });
     }
 
     @Override

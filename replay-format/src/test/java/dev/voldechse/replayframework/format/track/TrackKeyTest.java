@@ -44,10 +44,12 @@ class TrackKeyTest {
 
     @Test
     void aDescriptorHasTheKeyItWasDescribedFrom() {
-        for (TrackKey key : List.of(
-                TrackKey.global(), TrackKey.world(OVERWORLD), TrackKey.state(ALEX), TrackKey.blockState(OVERWORLD))) {
+        for (TrackKey key : List.of(TrackKey.global(), TrackKey.state(ALEX), TrackKey.blockState(OVERWORLD))) {
             assertEquals(key, key.describe(3, "label").key());
         }
+        WorldDimension dimension = new WorldDimension("minecraft:overworld", -64, 384);
+        assertEquals(TrackKey.world(OVERWORLD), TrackKey.world(OVERWORLD).describe(3, dimension).key());
+        assertEquals(Optional.of(dimension), TrackKey.world(OVERWORLD).describe(3, dimension).dimension());
         assertEquals(TrackKey.global(), TrackKey.scene(Optional.empty()));
         assertEquals(TrackKey.world(OVERWORLD), TrackKey.scene(Optional.of(OVERWORLD)));
     }
@@ -60,7 +62,7 @@ class TrackKeyTest {
         assertDuplicate(TrackDescriptor.global(0), TrackDescriptor.state(1, ALEX, "Alex"),
                 TrackDescriptor.state(2, ALEX, "Alex again"));
 
-        assertEquals(4, manifest(TrackDescriptor.global(0), TrackDescriptor.world(1, OVERWORLD),
+        assertEquals(4, manifest(TrackDescriptor.global(0), TrackDescriptor.world(1, OVERWORLD, new WorldDimension("minecraft:overworld", -64, 384)),
                 TrackDescriptor.blockState(2, OVERWORLD), TrackDescriptor.state(3, ALEX, "Alex")).tracks().size());
     }
 

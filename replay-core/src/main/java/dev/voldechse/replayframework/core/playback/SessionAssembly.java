@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
+import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
@@ -68,6 +69,7 @@ final class SessionAssembly {
     private volatile SceneTracks scene;
     private volatile PlaybackTimeline timeline;
     private volatile StateTracks states;
+    private volatile ViewerDimensions dimensions;
 
     SessionAssembly(
             Services services,
@@ -139,6 +141,8 @@ final class SessionAssembly {
                 .thenCompose(prepared -> {
                     SceneParts parts = openScene(prepared);
                     openBridge();
+                    dimensions = new ViewerDimensions(
+                            ViewerDimensions.recordedWorlds(manifest), () -> request.viewer().getWorld());
                     scene = new SceneTracks(
                             parts.global(), parts.worlds(), parts.reference(), manifest.durationNanos(), bridge);
                     buildTimeline(manifest, parts.reference());
@@ -251,8 +255,10 @@ final class SessionAssembly {
 
     /**
      * Places the viewer by the initial checkpoint, lets the timeline play the
-     * world the viewer was placed in, and isolates the viewer from the live
-     * world.
+     * recorded world the viewer was placed for, and isolates the viewer from
+     * the live world. The viewer's world is checked against that recorded
+     * world before the viewer moves, so no scene reaches a client of another
+     * dimension.
      */
     private CompletionStage<Void> placeViewer(SceneParts parts) {
         SeekPoint initialPoint = parts.reference()
@@ -260,56 +266,85 @@ final class SessionAssembly {
                 .orElseThrow(() -> corrupt("replay has no initial checkpoint"));
         return scene.all().checkpointFrames(initialPoint)
                 .thenCompose(this::placeObserver)
-                .thenRun(() -> {
-                    String world = bridge.viewedWorld().orElseGet(() -> {
-                        String first = parts.worlds().keySet().stream().findFirst().orElse(null);
-                        if (first != null) {
-                            bridge.viewWorld(first);
-                        }
-                        return first;
-                    });
-                    if (world != null) {
-                        scene.view(world);
-                    }
-                })
                 .thenRun(bridge::activateReplayIsolation);
     }
 
     private CompletionStage<Void> placeObserver(List<RawPacketFrame> initialFrames) {
+        if (dimensions.all().isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Replay contains no recorded world"));
+        }
         ObserverPlacement placement = request.observerPlacement().orElseGet(
                 () -> ObserverPlacement.automatic(request.viewer().getWorld()));
-        List<Location> candidates;
         if (placement instanceof ObserverPlacement.Fixed fixed) {
-            candidates = List.of(fixed.target());
-        } else if (placement instanceof ObserverPlacement.Automatic automatic) {
-            World world = automatic.targetWorld();
-            List<ObserverAnchor> anchors = bridge.observerAnchors(initialFrames);
-            if (anchors.isEmpty()) {
-                return CompletableFuture.failedFuture(new IllegalStateException(
-                        "Replay contains no safe observer anchor"));
-            }
-            // The viewer watches the recorded world of the best anchor, and
-            // only anchors of that world are candidates for the placement.
-            Optional<String> viewedWorld = anchors.get(0).world();
-            viewedWorld.ifPresent(bridge::viewWorld);
-            anchors = anchors.stream()
-                    .filter(anchor -> anchor.world().equals(viewedWorld))
-                    .toList();
-            List<Location> derived = new ArrayList<>(anchors.size() * 2);
-            for (ObserverAnchor anchor : anchors) {
-                derived.add(new Location(
+            return placeFixed(fixed);
+        }
+        if (placement instanceof ObserverPlacement.Automatic automatic) {
+            return placeAutomatic(automatic, initialFrames);
+        }
+        return CompletableFuture.failedFuture(
+                new IllegalStateException("Unsupported observer placement"));
+    }
+
+    /** The viewer stands where the integration says; the first recorded world that fits it is shown. */
+    private CompletionStage<Void> placeFixed(ObserverPlacement.Fixed fixed) {
+        Location target = fixed.target();
+        World world = target.getWorld();
+        RecordedWorld shown = dimensions.all().stream()
+                .filter(recorded -> recorded.fits(world))
+                .findFirst()
+                .orElse(null);
+        if (shown == null) {
+            return CompletableFuture.failedFuture(new ViewerDimensions.DimensionMismatchException(
+                    "no recorded world of the replay fits " + world.getName() + " (y " + world.getMinHeight()
+                            + ".." + (world.getMaxHeight() - 1) + ")"));
+        }
+        return services.observerPlacement().place(request.viewer(), List.of(target))
+                .thenRun(() -> showWorld(shown));
+    }
+
+    /**
+     * The viewer watches the recorded world of the best anchor, in a world the
+     * placement supplies for it; only anchors of that world are candidates.
+     */
+    private CompletionStage<Void> placeAutomatic(
+            ObserverPlacement.Automatic automatic,
+            List<RawPacketFrame> initialFrames) {
+        List<ObserverAnchor> anchors = bridge.observerAnchors(initialFrames);
+        if (anchors.isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "Replay contains no safe observer anchor"));
+        }
+        Optional<String> anchorWorld = anchors.get(0).world();
+        RecordedWorld shown = anchorWorld.flatMap(dimensions::find)
+                .orElseGet(() -> dimensions.all().iterator().next());
+        List<ObserverAnchor> inWorld = anchors.stream()
+                .filter(anchor -> anchor.world().equals(anchorWorld))
+                .toList();
+        CompletionStage<World> supplied;
+        try {
+            supplied = Objects.requireNonNull(automatic.worlds().worldFor(shown), "ViewerWorlds result");
+        } catch (RuntimeException failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+        return supplied.thenCompose(world -> {
+            ViewerDimensions.requireFits(shown, Objects.requireNonNull(world, "viewer world"));
+            List<Location> candidates = new ArrayList<>(inWorld.size() * 2);
+            for (ObserverAnchor anchor : inWorld) {
+                candidates.add(new Location(
                         world, anchor.x(), anchor.y() + 2.5D, anchor.z(),
                         anchor.yaw(), anchor.pitch()));
-                derived.add(new Location(
+                candidates.add(new Location(
                         world, anchor.x(), anchor.y(), anchor.z(),
                         anchor.yaw(), anchor.pitch()));
             }
-            candidates = List.copyOf(derived);
-        } else {
-            return CompletableFuture.failedFuture(
-                    new IllegalStateException("Unsupported observer placement"));
-        }
-        return services.observerPlacement().place(request.viewer(), candidates);
+            return services.observerPlacement().place(request.viewer(), List.copyOf(candidates));
+        }).thenRun(() -> showWorld(shown));
+    }
+
+    /** Plays the recorded world the viewer was placed for. */
+    private void showWorld(RecordedWorld shown) {
+        bridge.viewWorld(shown.key().asString());
+        scene.view(shown.key().asString());
     }
 
     /** Hands everything over to the session and registers it. */
@@ -325,6 +360,7 @@ final class SessionAssembly {
                 services.coordinator(),
                 states,
                 scene,
+                dimensions,
                 metrics);
         services.coordinator().register(session);
         services.diagnostics().playbackStarted(session);

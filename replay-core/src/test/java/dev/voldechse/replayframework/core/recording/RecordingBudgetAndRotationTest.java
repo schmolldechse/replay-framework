@@ -157,7 +157,8 @@ final class RecordingBudgetAndRotationTest {
                     throw new AssertionError("unexpected writer failure: " + code, cause);
                 },
                 artifacts -> {
-                });
+                },
+                TestWorldDimensions.ANY);
 
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
@@ -228,7 +229,8 @@ final class RecordingBudgetAndRotationTest {
                     throw new AssertionError("unexpected writer failure: " + code, cause);
                 },
                 artifacts -> {
-                });
+                },
+                TestWorldDimensions.ANY);
 
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
@@ -323,7 +325,8 @@ final class RecordingBudgetAndRotationTest {
                 budgetStop,
                 failure,
                 artifacts -> {
-                });
+                },
+                TestWorldDimensions.ANY);
     }
 
     private static CapturedPacket packet(long captureTimeNanos, int sequence, byte[] payload) {

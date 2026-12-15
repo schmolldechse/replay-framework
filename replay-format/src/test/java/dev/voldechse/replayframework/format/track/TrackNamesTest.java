@@ -19,10 +19,10 @@ class TrackNamesTest {
     void namesPlayersAndWorlds() {
         Map<Integer, String> names = TrackNames.of(List.of(
                 TrackDescriptor.global(0),
-                TrackDescriptor.world(1, "minecraft:overworld"),
-                TrackDescriptor.world(2, "minecraft:the_nether"),
-                TrackDescriptor.world(3, "minecraft:the_end"),
-                TrackDescriptor.world(4, "mymod:caves"),
+                TrackDescriptor.world(1, "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384)),
+                TrackDescriptor.world(2, "minecraft:the_nether", new WorldDimension("minecraft:the_nether", 0, 256)),
+                TrackDescriptor.world(3, "minecraft:the_end", new WorldDimension("minecraft:the_end", 0, 256)),
+                TrackDescriptor.world(4, "mymod:caves", new WorldDimension("minecraft:overworld", -64, 384)),
                 TrackDescriptor.blockState(5, "minecraft:overworld"),
                 TrackDescriptor.state(6, TrackSubject.player(UUID.randomUUID()), "Voldechse")));
 
@@ -63,7 +63,7 @@ class TrackNamesTest {
     void aTypeBelongsToAnEntityOnly() {
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
                 1, TrackKind.STATE, Optional.empty(), Optional.of(TrackSubject.player(UUID.randomUUID())),
-                "Steve", Optional.of("minecraft:player")));
+                "Steve", Optional.of("minecraft:player"), Optional.empty()));
         assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.state(1, entity(), "not an id", ""));
     }
 }

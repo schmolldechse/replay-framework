@@ -54,6 +54,23 @@ explicitly:
 .observerPlacement(ObserverPlacement.automatic(replayWorld))
 ```
 
+The world must fit the dimension the replay starts in. A client applies
+chunks with the height of its own dimension, so the playback checks the
+world's build limits against the recorded ones before the viewer moves and
+fails the open when they differ; nothing of the replay is sent then. A replay
+that starts in the nether does not open in an overworld-type world.
+
+An integration that cannot know the start dimension in advance supplies the
+world when the playback asks for it. The playback names the recorded world it
+shows first, with the dimension it was recorded in:
+
+```java
+.observerPlacement(ObserverPlacement.automatic(recorded -> {
+    // recorded.key(), recorded.dimensionType(), recorded.minY(), recorded.height()
+    return CompletableFuture.completedFuture(viewerWorldFor(recorded));
+}))
+```
+
 Automatic placement prefers a replayed player, falls back to another replayed
 entity, and tests candidate positions around that anchor. It fails the open
 operation when the checkpoint has no usable anchor. This is preferable to
@@ -66,6 +83,9 @@ An integration can instead select an exact position:
 .observerPlacement(ObserverPlacement.fixed(
         new Location(replayWorld, 500.5, 92.5, -199.5, 0.0F, 0.0F)))
 ```
+
+A fixed placement shows the first recorded world whose dimension fits the
+location's world and fails when none does.
 
 The runtime rejects unloaded worlds, non-finite or out-of-bounds coordinates,
 positions outside the world border, and positions whose feet or head intersect
@@ -92,13 +112,14 @@ what is left to the integration:
 
 1. **Save** the player's state before changing anything (see the table
    below).
-2. **Move** the viewer into the world the replay is shown in. A world of its
-   own per dimension keeps other players, mobs and block changes out of the
-   scene; [worlds and recorded players](#worlds-and-recorded-players) explains
-   why the dimension must match.
+2. **Choose** the world the replay is shown in. A world of its own per
+   dimension keeps other players, mobs and block changes out of the scene;
+   [worlds and recorded players](#worlds-and-recorded-players) explains why
+   the dimension must match. The playback places the viewer there when it
+   opens.
 3. **Prepare** the player: clear the inventory, set the game mode, allow
    flight, add your controls.
-4. **Open** the playback with an `ObserverPlacement` in that world. If `open`
+4. **Open** the playback with an `ObserverPlacement` for that world. If `open`
    fails, restore the player right away: no session exists and no
    `PlaybackCompleted` follows.
 5. **Restore** the player when `PlaybackCompleted` arrives for the session,
@@ -294,22 +315,34 @@ the viewed world are known from the frames already played; for every other
 world the session reads that world's track up to the current position, which
 is why the result is asynchronous.
 
-To follow a player into another world, move the viewer to a world of the same
-dimension first, then switch the session:
+To follow a player into another world, switch the session and move the viewer
+to a world of the new dimension in the same call:
 
 ```java
 Key recorded = target.location().orElseThrow().world();
-World viewerWorld = viewerWorldFor(recorded); // your own world per dimension
 
-viewer.teleportAsync(new Location(viewerWorld, x, y, z))
-        .thenCompose(moved -> session.viewWorld(recorded))
-        .thenAccept(snapshot -> { /* the scene of the other world is built */ });
+session.switchWorld(recorded, world -> {
+    // world.dimensionType(), world.minY(), world.height()
+    World viewerWorld = viewerWorldFor(world); // your own world per dimension
+    return viewer.teleportAsync(new Location(viewerWorld, x, y, z))
+            .thenAccept(moved -> { });
+}).thenAccept(snapshot -> { /* the scene of the other world is built */ });
 ```
 
 A client applies chunks with the height of its own dimension, so a nether
-scene in an overworld-type world breaks the client's connection. The framework
-never moves the viewer itself. `viewWorld(...)` replaces the world track of the
-timeline and rebuilds the scene at the current position, like a seek.
+scene in an overworld-type world breaks the client's connection. The switch is
+therefore one operation. The playback holds back every replay packet, lets
+your move bring the viewer into the new world, checks that the viewer's world
+fits the recorded one, and only then rebuilds the scene of the new world at
+the current position, like a seek. Frames of the old world never reach the
+viewer after it moved, and frames of the new world never before. A seek
+that starts meanwhile waits until the viewer's world is settled.
+
+If your move fails, the viewer stays where it was, the old scene is built
+again and the returned stage fails with your failure. If the viewer is in a
+world that does not fit after the move, the session fails: the client cannot
+show any scene of the replay in that world. The framework moves the viewer
+only through your move; it never teleports by itself after the open.
 
 Replay Studio keeps one viewer world per dimension and offers a players
 menu: a left click goes to the player, a right click opens the player's

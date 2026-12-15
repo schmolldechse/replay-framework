@@ -346,6 +346,7 @@ final class RecordingInitialization {
                 session::requestBudgetStop,
                 (code, cause) -> coordinator.onAppenderFailure(session, code, cause),
                 artifacts -> coordinator.onAppenderSealed(session, artifacts),
+                services.worldDimensions(),
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();
@@ -387,8 +388,10 @@ final class RecordingInitialization {
             Executor executor,
             RecordingFailures failures,
             SceneWatches sceneWatches,
-            ServerProbe serverProbe) {
+            ServerProbe serverProbe,
+            WorldDimensions worldDimensions) {
         Services {
+            Objects.requireNonNull(worldDimensions, "worldDimensions");
             Objects.requireNonNull(serverProbe, "serverProbe");
             Objects.requireNonNull(adapter, "adapter");
             Objects.requireNonNull(replayRepository, "replayRepository");

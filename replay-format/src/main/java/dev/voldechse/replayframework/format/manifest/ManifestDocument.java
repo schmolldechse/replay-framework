@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackKind;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.WorldDimension;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,10 +40,26 @@ record ManifestDocument(
 
     private static final String WHAT = "manifest";
 
+    /** The dimension of a world track's world. */
+    record Dimension(@DocumentNullable String type, @DocumentNullable Integer minY,
+            @DocumentNullable Integer height) {
+
+        static Dimension of(WorldDimension dimension) {
+            return new Dimension(dimension.type(), dimension.minY(), dimension.height());
+        }
+
+        WorldDimension toDimension(String what) throws CorruptReplayArtifactException {
+            return new WorldDimension(
+                    required(type, what, "dimension type"),
+                    required(minY, what, "dimension minY"),
+                    required(height, what, "dimension height"));
+        }
+    }
+
     /** One track. Subject kind and ID are present together or not at all. */
     record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
             @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label,
-            @DocumentNullable String type) {
+            @DocumentNullable String type, @DocumentNullable Dimension dimension) {
 
         static Track of(TrackDescriptor track) {
             return new Track(
@@ -52,7 +69,8 @@ record ManifestDocument(
                     track.subject().map(subject -> subject.kind().name()).orElse(null),
                     track.subject().map(subject -> subject.id().toString()).orElse(null),
                     track.label(),
-                    track.type().orElse(null));
+                    track.type().orElse(null),
+                    track.dimension().map(Dimension::of).orElse(null));
         }
 
         TrackDescriptor toDescriptor() throws CorruptReplayArtifactException {
@@ -70,7 +88,8 @@ record ManifestDocument(
                                 TrackSubject.Kind.valueOf(subjectKind), canonicalUuid(subjectId)));
                 return new TrackDescriptor(
                         trackId, TrackKind.valueOf(trackKind), Optional.ofNullable(world), subject, trackLabel,
-                        Optional.ofNullable(type));
+                        Optional.ofNullable(type),
+                        dimension == null ? Optional.empty() : Optional.of(dimension.toDimension(what)));
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw new CorruptReplayArtifactException(what + " values are invalid", exception);
             }

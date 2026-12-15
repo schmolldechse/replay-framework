@@ -68,10 +68,11 @@ public final class RecordingCoordinator {
             RecordingLeaseManager leaseManager,
             Executor initializationExecutor,
             Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
-            ReplayDiagnostics diagnostics) {
+            ReplayDiagnostics diagnostics,
+            WorldDimensions worldDimensions) {
         this(adapter, captureRouter, replayRepository, scopeResolver, recordingTarget,
                 finalizationHandler, leaseManager, initializationExecutor, eventSink, diagnostics,
-                ServerProbe.NONE);
+                ServerProbe.NONE, worldDimensions);
     }
 
     RecordingCoordinator(
@@ -85,7 +86,8 @@ public final class RecordingCoordinator {
             Executor initializationExecutor,
             Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
             ReplayDiagnostics diagnostics,
-            ServerProbe serverProbe) {
+            ServerProbe serverProbe,
+            WorldDimensions worldDimensions) {
         this.captureRouter = Objects.requireNonNull(captureRouter, "captureRouter");
         this.finalizationHandler = Objects.requireNonNull(finalizationHandler, "finalizationHandler");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
@@ -102,7 +104,8 @@ public final class RecordingCoordinator {
                 initializationExecutor,
                 failures,
                 sceneWatches,
-                serverProbe);
+                serverProbe,
+                worldDimensions);
     }
 
     /** Starts one isolated recording without blocking the caller. */

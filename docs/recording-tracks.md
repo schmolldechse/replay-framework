@@ -232,7 +232,8 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   "durationNanos": 235472855100,
   "tracks": [
     { "id": 0, "kind": "GLOBAL" },
-    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "" },
+    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "",
+      "dimension": { "type": "minecraft:overworld", "minY": -64, "height": 384 } },
     { "id": 8, "kind": "STATE", "subjectKind": "ENTITY",
       "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey" }
   ],
@@ -242,6 +243,13 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   ]
 }
 ```
+
+A `WORLD` track also stores the dimension its world was in (`type`, `minY`,
+`height`), read from the server when the track is created. A client applies
+chunks with the height of its own dimension, so playback shows a world only
+to a viewer in a world of the same height. No other kind has a dimension; a
+`WORLD` track without one is not a valid replay. A recording fails when the
+server knows no dimension for a world it captures.
 
 Track IDs are small integers assigned in order of creation. How the
 manifest, the binary files and the adapter payload are versioned, and which
@@ -257,9 +265,10 @@ versions a framework reads, is described in
 - **Timeline.** `MergedTrackData` merges the global track and the viewed
   world's track into one stream. A seek starts at the global track's floor
   checkpoint and the checkpoint of the same ordinal in the world track.
-- **World switch.** `PlaybackSession.viewWorld(...)` replaces the world
-  track of the timeline and rebuilds the scene at the current position,
-  like a seek.
+- **World switch.** `PlaybackSession.switchWorld(...)` lets the integration
+  move the viewer, replaces the world track of the timeline and rebuilds the
+  scene at the current position, like a seek. The viewer's world must have
+  the build limits of the recorded dimension (see below).
 - **Other worlds.** `PlaybackSession.recordedPlayers()` reads, for every
   world the viewer does not watch, that world's checkpoint at the floor
   barrier and its frames up to the current position. The adapter scans them

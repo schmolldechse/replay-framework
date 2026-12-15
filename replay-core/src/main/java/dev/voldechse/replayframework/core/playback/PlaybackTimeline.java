@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -120,6 +121,8 @@ final class PlaybackTimeline implements AutoCloseable {
     private boolean resourcesClosed;
     private boolean sceneValid;
     private boolean operationActive;
+    /** Completes when the viewer's world is decided; later operations wait for it. */
+    private volatile CompletionStage<Void> worldChange = CompletableFuture.completedFuture(null);
     private long operationGeneration;
     private BufferProgress lastProgress = new BufferProgress(Duration.ZERO, Duration.ZERO, false);
 
@@ -393,13 +396,36 @@ final class PlaybackTimeline implements AutoCloseable {
     }
 
     /**
-     * Switches the recorded world the viewer watches and builds its scene at
-     * the current position. A seek to the current position is never
-     * incremental, so it resets the view first.
+     * Switches the recorded world the viewer watches as one operation: it
+     * holds back and drops everything queued for the old world, lets the
+     * integration move the viewer, selects the new world and builds its scene
+     * at the current position. Operations that start meanwhile wait until the
+     * viewer's world is settled, so nothing of the old world is sent to a
+     * viewer who has moved.
+     *
+     * @param world the recorded world to show
+     * @param move moves the viewer; its failure leaves the old world in place
+     * @param select checks the viewer's world and selects the world's scene; its
+     *               failure fails the timeline, because the client may be in a
+     *               world the scene cannot be shown in
      */
-    CompletionStage<PlaybackSnapshot> viewWorld(net.kyori.adventure.key.Key world) {
-        bridge.viewWorld(world.asString());
-        return seekBy(Duration.ZERO);
+    CompletionStage<PlaybackSnapshot> switchWorld(
+            String world,
+            Supplier<CompletionStage<Void>> move,
+            Runnable select) {
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(move, "move");
+        Objects.requireNonNull(select, "select");
+        OperationStart operation = startOperation(false);
+        scheduler.suspendEmission();
+        discardSupersededOperation(operation);
+        WorldChange change = new WorldChange(world, move, select, new CompletableFuture<>());
+        return enqueueAsync(() -> {
+            worldChange = change.settled();
+            long current = clock.positionNanos(nowNanos.getAsLong());
+            return beginSeek(Duration.ofNanos(current), operation, change)
+                    .whenComplete((ignored, failure) -> change.settled().complete(null));
+        });
     }
 
     CompletionStage<PlaybackSnapshot> seekTo(Duration position) {
@@ -426,7 +452,7 @@ final class PlaybackTimeline implements AutoCloseable {
             } catch (ArithmeticException exception) {
                 target = deltaNanos < 0L ? Long.MIN_VALUE : Long.MAX_VALUE;
             }
-            return beginSeek(Duration.ofNanos(target), operation);
+            return beginSeek(Duration.ofNanos(target), operation, null);
         });
     }
 
@@ -539,12 +565,13 @@ final class PlaybackTimeline implements AutoCloseable {
         OperationStart operation = startOperation(true);
         scheduler.suspendEmission();
         discardSupersededOperation(operation);
-        return enqueueAsync(() -> beginSeek(target, operation));
+        return enqueueAsync(() -> beginSeek(target, operation, null));
     }
 
     private CompletionStage<PlaybackSnapshot> beginSeek(
             Duration target,
-            OperationStart operation) {
+            OperationStart operation,
+            WorldChange change) {
         long generation = operation.generation();
         final boolean resume;
         final long currentPositionNanos;
@@ -574,7 +601,12 @@ final class PlaybackTimeline implements AutoCloseable {
         } catch (RuntimeException exception) {
             outboundIdle = CompletableFuture.failedFuture(exception);
         }
+        AtomicReference<Throwable> moveFailure = new AtomicReference<>();
+        // A seek waits for a world change in flight; the change itself does not.
         return outboundIdle
+                .thenComposeAsync(ignored -> change == null
+                        ? worldChange
+                        : changeWorld(change, generation, moveFailure), commandExecutor)
                 .thenComposeAsync(ignored -> seekEngine.seekTo(
                                 target,
                                 clock.speed(),
@@ -615,7 +647,45 @@ final class PlaybackTimeline implements AutoCloseable {
                 }, commandExecutor)
                 .exceptionallyCompose(failure -> cancelled(failure)
                         ? CompletableFuture.completedFuture(snapshot())
-                        : failOperation(failure));
+                        : failOperation(failure))
+                .thenCompose(snapshot -> moveFailure.get() == null
+                        ? CompletableFuture.completedFuture(snapshot)
+                        : CompletableFuture.<PlaybackSnapshot>failedFuture(moveFailure.get()));
+    }
+
+    /**
+     * Moves the viewer and selects the new world. A viewer that did not move
+     * keeps the old world, which the seek then builds again. A viewer that
+     * moved gets the new world even when a newer operation superseded this
+     * one, because the operations after it wait for the settled world.
+     */
+    private CompletionStage<Void> changeWorld(
+            WorldChange change,
+            long generation,
+            AtomicReference<Throwable> moveFailure) {
+        if (!isCurrentOperation(generation)) {
+            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException(
+                    "world switch was superseded before the viewer moved"));
+        }
+        CompletionStage<Void> moving;
+        try {
+            moving = Objects.requireNonNull(change.move().get(), "move result");
+        } catch (RuntimeException exception) {
+            moving = CompletableFuture.failedFuture(exception);
+        }
+        return moving.handleAsync((ignored, failure) -> {
+            try {
+                if (failure != null) {
+                    moveFailure.set(unwrap(failure));
+                } else {
+                    change.select().run();
+                    bridge.viewWorld(change.world());
+                }
+                return null;
+            } finally {
+                change.settled().complete(null);
+            }
+        }, commandExecutor);
     }
 
     private BufferProgress applySeekResult(SeekEngine.SeekResult result) {
@@ -780,6 +850,21 @@ final class PlaybackTimeline implements AutoCloseable {
     }
 
     private record FailureTransition(StatusTransition statusTransition, Throwable failure) {
+    }
+
+    /**
+     * A world change inside a seek.
+     *
+     * @param world the recorded world to show
+     * @param move moves the viewer
+     * @param select selects the new world once the viewer arrived
+     * @param settled completes when the viewer's world is decided, either way
+     */
+    private record WorldChange(
+            String world,
+            Supplier<CompletionStage<Void>> move,
+            Runnable select,
+            CompletableFuture<Void> settled) {
     }
 
     private record OperationStart(

@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
  *              tracks of a world
  * @param type the type of an entity subject, such as {@code minecraft:chest_minecart};
  *             empty for every other track
+ * @param dimension the dimension of a {@code WORLD} track's world, empty for every other track
  */
 public record TrackDescriptor(
         int id,
@@ -31,7 +32,8 @@ public record TrackDescriptor(
         Optional<String> world,
         Optional<TrackSubject> subject,
         String label,
-        Optional<String> type) {
+        Optional<String> type,
+        Optional<WorldDimension> dimension) {
 
     private static final Pattern TYPE = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
@@ -48,6 +50,7 @@ public record TrackDescriptor(
         Objects.requireNonNull(subject, "subject");
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(dimension, "dimension");
         if (label.getBytes(StandardCharsets.UTF_8).length > MAX_LABEL_LENGTH) {
             throw new IllegalArgumentException("track label is too long");
         }
@@ -59,14 +62,11 @@ public record TrackDescriptor(
                 throw new IllegalArgumentException("track type is not an identifier");
             }
         }
+        if (dimension.isPresent() != (kind == TrackKind.WORLD)) {
+            throw new IllegalArgumentException("exactly the track of a world has a dimension");
+        }
         // The key checks world and subject against what the kind is keyed by.
         new TrackKey(kind, world, subject);
-    }
-
-    /** Creates a descriptor of a track that has no type. */
-    public TrackDescriptor(
-            int id, TrackKind kind, Optional<String> world, Optional<TrackSubject> subject, String label) {
-        this(id, kind, world, subject, label, Optional.empty());
     }
 
     /** What identifies this track within its replay. */
@@ -84,9 +84,9 @@ public record TrackDescriptor(
         return TrackKey.global().describe(id, "");
     }
 
-    /** Creates the track of one world. */
-    public static TrackDescriptor world(int id, String world) {
-        return TrackKey.world(world).describe(id, "");
+    /** Creates the track of one world, which was in the given dimension. */
+    public static TrackDescriptor world(int id, String world, WorldDimension dimension) {
+        return TrackKey.world(world).describe(id, dimension);
     }
 
     /** Creates the state track of one subject. */

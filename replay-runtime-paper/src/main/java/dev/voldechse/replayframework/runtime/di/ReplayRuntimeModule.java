@@ -54,6 +54,8 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.runtime.PaperObserverPlacementService;
+import dev.voldechse.replayframework.runtime.PaperWorldDimensions;
+import dev.voldechse.replayframework.core.recording.WorldDimensions;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import java.net.URI;
 import java.nio.file.Path;
@@ -121,6 +123,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayAdapter.class).toInstance(adapter);
         bind(ObserverPlacementService.class)
                 .toInstance(new PaperObserverPlacementService(plugin));
+        bind(WorldDimensions.class)
+                .toInstance(new PaperWorldDimensions(plugin));
         bind(MetadataDecoder.class).in(Singleton.class);
         bind(ReplayService.class).to(DefaultReplayService.class).in(Singleton.class);
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);

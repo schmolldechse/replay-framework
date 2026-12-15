@@ -26,7 +26,7 @@ class RecordingDiagnosticsCollectorTest {
     private static final long SECOND = 1_000_000_000L;
     private static final long START = 5_000L;
     private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
-    private static final TrackDescriptor WORLD = TrackDescriptor.world(1, "minecraft:overworld");
+    private static final TrackDescriptor WORLD = TrackDescriptor.world(1, "minecraft:overworld", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
 
     @Test
     void countsFramesPerTrackSegmentTickAndPacketType(@TempDir Path workspace) throws Exception {

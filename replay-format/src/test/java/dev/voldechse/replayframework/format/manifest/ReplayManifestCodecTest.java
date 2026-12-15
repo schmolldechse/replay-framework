@@ -71,6 +71,39 @@ class ReplayManifestCodecTest {
     }
 
     @Test
+    void keepsTheDimensionOfAWorldTrack() throws Exception {
+        dev.voldechse.replayframework.format.track.WorldDimension dimension =
+                new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:the_nether", 0, 256);
+        ReplayManifest manifest = ReplayManifest.of(
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L,
+                List.of(TrackDescriptor.world(1, "minecraft:the_nether", dimension)),
+                List.of(new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, "tracks/1/index.bin", 18L, SHA)));
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+
+        ReplayManifest decoded = codec.decode(codec.encode(manifest));
+
+        assertEquals(manifest, decoded);
+        assertEquals(java.util.Optional.of(dimension), decoded.tracks().get(0).dimension());
+    }
+
+    @Test
+    void aWorldTrackWithoutADimensionIsNotAReplay() {
+        String json = new String(new ReplayManifestCodec().encode(ReplayManifest.of(
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L,
+                List.of(TrackDescriptor.world(1, "minecraft:overworld",
+                        new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))),
+                List.of(new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, "tracks/1/index.bin", 18L, SHA)))),
+                StandardCharsets.UTF_8);
+        String without = json.replaceAll(",?\\s*\"dimension\"\\s*:\\s*\\{[^}]*\\}", "");
+        assertTrue(!without.equals(json));
+
+        assertThrows(CorruptReplayArtifactException.class,
+                () -> new ReplayManifestCodec().decode(without.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
     void keepsTheTypeOfAnEntityTrack() throws Exception {
         TrackDescriptor entity = TrackDescriptor.state(
                 1, dev.voldechse.replayframework.format.track.TrackSubject.entity(
