@@ -8,6 +8,8 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
+import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
@@ -58,7 +60,8 @@ class DefaultReplayServiceSummaryTest {
         StubRepository repository = new StubRepository(new ReplayPage<>(List.of(row), Optional.of("next")));
 
         ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage(),
-                () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)))
+                () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
+                new MetadataDecoder(new MetadataRegistry()))
                 .querySummaries(ReplayQuery.builder().status(RecordingStatus.AVAILABLE).build())
                 .toCompletableFuture()
                 .join()

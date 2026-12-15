@@ -88,7 +88,7 @@ export interface EditorOverview {
   fields: EditorField[];
 }
 /**
- * A registered custom key.
+ * A custom key. An unregistered key is shown as raw JSON.
  */
 export interface EditorField {
   key: string;

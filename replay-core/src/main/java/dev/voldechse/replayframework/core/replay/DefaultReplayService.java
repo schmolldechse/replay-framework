@@ -11,28 +11,31 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
+import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
-import net.kyori.adventure.key.Key;
 
 /** Public replay-catalog facade backed by the internal repository and storage ports. */
 public final class DefaultReplayService implements ReplayService {
     private final ReplayRepository repository;
     private final ReplayStorage storage;
     private final Supplier<AdapterDescriptor> activeAdapter;
+    private final MetadataDecoder metadataDecoder;
 
     @Inject
-    public DefaultReplayService(ReplayRepository repository, ReplayStorage storage, ReplayAdapter adapter) {
-        this(repository, storage, Objects.requireNonNull(adapter, "adapter")::descriptor);
+    public DefaultReplayService(
+            ReplayRepository repository,
+            ReplayStorage storage,
+            ReplayAdapter adapter,
+            MetadataDecoder metadataDecoder) {
+        this(repository, storage, Objects.requireNonNull(adapter, "adapter")::descriptor, metadataDecoder);
     }
 
     /**
@@ -41,25 +44,30 @@ public final class DefaultReplayService implements ReplayService {
      * @param repository catalog
      * @param storage artifact storage
      * @param activeAdapter descriptor of the adapter that plays replays on this server
+     * @param metadataDecoder shared metadata decoder
      */
     public DefaultReplayService(
-            ReplayRepository repository, ReplayStorage storage, Supplier<AdapterDescriptor> activeAdapter) {
+            ReplayRepository repository,
+            ReplayStorage storage,
+            Supplier<AdapterDescriptor> activeAdapter,
+            MetadataDecoder metadataDecoder) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.activeAdapter = Objects.requireNonNull(activeAdapter, "activeAdapter");
+        this.metadataDecoder = Objects.requireNonNull(metadataDecoder, "metadataDecoder");
     }
 
     @Override
     public CompletionStage<Optional<ReplayMetadata>> find(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.find(replayId).thenApply(row -> row.map(DefaultReplayService::metadata));
+        return repository.find(replayId).thenApply(row -> row.map(this::metadata));
     }
 
     @Override
     public CompletionStage<ReplayPage<ReplayMetadata>> query(ReplayQuery query) {
         Objects.requireNonNull(query, "query");
         return repository.page(query).thenApply(page -> new ReplayPage<>(
-                page.items().stream().map(DefaultReplayService::metadata).toList(),
+                page.items().stream().map(this::metadata).toList(),
                 page.nextCursor(), page.totalCount()));
     }
 
@@ -104,15 +112,13 @@ public final class DefaultReplayService implements ReplayService {
         });
     }
 
-    private static ReplayMetadata metadata(ReplayRepository.ReplayRow row) {
-        Map<Key, Object> values = new LinkedHashMap<>();
-        row.metadata().entries().forEach((key, value) -> values.put(Key.key(key), value));
-        return new ReplayMetadata(
+    private ReplayMetadata metadata(ReplayRepository.ReplayRow row) {
+        return metadataDecoder.decode(
                 row.replayId(),
                 row.title(),
                 row.description(),
                 row.metadataRevision(),
-                values);
+                row.metadata());
     }
 
     private ReplaySummary summary(ReplayRepository.ReplayRow row) {

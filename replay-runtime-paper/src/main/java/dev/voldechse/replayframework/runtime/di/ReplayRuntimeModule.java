@@ -20,6 +20,7 @@ import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
+import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.metadata.edit.DefaultMetadataEditorService;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
@@ -120,6 +121,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayAdapter.class).toInstance(adapter);
         bind(ObserverPlacementService.class)
                 .toInstance(new PaperObserverPlacementService(plugin));
+        bind(MetadataDecoder.class).in(Singleton.class);
         bind(ReplayService.class).to(DefaultReplayService.class).in(Singleton.class);
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);

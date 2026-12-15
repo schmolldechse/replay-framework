@@ -22,6 +22,7 @@ import java.util.concurrent.CompletionException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultReplayMetadataServiceTest {
 
@@ -66,6 +67,78 @@ class DefaultReplayMetadataServiceTest {
         assertEquals(MetadataRevisionOperation.SET, repository.lastWrite.operation());
         assertEquals(Optional.of(StringNode.of("castle")), repository.lastWrite.nextSnapshot().values()
                 .node("example:arena"));
+    }
+
+    @Test
+    void keepsUnknownKeysReadableAndPreservesThemAcrossAPatch() {
+        ReplayId replayId = ReplayId.random();
+        Document values = Document.builder()
+                .put("example:arena", "castle")
+                .put("other:key", "kept")
+                .build();
+        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
+                new MetadataRepository.MetadataSnapshot(
+                        replayId, "Replay", "Description", 0L, values));
+        DefaultReplayMetadataService service = service(repository);
+
+        ReplayMetadata read = service.get(replayId).toCompletableFuture().join();
+
+        assertEquals("castle", read.value(ARENA_KEY).orElseThrow());
+        assertEquals(Optional.of("\"kept\""),
+                read.unknown(Key.key("other:key")).map(value -> value.display()));
+
+        ReplayMetadata written = service.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(0L)
+                .title("Renamed")
+                .build()).toCompletableFuture().join();
+
+        assertEquals("Renamed", written.title());
+        assertEquals("castle", written.value(ARENA_KEY).orElseThrow());
+        assertEquals(Optional.of("\"kept\""),
+                written.unknown(Key.key("other:key")).map(value -> value.display()));
+        assertEquals(Optional.of(StringNode.of("kept")),
+                repository.lastWrite.nextSnapshot().values().node("other:key"));
+    }
+
+    @Test
+    void removesAnUnknownKeyWithoutARegistration() {
+        ReplayId replayId = ReplayId.random();
+        Document values = Document.builder()
+                .put("example:arena", "castle")
+                .put("other:key", "kept")
+                .build();
+        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
+                new MetadataRepository.MetadataSnapshot(
+                        replayId, "Replay", "Description", 0L, values));
+        DefaultReplayMetadataService service = service(repository);
+
+        ReplayMetadata removed = service.apply(MetadataMutation.builder(replayId)
+                .expectedRevision(0L)
+                .remove(Key.key("other:key"))
+                .build()).toCompletableFuture().join();
+
+        assertTrue(removed.unknownKeys().isEmpty());
+        assertEquals("castle", removed.value(ARENA_KEY).orElseThrow());
+        assertTrue(removed.unknown(Key.key("other:key")).isEmpty());
+    }
+
+    @Test
+    void rejectsRawValuesForRegisteredKeys() {
+        ReplayId replayId = ReplayId.random();
+        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
+                new MetadataRepository.MetadataSnapshot(
+                        replayId, "Replay", "Description", 0L, Document.empty()));
+        DefaultReplayMetadataService service = service(repository);
+
+        CompletionException failure = assertThrows(CompletionException.class,
+                () -> service.apply(MetadataMutation.builder(replayId)
+                        .expectedRevision(0L)
+                        .putRaw(ARENA_KEY.key(), StringNode.of("bypass"))
+                        .build()).toCompletableFuture().join());
+
+        assertTrue(failure.getCause().getMessage().contains("registered"),
+                failure.getCause().getMessage());
+        assertEquals(0, repository.applyCount);
     }
 
     @Test

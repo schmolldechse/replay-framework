@@ -16,6 +16,11 @@ public interface ReplayService {
     /**
      * Finds one replay by identifier.
      *
+     * <p>The returned snapshot has the same typed values as
+     * {@link dev.voldechse.replayframework.api.metadata.ReplayMetadataService#get(ReplayId)}.
+     * Values this server cannot decode are available separately through
+     * {@link ReplayMetadata#unknownValues()}.</p>
+     *
      * @param replayId replay identifier
      * @return stage completed with the replay metadata when present
      */

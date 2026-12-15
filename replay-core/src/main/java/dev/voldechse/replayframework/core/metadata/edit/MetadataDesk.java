@@ -34,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.LongSupplier;
+import net.kyori.adventure.key.Key;
 
 /**
  * What one editor session works on: the metadata of a replay, the open
@@ -132,14 +133,40 @@ final class MetadataDesk {
             List<Field> fields = new ArrayList<>();
             for (ReplayMetadataKey<?> key : registry.keys()) {
                 Optional<Node> value = snapshot.values().node(key.key().asString());
-                fields.add(new Field(
-                        key.key().asString(),
-                        key.codec().shape(),
-                        value.map(stored -> MetadataValues.text(normalize(key, stored)))));
+                fields.add(field(key.key().asString(), key, value));
             }
+            // Unknown keys are not in the registry but must stay visible and
+            // editable as raw JSON, otherwise a stale plugin can block the
+            // whole replay in the editor.
+            TreeMap<String, Node> unknown = new TreeMap<>();
+            snapshot.values().entries().forEach((name, stored) -> {
+                if (find(name).isEmpty()) {
+                    unknown.put(name, stored);
+                }
+            });
+            unknown.forEach((name, stored) -> fields.add(new Field(
+                    name,
+                    Shape.any(),
+                    Optional.of(MetadataValues.text(stored)))));
             return new View(
                     replayId, snapshot.title(), snapshot.description(), snapshot.revision(), List.copyOf(fields));
         });
+    }
+
+    private static Field field(String name, ReplayMetadataKey<?> key, Optional<Node> stored) {
+        if (stored.isEmpty()) {
+            return new Field(name, key.codec().shape(), Optional.empty());
+        }
+        Node node = stored.orElseThrow();
+        try {
+            return new Field(name, key.codec().shape(),
+                    Optional.of(MetadataValues.text(normalize(key, node))));
+        } catch (RuntimeException failure) {
+            // A registered key whose stored value drifted is shown as raw JSON
+            // as well. The value can be repaired or removed, and the service
+            // still treats it as opaque until it fits the codec again.
+            return new Field(name, Shape.any(), Optional.of(MetadataValues.text(node)));
+        }
     }
 
     /** Revisions below {@code before}, newest first. */
@@ -272,26 +299,40 @@ final class MetadataDesk {
         TreeSet<String> names = new TreeSet<>(draft.set().keySet());
         names.addAll(draft.remove());
         for (String name : names) {
-            ReplayMetadataKey<?> key = registered(name);
-            Optional<String> before = snapshot.values().node(name)
-                    .map(stored -> MetadataValues.text(normalize(key, stored)));
+            Optional<ReplayMetadataKey<?>> registered = find(name);
+            Key rawKey = registered.map(ReplayMetadataKey::key).orElseGet(() -> key(name));
+            Optional<Node> stored = snapshot.values().node(name);
+            Optional<String> before = stored.map(node -> display(registered, node));
             String text = draft.set().get(name);
             if (text != null && draft.remove().contains(name)) {
                 throw new IllegalArgumentException(name + " cannot be set and removed at once");
             }
             if (text == null) {
                 if (before.isPresent()) {
-                    mutation.remove(key);
+                    mutation.remove(rawKey);
                     changes.add(new MetadataFieldChange(name, before, Optional.empty()));
                 }
                 continue;
             }
-            Object value = decode(key, parse(name, text));
-            // What the codec made of the text is what gets written, so it is what gets confirmed.
-            String after = MetadataValues.text(encode(key, value));
-            if (!before.equals(Optional.of(after))) {
-                put(mutation, key, value);
-                changes.add(new MetadataFieldChange(name, before, Optional.of(after)));
+            if (registered.isPresent()) {
+                ReplayMetadataKey<?> key = registered.orElseThrow();
+                Object value = decode(key, parse(name, text));
+                // What the codec made of the text is what gets written, so it is what gets confirmed.
+                String after = MetadataValues.text(encode(key, value));
+                if (!before.equals(Optional.of(after))) {
+                    put(mutation, key, value);
+                    changes.add(new MetadataFieldChange(name, before, Optional.of(after)));
+                }
+            } else {
+                Node value = parse(name, text);
+                if (value.isNull()) {
+                    throw new IllegalArgumentException(name + " cannot be null; remove it instead");
+                }
+                String after = MetadataValues.text(value);
+                if (!before.equals(Optional.of(after))) {
+                    mutation.putRaw(rawKey, value);
+                    changes.add(new MetadataFieldChange(name, before, Optional.of(after)));
+                }
             }
         }
         if (changes.isEmpty()) {
@@ -350,30 +391,24 @@ final class MetadataDesk {
         return code.toString();
     }
 
-    /** The current metadata, refused when this server cannot read all of it. */
+    /** The current metadata, including keys this server cannot decode. */
     private CompletionStage<MetadataRepository.MetadataSnapshot> current() {
-        return repository.current(replayId).thenApply(found -> {
-            MetadataRepository.MetadataSnapshot snapshot = found.orElseThrow(
-                    () -> new IllegalArgumentException("there is no replay " + replayId.value()));
-            List<String> unknown = snapshot.values().keys().stream()
-                    .filter(name -> find(name).isEmpty())
-                    .sorted()
-                    .toList();
-            if (!unknown.isEmpty()) {
-                throw new IllegalStateException("the metadata cannot be edited here, because these keys"
-                        + " are not registered on this server: " + String.join(", ", unknown));
-            }
-            return snapshot;
-        });
+        return repository.current(replayId).thenApply(found -> found.orElseThrow(
+                () -> new IllegalArgumentException("there is no replay " + replayId.value())));
     }
 
     private Revision revision(MetadataRepository.MetadataRevisionRow row) {
         Map<String, String> values = new TreeMap<>();
         List<String> unreadable = new ArrayList<>();
         row.snapshot().values().entries().forEach((name, stored) -> {
+            Optional<ReplayMetadataKey<?>> key = find(name);
+            if (key.isEmpty()) {
+                values.put(name, MetadataValues.text(stored));
+                return;
+            }
             try {
-                values.put(name, MetadataValues.text(normalize(registered(name), stored)));
-            } catch (IllegalArgumentException failure) {
+                values.put(name, MetadataValues.text(normalize(key.orElseThrow(), stored)));
+            } catch (RuntimeException failure) {
                 unreadable.add(name);
             }
         });
@@ -394,9 +429,21 @@ final class MetadataDesk {
                 .findFirst();
     }
 
-    private ReplayMetadataKey<?> registered(String name) {
-        return find(name).orElseThrow(
-                () -> new IllegalArgumentException("not a registered metadata key: " + name));
+    private static Key key(String name) {
+        return Key.key(name);
+    }
+
+    private static String display(
+            Optional<ReplayMetadataKey<?>> registered,
+            Node stored) {
+        if (registered.isEmpty()) {
+            return MetadataValues.text(stored);
+        }
+        try {
+            return MetadataValues.text(normalize(registered.orElseThrow(), stored));
+        } catch (RuntimeException failure) {
+            return MetadataValues.text(stored);
+        }
     }
 
     private static String canonical(String code) {
