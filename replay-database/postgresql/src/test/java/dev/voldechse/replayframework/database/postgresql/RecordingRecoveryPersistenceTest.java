@@ -6,6 +6,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
@@ -162,6 +163,45 @@ class RecordingRecoveryPersistenceTest {
         assertEquals(RecordingStatus.FAILED, row.status());
         assertEquals(Optional.of(ReplayFailureCode.SERVER_CRASH), row.failureCode());
         assertTrue(leaseRepository.findExpired(NOW).toCompletableFuture().join().isEmpty());
+    }
+
+    @Test
+    void anAvailableReplayCarriesTheDigestOfItsManifest() {
+        created = ReplayId.random();
+        Instant start = NOW.minus(Duration.ofHours(1));
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                created, "Digest replay", "", "paper-26_2", 774, 1, 1, ReplayStorageBackend.LOCAL,
+                "digest/" + created, start, Document.empty())).toCompletableFuture().join();
+        replayRepository.transition(transition(
+                RecordingStatus.INITIALIZING, RecordingStatus.RECORDING,
+                Optional.of(start), Optional.empty(), Optional.empty())).toCompletableFuture().join();
+        replayRepository.transition(transition(
+                RecordingStatus.RECORDING, RecordingStatus.FINALIZING,
+                Optional.empty(), Optional.empty(), Optional.empty())).toCompletableFuture().join();
+        assertTrue(replayRepository.find(created).toCompletableFuture().join().orElseThrow()
+                .manifestSha256().isEmpty());
+
+        String digest = "ab".repeat(32);
+        replayRepository.transition(transition(
+                RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE,
+                Optional.empty(), Optional.of(ReplayCompletionReason.MANUAL),
+                Optional.of(new ReplayRepository.ReplayMetrics(1L, 2L, 3L, 4L, 5L, digest))))
+                .toCompletableFuture().join();
+
+        assertEquals(Optional.of(digest), replayRepository.find(created).toCompletableFuture().join()
+                .orElseThrow().manifestSha256());
+    }
+
+    private ReplayRepository.ReplayTransition transition(
+            RecordingStatus from,
+            RecordingStatus to,
+            Optional<Instant> startedAt,
+            Optional<ReplayCompletionReason> reason,
+            Optional<ReplayRepository.ReplayMetrics> metrics) {
+        return new ReplayRepository.ReplayTransition(
+                created, from, to, startedAt,
+                to == RecordingStatus.AVAILABLE ? Optional.of(NOW) : Optional.empty(),
+                reason, Optional.empty(), metrics);
     }
 
     private static final class MissingStorage implements ReplayStorage {

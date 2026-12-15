@@ -96,6 +96,9 @@ public class ReplayEntity {
     @Column(name = "checkpoint_count", nullable = false)
     private long checkpointCount;
 
+    @Column(name = "manifest_sha256")
+    private String manifestSha256;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -269,6 +272,14 @@ public class ReplayEntity {
 
     public void setCheckpointCount(long checkpointCount) {
         this.checkpointCount = checkpointCount;
+    }
+
+    public String getManifestSha256() {
+        return manifestSha256;
+    }
+
+    public void setManifestSha256(String manifestSha256) {
+        this.manifestSha256 = manifestSha256;
     }
 
     public Instant getCreatedAt() {

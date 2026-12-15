@@ -149,7 +149,7 @@ model, the reader and the writer of its artifact:
 | `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
 | `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
-| `format.index` | `ReplayIndex`, `SeekPoint`, `ReplayIndexReader`, `ReplayIndexWriter` |
+| `format.index` | `ReplayIndex`, `SeekPoint`, `SegmentWindow`, `ReplayIndexReader`, `ReplayIndexWriter` |
 | `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
 | `format.internal` | shared encoding, not API and left out of the Javadoc |
 
@@ -211,7 +211,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 5 | 3 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it |
+| 1 | 5 | 4 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it. The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier (index version 4) |
 
 ## Limits
 

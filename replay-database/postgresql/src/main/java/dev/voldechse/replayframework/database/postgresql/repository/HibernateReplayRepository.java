@@ -217,6 +217,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
         entity.setPacketCount(metrics.packetCount());
         entity.setSegmentCount(metrics.segmentCount());
         entity.setCheckpointCount(metrics.checkpointCount());
+        entity.setManifestSha256(metrics.manifestSha256());
     }
 
     private static void validateTimeOrder(ReplayEntity entity, Instant startedAt, Instant completedAt) {
@@ -251,6 +252,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
                 entity.getPacketCount(),
                 entity.getSegmentCount(),
                 entity.getCheckpointCount(),
+                Optional.ofNullable(entity.getManifestSha256()),
                 entity.getCreatedAt(),
                 Optional.ofNullable(entity.getStartedAt()),
                 Optional.ofNullable(entity.getCompletedAt()),

@@ -5,49 +5,87 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable, ordered time index for checkpoint- and segment-based seeking. */
+/**
+ * The index of one track: where playback resumes after each checkpoint
+ * barrier, and the time each segment covers. It grows with the barriers and
+ * segments of a recording, not with its packets.
+ */
 public final class ReplayIndex {
 
     private final List<SeekPoint> points;
+    private final List<SegmentWindow> segments;
 
-    private ReplayIndex(List<SeekPoint> points) {
+    private ReplayIndex(List<SeekPoint> points, List<SegmentWindow> segments) {
         Objects.requireNonNull(points, "points");
+        Objects.requireNonNull(segments, "segments");
+        if (points.isEmpty()) {
+            throw new IllegalArgumentException("an index has at least the initial seek point");
+        }
         for (SeekPoint point : points) {
             Objects.requireNonNull(point, "points contains null");
         }
-        for (int index = 1; index < points.size(); index++) {
-            if (compare(points.get(index - 1), points.get(index)) > 0) {
+        for (SegmentWindow window : segments) {
+            Objects.requireNonNull(window, "segments contains null");
+        }
+        for (int position = 0; position < points.size(); position++) {
+            SeekPoint point = points.get(position);
+            if (point.checkpointOrdinal() != position) {
                 throw new IllegalArgumentException(
-                        "points must be ordered by time, checkpoint, segment and frame offset");
+                        "seek points must have consecutive checkpoint ordinals from 0");
+            }
+            if (segments.isEmpty()) {
+                if (point.segmentOrdinal() != 0 || point.frameOffset() != 0L) {
+                    throw new IllegalArgumentException("a track without segments has no frame position");
+                }
+            } else if (point.segmentOrdinal() >= segments.size()) {
+                throw new IllegalArgumentException("seek point names a segment that does not exist");
+            }
+            if (position > 0) {
+                SeekPoint previous = points.get(position - 1);
+                if (point.elapsedNanos() < previous.elapsedNanos()
+                        || point.segmentOrdinal() < previous.segmentOrdinal()
+                        || (point.segmentOrdinal() == previous.segmentOrdinal()
+                                && point.frameOffset() < previous.frameOffset())) {
+                    throw new IllegalArgumentException(
+                            "seek points must be ordered by time and frame position");
+                }
+            }
+        }
+        for (int position = 1; position < segments.size(); position++) {
+            if (segments.get(position).startNanos() < segments.get(position - 1).endNanos()) {
+                throw new IllegalArgumentException("segment time windows must be ordered");
             }
         }
         this.points = List.copyOf(points);
+        this.segments = List.copyOf(segments);
     }
 
     /**
-     * Creates an immutable index from ordered seek points.
+     * Creates an immutable index.
      *
-     * @param points ordered seek points
+     * @param points one seek point per checkpoint barrier, in barrier order; at least one
+     * @param segments the time window of each segment, in segment order
      * @return immutable replay index
      */
-    public static ReplayIndex of(List<SeekPoint> points) {
-        return new ReplayIndex(points);
+    public static ReplayIndex of(List<SeekPoint> points, List<SegmentWindow> segments) {
+        return new ReplayIndex(points, segments);
     }
 
-    /**
-     * Returns the immutable seek point list.
-     *
-     * @return ordered seek points
-     */
+    /** The seek points, one per checkpoint barrier; the point at position <i>n</i> is barrier <i>n</i>. */
     public List<SeekPoint> points() {
         return points;
     }
 
+    /** The time window of each segment; the window at position <i>n</i> is segment <i>n</i>. */
+    public List<SegmentWindow> segments() {
+        return segments;
+    }
+
     /**
-     * Finds the last point whose replay time is not after the target.
+     * Finds the seek point of the last barrier at or before the target.
      *
      * @param target nonnegative replay target
-     * @return floor point, or empty before the first point
+     * @return the barrier's seek point, or empty before the first barrier
      */
     public Optional<SeekPoint> seekFloor(Duration target) {
         Objects.requireNonNull(target, "target");
@@ -74,44 +112,5 @@ public final class ReplayIndex {
             }
         }
         return result < 0 ? Optional.empty() : Optional.of(points.get(result));
-    }
-
-    /**
-     * Finds the checkpoint anchor for the last indexed point at or before the
-     * target. A checkpoint ordinal is reused by all delta frames until the
-     * next checkpoint, so the time-floor point itself is not necessarily the
-     * point at which the checkpoint artifact starts.
-     *
-     * @param target nonnegative replay target
-     * @return checkpoint anchor, or empty before the first point
-     */
-    public Optional<SeekPoint> seekCheckpointFloor(Duration target) {
-        SeekPoint floor = seekFloor(target).orElse(null);
-        if (floor == null) {
-            return Optional.empty();
-        }
-        int checkpointOrdinal = floor.checkpointOrdinal();
-        for (SeekPoint point : points) {
-            if (point.checkpointOrdinal() == checkpointOrdinal) {
-                return Optional.of(point);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static int compare(SeekPoint left, SeekPoint right) {
-        int result = Long.compare(left.elapsedNanos(), right.elapsedNanos());
-        if (result != 0) {
-            return result;
-        }
-        result = Integer.compare(left.checkpointOrdinal(), right.checkpointOrdinal());
-        if (result != 0) {
-            return result;
-        }
-        result = Integer.compare(left.segmentOrdinal(), right.segmentOrdinal());
-        if (result != 0) {
-            return result;
-        }
-        return Long.compare(left.frameOffset(), right.frameOffset());
     }
 }

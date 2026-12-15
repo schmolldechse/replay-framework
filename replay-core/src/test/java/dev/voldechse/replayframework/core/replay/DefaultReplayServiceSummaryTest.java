@@ -51,6 +51,7 @@ class DefaultReplayServiceSummaryTest {
                 12,
                 1,
                 1,
+                Optional.of("0".repeat(64)),
                 createdAt,
                 Optional.of(createdAt),
                 Optional.of(createdAt.plusSeconds(125)),

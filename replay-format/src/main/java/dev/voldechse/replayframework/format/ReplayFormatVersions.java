@@ -21,7 +21,7 @@ public final class ReplayFormatVersions {
         /** A packet segment, {@code RFS1}. */
         SEGMENT("segment", 5, 5),
         /** A track index, {@code RFI1}. */
-        INDEX("index", 3, 3),
+        INDEX("index", 4, 4),
         /** A checkpoint, {@code RFC1}. */
         CHECKPOINT("checkpoint", 5, 5);
 

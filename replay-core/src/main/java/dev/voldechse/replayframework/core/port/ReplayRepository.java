@@ -83,10 +83,12 @@ public interface ReplayRepository {
             long totalBytes,
             long packetCount,
             long segmentCount,
-            long checkpointCount) {
+            long checkpointCount,
+            String manifestSha256) {
 
-        /** Rejects negative counters before a transaction is opened. */
+        /** Rejects negative counters and a malformed digest before a transaction is opened. */
         public ReplayMetrics {
+            requireSha256(manifestSha256, "manifestSha256");
             requireNonNegative(durationNanos, "durationNanos");
             requireNonNegative(totalBytes, "totalBytes");
             requireNonNegative(packetCount, "packetCount");
@@ -186,6 +188,7 @@ public interface ReplayRepository {
             long packetCount,
             long segmentCount,
             long checkpointCount,
+            Optional<String> manifestSha256,
             Instant createdAt,
             Optional<Instant> startedAt,
             Optional<Instant> completedAt,
@@ -213,6 +216,8 @@ public interface ReplayRepository {
             requireNonNegative(packetCount, "packetCount");
             requireNonNegative(segmentCount, "segmentCount");
             requireNonNegative(checkpointCount, "checkpointCount");
+            Objects.requireNonNull(manifestSha256, "manifestSha256");
+            manifestSha256.ifPresent(digest -> requireSha256(digest, "manifestSha256"));
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(completedAt, "completedAt");
@@ -247,6 +252,13 @@ public interface ReplayRepository {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");
+        }
+    }
+
+    private static void requireSha256(String value, String name) {
+        Objects.requireNonNull(value, name);
+        if (value.length() != 64 || !value.chars().allMatch(c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+            throw new IllegalArgumentException(name + " must be a lowercase hex SHA-256");
         }
     }
 

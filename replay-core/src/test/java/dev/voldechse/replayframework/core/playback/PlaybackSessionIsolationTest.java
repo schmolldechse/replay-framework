@@ -232,7 +232,7 @@ final class PlaybackSessionIsolationTest {
         };
         PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -335,7 +335,7 @@ final class PlaybackSessionIsolationTest {
         java.util.Queue<Runnable> later = new java.util.ArrayDeque<>();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 new TrackingBridge(),
                 PlaybackBufferOptions.builder().build(),
@@ -407,7 +407,7 @@ final class PlaybackSessionIsolationTest {
             PlaybackTimeline.Listener listener) {
         return new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),

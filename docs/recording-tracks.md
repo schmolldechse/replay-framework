@@ -125,7 +125,9 @@ is packet-based like every other track.
 
 When a subject comes into a watch's coverage, its complete state is
 published. A subject that leaves the coverage keeps its track, which
-receives empty checkpoints until the subject returns.
+has no checkpoint content at the barriers while the subject is away, so
+those barriers have an anchor without a checkpoint file (see
+[checkpoints](#checkpoints-across-tracks)).
 
 ## Containers
 
@@ -167,14 +169,28 @@ client needs to start that track at that moment.
 | `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
 | `BLOCK_STATE` | the contents of every container of that world within the coverage |
 
-All tracks share the barrier's ordinal and time. A track created later
-writes empty checkpoints for the barriers before it, so every track has one
-checkpoint per barrier and every index starts at ordinal 0. The figure under
-[playback](#playback) shows a nether track with empty checkpoints before its
-first packet.
+All tracks share the barrier's ordinal and time. Every track's index holds
+one anchor per barrier, the position of the barrier in the track: the time,
+the segment and the offset in it from which the frames after the barrier
+start. A checkpoint file exists only for a barrier at which the track had
+content, and the anchor says so (`checkpointStored`). A track that had no
+content, such as one created later than the barrier or a subject outside the
+coverage, has the anchor and no file, and playback reads that as an empty
+checkpoint without fetching anything. A track created later gets the
+anchors of the barriers before it, so every index starts at ordinal 0 and
+every track has the same number of anchors. The figure under
+[playback](#playback) shows a nether track without checkpoint files before
+its first packet.
 
-Playback answers barrier *n* with checkpoint *n* of every track it reads.
-The global track always exists as track 0, and playback seeks on its index.
+Playback answers barrier *n* with the checkpoint of ordinal *n* of every
+track it reads, or an empty one where the anchor stores none. The global
+track always exists as track 0, and playback seeks on its index.
+
+The index holds nothing else about frames: no entry per frame, only the
+anchors and, for every segment, the time window and the number of frames it
+covers. A seek finds its barrier by binary search over the anchors, and the
+windows decide which segments a time range needs. The size of the index
+follows the number of barriers and segments, not the number of frames.
 
 A barrier is allocated on the server thread through the same ordering as
 captured packets. Every packet ordered before the barrier belongs to the
@@ -260,11 +276,13 @@ versions a framework reads, is described in
 
 ![Five tracks with checkpoints every 30 seconds. A viewer in the nether seeks to 1:45: the timeline reads checkpoint 3 and the following frames of the global and the nether track. The overworld track is read only for the player list, player A's state track only for a state query, and the donkey's state track is not read.](images/recording-tracks-playback.svg)
 
-- **Opening.** Playback reads the index of every track. Segments are read
+- **Opening.** Playback reads the index of every track and checks it against
+  the manifest: the segments of its windows and the checkpoint files of its
+  anchors must be exactly the files the manifest lists. Segments are read
   only when their frames are requested, through the shared segment cache.
 - **Timeline.** `MergedTrackData` merges the global track and the viewed
   world's track into one stream. A seek starts at the global track's floor
-  checkpoint and the checkpoint of the same ordinal in the world track.
+  barrier and the checkpoint of the same ordinal in the world track.
 - **World switch.** `PlaybackSession.switchWorld(...)` lets the integration
   move the viewer, replaces the world track of the timeline and rebuilds the
   scene at the current position, like a seek. The viewer's world must have

@@ -182,6 +182,7 @@ class PostgresReplayQueryCompilerTest {
                 0,
                 0,
                 0,
+                Optional.empty(),
                 createdAt,
                 Optional.empty(),
                 Optional.of(createdAt),

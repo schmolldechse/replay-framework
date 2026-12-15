@@ -20,8 +20,9 @@ import java.util.Objects;
 
 /**
  * The tracks of one recording by key, in order of their IDs, and the
- * checkpoint barriers they share. Every track has one checkpoint per
- * barrier, including the barriers written before it was created.
+ * checkpoint barriers they share. Every track has one seek point per
+ * barrier, including the barriers written before it was created; it has a
+ * checkpoint file only where it had content.
  *
  * <p>Owned by the appender's writer thread.</p>
  */
@@ -43,7 +44,7 @@ final class TrackSet {
 
     /**
      * The track of a key, created on first use. A track created after
-     * the first barrier gets empty checkpoints for the earlier barriers, so
+     * the first barrier gets seek points for the earlier barriers, so
      * all tracks share their checkpoint ordinals.
      */
     private TrackDescriptor descriptor(TrackKeys.Track track, int id) {
@@ -68,7 +69,7 @@ final class TrackSet {
         try {
             created = new TrackWriter(descriptor(track, id), workspace, adapterId, budget);
             for (int ordinal = 0; ordinal < barrierTimes.size(); ordinal++) {
-                created.writeCheckpoint(new ReplayCheckpoint(
+                created.writeBarrier(new ReplayCheckpoint(
                         ordinal, barrierTimes.get(ordinal), List.of()));
             }
         } catch (IllegalArgumentException formatFailure) {
@@ -81,8 +82,8 @@ final class TrackSet {
     /**
      * Writes one checkpoint barrier: each world track gets the scene frames
      * of its world, each state track the state of its subject, each block
-     * state track the state of its world's blocks, and every other track an
-     * empty checkpoint.
+     * state track the state of its world's blocks, and every other track a seek
+     * point without a checkpoint.
      */
     void writeBarrier(
             ReplayCheckpoint checkpoint,
@@ -112,7 +113,7 @@ final class TrackSet {
         }
         try {
             for (Map.Entry<TrackKey, TrackWriter> entry : tracks.entrySet()) {
-                entry.getValue().writeCheckpoint(new ReplayCheckpoint(
+                entry.getValue().writeBarrier(new ReplayCheckpoint(
                         checkpoint.ordinal(),
                         checkpoint.elapsedNanos(),
                         byTrack.getOrDefault(entry.getKey(), List.of())));

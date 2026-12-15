@@ -72,16 +72,18 @@ public final class ReplayAnalyzer {
         TrackLabels labels = TrackLabels.of(manifest.tracks());
 
         List<ReplayReport.TrackReport> tracks = new ArrayList<>();
-        Map<Integer, Integer> checkpointCounts = new LinkedHashMap<>();
+        Map<Integer, Integer> barrierCounts = new LinkedHashMap<>();
         TrackAnalysis.Totals totals = new TrackAnalysis.Totals();
         for (TrackDescriptor track : manifest.tracks()) {
             TrackAnalysis analysis = new TrackAnalysis(
                     replay, track, labels.label(track.id()), names, bucketNanos, findings, totals);
             tracks.add(analysis.run());
-            checkpointCounts.put(track.id(), replay.checkpoints(track).size());
+            if (analysis.barriers() >= 0) {
+                barrierCounts.put(track.id(), analysis.barriers());
+            }
         }
-        if (checkpointCounts.values().stream().distinct().count() > 1) {
-            findings.error("manifest.json", "tracks have different checkpoint counts: " + checkpointCounts);
+        if (barrierCounts.values().stream().distinct().count() > 1) {
+            findings.error("manifest.json", "tracks have different barrier counts: " + barrierCounts);
         }
 
         return new ReplayReport(
@@ -106,7 +108,7 @@ public final class ReplayAnalyzer {
                 bucketNanos,
                 tracks,
                 new ReplayReport.Verification(
-                        manifest.files().size(), totals.segments, totals.checkpoints, totals.seekPoints,
+                        manifest.files().size(), totals.segments, totals.checkpoints, totals.anchors,
                         findings.list()));
     }
 

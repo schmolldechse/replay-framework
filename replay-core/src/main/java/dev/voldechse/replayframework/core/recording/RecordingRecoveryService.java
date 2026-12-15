@@ -127,15 +127,15 @@ public final class RecordingRecoveryService {
     }
 
     private CompletionStage<Void> inspectManifest(ReplayId replayId, RecoveryCounters counters) {
-        final CompletionStage<ReplayArtifactReader.VerifiedReplay> manifest;
+        final CompletionStage<Boolean> published;
         try {
-            manifest = Objects.requireNonNull(
-                    artifactReader.openVerified(replayId), "artifact reader result");
+            published = Objects.requireNonNull(
+                    artifactReader.isPublished(replayId), "artifact reader result");
         } catch (Throwable failure) {
             return CompletableFuture.completedFuture(null);
         }
-        return manifest.handle((verified, failure) -> {
-            if (failure == null && verified != null) {
+        return published.handle((exists, failure) -> {
+            if (failure == null && Boolean.TRUE.equals(exists)) {
                 counters.publishedManifestDiagnostics++;
             }
             return null;

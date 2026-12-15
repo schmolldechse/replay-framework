@@ -262,7 +262,7 @@ final class SessionAssembly {
      */
     private CompletionStage<Void> placeViewer(SceneParts parts) {
         SeekPoint initialPoint = parts.reference()
-                .seekCheckpointFloor(Duration.ZERO)
+                .seekFloor(Duration.ZERO)
                 .orElseThrow(() -> corrupt("replay has no initial checkpoint"));
         return scene.all().checkpointFrames(initialPoint)
                 .thenCompose(this::placeObserver)

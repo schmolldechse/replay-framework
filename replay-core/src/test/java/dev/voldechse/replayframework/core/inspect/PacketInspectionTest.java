@@ -30,6 +30,14 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
@@ -197,8 +205,18 @@ class PacketInspectionTest {
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(), Runnable::run,
                 root.resolve("downloads"));
+        ReplayRepository replays = ReplayCatalogStub.available(REPLAY, manifestSha256());
         return new DefaultPacketInspectionService(
-                enabled, reader, adapter, root.resolve("inspections"), Runnable::run);
+                enabled, reader, replays, adapter, root.resolve("inspections"), Runnable::run);
+    }
+
+    private String manifestSha256() {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(Files.readAllBytes(root.resolve("source").resolve("manifest.json"))));
+        } catch (IOException | java.security.NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
@@ -249,8 +267,10 @@ class PacketInspectionTest {
         Path source = root.resolve("source");
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
-                .write(new ReplayCheckpoint(0, 0L, List.of()));
-        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0L, 0, 0, 0L)));
+                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
+                        0L, 0L, 0, PacketPhase.PLAY, 7, new byte[] {0}))));
+        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0L, 0, 0, 0L, true)));
+        List<SegmentWindow> windows = new ArrayList<>();
         List<String> paths = new ArrayList<>(List.of(checkpoint));
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
         for (int ordinal = 0; ordinal < SEGMENTS; ordinal++) {
@@ -259,17 +279,18 @@ class PacketInspectionTest {
                 for (int frame = 0; frame < 2; frame++) {
                     int second = ordinal * 2 + frame;
                     int packet = second == SEGMENTS * 2 - 1 ? 9 : 7;
-                    points.add(new SeekPoint(seconds(second), 0, ordinal, writer.uncompressedLength()));
                     writer.append(new RawPacketFrame(seconds(second), second * 20L, 0, PacketPhase.PLAY, packet,
                             new byte[] {(byte) second, (byte) second}));
                 }
-                writer.finish();
+                SegmentHeader header = writer.finish();
+                windows.add(new SegmentWindow(
+                        header.startElapsedNanos(), header.endElapsedNanos(), header.frameCount()));
             }
             paths.add(segment);
             files.add(file(source, ReplayManifest.ArtifactType.SEGMENT, segment));
         }
         String index = "tracks/0/index.bin";
-        new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(points));
+        new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(points, windows));
         paths.add(index);
         files.add(file(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));

@@ -6,12 +6,12 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,8 +22,9 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * One pass over a track: the index first, so seek points can be checked
- * while each segment is decoded, then the segments, then the checkpoints.
+ * One pass over a track: the index first, so its seek points and segment
+ * windows can be checked while each segment is decoded, then the segments,
+ * then the checkpoints.
  */
 final class TrackAnalysis {
 
@@ -31,7 +32,7 @@ final class TrackAnalysis {
     static final class Totals {
         int segments;
         int checkpoints;
-        long seekPoints;
+        long anchors;
     }
 
     private final ReplayDirectory replay;
@@ -48,6 +49,7 @@ final class TrackAnalysis {
     private final Set<Integer> reportedNonCapture = new HashSet<>();
     private long frames;
     private long payloadBytes;
+    private int barriers = -1;
 
     TrackAnalysis(
             ReplayDirectory replay,
@@ -70,8 +72,7 @@ final class TrackAnalysis {
         List<ReplayDirectory.ArtifactRef> segmentRefs = replay.segments(track);
         List<ReplayDirectory.ArtifactRef> checkpointRefs = replay.checkpoints(track);
         checkOrdinals(segmentRefs, "segment");
-        checkOrdinals(checkpointRefs, "checkpoint");
-        Map<Integer, long[]> seekOffsets = readIndex(segmentRefs.size(), checkpointRefs.size());
+        ReplayIndex index = readIndex(segmentRefs.size(), checkpointRefs);
 
         List<ReplayReport.SegmentReport> segments = new ArrayList<>();
         long previousEnd = -1L;
@@ -96,7 +97,10 @@ final class TrackAnalysis {
                 }
                 previousEnd = decoded.header().endElapsedNanos();
             }
-            checkSeekPoints(ref, decoded, seekOffsets.get(ref.ordinal()));
+            if (index != null) {
+                checkWindow(ref, decoded, index);
+                checkSeekPoints(ref, decoded, index);
+            }
             segments.add(measure(ref, decoded, decodeMicros));
         }
 
@@ -164,56 +168,70 @@ final class TrackAnalysis {
     }
 
     /**
-     * Reads the index and checks what does not need the segments; returns
-     * the frame offsets of the seek points per segment ordinal, sorted.
+     * Reads the index and checks what does not need the segments: that it
+     * names the segments of the track, and that it declares a checkpoint
+     * exactly where the track has a checkpoint file.
+     *
+     * @return the index, or {@code null} when it cannot be read
      */
-    private Map<Integer, long[]> readIndex(int segmentCount, int checkpointCount) {
+    private ReplayIndex readIndex(int segmentCount, List<ReplayDirectory.ArtifactRef> checkpointRefs) {
         String path = replay.index(track).path();
         ReplayIndex index;
         try {
             index = new ReplayIndexReader().read(replay.path(replay.index(track)));
         } catch (IOException exception) {
             findings.error(path, "cannot be read: " + exception.getMessage());
-            return Map.of();
+            return null;
         }
-        Map<Integer, List<Long>> offsets = new HashMap<>();
+        barriers = index.points().size();
+        totals.anchors += barriers;
+        if (index.segments().size() != segmentCount) {
+            findings.error(path, "describes " + index.segments().size() + " segments, the track has " + segmentCount);
+        }
+        Set<Integer> files = new HashSet<>();
+        for (ReplayDirectory.ArtifactRef ref : checkpointRefs) {
+            files.add(ref.ordinal());
+            if (ref.ordinal() >= barriers) {
+                findings.error(ref.file().path(), "is checkpoint " + ref.ordinal()
+                        + ", but the index has " + barriers + " barriers");
+            }
+        }
         for (SeekPoint point : index.points()) {
-            totals.seekPoints++;
-            if (point.checkpointOrdinal() >= checkpointCount) {
-                findings.error(path, "point at " + point.elapsedNanos() + " ns names checkpoint "
-                        + point.checkpointOrdinal() + " of " + checkpointCount);
+            if (point.checkpointStored() != files.contains(point.checkpointOrdinal())) {
+                findings.error(path, "barrier " + point.checkpointOrdinal() + " says its checkpoint is "
+                        + (point.checkpointStored() ? "stored" : "not stored")
+                        + ", which the checkpoint files contradict");
             }
-            int ordinal = point.segmentOrdinal();
-            if (ordinal == segmentCount && point.frameOffset() == 0L) {
-                // The frames after this point were never written.
-                continue;
-            }
-            if (ordinal >= segmentCount) {
-                findings.error(path, "point at " + point.elapsedNanos() + " ns names segment "
-                        + ordinal + " of " + segmentCount);
-                continue;
-            }
-            offsets.computeIfAbsent(ordinal, key -> new ArrayList<>()).add(point.frameOffset());
         }
-        Map<Integer, long[]> sorted = new HashMap<>();
-        offsets.forEach((ordinal, values) -> {
-            long[] array = values.stream().mapToLong(Long::longValue).toArray();
-            Arrays.sort(array);
-            sorted.put(ordinal, array);
-        });
-        return sorted;
+        return index;
+    }
+
+    /** A segment must cover the time and frames its index window declares. */
+    private void checkWindow(
+            ReplayDirectory.ArtifactRef ref, ReplaySegmentReader.DecodedSegment decoded, ReplayIndex index) {
+        if (ref.ordinal() >= index.segments().size()) {
+            return;
+        }
+        SegmentWindow window = index.segments().get(ref.ordinal());
+        if (window.startNanos() != decoded.header().startElapsedNanos()
+                || window.endNanos() != decoded.header().endElapsedNanos()
+                || window.frameCount() != decoded.header().frameCount()) {
+            findings.error(replay.index(track).path(), "describes segment " + ref.ordinal()
+                    + " differently from the segment's header");
+        }
     }
 
     /** A seek point must start at a frame of its segment, or at its end. */
     private void checkSeekPoints(
-            ReplayDirectory.ArtifactRef ref, ReplaySegmentReader.DecodedSegment decoded, long[] offsets) {
-        if (offsets == null) {
-            return;
-        }
+            ReplayDirectory.ArtifactRef ref, ReplaySegmentReader.DecodedSegment decoded, ReplayIndex index) {
         List<Long> frameOffsets = decoded.frameOffsets();
         long end = decoded.header().uncompressedLength();
         int misplaced = 0;
-        for (long offset : offsets) {
+        for (SeekPoint point : index.points()) {
+            if (point.segmentOrdinal() != ref.ordinal()) {
+                continue;
+            }
+            long offset = point.frameOffset();
             if (offset != end && Collections.binarySearch(frameOffsets, offset) < 0) {
                 misplaced++;
             }
@@ -222,6 +240,11 @@ final class TrackAnalysis {
             findings.error(replay.index(track).path(),
                     misplaced + " seek points of segment " + ref.ordinal() + " are not at a frame");
         }
+    }
+
+    /** The barriers the track's index declares; -1 when the index could not be read. */
+    int barriers() {
+        return barriers;
     }
 
     private void checkOrdinals(List<ReplayDirectory.ArtifactRef> refs, String kind) {

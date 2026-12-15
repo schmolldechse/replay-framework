@@ -163,7 +163,10 @@ class RecordingDiagnosticsCollectorTest {
     }
 
     private static TrackWriter.TrackArtifacts artifacts(TrackDescriptor track, List<Path> segments) {
-        return new TrackWriter.TrackArtifacts(track, segments, List.of(), List.of());
+        return new TrackWriter.TrackArtifacts(track, segments, java.util.Map.of(),
+                dev.voldechse.replayframework.format.index.ReplayIndex.of(
+                        List.of(new dev.voldechse.replayframework.format.index.SeekPoint(0L, 0, 0, 0L, false)),
+                        List.of()));
     }
 
     private static RawPacketFrame frame(long elapsed, long tick, int packetId, int payloadBytes) {

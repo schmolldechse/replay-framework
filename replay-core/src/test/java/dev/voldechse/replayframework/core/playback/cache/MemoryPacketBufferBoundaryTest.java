@@ -24,7 +24,7 @@ class MemoryPacketBufferBoundaryTest {
                 List.of(0L, 12L, 24L));
 
         List<RawPacketFrame> result = buffer.framesAfter(
-                new SeekPoint(100L, 1, 2, 12L),
+                new SeekPoint(100L, 1, 2, 12L, true),
                 Duration.ofNanos(102L));
 
         assertEquals(List.of(atBoundary, after), result);
@@ -41,7 +41,7 @@ class MemoryPacketBufferBoundaryTest {
         assertEquals(
                 List.of(anchorTail, laterSegment),
                 buffer.framesAfter(
-                        new SeekPoint(100L, 1, 2, 12L),
+                        new SeekPoint(100L, 1, 2, 12L, true),
                         Duration.ofNanos(102L)));
     }
 

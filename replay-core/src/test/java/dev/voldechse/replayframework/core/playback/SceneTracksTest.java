@@ -26,7 +26,7 @@ import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class SceneTracksTest {
-    private static final ReplayIndex INDEX = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)));
+    private static final ReplayIndex INDEX = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of());
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
@@ -66,7 +66,7 @@ class SceneTracksTest {
 
         assertEquals(List.of(List.of(3)), bridge.scanned);
         assertNull(overworld.requestedAfter);
-        assertEquals(new SeekPoint(0L, 0, 0, 0L), nether.requestedAfter);
+        assertEquals(new SeekPoint(0L, 0, 0, 0L, true), nether.requestedAfter);
         assertEquals(List.of("Alex", "Steve"), players.stream().map(RecordedPlayer::name).toList());
         assertEquals(Key.key("minecraft:the_nether"), players.get(1).location().orElseThrow().world());
     }

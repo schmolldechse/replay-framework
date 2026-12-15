@@ -177,7 +177,7 @@ final class PlaybackPathIndependenceTest {
     private static PlaybackTimeline timeline(ClientStateProbe probe, AtomicLong nowNanos) {
         return new PlaybackTimeline(
                 DURATION,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 new PathData(),
                 probe,
                 PlaybackBufferOptions.builder().build(),

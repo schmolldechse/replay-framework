@@ -177,10 +177,10 @@ public record ReplayReport(
      * @param files files checked by size and SHA-256
      * @param segments segments decoded
      * @param checkpoints checkpoints decoded
-     * @param seekPoints seek points checked
+     * @param anchors barrier anchors of the indexes checked
      * @param findings what is wrong or unusual
      */
-    public record Verification(int files, int segments, int checkpoints, long seekPoints, List<Finding> findings) {
+    public record Verification(int files, int segments, int checkpoints, long anchors, List<Finding> findings) {
 
         /** Copies the findings. */
         public Verification {

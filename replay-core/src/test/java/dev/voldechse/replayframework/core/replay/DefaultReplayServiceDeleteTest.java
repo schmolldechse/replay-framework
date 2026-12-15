@@ -103,7 +103,7 @@ class DefaultReplayServiceDeleteTest {
                         replayId, "Title", "", status, Optional.empty(),
                         failed ? Optional.of(ReplayFailureCode.STORAGE_ERROR) : Optional.empty(),
                         failed ? Optional.of("disk full") : Optional.empty(),
-                        "paper-26_2", 782, 1, 1, ReplayStorageBackend.LOCAL, "key", 0, 0, 0, 0, 0,
+                        "paper-26_2", 782, 1, 1, ReplayStorageBackend.LOCAL, "key", 0, 0, 0, 0, 0, Optional.empty(),
                         now, Optional.empty(), Optional.empty(), Document.empty(), 0, 0)));
             }
 
