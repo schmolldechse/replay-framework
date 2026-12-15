@@ -23,9 +23,8 @@ import net.kyori.adventure.key.Key;
  * @param origin source the packet was observed through
  * @param observation the scene observation an {@link CaptureOrigin#OBSERVER}
  *                    packet belongs to; empty for every other origin
- * @param delivery delivery/audience facts, when the packet is a player-only
- *                 or server-sends capture candidate
- * @param chat protocol chat metadata declared by the packet definition
+ * @param recipientCopy the event this packet is a copy of, when the server
+ *                      sends the event to several players separately
  * @param route the track the packet belongs to
  */
 public record CaptureContext(
@@ -36,8 +35,7 @@ public record CaptureContext(
         Optional<Key> customPayloadChannel,
         CaptureOrigin origin,
         Optional<UUID> observation,
-        Optional<CaptureDelivery> delivery,
-        Optional<CaptureChat> chat,
+        Optional<RecipientCopy> recipientCopy,
         TrackRoute route) {
 
     /**
@@ -52,8 +50,7 @@ public record CaptureContext(
             Optional<String> normalizedChat,
             Optional<Key> customPayloadChannel) {
         this(disposition, world, position, normalizedChat, customPayloadChannel,
-                CaptureOrigin.PLAYER_ONLY, Optional.empty(), Optional.empty(), Optional.empty(),
-                TrackRoute.SCENE);
+                CaptureOrigin.PLAYER_ONLY, Optional.empty(), Optional.empty(), TrackRoute.SCENE);
     }
 
     /**
@@ -78,8 +75,7 @@ public record CaptureContext(
         customPayloadChannel = requireOptional(customPayloadChannel, "customPayloadChannel");
         Objects.requireNonNull(origin, "origin");
         observation = requireOptional(observation, "observation");
-        delivery = requireOptional(delivery, "delivery");
-        chat = requireOptional(chat, "chat");
+        recipientCopy = requireOptional(recipientCopy, "recipientCopy");
         Objects.requireNonNull(route, "route");
         if (route instanceof TrackRoute.BlockState && world.isEmpty()) {
             throw new IllegalArgumentException("block state needs a world");
@@ -105,35 +101,15 @@ public record CaptureContext(
                 disposition, world, position, normalizedChat, customPayloadChannel,
                 CaptureOrigin.OBSERVER,
                 Optional.of(Objects.requireNonNull(observationId, "observationId")),
-                delivery, chat, route);
+                recipientCopy, route);
     }
 
-    /** Returns this context for a packet captured by the server-sends hook. */
-    public CaptureContext asServerSends() {
-        return withOrigin(CaptureOrigin.SERVER_SENDS);
-    }
-
-    /** Returns this context for one delivery decision or audience fact. */
-    public CaptureContext withDelivery(CaptureDelivery deliveryFact) {
+    /** Returns this context for one copy of an event sent to several players. */
+    public CaptureContext asRecipientCopy(RecipientCopy copy) {
         return new CaptureContext(
                 disposition, world, position, normalizedChat, customPayloadChannel,
-                origin, observation, Optional.of(Objects.requireNonNull(deliveryFact, "deliveryFact")),
-                chat, route);
-    }
-
-    /** Returns this context with protocol chat metadata. */
-    public CaptureContext withChatMetadata(CaptureChat chatMetadata) {
-        return new CaptureContext(
-                disposition, world, position, normalizedChat, customPayloadChannel,
-                origin, observation, delivery, Optional.of(Objects.requireNonNull(chatMetadata, "chatMetadata")),
-                route);
-    }
-
-    /** Returns this context with another origin. */
-    public CaptureContext withOrigin(CaptureOrigin nextOrigin) {
-        return new CaptureContext(
-                disposition, world, position, normalizedChat, customPayloadChannel,
-                Objects.requireNonNull(nextOrigin, "nextOrigin"), observation, delivery, chat, route);
+                origin, observation,
+                Optional.of(Objects.requireNonNull(copy, "copy")), route);
     }
 
     /** Returns this context for a packet that describes the state of a subject. */
@@ -157,33 +133,7 @@ public record CaptureContext(
     public CaptureContext routedTo(TrackRoute nextRoute) {
         return new CaptureContext(
                 disposition, world, position, normalizedChat, customPayloadChannel,
-                origin, observation, delivery, chat, Objects.requireNonNull(nextRoute, "nextRoute"));
-    }
-
-    /** Returns this context with a replaced world (for anchor placement). */
-    public CaptureContext withWorld(Key nextWorld) {
-        return withWorld(Optional.of(Objects.requireNonNull(nextWorld, "nextWorld")));
-    }
-
-    /** Returns this context with a replaced optional world. */
-    public CaptureContext withWorld(Optional<Key> nextWorld) {
-        return new CaptureContext(
-                disposition, requireOptional(nextWorld, "nextWorld"),
-                position, normalizedChat, customPayloadChannel,
-                origin, observation, delivery, chat, route);
-    }
-
-    /** Returns this context with a replaced optional block position. */
-    public CaptureContext withPosition(Optional<BlockPosition> nextPosition) {
-        return new CaptureContext(
-                disposition, world, requireOptional(nextPosition, "nextPosition"),
-                normalizedChat, customPayloadChannel,
-                origin, observation, delivery, chat, route);
-    }
-
-    /** Returns this context with the given block position. */
-    public CaptureContext withPosition(BlockPosition nextPosition) {
-        return withPosition(Optional.of(Objects.requireNonNull(nextPosition, "nextPosition")));
+                origin, observation, recipientCopy, Objects.requireNonNull(nextRoute, "nextRoute"));
     }
 
     private static <T> Optional<T> requireOptional(Optional<T> value, String name) {

@@ -4,7 +4,6 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
@@ -67,8 +66,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
                         request.scope().regions(),
                         CapturePolicy.builder().build(),
                         request.participants(),
-                        context -> acceptsOrigin(observed, context)
-                                && acceptsScope(request.scope(), context)));
+                        packet -> acceptsOrigin(observed, packet)
+                                && acceptsScope(request.scope(), packet)));
         };
     }
 
@@ -192,17 +191,22 @@ public final class RecordingRuntimeModule extends AbstractModule {
      * places for its scope. Packets no observer receives belong to every
      * recording.
      */
-    static boolean acceptsOrigin(boolean observed, CaptureContext context) {
-        return switch (context.origin()) {
-            case PLAYER_ONLY, SERVER_SENDS -> true;
+    static boolean acceptsOrigin(
+            boolean observed,
+            dev.voldechse.replayframework.core.capture.CapturedPacket packet) {
+        return switch (packet.context().origin()) {
+            case PLAYER_ONLY -> true;
             case OBSERVER -> observed;
         };
     }
 
-    static boolean acceptsScope(RecordingScope requested, CaptureContext context) {
+    static boolean acceptsScope(
+            RecordingScope requested,
+            dev.voldechse.replayframework.core.capture.CapturedPacket packet) {
         if (requested.worlds().isEmpty() && requested.regions().isEmpty()) {
             return true;
         }
+        var context = packet.context();
         if (context.origin() == dev.voldechse.replayframework.adapter.CaptureOrigin.OBSERVER) {
             // The observers of this recording were placed for this scope. What
             // they see is the recording; dropping single packets by position

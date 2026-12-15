@@ -129,18 +129,6 @@ The adapter therefore rejects connection-control, unsupported, viewer-local
 and non-recipient-state packets before a recording sees them, regardless of
 the policy.
 
-A packet sent only to players is not automatically public scene data. Every
-definition recorded from player connections also declares a
-`PacketDelivery` audience and identity. The shared delivery aggregator waits
-for the one-tick ordering window (and is flushed before every checkpoint
-barrier), gives the server-sends hook its chance to confirm effects, keeps a
-confirmed hook event authoritative for later copies still queued on a busy
-connection, and attaches delivery facts to each packet. Each recording then resolves its
-scope and policy before a `DeliveryMatcher` merges scene copies. Publicity and
-privacy are therefore decided per recording, and copies outside a recording's
-scope never hide copies inside it. The full audience rules are in
-[capture source policy](capture-source-policy.md#packet-delivery).
-
 `RECIPIENT_STATE` packets have no position of their own. In a region scope,
 capture filters them by the recipient's latest player anchor, sampled by Argus
 each server tick. The anchor is at most one tick old; a recipient outside the
@@ -148,13 +136,7 @@ scope is not recorded.
 
 ```java
 CapturePolicy policy = CapturePolicy.builder()
-        .includeChat(true)
-        .chatFilter(text -> !text.isBlank())
-        .chatVisibility(chat -> chat.allOnlineRecipients()
-                || chat.intrinsicVanillaBroadcast())
-        .privateEffects(CapturePolicy.PrivateEffectRoute.STATE)
-        .privateChat(CapturePolicy.PrivateChatRoute.STATE)
-        .includePublicAnnouncements(false)
+        .includeChat(false)
         .allowCustomPayload(Key.key("my_plugin:replay_marker"))
         .excludePacketCategory(CapturePolicy.PacketCategory.CONFIGURABLE)
         .build();
@@ -163,34 +145,8 @@ CapturePolicy policy = CapturePolicy.builder()
 Available packet categories are `STATEFUL`, `EPHEMERAL`, and `CONFIGURABLE`.
 Chat is included by default and may be filtered with `chatFilter(...)`. The
 predicate is called on normalized chat text, so it must be non-blocking and
-must not perform database, network, or Bukkit operations. `includeChat` and
-`chatFilter` apply first; then `chatVisibility(Predicate<ChatContext>)` decides
-whether a message is public scene content. The default visibility rule makes
-a message public only when it is not an explicitly private vanilla type and
-either an intrinsically public vanilla broadcast (death, join, quit or
-advancement) or delivered to every online player. Channel chat delivered to a
-subset is therefore private by default even with the standard chat type, and
-vanilla whisper/team types and action-bar overlays are never public. The
-predicate receives safe `ChatContext` facts (`ChatKind`, sender, text, chat
-type key, recipients, online count, coverage flags); it runs on the capture
-thread and must obey the same non-blocking rules as `chatFilter`.
-
-Private chat is never scene data. `privateChat(...)` selects `STATE` (the
-default) to keep it in the recipient's subject state track or `DROP` to ignore
-it. Private effects use `privateEffects(...)`: `DROP`, `STATE` (default), or
-the explicit `SCENE` opt-in that promotes each eligible private copy to scene
-data. With `STATE`, a private copy is kept only for recording participants;
-when the request has no explicit participants, every in-scope player counts as
-a participant. Private state uses the recipient subject and latest anchor,
-while `SCENE` keeps each promoted copy's own position and identity and may
-therefore record several frames for effects such as per-player sounds with
-different random seeds.
-
-Titles and action bars are `CONFIGURABLE` and safe to replay, not viewer-local
-discard data. `includePublicAnnouncements(...)` is off by default. When
-enabled, a title or action bar is recorded once only if every online player
-received it; partial deliveries are dropped. Custom payload capture is closed
-by default; explicitly allow every accepted channel.
+must not perform database, network, or Bukkit operations. Custom payload
+capture is closed by default; explicitly allow every accepted channel.
 
 ## Set budgets and checkpoints
 
@@ -359,13 +315,8 @@ every entity, including the recorded players themselves, arrive through the
 recording's eyes, which the server serves like neutral players. Eyes of the
 same recording are merged by object identity and reference counts, so an
 entity seen by three eyes is recorded once. Packets that only real players
-receive, such as sounds, chat and titles, come from their connections. The
-shared delivery aggregator holds their copies through the one-tick ordering
-window, accepts the server-sends hook as authority for broadcast effects (and
-keeps that confirmation for copies still queued on busy connections), and
-flushes pending events before a checkpoint barrier. Each recording then
-applies its scope, participants and `CapturePolicy`, and its delivery matcher
-merges accepted scene copies. [Virtual observers](virtual-observer.md) and the
+receive, such as sounds and chat, come from their connections and are merged
+per event. [Virtual observers](virtual-observer.md) and the
 [capture source policy](capture-source-policy.md) describe both paths.
 
 A single virtual writer thread owns the session's artifact state. It drains the

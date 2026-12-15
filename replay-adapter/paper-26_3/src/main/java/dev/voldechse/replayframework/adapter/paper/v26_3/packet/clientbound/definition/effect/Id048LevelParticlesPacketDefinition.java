@@ -1,8 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.effect;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
@@ -204,7 +203,7 @@ final class Id048LevelParticlesPacketDefinition extends RebuildingPacketDefiniti
 
     /** One packet object, or equal bytes, for every recipient in range. */
     @Override
-    public PacketDelivery packetDelivery() {
-        return PacketDelivery.identicalPayload(CaptureAudience.EAR_WORLD_MULTI_RECIPIENT);
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.identicalPayload();
     }
 }

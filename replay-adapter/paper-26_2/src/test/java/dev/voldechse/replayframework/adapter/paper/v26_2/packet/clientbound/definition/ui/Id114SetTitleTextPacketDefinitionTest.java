@@ -23,7 +23,6 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -67,7 +66,7 @@ final class Id114SetTitleTextPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTitleAsConfigurableAnnouncement() {
+    void classifiesTitleAsStatefulViewerLocalUiState() {
         var definition = new Id114SetTitleTextPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -76,26 +75,13 @@ final class Id114SetTitleTextPacketDefinitionTest {
                 "minecraft:set_title_text",
                 Id114SetTitleTextPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
-        assertTrue(definition.captureDisposition().captures());
+        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
-                PacketDescriptor.PlaybackScope.SAFE,
+                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 definition.classification().playbackScope());
-    }
-
-    @Test
-    void replaysDecodedAnnouncementUnchanged() {
-        var definition = new Id114SetTitleTextPacketDefinition();
-        Object packet = new Object();
-
-        PacketRewriteResult result = definition.rewrite(packet, descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
-        assertEquals(Optional.of(packet), result.packet());
-        assertTrue(definition.worldWide());
-        assertTrue(definition.packetDelivery().declared());
     }
 
     @Test
@@ -116,11 +102,11 @@ final class Id114SetTitleTextPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.CONFIGURABLE, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
+        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
         assertTrue(Paper26_2ClientboundPacketCatalog.explicitlyClassifies(TYPE_NAME));
     }
 
@@ -201,7 +187,44 @@ final class Id114SetTitleTextPacketDefinitionTest {
         }
     }
 
+    @Test
+    void dropsValidAndMalformedMessagesBeforeCodecAccess() {
+        var definition = new Id114SetTitleTextPacketDefinition();
+        AtomicInteger decodes = new AtomicInteger();
+        AtomicInteger encodes = new AtomicInteger();
+        PacketCodec<Object> codec = failingCodec(decodes, encodes);
+        List<byte[]> payloads = List.of(
+                nativePayload(Component.empty()),
+                nativePayload(Component.literal("Recorded title")),
+                nativePayload(Component.translatable("server.replay.title")),
+                nativePayload(componentFromJson(
+                        "{\"selector\":\"@a\",\"separator\":{\"text\":\", \"}}")),
+                new byte[0],
+                new byte[] {0},
+                new byte[] {1},
+                new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07});
 
+        for (byte[] payload : payloads) {
+            PacketRewriteResult result = definition.handlePlayback(
+                    frame(payload), descriptor(), codec, rewriter());
+            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
+            assertTrue(result.packet().isEmpty());
+            assertEquals(
+                    "recorded connection state does not belong to the observer",
+                    result.reason());
+        }
+        assertEquals(0, decodes.get());
+        assertEquals(0, encodes.get());
+    }
+
+    @Test
+    void directRewriteDropsWithoutInspectingTheDecodedPacket() {
+        PacketRewriteResult result = new Id114SetTitleTextPacketDefinition().rewrite(
+                new Object(), descriptor(), rewriter());
+
+        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
+        assertTrue(result.packet().isEmpty());
+    }
 
     @Test
     void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
@@ -212,7 +235,7 @@ final class Id114SetTitleTextPacketDefinitionTest {
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
                 descriptor(TYPE_NAME, PACKET_ID + 1,
                         PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE));
 
         for (PacketDescriptor mismatch : mismatches) {
             assertThrows(IncompatibleAdapterException.class,
@@ -349,7 +372,7 @@ final class Id114SetTitleTextPacketDefinitionTest {
     }
 
     private static PacketDescriptor descriptor() {
-        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.SAFE);
+        return descriptor(TYPE_NAME, PACKET_ID, PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
     }
 
     private static PacketDescriptor descriptor(
@@ -359,8 +382,8 @@ final class Id114SetTitleTextPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
-                PacketDisposition.CONFIGURABLE,
-                true,
+                PacketDisposition.STATEFUL,
+                false,
                 true,
                 false,
                 "paper-26.2/" + typeName,

@@ -111,7 +111,7 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     @Test
-    void rejectsAPlayerOnlyDefinitionWithoutDeclaredPacketDelivery() {
+    void rejectsAPlayerOnlyDefinitionWithoutDeclaredRecipientCopies() {
         var undeclared = new SimplePacketDefinition<Object>(
                 7,
                 "minecraft:sound",
@@ -123,7 +123,7 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     @Test
-    void viewerLocalDefinitionsNeedNoPacketDelivery() {
+    void viewerLocalDefinitionsNeedNoRecipientCopies() {
         var local = new SimplePacketDefinition<Object>(
                 7,
                 "minecraft:set_health",
@@ -134,45 +134,30 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     @Test
-    void packetDeliveryNamesTheEventTheirCopiesShareAndItsAudience() {
-        assertTrue(PacketDelivery.unique(CaptureAudience.SERVER_AUTHORITY)
-                .identity("packet", new byte[] {1}).isEmpty());
+    void recipientCopiesNameTheEventTheirCopiesShare() {
+        assertTrue(RecipientCopies.unique().identity("packet", new byte[] {1}).isEmpty());
         assertEquals(
-                PacketDelivery.identicalPayload(CaptureAudience.CHAT).identity("a", new byte[] {1, 2}),
-                PacketDelivery.identicalPayload(CaptureAudience.CHAT).identity("b", new byte[] {1, 2}));
+                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 2}),
+                RecipientCopies.identicalPayload().identity("b", new byte[] {1, 2}));
         assertNotEquals(
-                PacketDelivery.identicalPayload(CaptureAudience.CHAT).identity("a", new byte[] {1, 2}),
-                PacketDelivery.identicalPayload(CaptureAudience.CHAT).identity("a", new byte[] {1, 3}));
+                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 2}),
+                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 3}));
 
-        PacketDelivery byLength = PacketDelivery.keyedBy(
-                String.class, String::length, CaptureAudience.SHARED_STATE);
+        RecipientCopies byLength = RecipientCopies.keyedBy(String.class, String::length);
         assertEquals(byLength.identity("abc", new byte[] {1}), byLength.identity("xyz", new byte[] {2}));
         assertThrows(IncompatibleAdapterException.class, () -> byLength.identity(7, new byte[0]));
-        assertEquals(CaptureAudience.SHARED_STATE, byLength.audience("abc"));
-        assertThrows(IncompatibleAdapterException.class, () -> byLength.audience(7));
 
-        PacketDelivery byPacketAudience = PacketDelivery.keyedBy(
-                String.class,
-                value -> value,
-                value -> value.isEmpty()
-                        ? CaptureAudience.EAR_WORLD_INHERENT
-                        : CaptureAudience.SERVER_AUTHORITY);
-        assertEquals(CaptureAudience.EAR_WORLD_INHERENT, byPacketAudience.audience(""));
-        assertEquals(CaptureAudience.SERVER_AUTHORITY, byPacketAudience.audience("x"));
-
-        assertTrue(PacketDelivery.deliveredByScene().fromSceneOnly());
-        assertTrue(PacketDelivery.deliveredByScene().declared());
-        assertEquals(CaptureAudience.DELIVERED_BY_SCENE,
-                PacketDelivery.deliveredByScene().audience("packet"));
-        assertFalse(PacketDelivery.undeclared().declared());
+        assertTrue(RecipientCopies.deliveredByScene().fromSceneOnly());
+        assertTrue(RecipientCopies.deliveredByScene().declared());
+        assertFalse(RecipientCopies.undeclared().declared());
     }
 
     private static ClientboundPacketDefinition<Object> declared(
             int packetId, String identifier, PacketClassification classification) {
         return new ClientboundPacketDefinition<>(packetId, identifier, classification) {
             @Override
-            public PacketDelivery packetDelivery() {
-                return PacketDelivery.unique(CaptureAudience.SHARED_STATE);
+            public RecipientCopies recipientCopies() {
+                return RecipientCopies.unique();
             }
         };
     }

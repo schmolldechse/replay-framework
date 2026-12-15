@@ -1,18 +1,17 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.ui;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Announcement contract for {@code minecraft:set_action_bar_text}.
+ * Playback policy for the transient action-bar component sent by
+ * {@code minecraft:set_action_bar_text}.
  *
- * <p>The transient action-bar message is recorded only when the recording
- * opts into public announcements and every online player received it; then it
- * is replayed unchanged. Otherwise it is not captured.</p>
+ * <p>The message belongs to the recorded player's HUD and has no protocol
+ * duration or clear operation. Do not capture it, but preserve the
+ * observer's own action bar during playback.</p>
  */
 final class Id089SetActionBarTextPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {
@@ -24,16 +23,7 @@ final class Id089SetActionBarTextPacketDefinition
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.configurable(PacketDescriptor.PlaybackScope.SAFE));
-    }
-
-    @Override
-    public PacketDelivery packetDelivery() {
-        return PacketDelivery.identicalPayload(CaptureAudience.ANNOUNCEMENT);
-    }
-
-    @Override
-    public boolean worldWide() {
-        return true;
+                PacketClassification.ephemeral(
+                        PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
     }
 }

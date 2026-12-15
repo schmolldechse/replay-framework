@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.chat;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,7 +18,7 @@ import net.minecraft.resources.ResourceKey;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-final class VanillaChatRulesTest {
+final class PublicChatTest {
 
     @BeforeAll
     static void bootstrapMinecraftRegistries() {
@@ -28,22 +27,27 @@ final class VanillaChatRulesTest {
     }
 
     @Test
-    void standardAndPluginTypesAreNotPrivateByThemselves() {
-        assertFalse(VanillaChatRules.isPrivateType(bound(registered(ChatType.CHAT))));
-        assertFalse(VanillaChatRules.isPrivateType(bound(registered(ChatType.SAY_COMMAND))));
-        assertFalse(VanillaChatRules.isPrivateType(bound(registered(ChatType.EMOTE_COMMAND))));
-        ResourceKey<ChatType> pluginType = ResourceKey.create(
-                Registries.CHAT_TYPE, net.minecraft.resources.Identifier.parse("paper:raw"));
-        assertFalse(VanillaChatRules.isPrivateType(bound(registered(pluginType))));
-        assertFalse(VanillaChatRules.isPrivateType(bound(Holder.direct(chatType()))));
+    void treatsChatEveryoneReceivesAsPublic() {
+        assertTrue(PublicChat.isPublic(bound(registered(ChatType.CHAT))));
+        assertTrue(PublicChat.isPublic(bound(registered(ChatType.SAY_COMMAND))));
+        assertTrue(PublicChat.isPublic(bound(registered(ChatType.EMOTE_COMMAND))));
     }
 
     @Test
-    void whispersAndTeamMessagesArePrivateVanillaTypes() {
-        assertTrue(VanillaChatRules.isPrivateType(bound(registered(ChatType.MSG_COMMAND_INCOMING))));
-        assertTrue(VanillaChatRules.isPrivateType(bound(registered(ChatType.MSG_COMMAND_OUTGOING))));
-        assertTrue(VanillaChatRules.isPrivateType(bound(registered(ChatType.TEAM_MSG_COMMAND_INCOMING))));
-        assertTrue(VanillaChatRules.isPrivateType(bound(registered(ChatType.TEAM_MSG_COMMAND_OUTGOING))));
+    void treatsChatTypesOfPluginsAsPublic() {
+        ResourceKey<ChatType> pluginType = ResourceKey.create(
+                Registries.CHAT_TYPE, net.minecraft.resources.Identifier.parse("paper:raw"));
+
+        assertTrue(PublicChat.isPublic(bound(registered(pluginType))));
+        assertTrue(PublicChat.isPublic(bound(Holder.direct(chatType()))));
+    }
+
+    @Test
+    void treatsWhispersAndTeamMessagesAsPrivate() {
+        assertFalse(PublicChat.isPublic(bound(registered(ChatType.MSG_COMMAND_INCOMING))));
+        assertFalse(PublicChat.isPublic(bound(registered(ChatType.MSG_COMMAND_OUTGOING))));
+        assertFalse(PublicChat.isPublic(bound(registered(ChatType.TEAM_MSG_COMMAND_INCOMING))));
+        assertFalse(PublicChat.isPublic(bound(registered(ChatType.TEAM_MSG_COMMAND_OUTGOING))));
     }
 
     @Test
@@ -57,32 +61,26 @@ final class VanillaChatRulesTest {
                 "chat.type.advancement.task",
                 "chat.type.advancement.challenge")) {
             assertTrue(
-                    VanillaChatRules.isPublicSystemMessage(Component.translatable(key, "Alex"), false),
+                    PublicChat.isPublicSystemMessage(Component.translatable(key, "Alex"), false),
                     key);
         }
     }
 
     @Test
-    void treatsMessagesToOnePlayerAsNonIntrinsicSystemMessages() {
-        assertFalse(VanillaChatRules.isPublicSystemMessage(
+    void treatsMessagesToOnePlayerAsPrivateSystemMessages() {
+        assertFalse(PublicChat.isPublicSystemMessage(
                 Component.translatable("commands.gamemode.success.self", "Creative"), false));
-        assertFalse(VanillaChatRules.isPublicSystemMessage(
+        assertFalse(PublicChat.isPublicSystemMessage(
                 Component.translatable("gameMode.changed", "Creative"), false));
-        assertFalse(VanillaChatRules.isPublicSystemMessage(
+        assertFalse(PublicChat.isPublicSystemMessage(
                 Component.literal("Recording started"), false));
-        assertFalse(VanillaChatRules.isPublicSystemMessage(Component.empty(), false));
+        assertFalse(PublicChat.isPublicSystemMessage(Component.empty(), false));
     }
 
     @Test
-    void treatsTheActionBarAsNonIntrinsicAndPrivate() {
-        assertFalse(VanillaChatRules.isPublicSystemMessage(
+    void treatsTheActionBarAsPrivate() {
+        assertFalse(PublicChat.isPublicSystemMessage(
                 Component.translatable("death.attack.fall", "Alex"), true));
-    }
-
-    @Test
-    void chatTypeKeyUsesRegistryKeyOrDirect() {
-        assertEquals("minecraft:chat", VanillaChatRules.chatTypeKey(bound(registered(ChatType.CHAT))));
-        assertEquals("direct", VanillaChatRules.chatTypeKey(bound(Holder.direct(chatType()))));
     }
 
     private static ChatType.Bound bound(Holder<ChatType> type) {

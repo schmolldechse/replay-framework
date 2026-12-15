@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PlaybackFrameDecisionsTest {
 
     @Test
-    void replaysTitleClearingOnlyDuringLivePlayback() {
+    void routesViewerLocalTitleClearingOnlyThroughLivePolicyBoundary() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
         PacketRegistry registry = Paper26_2PacketRegistry.discover();
@@ -35,11 +35,12 @@ class PlaybackFrameDecisionsTest {
         RawPacketFrame clearTitles = frame(14);
 
         assertEquals("play.clientbound.minecraft:clear_titles", descriptor.typeName());
-        assertEquals(PacketDisposition.CONFIGURABLE, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
+        assertEquals(
+                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
+                descriptor.playbackScope());
         assertTrue(dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge.shouldReplay(
                 clearTitles, PlaybackEmissionMode.LIVE, registry));
         assertFalse(dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge.shouldReplay(

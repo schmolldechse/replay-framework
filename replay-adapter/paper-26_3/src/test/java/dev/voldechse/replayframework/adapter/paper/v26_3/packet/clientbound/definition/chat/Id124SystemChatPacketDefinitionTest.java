@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
@@ -107,45 +106,33 @@ final class Id124SystemChatPacketDefinitionTest {
     }
 
     @Test
-    void leavesNonIntrinsicMessagesToCoverageAndNeverMarksThemIntrinsic() {
+    void neitherRecordsNorReplaysMessagesToOnePlayer() {
         var definition = new Id124SystemChatPacketDefinition();
         var state = Paper26_3CaptureTestState.create();
-        for (ClientboundSystemChatPacket message : new ClientboundSystemChatPacket[] {
+        for (ClientboundSystemChatPacket privateMessage : new ClientboundSystemChatPacket[] {
             new ClientboundSystemChatPacket(
                     Component.translatable("commands.gamemode.success.self", "Creative"), false),
-            new ClientboundSystemChatPacket(Component.literal("Recording started"), false)
+            new ClientboundSystemChatPacket(Component.literal("Recording started"), false),
+            new ClientboundSystemChatPacket(
+                    Component.translatable("death.attack.fall", "Alex"), true)
         }) {
-            var metadata = definition.captureContext(
-                    message, descriptor(), null, state, 0L).chat().orElseThrow();
-            assertFalse(metadata.intrinsicPublic());
-            assertFalse(metadata.vanillaPrivateType());
+            assertTrue(definition.suppressesRecipientState(privateMessage, state, 0L, null));
             assertEquals(
-                    PacketRewriteResult.Decision.SEND,
-                    definition.rewrite(message, descriptor(), rewriter()).decision());
+                    PacketRewriteResult.Decision.DROP_LOCAL,
+                    definition.rewrite(privateMessage, descriptor(), rewriter()).decision());
         }
-        ClientboundSystemChatPacket overlay = new ClientboundSystemChatPacket(
-                Component.translatable("death.attack.fall", "Alex"), true);
-        var overlayMetadata = definition.captureContext(
-                overlay, descriptor(), null, state, 0L).chat().orElseThrow();
-        assertTrue(overlayMetadata.vanillaPrivateType());
-        assertFalse(overlayMetadata.intrinsicPublic());
-        assertEquals(
-                PacketRewriteResult.Decision.DROP_LOCAL,
-                definition.rewrite(overlay, descriptor(), rewriter()).decision());
     }
 
     @Test
-    void recordsVanillaBroadcastMetadataAndDelivery() {
+    void recordsServerBroadcastsOnceForTheWholeWorld() {
         var definition = new Id124SystemChatPacketDefinition();
         ClientboundSystemChatPacket joined = new ClientboundSystemChatPacket(
                 Component.translatable("multiplayer.player.joined", "Alex"), false);
-        var metadata = definition.captureContext(
-                joined, descriptor(), null, Paper26_3CaptureTestState.create(), 0L).chat().orElseThrow();
-        assertTrue(metadata.intrinsicPublic());
-        assertFalse(metadata.vanillaPrivateType());
+
+        assertFalse(definition.suppressesRecipientState(
+                joined, Paper26_3CaptureTestState.create(), 0L, null));
         assertTrue(definition.worldWide());
-        assertEquals(CaptureAudience.CHAT, definition.packetDelivery().audience(joined));
-        assertTrue(definition.packetDelivery().identity(joined, new byte[] {1}).isPresent());
+        assertTrue(definition.recipientCopies().identity(joined, new byte[] {1}).isPresent());
     }
 
     @Test

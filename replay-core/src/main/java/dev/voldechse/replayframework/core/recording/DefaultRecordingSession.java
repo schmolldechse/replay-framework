@@ -55,7 +55,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong checkpointCount = new AtomicLong(1L);
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
-    private final DeliveryMatcher deliveryMatcher = new DeliveryMatcher();
+    private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
 
     DefaultRecordingSession(
@@ -173,25 +173,23 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
-    public Optional<CapturedPacket> resolve(CapturedPacket packet) {
+    public boolean accepts(CapturedPacket packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING
                 || queue.closed()
                 || !ownsObservation(packet)) {
-            return Optional.empty();
+            return false;
         }
-        Optional<CapturedPacket> resolved = resolvedScope.resolve(packet);
-        if (resolved.isEmpty()) {
+        if (!resolvedScope.accepts(packet)) {
             outOfScope.increment();
-            return Optional.empty();
+            return false;
         }
-        CapturedPacket accepted = resolved.get();
         // Last: only copies this recording accepts count as seen.
-        if (!deliveryMatcher.record(accepted)) {
+        if (!recipientCopies.record(packet)) {
             recipientCopiesMerged.increment();
-            return Optional.empty();
+            return false;
         }
-        return Optional.of(accepted);
+        return true;
     }
 
     /** Packets outside the recording's scope, for diagnostics. */

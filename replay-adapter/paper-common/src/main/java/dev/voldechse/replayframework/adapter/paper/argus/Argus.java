@@ -84,11 +84,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
         return Optional.ofNullable(onlineByPlayer.get(playerId));
     }
 
-    /** Immutable snapshot of the online player ids from the latest tick. */
-    public Set<UUID> onlinePlayers() {
-        return onlineByPlayer.keySet();
-    }
-
     @Override
     public Watch watch(Request request) {
         Objects.requireNonNull(request, "request");

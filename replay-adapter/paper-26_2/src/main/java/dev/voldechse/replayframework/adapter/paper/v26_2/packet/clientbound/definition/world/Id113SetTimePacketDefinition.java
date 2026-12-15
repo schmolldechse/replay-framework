@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.world;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
@@ -74,7 +74,7 @@ final class Id113SetTimePacketDefinition extends RebuildingPacketDefinition<
 
     /** Time is sampled by the scene. */
     @Override
-    public PacketDelivery packetDelivery() {
-        return PacketDelivery.deliveredByScene();
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
     }
 }

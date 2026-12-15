@@ -38,12 +38,12 @@ public final class ClientboundPacketDefinitionCatalog<C> {
         }
         List<String> undeclared = ordered.stream()
                 .filter(ClientboundPacketDefinition::recordedFromPlayers)
-                .filter(definition -> !definition.packetDelivery().declared())
+                .filter(definition -> !definition.recipientCopies().declared())
                 .map(ClientboundPacketDefinition::typeName)
                 .toList();
         if (!undeclared.isEmpty()) {
             throw new IllegalArgumentException(
-                    "packet definitions recorded from players must declare their packet delivery: "
+                    "packet definitions recorded from players must declare their recipient copies: "
                             + undeclared);
         }
         this.definitions = List.copyOf(ordered);

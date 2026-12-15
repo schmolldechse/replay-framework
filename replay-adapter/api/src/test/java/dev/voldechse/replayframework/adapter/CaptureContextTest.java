@@ -36,7 +36,7 @@ class CaptureContextTest {
     void otherChangesKeepTheRoute() {
         CaptureContext context = context(Optional.of(OVERWORLD)).asBlockState()
                 .observedBy(UUID.randomUUID())
-                .withDelivery(CaptureDelivery.publicScene("event"));
+                .asRecipientCopy(new RecipientCopy(UUID.randomUUID(), "event"));
 
         assertEquals(TrackRoute.BLOCK_STATE, context.route());
         assertTrue(context.asWorldWide().worldWide());

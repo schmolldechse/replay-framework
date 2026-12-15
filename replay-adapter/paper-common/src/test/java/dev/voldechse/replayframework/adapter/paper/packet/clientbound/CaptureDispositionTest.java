@@ -86,8 +86,8 @@ class CaptureDispositionTest {
             }
 
             @Override
-            public PacketDelivery packetDelivery() {
-                return PacketDelivery.unique(CaptureAudience.SHARED_STATE);
+            public RecipientCopies recipientCopies() {
+                return RecipientCopies.unique();
             }
         };
     }

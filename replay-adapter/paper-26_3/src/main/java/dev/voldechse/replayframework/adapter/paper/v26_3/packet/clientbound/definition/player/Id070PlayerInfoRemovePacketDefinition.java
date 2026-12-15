@@ -1,8 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.player;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDelivery;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureAudience;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
@@ -68,7 +67,7 @@ final class Id070PlayerInfoRemovePacketDefinition extends RebuildingPacketDefini
 
     /** One packet object for every player. */
     @Override
-    public PacketDelivery packetDelivery() {
-        return PacketDelivery.identicalPayload(CaptureAudience.SHARED_STATE);
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.identicalPayload();
     }
 }
