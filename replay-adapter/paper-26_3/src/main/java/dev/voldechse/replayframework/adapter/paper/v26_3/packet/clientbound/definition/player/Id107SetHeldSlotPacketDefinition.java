@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Viewer-local contract for {@code minecraft:set_held_slot}.
  *
  * <p>The VarInt selects the receiving player's active hotbar slot (0–8).
- * Retain the update in recordings but do not replace the observer's selection;
+ * Discard the update before capture but do not replace the observer's selection;
  * the common policy drops it before decoding the slot.</p>
  *
  * <p>Not part of the recipient's state track: the server does not send every

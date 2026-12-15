@@ -61,7 +61,7 @@ final class Id054MoveEntityPosPacketDefinitionTest {
         assertEquals("minecraft:move_entity_pos", Id054MoveEntityPosPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

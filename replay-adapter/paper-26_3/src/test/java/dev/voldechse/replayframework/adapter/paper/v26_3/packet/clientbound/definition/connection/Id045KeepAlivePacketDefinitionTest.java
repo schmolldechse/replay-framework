@@ -57,7 +57,7 @@ final class Id045KeepAlivePacketDefinitionTest {
     }
 
     @Test
-    void classifiesKeepAliveAsCapturedButNonReplayableConnectionControl() {
+    void classifiesKeepAliveAsDiscardedAndNonReplayableConnectionControl() {
         var definition = new Id045KeepAlivePacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -65,7 +65,7 @@ final class Id045KeepAlivePacketDefinitionTest {
         assertEquals("minecraft:keep_alive", Id045KeepAlivePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -92,7 +92,7 @@ final class Id045KeepAlivePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -203,7 +203,7 @@ final class Id045KeepAlivePacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

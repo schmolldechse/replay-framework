@@ -12,8 +12,8 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * map ID. Map items and item-frame contents refer to that same ID. Replaying
  * this packet with the source ID could overwrite an observer map, while
  * changing only this packet's ID would disconnect the update from its item
- * references. Capture it for the recording, but drop it before decode until a
- * shared map-ID rewrite covers every reference.</p>
+ * references. Player copies are therefore discarded before capture; map
+ * contents are a separate sampling concern.</p>
  */
 final class Id052MapItemDataPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {

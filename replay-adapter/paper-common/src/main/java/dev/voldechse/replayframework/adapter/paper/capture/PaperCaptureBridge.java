@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -201,23 +202,32 @@ public final class PaperCaptureBridge implements CaptureBridge {
             int packetId = encoded.get().packetId();
             byte[] payload = encoded.get().payload();
             PacketDescriptor descriptor = descriptor(packetId);
-            if (!registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)) {
+            ClientboundPacketDefinition<?> definition = definition(packetId);
+            CaptureDecision decision = decide(definition, message);
+            if (decision.publishes()
+                    && !registry.captureAllowed(
+                            PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)) {
                 return;
             }
-            ClientboundPacketDefinition<?> definition = definition(packetId);
             captureOrder.publish(point -> {
+                // Context is read for discarded packets too: respawn and other
+                // connection-local packets update the packet-relative state the
+                // following events depend on.
                 CaptureContext context = definition.captureContext(
                         message, descriptor, connectionId, captureState, point.serverTick());
-                boolean publish = true;
+                if (!decision.publishes()) {
+                    return;
+                }
                 if (definition.worldWide()) {
                     context = context.asWorldWide();
                 }
-                if (definition.recipientState().describesRecipient(message)) {
+                if (decision.recipientState()) {
                     // The recipient's own state, such as its health. It
                     // belongs to the recipient's state track.
                     context = context.withSubject(new CaptureSubject(
                             TrackSubject.player(connectionId), connectionName));
                 }
+                boolean publish = true;
                 if (definition.suppressesRecipientState(message, captureState, point.serverTick())) {
                     publish = false;
                 } else if (definition.distribution().observable()) {
@@ -236,6 +246,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
                             context = context.asRecipientCopy(new RecipientCopy(connectionId, identity.get()));
                         }
                     }
+                } else if (decision.disposition() == CaptureDisposition.SCENE) {
+                    // A scene packet with no player-copy identity and no
+                    // observer source is not scene data.
+                    publish = false;
                 }
                 CaptureBridge.PacketSink currentSink = sink;
                 if (publish && currentSink != null) {
@@ -376,6 +390,33 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     point.captureTimeNanos(), point.serverTick(), point.sequence(),
                     PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context));
         });
+    }
+
+    /**
+     * What the bridge does with one packet before it publishes anything. A
+     * discarded packet still has its context read, because connection-local
+     * packets such as login and respawn update the relative state of later
+     * events.
+     */
+    static CaptureDecision decide(ClientboundPacketDefinition<?> definition, Object message) {
+        CaptureDisposition disposition = definition.captureDisposition();
+        boolean recipientState = disposition == CaptureDisposition.RECIPIENT_STATE
+                ? definition.recipientState().describesRecipient(message)
+                : disposition == CaptureDisposition.CONFIGURABLE
+                        && definition.classification().playbackScope()
+                                == PacketDescriptor.PlaybackScope.VIEWER_LOCAL;
+        return new CaptureDecision(disposition, recipientState);
+    }
+
+    record CaptureDecision(CaptureDisposition disposition, boolean recipientState) {
+        CaptureDecision {
+            Objects.requireNonNull(disposition, "disposition");
+        }
+
+        boolean publishes() {
+            return disposition.captures()
+                    && (disposition != CaptureDisposition.RECIPIENT_STATE || recipientState);
+        }
     }
 
     private PacketDescriptor descriptor(int packetId) {

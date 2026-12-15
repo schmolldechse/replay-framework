@@ -60,7 +60,7 @@ final class Id055MoveEntityPosRotPacketDefinitionTest {
                 Id055MoveEntityPosRotPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

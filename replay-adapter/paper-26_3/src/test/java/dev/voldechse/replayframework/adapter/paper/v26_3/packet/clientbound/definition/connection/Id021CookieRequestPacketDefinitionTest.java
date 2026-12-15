@@ -49,7 +49,7 @@ final class Id021CookieRequestPacketDefinitionTest {
         assertEquals("minecraft:cookie_request", Id021CookieRequestPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -123,7 +123,7 @@ final class Id021CookieRequestPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 22,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,
@@ -332,7 +332,7 @@ final class Id021CookieRequestPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 21,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

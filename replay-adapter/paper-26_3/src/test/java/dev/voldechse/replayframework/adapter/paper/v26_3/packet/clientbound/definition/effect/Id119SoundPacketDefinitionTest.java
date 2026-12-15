@@ -64,7 +64,7 @@ final class Id119SoundPacketDefinitionTest {
         assertEquals("minecraft:sound", Id119SoundPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, definition.classification().playbackScope());

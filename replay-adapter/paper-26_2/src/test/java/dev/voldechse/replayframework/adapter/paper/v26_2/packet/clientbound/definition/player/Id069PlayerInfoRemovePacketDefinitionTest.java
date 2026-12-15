@@ -73,7 +73,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
         assertEquals("minecraft:player_info_remove", Id069PlayerInfoRemovePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

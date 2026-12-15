@@ -49,7 +49,7 @@ final class Id004BlockChangedAckPacketDefinitionTest {
         assertEquals(0x04, Id004BlockChangedAckPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -173,7 +173,7 @@ final class Id004BlockChangedAckPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 4,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

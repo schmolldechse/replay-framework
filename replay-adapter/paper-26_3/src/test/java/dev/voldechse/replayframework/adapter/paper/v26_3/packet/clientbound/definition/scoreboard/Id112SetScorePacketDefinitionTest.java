@@ -65,7 +65,7 @@ final class Id112SetScorePacketDefinitionTest {
     }
 
     @Test
-    void classifiesScoreUpdatesAsCapturedViewerLocalState() {
+    void classifiesScoreUpdatesAsDiscardedViewerLocalState() {
         var definition = new Id112SetScorePacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -73,7 +73,7 @@ final class Id112SetScorePacketDefinitionTest {
         assertEquals("minecraft:set_score", Id112SetScorePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -96,7 +96,7 @@ final class Id112SetScorePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());

@@ -99,9 +99,9 @@ final class ResolvedRecordingScope {
     }
 
     /**
-     * Applies scope and policy without any external calls. Packets without a
-     * playback contract are retained for a complete recording but remain
-     * excluded by the playback registry.
+     * Applies scope and policy without any external calls. Connection-control
+     * and unsupported packets never become recording data; replayable packets
+     * are filtered by the configured category policy.
      */
     boolean accepts(CapturedPacket packet) {
         Objects.requireNonNull(packet, "packet");
@@ -127,7 +127,7 @@ final class ResolvedRecordingScope {
                     .contains(CapturePolicy.PacketCategory.EPHEMERAL);
             case CONFIGURABLE -> capturePolicy.excludedPacketCategories()
                     .contains(CapturePolicy.PacketCategory.CONFIGURABLE);
-            case CONTROL, UNSUPPORTED -> false;
+            case CONTROL, UNSUPPORTED -> true;
         };
     }
 

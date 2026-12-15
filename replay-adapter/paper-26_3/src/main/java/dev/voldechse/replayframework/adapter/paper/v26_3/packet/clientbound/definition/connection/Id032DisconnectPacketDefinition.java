@@ -4,12 +4,12 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Captured control contract for the PLAY clientbound
+ * Discarded control contract for the PLAY clientbound
  * {@code minecraft:disconnect} packet.
  *
  * <p>Paper 26.3 carries one required chat component as its disconnect reason.
  * Handling it closes the receiving connection, so a recorded instance must
- * never be sent to the live playback observer. It is retained for recording
+ * never be sent to the live playback observer. It is discarded before capture
  * fidelity and diagnostics, then blocked before playback decoding.</p>
  */
 final class Id032DisconnectPacketDefinition

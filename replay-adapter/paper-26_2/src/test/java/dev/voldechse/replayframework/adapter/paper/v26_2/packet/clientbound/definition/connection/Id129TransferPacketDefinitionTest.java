@@ -37,14 +37,14 @@ final class Id129TransferPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTransferAsCapturedUnsafeConnectionControl() {
+    void classifiesTransferAsDiscardedUnsafeConnectionControl() {
         var definition = new Id129TransferPacketDefinition();
 
         assertEquals(129, definition.packetId());
         assertEquals(0x81, Id129TransferPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -190,7 +190,7 @@ final class Id129TransferPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 Id129TransferPacketDefinition.PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,

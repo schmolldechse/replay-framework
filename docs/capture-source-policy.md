@@ -41,6 +41,21 @@ chunks or entity movement, are not published: the scene comes from the eyes
 only. Neither are packets that describe one player's own view, such as its
 chunk cache center or its own position correction.
 
+Every clientbound definition declares one `CaptureDisposition`:
+
+| Disposition | Meaning |
+|---|---|
+| `SCENE` | Scene data from an eye or a player connection. |
+| `RECIPIENT_STATE` | The state of the player whose connection received it, such as health or experience. |
+| `CONFIGURABLE` | Kept only when the recording's `CapturePolicy` allows it. |
+| `DISCARD` | Connection-control, unsupported or viewer-local data that never becomes recording data. |
+
+The registry derives the structural capture flag from this disposition, the
+capture bridge routes by it, and the core rejects control and unsupported
+packets even if an adapter sends them. `set_health` and `set_experience` are
+the only recipient-state packets in the current adapters; player inventories
+and selected slots are sampled from the server instead.
+
 ## The server's sends around a position
 
 The server sends the sound of a step, of a block that is placed, broken or
@@ -142,7 +157,8 @@ A packet that describes its recipient names the recipient as its subject.
 The core then writes it to that player's state track instead of the scene;
 see [recording tracks](recording-tracks.md#subjects). Copies of other
 players are irrelevant here, because each player receives only its own
-state.
+state. A configured viewer-local payload is also kept as perspective data in
+the recipient's state track; it is never part of the scene and never replayed.
 
 A player's inventory and selected slot are not declared. The server does
 not send a player every change of them: in creative mode the client sets

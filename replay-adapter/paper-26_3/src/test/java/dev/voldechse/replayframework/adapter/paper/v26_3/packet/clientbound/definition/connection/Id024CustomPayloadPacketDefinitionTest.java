@@ -60,7 +60,7 @@ final class Id024CustomPayloadPacketDefinitionTest {
         assertEquals("minecraft:custom_payload", Id024CustomPayloadPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(

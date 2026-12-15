@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Viewer-local capture and playback policy for {@code minecraft:server_links}.
+ * Viewer-local playback policy for {@code minecraft:server_links}.
  *
  * <p>The links populate the server-links view in the pause menu. They belong to the recorded
  * connection, so neutral-observer playback keeps the observer's own menu unchanged.</p>

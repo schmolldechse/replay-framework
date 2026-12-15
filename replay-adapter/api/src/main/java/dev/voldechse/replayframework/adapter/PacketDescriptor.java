@@ -11,7 +11,8 @@ import java.util.Objects;
  * @param direction protocol direction
  * @param packetId numeric packet identifier within the phase and direction
  * @param disposition semantic capture and playback classification
- * @param captureByDefault structural capture eligibility before user policy
+ * @param captureByDefault structural capture eligibility derived from the
+ *     adapter definition's capture disposition, before user policy
  * @param replayable structural playback eligibility
  * @param checkpointRelevant whether checkpoint generation considers the packet
  * @param codecKey stable identifier for the version-bound packet codec
@@ -59,6 +60,10 @@ public record PacketDescriptor(
         if (disposition == PacketDisposition.CONTROL
                 || disposition == PacketDisposition.UNSUPPORTED) {
             requireNotReplayable(disposition, replayable, checkpointRelevant);
+            if (captureByDefault) {
+                throw new IllegalArgumentException(
+                        disposition + " packets cannot be captured");
+            }
         }
         if (direction == Direction.SERVERBOUND) {
             requireDisabled(disposition, captureByDefault, replayable, checkpointRelevant);

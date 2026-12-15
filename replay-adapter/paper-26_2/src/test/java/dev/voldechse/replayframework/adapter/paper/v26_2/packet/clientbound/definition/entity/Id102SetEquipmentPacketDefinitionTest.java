@@ -109,7 +109,7 @@ final class Id102SetEquipmentPacketDefinitionTest {
         assertEquals("minecraft:set_equipment", Id102SetEquipmentPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES,

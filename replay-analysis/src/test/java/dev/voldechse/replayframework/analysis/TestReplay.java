@@ -91,6 +91,14 @@ final class TestReplay {
 
     /** Adds recording diagnostics that carry the labels of the tracks as they are. */
     static void addDiagnostics(Path root, List<TrackDescriptor> tracks) throws IOException {
+        addDiagnostics(root, tracks, List.of());
+    }
+
+    /** Adds recording diagnostics with the given packet table and the track labels. */
+    static void addDiagnostics(
+            Path root,
+            List<TrackDescriptor> tracks,
+            List<RecordingDiagnostics.PacketType> packets) throws IOException {
         List<RecordingDiagnostics.TrackStatistics> statistics = tracks.stream()
                 .map(track -> new RecordingDiagnostics.TrackStatistics(
                         track.id(), track.kind().name(), track.label(), 0L, 0L, 0, 0, List.of(), List.of()))
@@ -99,7 +107,7 @@ final class TestReplay {
                 RecordingDiagnostics.SCHEMA,
                 new RecordingDiagnostics.Environment("test", ADAPTER, 777, "f".repeat(64), 1, null, null, null, null),
                 new RecordingDiagnostics.Limits(1L, null, null, null, null, null, null, 1L),
-                List.of(), statistics, new RecordingDiagnostics.Health(0L, null, 0L, 0L), List.of()));
+                packets, statistics, new RecordingDiagnostics.Health(0L, null, 0L, 0L), List.of()));
         byte[] bytes = Files.readAllBytes(root.resolve(RecordingDiagnostics.PATH));
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = codec.read(root.resolve("manifest.json"));

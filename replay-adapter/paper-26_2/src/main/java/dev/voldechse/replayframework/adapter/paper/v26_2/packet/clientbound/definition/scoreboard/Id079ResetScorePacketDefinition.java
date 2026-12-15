@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * <p>The packet removes one score when an objective is present, or every score
  * belonging to its owner when the objective is absent. The owner is arbitrary
  * scoreboard text, not an entity ID. Replaying either variant could erase the
- * observer's scoreboard, so the packet stays in recordings but is dropped
+ * observer's scoreboard, so the packet is discarded
  * before its payload is decoded for playback.</p>
  */
 final class Id079ResetScorePacketDefinition

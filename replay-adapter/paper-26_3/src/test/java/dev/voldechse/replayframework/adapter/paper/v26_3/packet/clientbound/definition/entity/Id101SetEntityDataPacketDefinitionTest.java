@@ -90,7 +90,7 @@ final class Id101SetEntityDataPacketDefinitionTest {
         assertEquals("minecraft:set_entity_data", Id101SetEntityDataPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES,

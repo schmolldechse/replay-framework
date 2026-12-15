@@ -110,7 +110,7 @@ final class Paper26_2PacketRegistryTest {
     }
 
     @Test
-    void controlAndUnsupportedPacketsAreCapturedButNeverReplayed() {
+    void controlAndUnsupportedPacketsAreNeverCapturedOrReplayed() {
         ProtocolSnapshot snapshot =
                 new Paper26_2ProtocolIntrospector().inspect();
         PaperPacketRegistry registry = Paper26_2PacketRegistry.fromSnapshot(snapshot);
@@ -122,10 +122,10 @@ final class Paper26_2PacketRegistryTest {
 
         assertFalse(blocked.isEmpty());
         for (PacketDescriptor descriptor : blocked) {
-            assertTrue(descriptor.captureByDefault());
+            assertFalse(descriptor.captureByDefault());
             assertFalse(descriptor.replayable());
             assertFalse(descriptor.checkpointRelevant());
-            assertTrue(registry.captureAllowed(
+            assertFalse(registry.captureAllowed(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));
             assertFalse(registry.replayAllowed(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));

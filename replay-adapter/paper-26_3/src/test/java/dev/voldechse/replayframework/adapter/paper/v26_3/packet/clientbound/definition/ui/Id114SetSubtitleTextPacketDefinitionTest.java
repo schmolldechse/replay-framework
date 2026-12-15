@@ -76,7 +76,7 @@ final class Id114SetSubtitleTextPacketDefinitionTest {
                 Id114SetSubtitleTextPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -103,7 +103,7 @@ final class Id114SetSubtitleTextPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
@@ -383,7 +383,7 @@ final class Id114SetSubtitleTextPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 true,
                 false,
                 "paper-26.3/" + typeName,

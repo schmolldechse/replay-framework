@@ -62,7 +62,7 @@ final class Id052MapItemDataPacketDefinitionTest {
     }
 
     @Test
-    void classifiesMapUpdatesAsCapturedViewerLocalState() {
+    void classifiesMapUpdatesAsDiscardedViewerLocalState() {
         var definition = new Id052MapItemDataPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -70,7 +70,7 @@ final class Id052MapItemDataPacketDefinitionTest {
         assertEquals("minecraft:map_item_data", Id052MapItemDataPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -97,7 +97,7 @@ final class Id052MapItemDataPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
@@ -105,7 +105,7 @@ final class Id052MapItemDataPacketDefinitionTest {
     }
 
     @Test
-    void dropsCapturedRawFramesBeforeDecodeOrEncode() {
+    void dropsDiscardedRawFramesBeforeDecodeOrEncode() {
         var definition = new Id052MapItemDataPacketDefinition();
         AtomicInteger decodes = new AtomicInteger();
         AtomicInteger encodes = new AtomicInteger();
@@ -401,7 +401,7 @@ final class Id052MapItemDataPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 true,
                 false,
                 "paper-26.3/" + typeName,

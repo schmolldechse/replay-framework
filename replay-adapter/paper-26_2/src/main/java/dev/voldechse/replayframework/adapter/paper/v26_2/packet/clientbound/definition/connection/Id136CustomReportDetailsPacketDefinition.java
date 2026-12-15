@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured report metadata for {@code minecraft:custom_report_details}.
+ * Discarded report metadata for {@code minecraft:custom_report_details}.
  *
  * <p>The client retains these key/value details for later crash and disconnect reports. They
  * belong to the server connection that supplied them, so playback must leave the observer's

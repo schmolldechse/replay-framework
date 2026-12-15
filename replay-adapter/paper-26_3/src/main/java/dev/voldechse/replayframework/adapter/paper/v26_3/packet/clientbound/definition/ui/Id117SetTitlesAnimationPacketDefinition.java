@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Viewer-local contract for {@code minecraft:set_titles_animation}.
  *
  * <p>The fade-in, stay and fade-out durations remain the receiving client's active title timing
- * configuration until changed or reset. Capture the recorded values, but drop them before decode
+ * configuration until changed or reset. Do not capture the recorded values, but drop them before decode
  * and forwarding so replay does not alter the observer's own title HUD.</p>
  */
 final class Id117SetTitlesAnimationPacketDefinition

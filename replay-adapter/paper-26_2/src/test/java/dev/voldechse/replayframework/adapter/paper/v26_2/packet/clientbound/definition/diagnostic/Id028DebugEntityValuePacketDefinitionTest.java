@@ -18,7 +18,7 @@ final class Id028DebugEntityValuePacketDefinitionTest {
     }
 
     @Test
-    void registersAsCapturedBlockedControlData() {
+    void registersAsDiscardedBlockedControlData() {
         DiagnosticPacketDefinitionTestSupport.assertDefinition(
                 new Id028DebugEntityValuePacketDefinition(),
                 DiagnosticPacketDefinitions.definitions(),

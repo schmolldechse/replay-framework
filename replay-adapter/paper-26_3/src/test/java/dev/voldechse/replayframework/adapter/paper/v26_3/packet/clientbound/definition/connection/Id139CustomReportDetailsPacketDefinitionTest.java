@@ -52,7 +52,7 @@ final class Id139CustomReportDetailsPacketDefinitionTest {
     }
 
     @Test
-    void classifiesAndRegistersReportDetailsAsCapturedConnectionControl() {
+    void classifiesAndRegistersReportDetailsAsDiscardedConnectionControl() {
         var definition = new Id139CustomReportDetailsPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -62,7 +62,7 @@ final class Id139CustomReportDetailsPacketDefinitionTest {
                 Id139CustomReportDetailsPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -85,7 +85,7 @@ final class Id139CustomReportDetailsPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -332,7 +332,7 @@ final class Id139CustomReportDetailsPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

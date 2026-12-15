@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
@@ -54,6 +55,7 @@ class RecordingDiagnosticsCollectorTest {
         assertEquals(new RecordingDiagnostics.PacketCount(20, 3L, 150L), world.topPackets().getFirst());
         assertEquals(1, diagnostics.packets().size());
         assertEquals("set_entity_motion", diagnostics.packets().getFirst().name());
+        assertTrue(diagnostics.packets().getFirst().captureByDefault());
     }
 
     @Test

@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * <p>The client answers with the same key and either no value or a bounded binary
  * payload. Replaying a recorded request could therefore disclose observer-owned
  * persisted data or interfere with a live server-side request awaiting that key.
- * It is captured for fidelity but never decoded or emitted during playback.</p>
+ * It is discarded for fidelity but never decoded or emitted during playback.</p>
  */
 final class Id021CookieRequestPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_3ReplayPacketRewriter> {

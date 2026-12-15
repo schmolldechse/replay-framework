@@ -105,7 +105,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
         assertEquals(IDENTIFIER, Id018ContainerSetContentPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -121,7 +121,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registered.typeName());
         assertEquals(PacketDisposition.STATEFUL, registered.disposition());
-        assertTrue(registered.captureByDefault());
+        assertFalse(registered.captureByDefault());
         assertTrue(registered.replayable());
         assertFalse(registered.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, registered.playbackScope());

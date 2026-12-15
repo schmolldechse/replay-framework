@@ -253,7 +253,10 @@ final class RecordingDiagnosticsCollector {
                             && packet.direction() == PacketDescriptor.Direction.CLIENTBOUND)
                     .sorted(Comparator.comparingInt(PacketDescriptor::packetId))
                     .map(packet -> new RecordingDiagnostics.PacketType(
-                            packet.packetId(), packet.typeName(), packet.disposition().name()))
+                            packet.packetId(),
+                            packet.typeName(),
+                            packet.disposition().name(),
+                            packet.captureByDefault()))
                     .toList();
             RecordingDiagnostics.Limits limits = new RecordingDiagnostics.Limits(
                     budget.maxSegmentBytes(),

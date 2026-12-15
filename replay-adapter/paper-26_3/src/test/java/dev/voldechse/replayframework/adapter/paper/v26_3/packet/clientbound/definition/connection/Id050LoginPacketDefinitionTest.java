@@ -38,7 +38,7 @@ final class Id050LoginPacketDefinitionTest {
     }
 
     @Test
-    void classifiesPlayLoginAsCapturedNonReplayableConnectionControl() {
+    void classifiesPlayLoginAsDiscardedNonReplayableConnectionControl() {
         var definition = new Id050LoginPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -46,7 +46,7 @@ final class Id050LoginPacketDefinitionTest {
         assertEquals("minecraft:login", Id050LoginPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -73,7 +73,7 @@ final class Id050LoginPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -128,7 +128,7 @@ final class Id050LoginPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,

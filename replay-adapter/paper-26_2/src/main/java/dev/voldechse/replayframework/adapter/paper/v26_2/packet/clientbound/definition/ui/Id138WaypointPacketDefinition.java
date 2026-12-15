@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local capture and playback policy for {@code minecraft:waypoint}.
+ * Viewer-local playback policy for {@code minecraft:waypoint}.
  *
  * <p>Track, update, and untrack operations mutate the receiving player's locator-bar state. During
  * replay the observer must keep their own markers, so the base policy drops this packet locally.</p>

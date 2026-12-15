@@ -38,7 +38,7 @@ final class Id041GameTestHighlightPosPacketDefinitionTest {
     }
 
     @Test
-    void registersAsCapturedBlockedControlDataInTheDomainCatalogAndRegistry() {
+    void registersAsDiscardedBlockedControlDataInTheDomainCatalogAndRegistry() {
         var definition = new Id041GameTestHighlightPosPacketDefinition();
         DiagnosticPacketDefinitionTestSupport.assertDefinition(
                 definition,

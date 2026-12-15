@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local capture and playback policy for {@code minecraft:show_dialog} in PLAY.
+ * Viewer-local playback policy for {@code minecraft:show_dialog} in PLAY.
  *
  * <p>Dialog contents are authored for the recording's connection. Opening them for a neutral
  * observer would replace that observer's current screen, so playback drops the packet locally.</p>

@@ -51,7 +51,7 @@ final class Id079ResetScorePacketDefinitionTest {
     }
 
     @Test
-    void classifiesScoreResetAsCapturedViewerLocalState() {
+    void classifiesScoreResetAsDiscardedViewerLocalState() {
         var definition = new Id079ResetScorePacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -59,7 +59,7 @@ final class Id079ResetScorePacketDefinitionTest {
         assertEquals("minecraft:reset_score", Id079ResetScorePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -86,7 +86,7 @@ final class Id079ResetScorePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
@@ -432,7 +432,7 @@ final class Id079ResetScorePacketDefinitionTest {
                 direction,
                 packetId,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 replayable,
                 false,
                 "paper-26.2/" + typeName,

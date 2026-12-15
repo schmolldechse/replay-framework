@@ -15,8 +15,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -43,6 +45,7 @@ final class TrackAnalysis {
     private final Map<Integer, long[]> packets = new HashMap<>();
     private final TreeMap<Long, BucketState> buckets = new TreeMap<>();
     private final TickCounter trackTicks = new TickCounter();
+    private final Set<Integer> reportedNonCapture = new HashSet<>();
     private long frames;
     private long payloadBytes;
 
@@ -105,6 +108,9 @@ final class TrackAnalysis {
                     findings.error(ref.file().path(),
                             "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
                 }
+                for (RawPacketFrame frame : checkpoint.initializationFrames()) {
+                    checkCaptureEligibility(frame.packetId(), ref.file().path());
+                }
             } catch (IOException exception) {
                 findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
             }
@@ -135,6 +141,7 @@ final class TrackAnalysis {
             int length = frame.payloadLength();
             ticks.add(frame.serverTick());
             trackTicks.add(frame.serverTick());
+            checkCaptureEligibility(frame.packetId(), ref.file().path());
             bytes += length;
             long[] counts = packets.computeIfAbsent(frame.packetId(), id -> new long[2]);
             counts[0]++;
@@ -223,6 +230,19 @@ final class TrackAnalysis {
             if (ref.ordinal() != expected) {
                 findings.error(ref.file().path(), "is " + kind + " " + ref.ordinal() + ", expected " + kind + " " + expected);
             }
+        }
+    }
+
+    /**
+     * Warns once per track and packet type when a frame was written although
+     * the adapter declared that it never captures this type. Diagnostics from
+     * before the capture flag existed leave the eligibility unknown.
+     */
+    private void checkCaptureEligibility(int packetId, String path) {
+        if (names.captureByDefault(packetId).filter(value -> !value).isPresent()
+                && reportedNonCapture.add(packetId)) {
+            findings.warning(path, "contains " + names.of(packetId)
+                    + " frames, but the adapter never captures this packet type");
         }
     }
 

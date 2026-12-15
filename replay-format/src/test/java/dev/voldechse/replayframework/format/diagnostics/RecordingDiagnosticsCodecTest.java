@@ -31,13 +31,17 @@ class RecordingDiagnosticsCodecTest {
         RecordingDiagnostics diagnostics = diagnostics();
         String json = BEFORE_THE_KIT.toJson(diagnostics)
                 .replace("\"queueLimitBytes\":67108864,", "")
-                .replace("\"msptMin\":0.05,", "");
+                .replace("\"msptMin\":0.05,", "")
+                .replace(",\"captureByDefault\":true", "");
 
         RecordingDiagnostics read = codec.decode(json.getBytes(StandardCharsets.UTF_8));
 
         assertNull(read.health().queueLimitBytes());
         assertNull(read.timeline().getFirst().msptMin());
-        assertEquals(diagnostics.packets(), read.packets());
+        assertNull(read.packets().getFirst().captureByDefault());
+        assertEquals(diagnostics.packets().getFirst().id(), read.packets().getFirst().id());
+        assertEquals(diagnostics.packets().getFirst().name(), read.packets().getFirst().name());
+        assertEquals(diagnostics.packets().getFirst().disposition(), read.packets().getFirst().disposition());
     }
 
     private static RecordingDiagnostics diagnostics() {
@@ -47,7 +51,7 @@ class RecordingDiagnosticsCodecTest {
                         "sha256:abc", 3, "1.21.11", "Paper", "25.0.1", "Windows 11"),
                 new RecordingDiagnostics.Limits(16_777_216L, 60_000_000_000L, null, 1L << 40, null, null,
                         67_108_864L, 30_000_000_000L),
-                List.of(new RecordingDiagnostics.PacketType(1, "minecraft:add_entity", "RECORDED")),
+                List.of(new RecordingDiagnostics.PacketType(1, "minecraft:add_entity", "RECORDED", true)),
                 List.of(new RecordingDiagnostics.TrackStatistics(0, "GLOBAL", "global", 1200, 98_304, 7, 2,
                         List.of(new RecordingDiagnostics.SegmentStatistics(0, 0, 50_000_000_000L, 1200, 98_304,
                                 20_480, 1000, 7)),

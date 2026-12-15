@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * own block interactions. It carries neither block state nor an acceptance
  * verdict. Replaying a recorded sequence could finish unrelated predictions
  * on the neutral observer and restore their retained block or player state,
- * so the frame remains captured control data but never enters playback.</p>
+ * so the frame remains discarded control data but never enters playback.</p>
  */
 final class Id004BlockChangedAckPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_2ReplayPacketRewriter> {

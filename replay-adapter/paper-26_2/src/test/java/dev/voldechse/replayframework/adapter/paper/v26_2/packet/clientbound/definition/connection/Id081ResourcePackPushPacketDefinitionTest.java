@@ -67,7 +67,7 @@ final class Id081ResourcePackPushPacketDefinitionTest {
     }
 
     @Test
-    void classifiesResourcePackPushAsCapturedButUnsafeConnectionControl() {
+    void classifiesResourcePackPushAsDiscardedAndUnsafeConnectionControl() {
         var definition = new Id081ResourcePackPushPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -75,7 +75,7 @@ final class Id081ResourcePackPushPacketDefinitionTest {
         assertEquals("minecraft:resource_pack_push", Id081ResourcePackPushPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -102,7 +102,7 @@ final class Id081ResourcePackPushPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.captureByDefault());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -166,7 +166,7 @@ final class Id081ResourcePackPushPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID + 1,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,
@@ -565,7 +565,7 @@ final class Id081ResourcePackPushPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,

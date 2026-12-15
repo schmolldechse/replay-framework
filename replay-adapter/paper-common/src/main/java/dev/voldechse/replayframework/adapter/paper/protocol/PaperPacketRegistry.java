@@ -55,6 +55,8 @@ public final class PaperPacketRegistry implements PacketRegistry {
         for (ProtocolPacket packet : snapshot.clientboundPackets()) {
             validatePacket(packet);
             PacketClassification classification = classificationFor(packet, catalog);
+            boolean captureByDefault = packet.phase() == PacketPhase.PLAY
+                    && catalog.require(packet.typeName()).captureDisposition().captures();
             String expectedCodecKey = codecKeyPrefix + packet.typeName();
             if (!expectedCodecKey.equals(packet.codecKey())) {
                 throw new IncompatibleAdapterException(
@@ -67,7 +69,7 @@ public final class PaperPacketRegistry implements PacketRegistry {
                         packet.direction(),
                         packet.packetId(),
                         classification.disposition(),
-                        classification.captureByDefault(),
+                        captureByDefault,
                         classification.replayable(),
                         classification.checkpointRelevant(),
                         packet.codecKey(),

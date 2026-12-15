@@ -96,7 +96,7 @@ final class Id070PlayerInfoUpdatePacketDefinitionTest {
         assertEquals("minecraft:player_info_update", Id070PlayerInfoUpdatePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

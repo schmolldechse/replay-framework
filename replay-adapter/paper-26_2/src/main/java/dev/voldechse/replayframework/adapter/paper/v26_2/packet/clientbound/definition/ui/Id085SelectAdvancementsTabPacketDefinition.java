@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
-/** Captured viewer-local selection policy for {@code minecraft:select_advancements_tab}. */
+/** Discarded viewer-local selection policy for {@code minecraft:select_advancements_tab}. */
 final class Id085SelectAdvancementsTabPacketDefinition
         extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {
 

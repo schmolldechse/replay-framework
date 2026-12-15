@@ -7,9 +7,9 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Connection-local keep-alive challenge for {@code minecraft:keep_alive}.
  *
  * <p>The 64-bit ID must match a challenge currently pending on the live
- * connection. Replaying a recorded challenge could interfere with its
- * connection state or provoke a timeout, so retain the frame for diagnostics
- * and block it before playback decoding.</p>
+ * connection. Replaying or recording a challenge could interfere with that
+ * connection state or provoke a timeout, so the frame is discarded before
+ * capture. The registry still names the packet type in diagnostics.</p>
  */
 final class Id045KeepAlivePacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_3ReplayPacketRewriter> {

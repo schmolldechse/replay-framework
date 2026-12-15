@@ -21,7 +21,7 @@ final class Id027DebugChunkValuePacketDefinitionTest {
     }
 
     @Test
-    void registersAsCapturedBlockedControlData() {
+    void registersAsDiscardedBlockedControlData() {
         DiagnosticPacketDefinitionTestSupport.assertDefinition(
                 new Id027DebugChunkValuePacketDefinition(),
                 DiagnosticPacketDefinitions.definitions(),

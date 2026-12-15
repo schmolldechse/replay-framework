@@ -107,8 +107,14 @@ public record RecordingDiagnostics(
      * @param id packet ID
      * @param name stable type name, such as {@code set_entity_motion}
      * @param disposition capture classification
+     * @param captureByDefault whether the adapter may capture this type before
+     *     the recording policy; absent in diagnostics written before the field
      */
-    public record PacketType(int id, @DocumentNullable String name, @DocumentNullable String disposition) {
+    public record PacketType(
+            int id,
+            @DocumentNullable String name,
+            @DocumentNullable String disposition,
+            @DocumentNullable Boolean captureByDefault) {
     }
 
     /**

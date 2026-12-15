@@ -66,7 +66,7 @@ final class Id037ForgetLevelChunkPacketDefinitionTest {
         assertEquals("minecraft:forget_level_chunk", Id037ForgetLevelChunkPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(

@@ -26,6 +26,23 @@ class PacketRegistryTest {
     }
 
     @Test
+    void controlAndUnsupportedDescriptorsRejectCaptureEligibility() {
+        for (PacketDisposition disposition : List.of(
+                PacketDisposition.CONTROL, PacketDisposition.UNSUPPORTED)) {
+            assertThrows(IllegalArgumentException.class, () -> new PacketDescriptor(
+                    "packet." + disposition.name().toLowerCase(),
+                    PacketPhase.PLAY,
+                    PacketDescriptor.Direction.CLIENTBOUND,
+                    1,
+                    disposition,
+                    true,
+                    false,
+                    false,
+                    "codec"));
+        }
+    }
+
+    @Test
     void serverboundPacketsAreNeverAllowed() {
         PacketRegistry registry = PacketRegistry.of(List.of(
                 descriptor(PacketDescriptor.Direction.SERVERBOUND, 3, PacketDisposition.STATEFUL)));
