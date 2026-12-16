@@ -28,6 +28,7 @@ import dev.voldechse.replayframework.core.recording.RecordingMaintenance;
 import dev.voldechse.replayframework.core.recording.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeLifecycle;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
+import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
@@ -58,6 +59,10 @@ public final class ReplayPaperPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        if (!serverIsHooked()) {
+            disableAfterBootstrapFailure();
+            return;
+        }
         final ReplayAdapter adapter;
         try {
             // Paper-bound protocol and world ports are created before the
@@ -85,6 +90,24 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         bootstrapFuture.whenComplete((state, failure) -> getServer().getScheduler().runTask(
                 this,
                 () -> completeBootstrap(state, failure)));
+    }
+
+    /**
+     * The server hook is the only source of sounds, level events and
+     * block-breaking progress, so the framework does not run without it.
+     */
+    private boolean serverIsHooked() {
+        try {
+            ServerHook.requireHooked();
+            return true;
+        } catch (NoClassDefFoundError absent) {
+            getLogger().severe("Replay Framework needs its Java agent. Start the server with"
+                    + " -javaagent:replay-server-hook.jar before -jar");
+        } catch (IllegalStateException unhooked) {
+            getLogger().severe("Replay Framework does not fit this server: "
+                    + safeFailureSummary(unhooked));
+        }
+        return false;
     }
 
     @Override

@@ -9,6 +9,7 @@ dependencies {
     paperweight.paperDevBundle(libs.versions.paper263.get())
     testImplementation(libs.junit.jupiter)
     testImplementation(testFixtures(project(":replay-adapter:api")))
+    testImplementation(testFixtures(project(":replay-adapter:server-hook")))
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

@@ -2,11 +2,13 @@ package dev.voldechse.replayframework.hook;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class HookTransformerTest {
@@ -30,18 +32,37 @@ class HookTransformerTest {
         }
     }
 
+    private final List<Object> heard = new ArrayList<>();
+    private boolean failing;
+
+    private final ServerHook.Listener listener = new ServerHook.Listener() {
+        @Override
+        public void broadcast(Object dimension, Object packet) {
+            if (failing) {
+                throw new IllegalStateException();
+            }
+            heard.add(dimension + " " + packet);
+        }
+
+        @Override
+        public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
+            heard.addAll(List.of(level, breakerId, position, progress));
+        }
+    };
+
+    @BeforeEach
+    void installListener() {
+        ServerHook.install(listener);
+    }
+
     @AfterEach
-    void removeListeners() {
-        ServerHook.broadcasts = null;
-        ServerHook.destructions = null;
+    void removeListener() {
+        ServerHook.uninstall(listener);
     }
 
     @Test
     void callsTheListenerAndKeepsTheMethod() throws Exception {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
-        List<String> heard = new ArrayList<>();
-        ServerHook.broadcasts = (dimension, packet) -> heard.add(dimension + " " + packet);
-
         invokeBroadcast(server);
 
         assertEquals(List.of("overworld sound"), heard);
@@ -51,12 +72,6 @@ class HookTransformerTest {
     @Test
     void passesTheLevelAndTheArgumentsOfAProgress() throws Exception {
         Object server = load(HookTransformer.destroyBlockProgress(name(), PROGRESS));
-        List<Object> heard = new ArrayList<>();
-        ServerHook.destructions = (level, arguments) -> {
-            heard.add(level);
-            heard.addAll(List.of(arguments));
-        };
-
         server.getClass().getMethod("destroyBlockProgress", int.class, Object.class, int.class)
                 .invoke(server, 7, "here", 3);
 
@@ -66,9 +81,7 @@ class HookTransformerTest {
     @Test
     void aFailingListenerDoesNotStopTheSend() throws Exception {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
-        ServerHook.broadcasts = (dimension, packet) -> {
-            throw new IllegalStateException();
-        };
+        failing = true;
 
         invokeBroadcast(server);
 
@@ -80,6 +93,33 @@ class HookTransformerTest {
         assertNull(HookTransformer.transform(
                 HookTransformer.broadcast(name(), "(Ljava/lang/Object;)V"), bytes(),
                 getClass().getClassLoader()));
+    }
+
+    @Test
+    void keepsTheFirstListener() {
+        ServerHook.Listener other = new ServerHook.Listener() {
+            @Override
+            public void broadcast(Object dimension, Object packet) {
+            }
+
+            @Override
+            public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
+            }
+        };
+
+        assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
+        ServerHook.uninstall(other);
+        ServerHook.broadcast("overworld", "sound");
+
+        assertEquals(List.of("overworld sound"), heard);
+    }
+
+    @Test
+    void namesTheMethodsThatAreNotHooked() {
+        IllegalStateException unhooked = assertThrows(IllegalStateException.class, ServerHook::requireHooked);
+
+        assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress",
+                unhooked.getMessage());
     }
 
     private static void invokeBroadcast(Object server) throws Exception {

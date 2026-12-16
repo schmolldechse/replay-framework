@@ -334,17 +334,21 @@ travel this way.
 The adapter takes them where the server sends them. `replay-adapter/server-hook`
 is a Java agent of the JDK alone. It inserts one call at the start of
 `PlayerList.broadcast` and of `ServerLevel.destroyBlockProgress`. The call
-reaches `ServerHook`, a class on the bootstrap class path that the plugin finds
-by reflection and that never lets a failing listener affect the server's
-send.
+reaches `ServerHook`, which the server and the plugin share on the bootstrap
+class path and which never lets a failing listener affect the server's send.
 
-**Loading.** The agent's jar is a file inside the plugin. At startup the
-plugin copies it out and starts a short-lived Java process that attaches to
-the server and loads it, because a process cannot attach to itself. The
-agent then checks that both methods changed. Java warns once at startup about
-a dynamically loaded agent; `-XX:+EnableDynamicAgentLoading` silences it and
-a later Java version will require it. If loading fails, the plugin warns and
-the recording has none of these events.
+**Loading.** The server is started with the agent:
+
+```
+java -javaagent:replay-server-hook.jar -jar paper.jar nogui
+```
+
+The agent changes the two methods while the server loads their classes, so
+nothing is attached to a running server. The jar names itself on the bootstrap
+class path: keep the file name `replay-server-hook.jar`, otherwise Java stops
+at startup. Without the agent, or when a method does not have the expected
+signature, the plugin says so and disables itself. There is no other way to
+load the hook, and there is no recording without it.
 
 **Source.** The hook is the only source of these packets. The bridge publishes
 each one once, in the world of the event, whether nobody, one or several

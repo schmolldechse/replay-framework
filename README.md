@@ -135,6 +135,10 @@ Paper runtime with:
 .\gradlew.bat :replay-runtime-paper:jar
 ```
 
+The server also needs the framework's Java agent,
+`replay-adapter/server-hook/build/libs/replay-server-hook.jar`, and is started
+with `-javaagent:replay-server-hook.jar`.
+
 Use the artifact from `replay-runtime-paper/build/libs/` as the server
 plugin. It holds only the framework's own code; the libraries it uses are
 resolved by the server at startup ([libraries](docs/getting-started.md#libraries)). Build Replay Studio with:
@@ -160,7 +164,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-runtime-paper` | Paper plugin that composes and publishes the framework, and loads its libraries at startup |
 | `replay-core` | recording, tracks, playback, artifact, metadata and catalog orchestration |
 | `replay-adapter:api` | contract between the core and a version adapter |
-| `replay-adapter:server-hook` | a Java agent that hooks the two server methods which send sounds, level events and block-breaking progress; the plugin loads it ([server sends](docs/virtual-observer.md#server-sends)) |
+| `replay-adapter:server-hook` | a Java agent that hooks the two server methods which send sounds, level events and block-breaking progress; the server is started with it ([server sends](docs/virtual-observer.md#server-sends)) |
 | `replay-adapter:paper-common` | version-independent Paper parts: Argus, definition catalogs, recipient copies and state, and the shared capture, playback and checkpoint bridges |
 | `replay-adapter:paper-<version>` | one module per Minecraft version: its packet definitions, codecs, eye, world snapshots and the hooks the shared bridges call ([index](docs/adapters/README.md)) |
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |

@@ -67,10 +67,10 @@ with nobody else in range no connection does.
 
 The adapter therefore hooks both methods. `replay-adapter/server-hook` is a
 Java agent that inserts one call to `ServerHook` at the start of each. The
-plugin loads it into the running server (see
-[virtual observers](virtual-observer.md#server-sends)) and listens. The hook
-takes the dimension and the packet, and the capture bridge publishes the
-packet as the one scene event.
+server is started with it (see
+[virtual observers](virtual-observer.md#server-sends)) and the capture bridge
+listens. The hook takes the dimension and the packet, and the bridge publishes
+the packet as the one scene event.
 
 The hook is the only source of such an event. A copy a player's connection
 receives never becomes scene data, because the server sends the same kind of
@@ -87,10 +87,8 @@ Particles and explosions do not pass these methods; the server builds them
 per player. They are recorded from the connections of players in range only.
 Case 017 covers them.
 
-If the agent cannot be loaded, for example because the server's Java forbids
-loading agents, capture warns once and the recording has no sounds, local
-level events, block events or block-breaking progress. A recording does not
-guess them from what players receive.
+A server without the agent, or one whose methods the agent could not hook,
+does not run the framework, so a recording never lacks these events.
 
 ## Thread boundary
 

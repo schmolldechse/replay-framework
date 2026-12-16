@@ -25,9 +25,15 @@ schema.
    its corresponding runtime JAR.
 2. Copy the JAR from `replay-runtime-paper/build/libs/` into the server's
    `plugins/` directory.
-3. Start the server once. The runtime creates
+3. Copy `replay-adapter/server-hook/build/libs/replay-server-hook.jar` (built by
+   `.\gradlew.bat :replay-adapter:server-hook:jar`) next to the server JAR and
+   start the server with it as its Java agent:
+   `java -javaagent:replay-server-hook.jar -jar paper.jar nogui`. Keep the file
+   name. Without the agent the plugin disables itself, also on a server that
+   only plays replays ([server sends](virtual-observer.md#server-sends)).
+4. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
-4. Stop the server, configure PostgreSQL and the desired storage backend, then
+5. Stop the server, configure PostgreSQL and the desired storage backend, then
    start it again.
 
 The generated configuration intentionally contains development-safe Local

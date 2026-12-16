@@ -77,7 +77,7 @@ flowchart LR
   the frame. Packets whose definition is not observable by eyes are
   tagged `PLAYER_ONLY`; packets that describe their recipient get the player
   as subject.
-- **Server sends** reach `ServerHook` from the agent of
+- **Server sends** reach `ServerHook` from the startup agent of
   `replay-adapter/server-hook`, which hooks `PlayerList.broadcast` and
   `ServerLevel.destroyBlockProgress`. `Paper26_2CaptureHooks` names the native
   dimension, level and packet types; the shared bridge publishes each packet

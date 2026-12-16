@@ -27,6 +27,11 @@ final class HookTransformer {
      * @param call loads the arguments and calls the hook
      */
     record Target(String owner, String name, String descriptor, Consumer<CodeBuilder> call) {
+
+        /** Names the method in messages. */
+        String method() {
+            return owner.substring(owner.lastIndexOf('/') + 1) + '.' + name;
+        }
     }
 
     /** The methods of Minecraft 26.2 and 26.3. */

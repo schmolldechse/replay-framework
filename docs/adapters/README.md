@@ -21,6 +21,10 @@ version and protocol have no adapter is not supported.
 Start a development server of one version with
 `runServer -PminecraftVersion=<version>`.
 
+The [server hook](../virtual-observer.md#server-sends) has one list of target
+methods for all versions, in `HookTransformer`. Every version module tests in
+`ServerHookTargetTest` that its server has them; a new module needs that test.
+
 A replay plays only on the Minecraft version it was recorded on: its manifest
 names the adapter, the protocol version and the registry fingerprint, and
 playback refuses a replay whose adapter does not match.

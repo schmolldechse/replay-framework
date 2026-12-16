@@ -1,30 +1,76 @@
 package dev.voldechse.replayframework.hook;
 
-import java.util.function.BiConsumer;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * What the lines the agent inserted into the server call. The agent puts this
- * class on the bootstrap class path, where the server's classes and the plugin
- * see the same one; it therefore knows JDK types only.
+ * What the lines the agent inserted into the server call. The agent's jar is on
+ * the bootstrap class path, where the server's classes and the plugin see the
+ * same class; it therefore knows JDK types only.
  */
 public final class ServerHook {
 
-    /** Receives the dimension and packet of every broadcast around a position. */
-    public static volatile BiConsumer<Object, Object> broadcasts;
-    /** Receives the level and the arguments of every block-breaking progress. */
-    public static volatile BiConsumer<Object, Object[]> destructions;
-    /** How many server methods the agent changed. */
-    public static volatile int hooked;
+    /** Receives what the server sends around a position, on the sending thread. */
+    public interface Listener {
+
+        /** A packet the server is about to broadcast in this dimension. */
+        void broadcast(Object dimension, Object packet);
+
+        /** The breaking progress of a block that the level is about to send. */
+        void destroyBlockProgress(Object level, int breakerId, Object position, int progress);
+    }
+
+    private static final AtomicReference<Listener> LISTENER = new AtomicReference<>();
+    /** The server methods the agent has changed. */
+    private static final Set<String> HOOKED = ConcurrentHashMap.newKeySet();
 
     private ServerHook() {
     }
 
+    /**
+     * Checks that the server's send methods call this class. The server loads
+     * their classes before it enables plugins.
+     *
+     * @throws IllegalStateException naming the methods that are not hooked
+     */
+    public static void requireHooked() {
+        List<String> missing = HookTransformer.SERVER.stream()
+                .map(HookTransformer.Target::method)
+                .filter(method -> !HOOKED.contains(method))
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("the agent did not hook " + String.join(", ", missing));
+        }
+    }
+
+    static void hooked(HookTransformer.Target target) {
+        HOOKED.add(target.method());
+    }
+
+    /**
+     * @throws IllegalStateException when another listener is installed
+     */
+    public static void install(Listener listener) {
+        Objects.requireNonNull(listener, "listener");
+        if (!LISTENER.compareAndSet(null, listener)) {
+            throw new IllegalStateException("the server hook already has a listener");
+        }
+    }
+
+    /** Removes this listener; another one stays. */
+    public static void uninstall(Listener listener) {
+        LISTENER.compareAndSet(listener, null);
+    }
+
     /** Called at the start of {@code PlayerList.broadcast}. */
     public static void broadcast(Object dimension, Object packet) {
-        BiConsumer<Object, Object> listener = broadcasts;
+        Listener listener = LISTENER.get();
         if (listener != null) {
             try {
-                listener.accept(dimension, packet);
+                listener.broadcast(dimension, packet);
             } catch (Throwable ignored) {
                 // The server's send must happen whatever the listener does.
             }
@@ -33,10 +79,10 @@ public final class ServerHook {
 
     /** Called at the start of {@code ServerLevel.destroyBlockProgress}. */
     public static void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
-        BiConsumer<Object, Object[]> listener = destructions;
+        Listener listener = LISTENER.get();
         if (listener != null) {
             try {
-                listener.accept(level, new Object[] {breakerId, position, progress});
+                listener.destroyBlockProgress(level, breakerId, position, progress);
             } catch (Throwable ignored) {
                 // See above.
             }

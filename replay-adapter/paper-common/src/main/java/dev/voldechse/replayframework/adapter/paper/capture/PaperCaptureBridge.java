@@ -21,8 +21,8 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.hook.ServerHook;
 import io.netty.channel.Channel;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
@@ -51,7 +51,7 @@ import org.bukkit.scheduler.BukkitTask;
  *
  * <p>Every player connection gets a {@link ClientboundTap} that sees each
  * packet object the player is sent, before it is encoded. Argus delivers the
- * scene of its eyes on the server thread, and {@link ServerSends} what the
+ * scene of its eyes on the server thread, and the {@link ServerHook} what the
  * server sends around a position. Every packet passes its definition for its capture context and is
  * published through one {@link CaptureOrder}, so time, tick and sequence
  * form one order across all sources.</p>
@@ -71,8 +71,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private final Object handlerStateLock = new Object();
 
     private volatile BukkitTask argusTask;
-    /** Absent when the server could not be hooked. */
-    private volatile ServerSends serverSends;
+    private volatile ServerHook.Listener serverSends;
     /**
      * The connections of the players online now, which {@link #allPlayers}
      * measures coverage against. A player leaves it before the quit message
@@ -443,22 +442,26 @@ public final class PaperCaptureBridge implements CaptureBridge {
     }
 
     private void listenToServerSends() {
-        try {
-            ServerSends sends = ServerSends.open();
-            sends.listen(this::publishBroadcast, this::publishDestruction);
-            serverSends = sends;
-            owner.getLogger().info("Recording sounds and effects where the server sends them");
-        } catch (IOException | RuntimeException failure) {
-            owner.getLogger().warning("The server could not be hooked, so recordings have no sounds, level events,"
-                    + " block events or block-breaking progress: " + failure.getMessage());
-        }
+        ServerHook.Listener listener = new ServerHook.Listener() {
+            @Override
+            public void broadcast(Object dimension, Object packet) {
+                publishBroadcast(dimension, packet);
+            }
+
+            @Override
+            public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
+                publishDestruction(level, breakerId, position, progress);
+            }
+        };
+        ServerHook.install(listener);
+        serverSends = listener;
     }
 
     private void silenceServerSends() {
-        ServerSends sends = serverSends;
+        ServerHook.Listener listener = serverSends;
         serverSends = null;
-        if (sends != null) {
-            sends.silence();
+        if (listener != null) {
+            ServerHook.uninstall(listener);
         }
     }
 
@@ -472,11 +475,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
     }
 
-    private void publishDestruction(Object level, Object[] progress) {
+    private void publishDestruction(Object level, int breakerId, Object position, int progress) {
         if (recordingNow()) {
             try {
                 publishSent(hooks.levelKey(level),
-                        hooks.blockDestruction((int) progress[0], progress[1], (int) progress[2]));
+                        hooks.blockDestruction(breakerId, position, progress));
             } catch (Throwable failure) {
                 packetFailed(failure);
             }

@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":replay-core"))
     implementation(project(":replay-format"))
     implementation(project(":replay-adapter:api"))
+    compileOnly(project(":replay-adapter:server-hook"))
     implementation(project(":replay-adapter:paper-26_2"))
     implementation(project(":replay-adapter:paper-26_3"))
     implementation(project(":replay-storage:api"))
@@ -36,7 +37,19 @@ val pinnedPaperBuilds = mapOf(
     "26.3" to libs.versions.paper263.get(),
 )
 
+// The development server starts with the agent, like any server running the plugin.
+val serverHook = configurations.create("serverHook") {
+    isTransitive = false
+}
+dependencies {
+    serverHook(project(":replay-adapter:server-hook"))
+}
+
 tasks.runServer {
+    inputs.files(serverHook)
+    doFirst {
+        jvmArgs("-javaagent:${serverHook.singleFile.absolutePath}")
+    }
     minecraftVersion(serverMinecraftVersion)
     pinnedPaperBuilds[serverMinecraftVersion]?.let { devBundle ->
         build(devBundle.substringAfter(".build.").substringBefore("-").toInt())
