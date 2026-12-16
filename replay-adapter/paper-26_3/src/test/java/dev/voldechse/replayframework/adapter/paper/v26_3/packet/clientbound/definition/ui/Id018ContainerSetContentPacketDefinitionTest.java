@@ -121,7 +121,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registered.typeName());
         assertEquals(PacketDisposition.STATEFUL, registered.disposition());
-        assertFalse(registered.captureByDefault());
+        assertFalse(registered.capturedFromTraffic());
         assertTrue(registered.replayable());
         assertFalse(registered.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, registered.playbackScope());

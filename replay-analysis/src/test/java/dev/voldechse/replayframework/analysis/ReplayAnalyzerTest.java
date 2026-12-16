@@ -113,6 +113,25 @@ class ReplayAnalyzerTest {
     }
 
     @Test
+    void stateTracksMayHoldPacketTypesNotTakenFromTraffic() throws Exception {
+        TrackDescriptor state = TrackDescriptor.state(1, TrackSubject.player(UUID.randomUUID()), "Steve");
+        TestReplay.write(root, List.of(state));
+        TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK, state), List.of(
+                new RecordingDiagnostics.PacketType(
+                        7, "play.clientbound.minecraft:container_set_slot", "STATEFUL", false),
+                new RecordingDiagnostics.PacketType(
+                        9, "play.clientbound.minecraft:set_held_slot", "STATEFUL", false)));
+
+        List<String> warned = analyze().verification().findings().stream()
+                .filter(finding -> finding.message().contains("never captures"))
+                .map(ReplayReport.Finding::path)
+                .toList();
+
+        assertFalse(warned.isEmpty(), "the global track is still warned about");
+        assertTrue(warned.stream().allMatch(path -> path.startsWith("tracks/0/")), warned.toString());
+    }
+
+    @Test
     void findsChangedMissingAndUnlistedFiles() throws Exception {
         TestReplay.write(root);
         Files.write(root.resolve("tracks/0/segments/00000001.segment"), new byte[] {0}, StandardOpenOption.APPEND);

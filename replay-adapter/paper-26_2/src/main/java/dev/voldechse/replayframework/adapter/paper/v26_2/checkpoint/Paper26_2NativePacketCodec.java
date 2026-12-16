@@ -210,7 +210,7 @@ public final class Paper26_2NativePacketCodec
                         .orElseThrow(() -> incompatible(
                                 "observed packet ID is not registered: " + packetId,
                                 null));
-                if (!registry.captureAllowed(
+                if (!registry.capturedFromTraffic(
                         PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)) {
                     return java.util.Optional.empty();
                 }

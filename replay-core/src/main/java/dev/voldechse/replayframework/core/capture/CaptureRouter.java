@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.capture;
 
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -119,7 +120,12 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                     "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
             return;
         }
-        if (!registry.captureAllowed(packet.phase(), CLIENTBOUND, packet.packetId())) {
+        // Which packets are taken from network traffic is decided where they
+        // are taken. State an adapter reads itself is built from packet types
+        // no traffic source takes, so only what can never be replay data is
+        // refused here.
+        PacketDisposition disposition = descriptor.get().disposition();
+        if (disposition == PacketDisposition.CONTROL || disposition == PacketDisposition.UNSUPPORTED) {
             return;
         }
 

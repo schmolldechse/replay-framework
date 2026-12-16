@@ -83,7 +83,7 @@ final class Id106SetHealthPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());

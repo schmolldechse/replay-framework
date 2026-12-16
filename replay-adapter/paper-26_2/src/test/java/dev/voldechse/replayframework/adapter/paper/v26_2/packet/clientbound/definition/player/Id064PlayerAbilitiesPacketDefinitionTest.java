@@ -88,7 +88,7 @@ final class Id064PlayerAbilitiesPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertFalse(descriptor.captureByDefault());
+        assertFalse(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());

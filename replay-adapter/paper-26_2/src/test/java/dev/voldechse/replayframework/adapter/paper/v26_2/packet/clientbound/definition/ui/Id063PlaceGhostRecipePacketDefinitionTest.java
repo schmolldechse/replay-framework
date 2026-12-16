@@ -141,7 +141,7 @@ final class Id063PlaceGhostRecipePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertFalse(descriptor.captureByDefault());
+        assertFalse(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());

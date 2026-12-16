@@ -112,6 +112,36 @@ final class Paper26_2NativePacketCodecTest {
                         net.minecraft.network.chat.Component.literal("chat"), false)));
     }
 
+    /**
+     * The sampled inventory packets are of types capture does not take from
+     * traffic, so what records them must not ask that rule.
+     */
+    @Test
+    void encodesSampledInventoryStateThatIsNotTakenFromTraffic() {
+        PaperPacketRegistry registry = Paper26_2PacketRegistry.discover();
+        Paper26_2NativePacketCodec codec = Paper26_2NativePacketCodec.forTesting(
+                registry,
+                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
+                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        var empty = net.minecraft.world.item.ItemStack.EMPTY;
+
+        for (net.minecraft.network.protocol.Packet<?> packet : java.util.List.of(
+                new net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket(
+                        0, 1, java.util.List.of(empty), empty),
+                new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(0, 1, 36, empty),
+                new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(2))) {
+            var descriptor = codec.encodeState(packet).descriptor();
+
+            assertEquals(
+                    dev.voldechse.replayframework.adapter.PacketDisposition.STATEFUL,
+                    descriptor.disposition(),
+                    descriptor.typeName());
+            assertTrue(descriptor.replayable(), descriptor.typeName());
+            assertFalse(descriptor.capturedFromTraffic(), descriptor.typeName());
+        }
+        codec.close();
+    }
+
     @Test
     void rejectsDescriptorMismatchAndClosedCodec() {
         PaperPacketRegistry registry = Paper26_2PacketRegistry.discover();

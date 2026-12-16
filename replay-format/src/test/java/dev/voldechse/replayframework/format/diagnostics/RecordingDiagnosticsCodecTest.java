@@ -32,13 +32,13 @@ class RecordingDiagnosticsCodecTest {
         String json = BEFORE_THE_KIT.toJson(diagnostics)
                 .replace("\"queueLimitBytes\":67108864,", "")
                 .replace("\"msptMin\":0.05,", "")
-                .replace(",\"captureByDefault\":true", "");
+                .replace(",\"capturedFromTraffic\":true", "");
 
         RecordingDiagnostics read = codec.decode(json.getBytes(StandardCharsets.UTF_8));
 
         assertNull(read.health().queueLimitBytes());
         assertNull(read.timeline().getFirst().msptMin());
-        assertNull(read.packets().getFirst().captureByDefault());
+        assertNull(read.packets().getFirst().capturedFromTraffic());
         assertEquals(diagnostics.packets().getFirst().id(), read.packets().getFirst().id());
         assertEquals(diagnostics.packets().getFirst().name(), read.packets().getFirst().name());
         assertEquals(diagnostics.packets().getFirst().disposition(), read.packets().getFirst().disposition());

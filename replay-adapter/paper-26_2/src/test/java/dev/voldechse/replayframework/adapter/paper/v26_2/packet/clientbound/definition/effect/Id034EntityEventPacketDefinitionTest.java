@@ -87,7 +87,7 @@ final class Id034EntityEventPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertFalse(registryDescriptor.checkpointRelevant());
         assertEquals(

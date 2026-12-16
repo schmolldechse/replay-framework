@@ -55,7 +55,7 @@ class RecordingDiagnosticsCollectorTest {
         assertEquals(new RecordingDiagnostics.PacketCount(20, 3L, 150L), world.topPackets().getFirst());
         assertEquals(1, diagnostics.packets().size());
         assertEquals("set_entity_motion", diagnostics.packets().getFirst().name());
-        assertTrue(diagnostics.packets().getFirst().captureByDefault());
+        assertTrue(diagnostics.packets().getFirst().capturedFromTraffic());
     }
 
     @Test

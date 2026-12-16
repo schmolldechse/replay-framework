@@ -86,7 +86,7 @@ final class Id121StopSoundPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());

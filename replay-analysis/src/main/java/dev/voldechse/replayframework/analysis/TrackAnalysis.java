@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackKind;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -257,12 +258,14 @@ final class TrackAnalysis {
     }
 
     /**
-     * Warns once per track and packet type when a frame was written although
-     * the adapter declared that it never captures this type. Diagnostics from
-     * before the capture flag existed leave the eligibility unknown.
+     * Warns once per track and packet type when a scene or global frame has a
+     * type the adapter never takes from traffic. State tracks hold what the
+     * adapter read itself, which is not bound to that rule. Diagnostics from
+     * before the flag existed leave it unknown.
      */
     private void checkCaptureEligibility(int packetId, String path) {
-        if (names.captureByDefault(packetId).filter(value -> !value).isPresent()
+        if (track.kind().role() != TrackKind.Role.STATE
+                && names.capturedFromTraffic(packetId).filter(value -> !value).isPresent()
                 && reportedNonCapture.add(packetId)) {
             findings.warning(path, "contains " + names.of(packetId)
                     + " frames, but the adapter never captures this packet type");

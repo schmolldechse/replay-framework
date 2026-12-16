@@ -48,8 +48,18 @@ final class CaptureRouterTest {
                 false,
                 false,
                 "paper-26.2/test_control");
+        PacketDescriptor sampledOnly = new PacketDescriptor(
+                "play.clientbound.test_inventory",
+                PacketPhase.PLAY,
+                PacketDescriptor.Direction.CLIENTBOUND,
+                3,
+                PacketDisposition.STATEFUL,
+                false,
+                true,
+                false,
+                "paper-26.2/test_inventory");
         router = new CaptureRouter(
-                PacketRegistry.of(List.of(stateful, control)),
+                PacketRegistry.of(List.of(stateful, control, sampledOnly)),
                 adapterFailures::add,
                 sinkFailures::put);
     }
@@ -105,6 +115,18 @@ final class CaptureRouterTest {
 
         assertTrue(received.isEmpty());
         assertEquals(1, adapterFailures.size());
+    }
+
+    /** An adapter records state it read itself as packets no traffic source takes. */
+    @Test
+    void aPacketTypeNotTakenFromTrafficReachesTheSinks() {
+        List<CapturedPacket> received = new ArrayList<>();
+        router.register(sink(RecordingSessionId.random(), true, received, null));
+
+        router.accept(packet(3, new byte[] {9}));
+
+        assertEquals(1, received.size());
+        assertTrue(adapterFailures.isEmpty());
     }
 
     @Test

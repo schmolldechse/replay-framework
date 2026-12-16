@@ -92,7 +92,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertTrue(registryDescriptor.checkpointRelevant());
         assertEquals(

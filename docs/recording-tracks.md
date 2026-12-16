@@ -110,7 +110,9 @@ is packet-based like every other track.
   experience. The player's own `set_health` and `set_experience` describe
   their recipient and go to its state track.
 - **Sampled.** The adapter's `SubjectStates` (Argus) reads the state on the server thread
-  and emits packets when its signature changed:
+  and emits packets when its signature changed. They are recorded although
+  capture takes none of these types from network traffic (see
+  [capture source policy](capture-source-policy.md)):
   - a player's inventory and selected slot **every tick**, as
     `container_set_slot` for each changed slot of window 0 and
     `set_held_slot`; more than 12 changed slots become one

@@ -11,8 +11,10 @@ import java.util.Objects;
  * @param direction protocol direction
  * @param packetId numeric packet identifier within the phase and direction
  * @param disposition semantic capture and playback classification
- * @param captureByDefault structural capture eligibility derived from the
- *     adapter definition's capture disposition, before user policy
+ * @param capturedFromTraffic whether capture takes this type from what the
+ *     server sends, derived from the adapter definition's capture disposition,
+ *     before user policy. It says nothing about state the adapter reads
+ *     itself and records as a packet of this type
  * @param replayable structural playback eligibility
  * @param checkpointRelevant whether checkpoint generation considers the packet
  * @param codecKey stable identifier for the version-bound packet codec
@@ -24,7 +26,7 @@ public record PacketDescriptor(
         Direction direction,
         int packetId,
         PacketDisposition disposition,
-        boolean captureByDefault,
+        boolean capturedFromTraffic,
         boolean replayable,
         boolean checkpointRelevant,
         String codecKey,
@@ -37,11 +39,11 @@ public record PacketDescriptor(
             Direction direction,
             int packetId,
             PacketDisposition disposition,
-            boolean captureByDefault,
+            boolean capturedFromTraffic,
             boolean replayable,
             boolean checkpointRelevant,
             String codecKey) {
-        this(typeName, phase, direction, packetId, disposition, captureByDefault,
+        this(typeName, phase, direction, packetId, disposition, capturedFromTraffic,
                 replayable, checkpointRelevant, codecKey, PlaybackScope.SAFE);
     }
 
@@ -60,13 +62,13 @@ public record PacketDescriptor(
         if (disposition == PacketDisposition.CONTROL
                 || disposition == PacketDisposition.UNSUPPORTED) {
             requireNotReplayable(disposition, replayable, checkpointRelevant);
-            if (captureByDefault) {
+            if (capturedFromTraffic) {
                 throw new IllegalArgumentException(
                         disposition + " packets cannot be captured");
             }
         }
         if (direction == Direction.SERVERBOUND) {
-            requireDisabled(disposition, captureByDefault, replayable, checkpointRelevant);
+            requireDisabled(disposition, capturedFromTraffic, replayable, checkpointRelevant);
         }
     }
 
@@ -94,10 +96,10 @@ public record PacketDescriptor(
 
     private static void requireDisabled(
             PacketDisposition disposition,
-            boolean captureByDefault,
+            boolean capturedFromTraffic,
             boolean replayable,
             boolean checkpointRelevant) {
-        if (captureByDefault || replayable || checkpointRelevant) {
+        if (capturedFromTraffic || replayable || checkpointRelevant) {
             throw new IllegalArgumentException(
                     disposition + " serverbound packets cannot be captured, replayed or checkpoint-relevant");
         }

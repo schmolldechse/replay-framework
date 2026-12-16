@@ -39,7 +39,7 @@ the replay analysis needs nothing else.
     "maxSegmentBytes": 16777216, "maxSegmentDurationNanos": 30000000000,
     "maxQueueBytes": 67108864, "checkpointIntervalNanos": 10000000000
   },
-  "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL", "captureByDefault": true } ],
+  "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL", "capturedFromTraffic": true } ],
   "tracks": [
     {
       "id": 1, "kind": "WORLD", "label": "minecraft:overworld",
@@ -67,9 +67,11 @@ the replay analysis needs nothing else.
   measured, is left out of the file and reads as `null`.
 - **`packets`** is the complete clientbound play table of the adapter's
   registry. It is small and makes the replay analysis independent of adapter
-  JARs. `captureByDefault` is the definition's structural capture eligibility:
-  `false` for connection-control, unsupported and discarded viewer-local
-  packets. The analysis warns when a track contains such a frame.
+  JARs. `capturedFromTraffic` says whether capture takes a type from what the
+  server sends: `false` for connection-control, unsupported and discarded
+  viewer-local packets. The analysis warns when a scene or global track
+  contains such a frame. State tracks may: the adapter builds their packets
+  from what it reads itself.
 - **`tracks`**: frames, payload bytes and the peak frames per server tick per
   track and per segment, the stored size of every segment file, the number
   of checkpoints, and the ten packet types with the most frames.
@@ -215,11 +217,12 @@ first) and returns a `ReplayReport`, written as `report.json` by
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
 | packets | packet types per track by frames and bytes, named from `diagnostics.json` |
 | density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |
-| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, anchors on frame boundaries and consistent with the checkpoint files and segment headers, equal anchor counts across tracks, frames of a packet type the adapter never captures; unlisted files as warnings |
+| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, anchors on frame boundaries and consistent with the checkpoint files and segment headers, equal anchor counts across tracks, scene and global frames of a packet type the adapter never takes from traffic; unlisted files as warnings |
 
-A frame of a packet type whose diagnostics entry has `captureByDefault: false`
-produces one warning per track and packet type. Diagnostics from before the
-field existed leave the eligibility unknown and are not warned about.
+A scene or global frame of a packet type whose diagnostics entry has
+`capturedFromTraffic: false` produces one warning per track and packet type.
+State tracks are not warned about. Diagnostics from before the field existed
+leave it unknown and are not warned about.
 
 Every file is hashed and every artifact decoded exactly once, one segment in
 memory at a time. Damage never stops the analysis: an unreadable artifact

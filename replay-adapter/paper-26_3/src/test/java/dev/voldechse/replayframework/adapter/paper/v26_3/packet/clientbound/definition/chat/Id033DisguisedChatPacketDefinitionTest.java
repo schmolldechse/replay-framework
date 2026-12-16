@@ -100,7 +100,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertFalse(registryDescriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, registryDescriptor.playbackScope());

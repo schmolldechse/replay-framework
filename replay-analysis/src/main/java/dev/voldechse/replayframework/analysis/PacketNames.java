@@ -41,7 +41,7 @@ public final class PacketNames {
                     name == null
                             ? "#" + packet.id()
                             : name.startsWith(PREFIX) ? name.substring(PREFIX.length()) : name,
-                    packet.captureByDefault()));
+                    packet.capturedFromTraffic()));
         }
         return new PacketNames(types);
     }
@@ -63,11 +63,11 @@ public final class PacketNames {
      * @param id packet ID
      * @return the persisted flag, or empty when the diagnostics predate it
      */
-    public Optional<Boolean> captureByDefault(int id) {
+    public Optional<Boolean> capturedFromTraffic(int id) {
         Type type = types.get(id);
-        return type == null ? Optional.empty() : Optional.ofNullable(type.captureByDefault());
+        return type == null ? Optional.empty() : Optional.ofNullable(type.capturedFromTraffic());
     }
 
-    private record Type(String name, Boolean captureByDefault) {
+    private record Type(String name, Boolean capturedFromTraffic) {
     }
 }

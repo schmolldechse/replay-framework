@@ -231,11 +231,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
             PacketDescriptor descriptor = descriptor(packetId);
             ClientboundPacketDefinition<?> definition = definition(packetId);
             CaptureDecision decision = decide(definition, message);
-            if (decision.publishes()
-                    && !registry.captureAllowed(
-                            PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)) {
-                return;
-            }
             captureOrder.publish(point -> {
                 // Context is read for discarded packets too: respawn and other
                 // connection-local packets update the packet-relative state the
@@ -500,7 +495,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private void publishSent(String world, Object packet) {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
-        if (!registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
+        if (!registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
             return;
         }
         ClientboundPacketDefinition<?> definition = definition(encoded.packetId());

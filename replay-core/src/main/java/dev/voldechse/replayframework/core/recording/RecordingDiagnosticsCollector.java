@@ -256,7 +256,7 @@ final class RecordingDiagnosticsCollector {
                             packet.packetId(),
                             packet.typeName(),
                             packet.disposition().name(),
-                            packet.captureByDefault()))
+                            packet.capturedFromTraffic()))
                     .toList();
             RecordingDiagnostics.Limits limits = new RecordingDiagnostics.Limits(
                     budget.maxSegmentBytes(),

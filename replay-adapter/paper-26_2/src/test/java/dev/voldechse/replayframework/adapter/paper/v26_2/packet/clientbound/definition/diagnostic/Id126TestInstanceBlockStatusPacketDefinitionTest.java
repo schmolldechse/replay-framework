@@ -91,7 +91,7 @@ final class Id126TestInstanceBlockStatusPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertFalse(descriptor.captureByDefault());
+        assertFalse(descriptor.capturedFromTraffic());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());

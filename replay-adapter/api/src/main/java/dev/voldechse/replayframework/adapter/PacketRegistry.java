@@ -38,14 +38,16 @@ public interface PacketRegistry {
             int packetId);
 
     /**
-     * Determines whether the structural adapter rules allow capture.
+     * Determines whether capture takes a packet type from what the server
+     * sends. Not a rule about what a recording may store: state the adapter
+     * reads itself is recorded without asking.
      *
      * @param phase protocol phase
      * @param direction protocol direction
      * @param packetId numeric packet ID
-     * @return {@code true} only for registered, capture-eligible clientbound packets
+     * @return {@code true} only for registered clientbound packets capture takes from traffic
      */
-    boolean captureAllowed(
+    boolean capturedFromTraffic(
             PacketPhase phase,
             PacketDescriptor.Direction direction,
             int packetId);
@@ -142,13 +144,13 @@ final class DefaultPacketRegistry implements PacketRegistry {
     }
 
     @Override
-    public boolean captureAllowed(
+    public boolean capturedFromTraffic(
             PacketPhase phase,
             PacketDescriptor.Direction direction,
             int packetId) {
         return find(phase, direction, packetId)
                 .filter(descriptor -> descriptor.direction() == PacketDescriptor.Direction.CLIENTBOUND)
-                .map(PacketDescriptor::captureByDefault)
+                .map(PacketDescriptor::capturedFromTraffic)
                 .orElse(false);
     }
 

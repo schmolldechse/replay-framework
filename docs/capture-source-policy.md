@@ -50,9 +50,12 @@ Every clientbound definition declares one `CaptureDisposition`:
 | `CONFIGURABLE` | Kept only when the recording's `CapturePolicy` allows it. |
 | `DISCARD` | Connection-control, unsupported or viewer-local data that never becomes recording data. |
 
-The registry derives the structural capture flag from this disposition, the
-capture bridge routes by it, and the core rejects control and unsupported
-packets even if an adapter sends them. `set_health` and `set_experience` are
+A disposition is a rule about **network traffic**: it says what capture takes
+from an eye, a player connection or a send of the server, and it is applied
+there. The registry carries it as `capturedFromTraffic`. It is not a rule
+about what a recording may store. State an adapter reads itself, such as a
+player's inventory, is recorded as packets of types no traffic source takes.
+The core rejects only control and unsupported packets, whatever built them. `set_health` and `set_experience` are
 the only recipient-state packets in the current adapters; player inventories
 and selected slots are sampled from the server instead.
 

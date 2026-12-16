@@ -208,7 +208,7 @@ class PacketCoverageTest {
             }
 
             assertEquals(expected.disposition(), descriptor.disposition(), descriptor.typeName());
-            assertEquals(expected.captureByDefault(), descriptor.captureByDefault(), descriptor.typeName());
+            assertEquals(expected.capturedFromTraffic(), descriptor.capturedFromTraffic(), descriptor.typeName());
             assertEquals(expected.replayable(), descriptor.replayable(), descriptor.typeName());
             assertEquals(expected.checkpointRelevant(), descriptor.checkpointRelevant(), descriptor.typeName());
             assertEquals(expected.playbackScope(), descriptor.playbackScope(), descriptor.typeName());
@@ -303,7 +303,7 @@ class PacketCoverageTest {
             int packetId,
             String typeName,
             PacketDisposition disposition,
-            boolean captureByDefault,
+            boolean capturedFromTraffic,
             boolean replayable,
             boolean checkpointRelevant,
             PacketDescriptor.PlaybackScope playbackScope) {}

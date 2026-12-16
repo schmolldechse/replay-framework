@@ -122,10 +122,10 @@ final class Paper26_2PacketRegistryTest {
 
         assertFalse(blocked.isEmpty());
         for (PacketDescriptor descriptor : blocked) {
-            assertFalse(descriptor.captureByDefault());
+            assertFalse(descriptor.capturedFromTraffic());
             assertFalse(descriptor.replayable());
             assertFalse(descriptor.checkpointRelevant());
-            assertFalse(registry.captureAllowed(
+            assertFalse(registry.capturedFromTraffic(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));
             assertFalse(registry.replayAllowed(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));
