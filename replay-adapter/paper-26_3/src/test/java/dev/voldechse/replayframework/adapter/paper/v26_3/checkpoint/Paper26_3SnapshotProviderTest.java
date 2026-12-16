@@ -248,6 +248,7 @@ final class Paper26_3SnapshotProviderTest {
         @Override
         public CheckpointSnapshot snapshot(
                 RecordingScope scope,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard,
                 List<Paper26_3SnapshotProvider.ScopedChunk> chunks) {
             accessThread.set(Thread.currentThread());
             snapshotChunks.set(new ArrayList<>(chunks));

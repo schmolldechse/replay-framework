@@ -59,6 +59,7 @@ final class SceneWatches {
                 sessionId.value(),
                 request.scope(),
                 request.participants(),
-                request.options().observers());
+                request.options().observers(),
+                request.options().scoreboard());
     }
 }

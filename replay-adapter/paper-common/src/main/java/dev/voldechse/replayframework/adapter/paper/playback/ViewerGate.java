@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.NeutralObserverPolicy;
@@ -129,8 +132,15 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         context = null;
     }
 
+    /** Scoreboards belong to no world: the live one stays away until the playback ends. */
+    private static final Set<String> SCOREBOARD = Stream.of(
+                    "set_player_team", "set_objective", "set_display_objective", "set_score", "reset_score")
+            .map(name -> CLIENTBOUND_TYPE_PREFIX + "minecraft:" + name)
+            .collect(Collectors.toUnmodifiableSet());
+
     private boolean shouldSuppress(PacketDescriptor descriptor) {
-        if (!isolationActive.get()
+        boolean liveScoreboard = isolationRequested.get() && SCOREBOARD.contains(descriptor.typeName());
+        if (!(isolationActive.get() || liveScoreboard)
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             return false;

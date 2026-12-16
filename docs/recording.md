@@ -97,6 +97,13 @@ companion stays after its player logged out, the largest view distance of a
 fixed eye, budgets for eyes and companions, and how often entity inventories
 are read. All budgets are unlimited by default.
 
+A recording takes teams and the objective below the names from the main
+scoreboard. `RecordingOptions.scoreboard(ScoreboardSource.ofPlayer(uuid))`
+takes them from the board that player sees instead, for servers that give
+every player a board of their own. Only teams with a member in the recorded
+scene are recorded, with those members; the sidebar and the tab-list slot are
+not.
+
 ```java
 RecordingOptions options = RecordingOptions.builder()
         .checkpointInterval(Duration.ofSeconds(30))

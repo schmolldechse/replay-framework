@@ -306,8 +306,8 @@ on the server thread and emitted as native packets. This works with no player
 online. Each value, such as the weather, is described once (`WatchValue`):
 how it is read, and which packets give a client that value. The world spawn,
 the world border, the world clocks, the weather and the boss bars are values
-of a world; the player list is a value of the server and goes to the global
-track. When a world joins a recording every value is written completely;
+of a world; the player list and the scoreboard of the scene are values of the
+server and go to the global track. When a world joins a recording every value is written completely;
 afterwards a value is written when it changes. The world clocks are written
 once per second like the server does, and at once when a command sets one or
 its rate changes. Checkpoints store the same packets, so a seek also

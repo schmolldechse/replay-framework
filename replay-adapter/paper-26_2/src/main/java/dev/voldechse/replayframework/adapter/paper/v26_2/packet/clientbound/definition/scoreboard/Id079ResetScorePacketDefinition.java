@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.scoreboard;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -24,7 +27,26 @@ final class Id079ResetScorePacketDefinition
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly());
     }
 
+    /** A scoreboard is not a place. */
+    @Override
+    public boolean worldWide() {
+        return true;
+    }
+
+    /** Argus reads the scoreboard of the scene itself. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+
+    @Override
+    protected PacketRewriteResult rewriteIdentities(Object decodedPacket, Paper26_2ReplayPacketRewriter context) {
+        ClientboundResetScorePacket packet = ClientboundResetScorePacket.class.cast(decodedPacket);
+        return PacketRewriteResult.send(new ClientboundResetScorePacket(
+                context.mapScoreboardEntry(packet.owner()),
+                packet.objectiveName() == null ? null : context.mapScoreboardName(packet.objectiveName())));
+    }
 }

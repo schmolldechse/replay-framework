@@ -325,7 +325,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 77 | `minecraft:recipe_book_settings` | ui | stateful | viewer-local | no | - |  |
 | 78 | `minecraft:remove_entities` | entity | stateful | replayed, IDs rewritten | no | eye, membership |  |
 | 79 | `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
-| 80 | `minecraft:reset_score` | scoreboard | stateful | viewer-local | no | - |  |
+| 80 | `minecraft:reset_score` | scoreboard | stateful | replayed, IDs rewritten | no | from Argus, copies dropped |  |
 | 81 | `minecraft:resource_pack_pop` | connection | control | blocked | no | - |  |
 | 82 | `minecraft:resource_pack_push` | connection | control | blocked | no | - |  |
 | 83 | `minecraft:post_effects` | player | stateful | viewer-local | no | - | new in 26.3: the player's own screen post effects, sent only to that player |
@@ -345,7 +345,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 97 | `minecraft:set_chunk_cache_radius` | world | stateful | viewer-local | no | view-local |  |
 | 98 | `minecraft:set_cursor_item` | ui | stateful | viewer-local | no | - |  |
 | 99 | `minecraft:set_default_spawn_position` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
-| 100 | `minecraft:set_display_objective` | scoreboard | stateful | viewer-local | no | - |  |
+| 100 | `minecraft:set_display_objective` | scoreboard | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
 | 101 | `minecraft:set_entity_data` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 102 | `minecraft:set_entity_link` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 103 | `minecraft:set_entity_motion` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
@@ -353,11 +353,11 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 105 | `minecraft:set_experience` | player | stateful | viewer-local | no | own state |  |
 | 106 | `minecraft:set_health` | player | stateful | viewer-local | no | own state |  |
 | 107 | `minecraft:set_held_slot` | player | stateful | viewer-local | no | - | the selected slot is read every tick by Argus |
-| 108 | `minecraft:set_objective` | scoreboard | stateful | viewer-local | no | - |  |
+| 108 | `minecraft:set_objective` | scoreboard | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
 | 109 | `minecraft:set_passengers` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 110 | `minecraft:set_player_inventory` | ui | stateful | viewer-local | no | - | the inventory is read every tick by Argus |
-| 111 | `minecraft:set_player_team` | scoreboard | stateful | viewer-local | no | - |  |
-| 112 | `minecraft:set_score` | scoreboard | stateful | viewer-local | no | - |  |
+| 111 | `minecraft:set_player_team` | scoreboard | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
+| 112 | `minecraft:set_score` | scoreboard | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
 | 113 | `minecraft:set_simulation_distance` | world | stateful | replayed | yes | view-local |  |
 | 114 | `minecraft:set_subtitle_text` | ui | stateful | viewer-local | no | - |  |
 | 115 | `minecraft:set_time` | world | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus |

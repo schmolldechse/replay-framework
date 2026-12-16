@@ -140,6 +140,12 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     public void activateReplayIsolation() {
         requireUsable("activateReplayIsolation");
         gate.activateIsolation();
+        // After the gate: a live change that comes first is in the board read.
+        parts.hideLiveScoreboard(packets -> {
+            if (!isTerminal()) {
+                queue.enqueue(List.of(() -> packets.forEach(this::writeNativePacket)));
+            }
+        });
     }
 
     @Override
@@ -469,6 +475,8 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 resetter.detach();
                 writer.flush();
             });
+            // Only now can the live names appear again.
+            bestEffort(parts::restoreLiveScoreboard);
         }
         bestEffort(() -> {
             ViewerRewriter current = rewriter.getAndSet(null);

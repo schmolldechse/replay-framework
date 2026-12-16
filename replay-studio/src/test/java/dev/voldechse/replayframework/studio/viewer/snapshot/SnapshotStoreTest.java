@@ -92,9 +92,6 @@ class SnapshotStoreTest {
                       "icon": true
                     }
                   ]
-                },
-                "scoreboard": {
-                  "main": true
                 }
               }
             }
@@ -148,7 +145,6 @@ class SnapshotStoreTest {
         assertEquals(-20, decode(new StandardFacets.FlagsFacet(), snapshot).fireTicks());
         assertEquals("minecraft:speed",
                 decode(new StandardFacets.EffectsFacet(), snapshot).effects().getFirst().type());
-        assertTrue(decode(new StandardFacets.ScoreboardFacet(), snapshot).main());
 
         store.write(snapshot);
 

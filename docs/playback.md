@@ -141,7 +141,6 @@ A player's state that a playback environment typically changes:
 | movement: allow flight, flying, fly and walk speed, gravity, fall distance | `getAllowFlight()`, `isFlying()`, `getFlySpeed()`, … |
 | flags: invulnerable, invisible, glowing, collidable | `isInvulnerable()`, … |
 | fire and freeze ticks, potion effects | `getFireTicks()`, `getActivePotionEffects()` |
-| scoreboard | `getScoreboard()` |
 
 Save only what your environment changes. Write the saved state to disk
 before the first change: after a crash the player joins again in their
@@ -250,8 +249,15 @@ messages are never recorded, and of the system messages only those every
 online player received are, such as death, join, quit and advancement
 messages; see the
 [capture source policy](capture-source-policy.md). The action bar, titles,
-scoreboards and other HUD state of recorded players stay out of the viewer's
+the sidebar and other HUD state of recorded players stay out of the viewer's
 client.
+
+A replay shows the recorded teams and the objective below the names. While it
+plays, the viewer's live teams and objectives are taken away from its client
+and live scoreboard packets are held back; replay teams and objectives carry
+names of their own session, so a live team with the same name is never
+touched. When the playback ends, however it ends, the viewer gets its live
+scoreboard in full again. Nothing has to be saved or restored for it.
 
 ## Control the timeline
 

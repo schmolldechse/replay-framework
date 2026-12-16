@@ -4,11 +4,9 @@ import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -20,7 +18,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scoreboard.Scoreboard;
 
 /**
  * The facets of a player's state that the Studio viewer changes, one per area.
@@ -352,50 +349,6 @@ final class StandardFacets {
                 player.addPotionEffect(new PotionEffect(type, effect.duration(), effect.amplifier(),
                         effect.ambient(), effect.particles(), effect.icon()));
             }
-        }
-    }
-
-    /**
-     * The scoreboard is kept in memory only: a scoreboard of another plugin
-     * cannot be written to disk. After a crash the player gets the main
-     * scoreboard.
-     */
-    static final class ScoreboardFacet implements SnapshotFacet<ScoreboardFacet.Choice> {
-
-        /** @param main whether the player saw the main scoreboard */
-        record Choice(boolean main) {
-        }
-
-        private static final Codec<Choice> CODEC = RecordCodec.of(Choice.class);
-
-        private final Map<UUID, Scoreboard> scoreboards = new ConcurrentHashMap<>();
-
-        @Override
-        public String id() {
-            return "scoreboard";
-        }
-
-        @Override
-        public Codec<Choice> codec() {
-            return CODEC;
-        }
-
-        @Override
-        public Choice capture(Player player) {
-            Scoreboard scoreboard = player.getScoreboard();
-            Scoreboard main = player.getServer().getScoreboardManager().getMainScoreboard();
-            if (scoreboard != main) {
-                scoreboards.put(player.getUniqueId(), scoreboard);
-            }
-            return new Choice(scoreboard == main);
-        }
-
-        @Override
-        public void restore(Player player, Choice choice) {
-            Scoreboard kept = scoreboards.remove(player.getUniqueId());
-            player.setScoreboard(kept != null
-                    ? kept
-                    : player.getServer().getScoreboardManager().getMainScoreboard());
         }
     }
 }

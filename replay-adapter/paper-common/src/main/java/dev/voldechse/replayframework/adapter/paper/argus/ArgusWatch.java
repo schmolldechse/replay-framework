@@ -63,7 +63,8 @@ final class ArgusWatch implements SceneObservation.Watch {
         this.coverage = initialCoverage;
         this.onClose = onClose;
         long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
-        this.serverValues = new WatchValueSource(services.platform().serverValues());
+        this.serverValues = new WatchValueSource(
+                services.platform().serverValues(this::coverage, request.scoreboard()));
         this.subjects = new SubjectStates(services, request.observationId(), intervalTicks);
         this.blocks = new BlockStates(services, request.observationId(), intervalTicks);
     }

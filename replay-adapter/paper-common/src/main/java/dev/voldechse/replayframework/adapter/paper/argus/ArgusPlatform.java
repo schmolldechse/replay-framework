@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -49,8 +50,14 @@ public interface ArgusPlatform {
      */
     List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage);
 
-    /** The values of the whole server, such as the player list. */
-    List<WatchValue<?>> serverValues();
+    /**
+     * The values of the whole server, such as the player list and the
+     * scoreboard.
+     *
+     * @param coverage what the watch that follows them sees right now
+     * @param scoreboard the scoreboard of its scene
+     */
+    List<WatchValue<?>> serverValues(Supplier<RecordingScope> coverage, ScoreboardSource scoreboard);
 
     /** Returns every online player, read on the server thread. */
     List<PlayerAnchor> players();

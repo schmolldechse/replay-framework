@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Scoreboard;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BossBars;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3PlayerList;
@@ -175,7 +177,7 @@ public final class Paper26_3SnapshotProvider
             }
             selectedChunks.sort(ScopedChunk.ORDER);
             return CompletableFuture.completedFuture(
-                    detachSnapshot(scope, List.copyOf(deduplicate(selectedChunks))));
+                    detachSnapshot(scope, request.scoreboard(), List.copyOf(deduplicate(selectedChunks))));
         }
 
         if (scope.regions().isEmpty()) {
@@ -218,18 +220,19 @@ public final class Paper26_3SnapshotProvider
 
         return allPreloads.thenCompose(ignored -> scheduler.submit(
                 () -> CompletableFuture.completedFuture(
-                        detachSnapshot(scope, detachedChunks)))).thenCompose(stage -> stage);
+                        detachSnapshot(scope, request.scoreboard(), detachedChunks)))).thenCompose(stage -> stage);
     }
 
     private CheckpointSnapshot detachSnapshot(
             RecordingScope scope,
+            ScoreboardSource scoreboard,
             List<ScopedChunk> chunks) {
         CheckpointEncoder.CapturePoint point = capturePointSource == null
                 ? null
                 : Objects.requireNonNull(
                         capturePointSource.get(), "capturePointSource returned null");
         CheckpointSnapshot snapshot = Objects.requireNonNull(
-                worldAccess.snapshot(scope, chunks), "worldAccess returned null snapshot");
+                worldAccess.snapshot(scope, scoreboard, chunks), "worldAccess returned null snapshot");
         snapshot = includeOnlinePlayerStates(snapshot, worldAccess.onlinePlayerStates(scope));
         return point == null
                 ? snapshot
@@ -344,6 +347,7 @@ public final class Paper26_3SnapshotProvider
 
         CheckpointSnapshot snapshot(
                 RecordingScope scope,
+                ScoreboardSource scoreboard,
                 List<ScopedChunk> chunks);
     }
 
@@ -457,6 +461,7 @@ public final class Paper26_3SnapshotProvider
         @Override
         public CheckpointSnapshot snapshot(
                 RecordingScope scope,
+                ScoreboardSource scoreboard,
                 List<ScopedChunk> chunks) {
             Map<String, Set<ChunkCoordinate>> selectedByWorld = new HashMap<>();
             for (ScopedChunk chunk : chunks) {
@@ -510,6 +515,7 @@ public final class Paper26_3SnapshotProvider
                         ? server.getWorlds().getFirst().getKey().toString()
                         : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
                 addValue(packets, new Paper26_3PlayerList(), listWorld);
+                addValue(packets, new Paper26_3Scoreboard(() -> scope, scoreboard), listWorld);
             }
             return new CheckpointSnapshot(
                     java.util.Optional.empty(), packets, subjects, blockStates);

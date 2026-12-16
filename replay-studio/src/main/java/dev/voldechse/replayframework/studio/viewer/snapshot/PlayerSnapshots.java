@@ -48,8 +48,7 @@ public final class PlayerSnapshots {
                 new StandardFacets.ExperienceFacet(),
                 new StandardFacets.MovementFacet(),
                 new StandardFacets.FlagsFacet(),
-                new StandardFacets.EffectsFacet(),
-                new StandardFacets.ScoreboardFacet()));
+                new StandardFacets.EffectsFacet()));
     }
 
     /**

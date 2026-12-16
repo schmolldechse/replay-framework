@@ -45,6 +45,32 @@ public final class ReplayIdentityMap {
      * Returns the recorded runtime ID behind a replay entity ID, for an
      * entity the viewer's client knows; empty for any other ID.
      */
+    /**
+     * The name of a replay team or objective. It carries the playback session,
+     * so it never is the name of a live one.
+     */
+    public String mapScoreboardName(String recordedName) {
+        Objects.requireNonNull(recordedName, "recordedName");
+        String session = Long.toHexString(context.playbackSessionId().getLeastSignificantBits());
+        return "replay:" + session + ':' + recordedName;
+    }
+
+    /**
+     * A team member or score owner: players are named by their recorded name,
+     * entities by their UUID, which moves into the replay's identities.
+     */
+    public String mapScoreboardEntry(String recordedEntry) {
+        Objects.requireNonNull(recordedEntry, "recordedEntry");
+        if (recordedEntry.length() != 36) {
+            return recordedEntry;
+        }
+        try {
+            return mapUuid(UUID.fromString(recordedEntry)).toString();
+        } catch (IllegalArgumentException notAUuid) {
+            return recordedEntry;
+        }
+    }
+
     public synchronized java.util.OptionalInt recordedEntityId(int replayId) {
         for (Map.Entry<Integer, Integer> entry : entityIds.entrySet()) {
             if (entry.getValue() == replayId) {

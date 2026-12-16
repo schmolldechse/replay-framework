@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.Objects;
@@ -48,14 +49,22 @@ public interface SceneObservation {
      * @param participants players the recording follows; empty follows all
      *                     players in the scope
      * @param options grace period and budgets of the observers
+     * @param scoreboard the scoreboard of the scene
      */
     record Request(
             UUID observationId,
             RecordingScope scope,
             Set<UUID> participants,
-            ObserverOptions options) {
+            ObserverOptions options,
+            ScoreboardSource scoreboard) {
+
+        /** A request that records the main scoreboard. */
+        public Request(UUID observationId, RecordingScope scope, Set<UUID> participants, ObserverOptions options) {
+            this(observationId, scope, participants, options, ScoreboardSource.mainBoard());
+        }
 
         public Request {
+            Objects.requireNonNull(scoreboard, "scoreboard");
             Objects.requireNonNull(observationId, "observationId");
             Objects.requireNonNull(scope, "scope");
             participants = Set.copyOf(Objects.requireNonNull(participants, "participants"));

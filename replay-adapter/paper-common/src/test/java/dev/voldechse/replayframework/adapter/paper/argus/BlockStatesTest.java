@@ -143,7 +143,9 @@ class BlockStatesTest {
             }
 
             @Override
-            public List<WatchValue<?>> serverValues() {
+            public List<WatchValue<?>> serverValues(
+                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
                 return List.of();
             }
 

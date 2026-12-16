@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.function.Supplier;
@@ -104,8 +105,8 @@ public final class Paper26_2ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<WatchValue<?>> serverValues() {
-        return List.of(new Paper26_2PlayerList());
+    public List<WatchValue<?>> serverValues(Supplier<RecordingScope> coverage, ScoreboardSource scoreboard) {
+        return List.of(new Paper26_2PlayerList(), new Paper26_2Scoreboard(coverage, scoreboard));
     }
 
     @Override

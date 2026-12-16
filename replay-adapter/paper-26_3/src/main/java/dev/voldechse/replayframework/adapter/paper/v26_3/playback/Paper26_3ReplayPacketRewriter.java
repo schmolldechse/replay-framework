@@ -68,6 +68,16 @@ public final class Paper26_3ReplayPacketRewriter
         return identities.mapUuid(recordedId);
     }
 
+    /** The name a replay team or objective has on the viewer's client. */
+    public String mapScoreboardName(String recordedName) {
+        return identities.mapScoreboardName(recordedName);
+    }
+
+    /** A team member or score owner in this playback session's identity space. */
+    public String mapScoreboardEntry(String recordedEntry) {
+        return identities.mapScoreboardEntry(recordedEntry);
+    }
+
     /** Maps a recorded entity ID into this playback session's isolated ID space. */
     public int mapEntityId(int recordedId) {
         return identities.mapEntityId(recordedId);

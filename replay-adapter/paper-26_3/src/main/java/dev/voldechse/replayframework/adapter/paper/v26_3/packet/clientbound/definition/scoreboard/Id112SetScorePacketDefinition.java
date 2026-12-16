@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.scoreboard;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -23,7 +27,34 @@ final class Id112SetScorePacketDefinition
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES));
     }
 
+    @Override
+    public java.util.Optional<PacketCheckpointFamily> checkpointFamily() {
+        return java.util.Optional.of(PacketCheckpointFamily.SCOREBOARD);
+    }
+
+    /** A scoreboard is not a place. */
+    @Override
+    public boolean worldWide() {
+        return true;
+    }
+
+    /** Argus reads the scoreboard of the scene itself. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+
+    @Override
+    protected PacketRewriteResult rewriteIdentities(Object decodedPacket, Paper26_3ReplayPacketRewriter context) {
+        ClientboundSetScorePacket packet = ClientboundSetScorePacket.class.cast(decodedPacket);
+        return PacketRewriteResult.send(new ClientboundSetScorePacket(
+                context.mapScoreboardEntry(packet.owner()),
+                context.mapScoreboardName(packet.objectiveName()),
+                packet.score(),
+                packet.display(),
+                packet.numberFormat()));
+    }
 }

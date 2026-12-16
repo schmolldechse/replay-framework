@@ -57,6 +57,7 @@ class RecipientCopiesTest {
         expected.put("player_chat", "to all players, keyed by ClientboundPlayerChatPacket");
         expected.put("stop_sound", "private view");
         for (String scene : new String[] {
+                "reset_score", "set_display_objective", "set_objective", "set_player_team", "set_score",
                 "boss_event", "game_event", "initialize_border", "player_info_remove", "player_info_update",
                 "set_border_center", "set_border_lerp_size", "set_border_size", "set_border_warning_delay",
                 "set_border_warning_distance", "set_default_spawn_position", "set_time"}) {
