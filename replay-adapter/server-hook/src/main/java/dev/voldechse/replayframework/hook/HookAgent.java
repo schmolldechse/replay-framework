@@ -4,6 +4,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -22,26 +23,29 @@ public final class HookAgent {
             @Override
             public synchronized byte[] transform(Module module, ClassLoader loader, String name,
                     Class<?> redefined, ProtectionDomain domain, byte[] bytes) {
-                for (HookTransformer.Target target : pending) {
-                    if (target.owner().equals(name)) {
-                        try {
-                            byte[] result = HookTransformer.transform(target, bytes, loader);
-                            if (result != null) {
-                                ServerHook.hooked(target);
-                                pending.remove(target);
-                                if (pending.isEmpty()) {
-                                    instrumentation.removeTransformer(this);
-                                }
-                            }
-                            return result;
-                        } catch (Throwable failure) {
-                            // ServerHook.requireHooked reports the method.
-                            failure.printStackTrace();
-                            return null;
+                byte[] changed = null;
+                // One class can hold several targets; each builds on the last.
+                for (HookTransformer.Target target : List.copyOf(pending)) {
+                    if (!target.owner().equals(name)) {
+                        continue;
+                    }
+                    try {
+                        byte[] result = HookTransformer.transform(
+                                target, changed == null ? bytes : changed, loader);
+                        if (result != null) {
+                            changed = result;
+                            ServerHook.hooked(target);
+                            pending.remove(target);
                         }
+                    } catch (Throwable failure) {
+                        // ServerHook.requireHooked reports the method.
+                        failure.printStackTrace();
                     }
                 }
-                return null;
+                if (pending.isEmpty()) {
+                    instrumentation.removeTransformer(this);
+                }
+                return changed;
             }
         });
     }

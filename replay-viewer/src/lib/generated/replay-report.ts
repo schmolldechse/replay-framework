@@ -216,7 +216,6 @@ export interface TopPacket {
 export interface Health {
   queuePeakBytes: number;
   outOfScope: number;
-  recipientCopiesMerged: number;
   queueLimitBytes?: number;
 }
 /**

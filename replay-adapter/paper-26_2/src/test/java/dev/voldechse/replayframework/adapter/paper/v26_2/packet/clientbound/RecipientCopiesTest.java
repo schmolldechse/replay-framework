@@ -1,9 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
@@ -13,21 +11,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.ChatTypeDecoration;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FilterMask;
 import net.minecraft.network.chat.LastSeenMessages;
 import net.minecraft.network.chat.SignedMessageBody;
-import net.minecraft.network.protocol.game.ClientboundExplodePacket;
-import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.random.WeightedList;
-import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -55,60 +46,24 @@ class RecipientCopiesTest {
         }
 
         Map<String, String> expected = new TreeMap<>();
-        for (String identical : new String[] {
-                "level_particles", "stop_sound"}) {
-            expected.put(identical, "identical payload");
-        }
-        for (String sent : new String[] {"block_destruction", "block_event", "sound", "sound_entity"}) {
+        for (String sent : new String[] {
+                "block_destruction", "block_event", "explode", "level_event", "level_particles", "sound",
+                "sound_entity"}) {
             expected.put(sent, "sent by the server");
         }
         for (String toAll : new String[] {"disguised_chat", "system_chat"}) {
             expected.put(toAll, "identical payload to all players");
         }
-        expected.put("explode", "keyed by ClientboundExplodePacket");
-        expected.put("level_event", "sent by the server unless keyed by ClientboundLevelEventPacket");
         expected.put("player_chat", "to all players, keyed by ClientboundPlayerChatPacket");
-        expected.put("remove_mob_effect", "keyed by ClientboundRemoveMobEffectPacket");
-        expected.put("update_mob_effect", "keyed by ClientboundUpdateMobEffectPacket");
-        expected.put("boss_event", "delivered by the scene");
-        expected.put("player_info_remove", "delivered by the scene");
-        expected.put("player_info_update", "delivered by the scene");
-        expected.put("game_event", "delivered by the scene");
-        expected.put("initialize_border", "delivered by the scene");
-        expected.put("set_border_center", "delivered by the scene");
-        expected.put("set_border_lerp_size", "delivered by the scene");
-        expected.put("set_border_size", "delivered by the scene");
-        expected.put("set_border_warning_delay", "delivered by the scene");
-        expected.put("set_border_warning_distance", "delivered by the scene");
-        expected.put("set_default_spawn_position", "delivered by the scene");
-        expected.put("set_time", "delivered by the scene");
+        expected.put("stop_sound", "private view");
+        for (String scene : new String[] {
+                "boss_event", "game_event", "initialize_border", "player_info_remove", "player_info_update",
+                "set_border_center", "set_border_lerp_size", "set_border_size", "set_border_warning_delay",
+                "set_border_warning_distance", "set_default_spawn_position", "set_time"}) {
+            expected.put(scene, "delivered by the scene");
+        }
 
         assertEquals(expected, declared);
-    }
-
-    @Test
-    void explosionCopiesDifferOnlyInKnockback() {
-        RecipientCopies copies = copies("explode");
-        Vec3 center = new Vec3(10.5, 64, -3.5);
-
-        Object alex = identity(copies, explosion(center, Optional.of(new Vec3(0.4, 0.2, 0))));
-        Object steve = identity(copies, explosion(center, Optional.empty()));
-        Object elsewhere = identity(copies, explosion(new Vec3(30, 64, 0), Optional.empty()));
-
-        assertEquals(alex, steve);
-        assertNotEquals(alex, elsewhere);
-    }
-
-    @Test
-    void globalLevelEventCopiesDifferOnlyInTheirProjectedPosition() {
-        RecipientCopies copies = copies("level_event");
-        ClientboundLevelEventPacket global = new ClientboundLevelEventPacket(1023, new BlockPos(32, 70, 0), 0, true);
-        ClientboundLevelEventPacket moved = new ClientboundLevelEventPacket(1023, new BlockPos(-8, 64, 31), 0, true);
-        ClientboundLevelEventPacket local = new ClientboundLevelEventPacket(2001, new BlockPos(1, 64, 1), 5, false);
-
-        assertEquals(identity(copies, global), identity(copies, moved));
-        assertFalse(copies.sentByServer(global));
-        assertTrue(copies.sentByServer(local));
     }
 
     @Test
@@ -145,12 +100,6 @@ class RecipientCopiesTest {
 
     private static Object identity(RecipientCopies copies, Object packet) {
         return copies.identity(packet, PacketPayload.copyOf(new byte[0])).orElseThrow();
-    }
-
-    private static ClientboundExplodePacket explosion(Vec3 center, Optional<Vec3> knockback) {
-        return new ClientboundExplodePacket(
-                center, 4.0F, 12, knockback, ParticleTypes.EXPLOSION,
-                SoundEvents.GENERIC_EXPLODE, WeightedList.of());
     }
 
     private static ClientboundPlayerChatPacket chat(

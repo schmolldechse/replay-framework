@@ -316,8 +316,7 @@ final class RecordingInitialization {
                 () -> new RecordingDiagnostics.Health(
                         queue.peakBytes(),
                         queue.maxBytes(),
-                        session.outOfScope(),
-                        session.recipientCopiesMerged()));
+                        session.outOfScope()));
     }
 
     /** Attaches and starts the session's writer, with its checkpoint schedule. */

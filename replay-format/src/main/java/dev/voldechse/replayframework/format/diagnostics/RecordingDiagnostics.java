@@ -188,13 +188,11 @@ public record RecordingDiagnostics(
      * @param queuePeakBytes most bytes waiting in the capture queue at once
      * @param queueLimitBytes the capture queue limit, when set
      * @param outOfScope packets outside the recording's scope
-     * @param recipientCopiesMerged copies of one packet sent to several players, merged into one frame
      */
     public record Health(
             long queuePeakBytes,
             @DocumentNullable Long queueLimitBytes,
-            long outOfScope,
-            long recipientCopiesMerged) {
+            long outOfScope) {
     }
 
     /**

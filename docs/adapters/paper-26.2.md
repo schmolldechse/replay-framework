@@ -230,7 +230,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 6 | `minecraft:block_entity_data` | world | stateful | replayed | yes | eye, broadcast | with complete data also the contents of containers, read by Argus into the block state track |
 | 7 | `minecraft:block_event` | world | ephemeral | replayed | no | server sends | the hook is the only source |
 | 8 | `minecraft:block_update` | world | stateful | replayed | no | eye, broadcast |  |
-| 9 | `minecraft:boss_event` | effect | stateful | replayed, IDs rewritten | yes | eyes and players, per-world reference counted |  |
+| 9 | `minecraft:boss_event` | effect | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
 | 10 | `minecraft:change_difficulty` | world | stateful | viewer-local | no | - |  |
 | 11 | `minecraft:chunk_batch_finished` | connection | control | blocked | no | - |  |
 | 12 | `minecraft:chunk_batch_start` | connection | control | blocked | no | - |  |
@@ -257,7 +257,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 33 | `minecraft:disguised_chat` | chat | configurable | replayed | no | ears, copies to all players, world-wide | public chat only; `includeChat` and `chatFilter` apply |
 | 34 | `minecraft:entity_event` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
 | 35 | `minecraft:entity_position_sync` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
-| 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | ears, keyed copies |  |
+| 36 | `minecraft:explode` | effect | ephemeral | replayed, IDs rewritten | no | server sends |  |
 | 37 | `minecraft:forget_level_chunk` | world | stateful | replayed | no | eye, membership |  |
 | 38 | `minecraft:game_event` | world | stateful | replayed | yes | ears, from Argus, copies dropped | only the weather is replayed; it is an ambient value that Argus samples |
 | 39 | `minecraft:game_rule_values` | world | stateful | viewer-local | no | - |  |
@@ -267,8 +267,8 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 43 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | 44 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | 45 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
-| 46 | `minecraft:level_event` | world | ephemeral | replayed | no | server sends; global events: ears, keyed copies | local events come from the hook only |
-| 47 | `minecraft:level_particles` | effect | ephemeral | replayed, IDs rewritten | no | ears, identical copies |  |
+| 46 | `minecraft:level_event` | world | ephemeral | replayed | no | server sends | local events come from the hook only |
+| 47 | `minecraft:level_particles` | effect | ephemeral | replayed, IDs rewritten | no | server sends |  |
 | 48 | `minecraft:light_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 49 | `minecraft:login` | connection | control | blocked | no | - |  |
 | 50 | `minecraft:low_disk_space_warning` | ui | ephemeral | viewer-local | no | - |  |
@@ -290,8 +290,8 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 66 | `minecraft:player_combat_end` | player | ephemeral | viewer-local | no | - |  |
 | 67 | `minecraft:player_combat_enter` | player | ephemeral | viewer-local | no | - |  |
 | 68 | `minecraft:player_combat_kill` | player | ephemeral | viewer-local | no | - |  |
-| 69 | `minecraft:player_info_remove` | player | stateful | replayed, IDs rewritten | no | ears, identical copies, world-wide | tab list |
-| 70 | `minecraft:player_info_update` | player | stateful | replayed, IDs rewritten | yes | ears, identical copies, world-wide | tab list and player profiles |
+| 69 | `minecraft:player_info_remove` | player | stateful | replayed, IDs rewritten | no | from Argus, copies dropped, world-wide | tab list |
+| 70 | `minecraft:player_info_update` | player | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped, world-wide | tab list and player profiles |
 | 71 | `minecraft:player_look_at` | player | ephemeral | viewer-local | no | - |  |
 | 72 | `minecraft:player_position` | player | stateful | viewer-local | no | - |  |
 | 73 | `minecraft:player_rotation` | player | stateful | viewer-local | no | - |  |
@@ -299,7 +299,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 75 | `minecraft:recipe_book_remove` | ui | stateful | viewer-local | no | - |  |
 | 76 | `minecraft:recipe_book_settings` | ui | stateful | viewer-local | no | - |  |
 | 77 | `minecraft:remove_entities` | entity | stateful | replayed, IDs rewritten | no | eye, membership |  |
-| 78 | `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | players and passengers, keyed copies |  |
+| 78 | `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 79 | `minecraft:reset_score` | scoreboard | stateful | viewer-local | no | - |  |
 | 80 | `minecraft:resource_pack_pop` | connection | control | blocked | no | - |  |
 | 81 | `minecraft:resource_pack_push` | connection | control | blocked | no | - |  |
@@ -340,7 +340,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 116 | `minecraft:sound_entity` | effect | ephemeral | replayed, IDs rewritten | no | server sends | the hook is the only source |
 | 117 | `minecraft:sound` | effect | ephemeral | replayed | no | server sends | the hook is the only source |
 | 118 | `minecraft:start_configuration` | connection | control | blocked | no | - |  |
-| 119 | `minecraft:stop_sound` | effect | ephemeral | replayed | no | ears, identical copies |  |
+| 119 | `minecraft:stop_sound` | effect | ephemeral | replayed | no | not recorded, private view |  |
 | 120 | `minecraft:store_cookie` | connection | control | blocked | no | - |  |
 | 121 | `minecraft:system_chat` | chat | configurable | replayed | no | ears, copies to all players, world-wide | only what every online player received; the action bar is not recorded |
 | 122 | `minecraft:tab_list` | ui | stateful | viewer-local | no | - |  |
@@ -353,7 +353,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 129 | `minecraft:transfer` | connection | control | blocked | no | - |  |
 | 130 | `minecraft:update_advancements` | player | stateful | viewer-local | no | - |  |
 | 131 | `minecraft:update_attributes` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| 132 | `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | players and passengers, keyed copies |  |
+| 132 | `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
 | 133 | `minecraft:update_recipes` | ui | stateful | viewer-local | no | - |  |
 | 134 | `minecraft:update_tags` | world | stateful | viewer-local | no | - |  |
 | 135 | `minecraft:projectile_power` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |

@@ -22,11 +22,8 @@ through the watch that covers it:
    [virtual observers](virtual-observer.md)). An eye receives exactly what a
    neutral player at its position would receive, independent of the players
    that happen to be connected.
-2. **Player connections.** Packets the server sends only to
-   listed players, such as sounds, particles, level events, explosions and
-   chat, are captured from the connections of real players. The
-   server sends one packet object to all recipients, so copies of different
-   recipients are merged.
+2. **Player connections.** Only two things are taken from the connections of
+   real players: the recipient's own state and public chat.
 3. **The server's sends.** The server hands sounds, level events and
    block-breaking progress to listed players only, and not to the player who
    caused them. An agent adds hooks to the methods that send them, so a
@@ -85,14 +82,11 @@ sound looks the same at the connection as the sound of a broken block, so the
 hook is the only source of these events and a copy a player's connection
 receives never becomes scene data. The definitions of these packets declare
 `RecipientCopies.sentByServer()`: sounds, entity sounds, block events,
-block-breaking progress and local level events. A global level event does not
-pass the hook; the server sends it to each player separately, and it is
-recorded from the connections like any other player-only event. A packet is
-published only when its definition declares it and no eye delivers it.
-
-Particles and explosions do not pass these methods; the server builds them
-per player. They are recorded from the connections of players in range only.
-Case 017 covers them.
+block-breaking progress, level events, particles and explosions. The hook
+takes particles only when they are addressed to everyone in the world, a
+global level event only while the `globalSoundEvents` rule makes it global,
+and an explosion without any player's knockback. A packet is published only
+when its definition declares it and no eye delivers it.
 
 A server without the agent, or one whose methods the agent could not hook,
 does not run the framework, so a recording never lacks these events.
@@ -114,43 +108,22 @@ recording-scope filtering retain one ordering contract.
 
 ## Recipient copies
 
-The server sends a player-only event, such as a sound or an explosion, to
-every player in range. A recording observes it once per recipient and must
-keep one event. Eye packets need no such step: the server hands the same
-object to every eye, and Argus merges by object identity and reference
-counts.
-
-Every definition of a packet recorded from player connections declares how
-its copies are recognized (`RecipientCopies`). There is no default; the
-catalog rejects a definition without a declaration, because only the
-packet's server code tells which kind applies. The examples name packets by
-identifier; which kind a packet has is decided per adapter and listed in its
-[adapter document](adapters/README.md):
+A player-only packet at a player connection never tells whether the server
+meant it for everyone or for that player. Every definition of such a packet
+therefore declares where the scene gets the event from
+(`RecipientCopies`). There is no default; the catalog rejects a definition
+without a declaration. Which kind a packet has is listed in the
+[adapter documents](adapters/README.md):
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| `identicalPayload` | equal bytes for every recipient, often one packet object; a copy at any connection is the event | particles, stop sound |
-| `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, mob effect without its remaining duration |
-| `sentByServer` | the server hands the packet to a path the hook watches; the hook is the only source, and copies at connections are dropped as private | sounds, block events, block-breaking progress, local level events |
+| `sentByServer` | the hook watches the method that sends it; copies at connections are dropped | sounds, particles, explosions, level events, block events, block-breaking progress |
+| `deliveredByScene` | Argus reads the value; copies are dropped | time and weather, boss bars, the tab list |
 | `deliveredToAllPlayers` | chat is public only when every online player received it; then it is one event | player chat, disguised chat, system chat |
-| `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, boss bars and the tab list, sampled by Argus |
-| `unique` | every observation is an event of its own | |
+| `privateView` | the server only sends it to selected players; it is not recorded | `stop_sound` |
 
-A copy at a connection does not tell whether the server meant it for everyone
-or for that player only. The kinds therefore name where the scene event comes
-from instead of inferring it from who received a copy.
-
-The adapter attaches the identity to the packet as a `RecipientCopy`. Each
-recording merges copies itself, after deciding whether the packet belongs
-to it, so a copy outside a region never hides the copy inside it. Of all
-copies of an event a recording keeps as many as a single recipient
-received. Because each connection writes its copy on its own thread, a copy
-can be captured one tick later; an event therefore stays open for the tick
-it was first seen in and the next one.
-
-Known limit: two equal events in adjacent ticks that reached disjoint
-recipients are merged into one. Sounds carry a random seed and most events a
-position, so this practically affects only repeated identical particles.
+Mob effects need no kind: a player's effects are sampled with its state, and
+an eye receives those of other entities when it is paired with them.
 
 A definition may also suppress an observation that must not become part of
 the scene at all, such as the action bar of one player in a system message.

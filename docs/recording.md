@@ -335,9 +335,9 @@ The scene does not depend on which players are connected. Chunks, blocks and
 every entity, including the recorded players themselves, arrive through the
 recording's eyes, which the server serves like neutral players. Eyes of the
 same recording are merged by object identity and reference counts, so an
-entity seen by three eyes is recorded once. Packets that only real players
-receive, such as sounds and chat, come from their connections and are merged
-per event. [Virtual observers](virtual-observer.md) and the
+entity seen by three eyes is recorded once. What the server sends to listed
+players only, such as sounds and particles, is taken where the server sends
+it; only public chat comes from player connections. [Virtual observers](virtual-observer.md) and the
 [capture source policy](capture-source-policy.md) describe both paths.
 
 A single virtual writer thread owns the session's artifact state. It drains the

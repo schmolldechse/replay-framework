@@ -49,7 +49,7 @@ flowchart LR
         sends["Server sends<br/>sounds, level events, block progress"]
     end
     subgraph netty["Player connections"]
-        ears["Ears<br/>sounds, particles, chat"]
+        ears["Ears<br/>public chat"]
         own["Own state<br/>inventory, health, experience"]
     end
 
@@ -58,8 +58,7 @@ flowchart LR
     sampled --> route
     subjects --> route
     sends --> route
-    ears --> copies["Recipient-copy merge"]
-    copies --> route
+    ears --> route
     own --> route
     route --> tracks["Tracks of the recording"]
 ```
@@ -73,7 +72,7 @@ one source, so no scene change is recorded twice.
 | eyes | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
 | sampled world state | the values of a world and of the server: spawn, border, clocks, weather, boss bars and the player list, see [ambient packets](#ambient-packets) |
 | sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | packets the server sends to listed players only: particles, global level events, explosions, chat that every online player received |
+| ears | chat that every online player received |
 | own state | the recipient's own health and experience, kept in its state track |
 | server sends | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
@@ -240,7 +239,7 @@ kind has its own rule:
 | `BROADCAST` | movement, metadata, equipment, animations, block updates | the server hands the same object to every recipient: publish it on first sight, drop the same object from further eyes |
 | `VIEW_MEMBERSHIP` | chunk load and forget, entity spawn, entity removal | count per chunk and per entity: publish the load when the first eye gains it, the unload when the last eye loses it, drop everything in between |
 | `VIEW_LOCAL` | chunk cache center and radius, simulation distance, chunk batches | describes one eye's view; never part of the scene |
-| `PLAYER_ONLY` | sounds, chat | eyes never receive it; it comes from ears |
+| `PLAYER_ONLY` | sounds, particles, chat | eyes never receive it; it comes from the server sends or from ears |
 
 The reference counts are the scene model. They make overlapping eyes free
 of duplicates, keep an eye opening or closing invisible in the replay, and
@@ -326,14 +325,9 @@ bars. A bar a plugin shows to one player for personal purposes is therefore
 recorded while that player is in the coverage: the server does not say
 whether a bar is public.
 
-**Ears.** Everything else is captured from the connections of real players:
-particles, global level events, explosions and chat that every online
-player received. Sounds, local level events,
-block events and block-break progress come from the
-[server's sends](#server-sends) instead. The server builds most of them
-once and sends the same packet to every recipient in range; others it
-builds per recipient. How each packet's copies are merged is declared by its
-definition, see [recipient copies](capture-source-policy.md#recipient-copies).
+**Ears.** Only public chat is captured from the connections of real players.
+Sounds, particles, explosions, level events, block events and block-break
+progress come from the [server's sends](#server-sends).
 
 ## Server sends
 
@@ -354,6 +348,9 @@ these methods:
 | `ServerLevel.destroyBlockProgress` | block-breaking progress |
 | `ChunkMap.TrackedEntity.sendToTrackingPlayersAndSelf` | the sound of `World#playSound(Entity, ...)` |
 | `ServerBossEvent.addPlayer` | every boss bar a player is shown |
+| `ServerLevel.sendParticlesSource` | particles, taken when they are addressed to everyone in the world |
+| `ServerLevel.explode0` | an explosion, once it has worked out its blocks |
+| `ServerLevel.globalLevelEvent` | wither spawn, dragon death and end portal, while they are global |
 
 The call
 reaches `ServerHook`, which the server and the plugin share on the bootstrap
@@ -379,9 +376,6 @@ are dropped, because the server sends the same packet to one player when a
 plugin plays a sound for that player only. Which plugin calls count is set out
 in the [capture source policy](capture-source-policy.md#the-servers-sends). A packet an eye delivers, or one
 that is recorded from the scene only, is not taken.
-
-Particles and explosions do not pass these methods: the server builds
-them per player. With no player in range they are not recorded.
 
 ## Subject state
 
@@ -440,22 +434,17 @@ Measurements depend on the server version and build; each
 
 ## Limits
 
-- **Particles and explosions nobody receives.** These are built per player, so
-  they are recorded only when a player is in range. Sounds, level events and
-  block-breaking progress are also recorded without one, see
-  [server sends](#server-sends). Without the agent loaded, they are not
-  recorded at all.
 - **Private sounds and effects.** A sound a plugin plays for one player, such
   as a kill confirmation, is not recorded, because it does not pass the hook.
   Neither is `/playsound`, nor an Adventure sound without a position or with
-  `Emitter.self()`.
-  A `stop_sound` sent to one player can still reach the recording.
+  `Emitter.self()`. Particles a plugin or `/particle` sends to named
+  receivers, and `stop_sound`, are private in the same way.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,
   never reaches an eye. A packet a plugin sends to every player in a loop can
-  reach an eye too, but an eye never delivers the packets of the ears: they
-  are recorded from the connections, and a message counts as public chat
-  only when every online player received it.
+  reach an eye too; of the packets for listed players, only chat is taken
+  from the connections, and it counts as public only when every online player
+  received it.
 - **Checkpoint corners.** See [coverage and checkpoints](#coverage-and-checkpoints).
 - **Overlapping recordings** encode the packets they share once each.
 - **Server thread.** Scene packets are encoded on the server thread.

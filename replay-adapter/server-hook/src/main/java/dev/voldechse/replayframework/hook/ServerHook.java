@@ -27,6 +27,24 @@ public final class ServerHook {
 
         /** A boss bar a player is about to be shown; every kind of bar passes here. */
         void bossBar(Object bar);
+
+        /**
+         * A particle packet the level is about to send to these players, which
+         * are all players of the level when it is addressed to the world.
+         */
+        void particles(Object packet, Object level, Object receivers);
+
+        /**
+         * An explosion that has just worked out what it destroys.
+         *
+         * @param blocks how many blocks it affects
+         * @param source the entity that exploded, or {@code null}
+         */
+        void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
+                Object blockParticles, Object sound, Object source, Object level);
+
+        /** An event the level is about to announce to every player of the server. */
+        void globalLevelEvent(Object level, int type, Object position, int data);
     }
 
     private static final AtomicReference<Listener> LISTENER = new AtomicReference<>();
@@ -112,6 +130,44 @@ public final class ServerHook {
         if (listener != null) {
             try {
                 listener.bossBar(bar);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called in {@code ServerLevel.sendParticlesSource} once the packet is built. */
+    public static void particles(Object packet, Object level, Object receivers) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.particles(packet, level, receivers);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called in {@code ServerLevel.explode0} after the explosion. */
+    public static void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
+            Object blockParticles, Object sound, Object source, Object level) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.explosion(explosion, blocks, smallParticles, largeParticles,
+                        blockParticles, sound, source, level);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called at the start of {@code ServerLevel.globalLevelEvent}. */
+    public static void globalLevelEvent(Object level, int type, Object position, int data) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.globalLevelEvent(level, type, position, data);
             } catch (Throwable ignored) {
                 // See above.
             }

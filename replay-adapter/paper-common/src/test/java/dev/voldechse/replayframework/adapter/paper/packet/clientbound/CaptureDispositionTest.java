@@ -87,7 +87,7 @@ class CaptureDispositionTest {
 
             @Override
             public RecipientCopies recipientCopies() {
-                return RecipientCopies.unique();
+                return RecipientCopies.deliveredByScene();
             }
         };
     }

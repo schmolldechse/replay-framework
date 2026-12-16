@@ -36,7 +36,6 @@ public final class CaptureStateIndex implements PacketCaptureState {
                 disposition,
                 world(connectionId).map(Key::key),
                 Optional.empty(),
-                Optional.empty(),
                 Optional.empty());
     }
 

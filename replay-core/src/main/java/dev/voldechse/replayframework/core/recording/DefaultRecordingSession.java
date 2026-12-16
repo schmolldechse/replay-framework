@@ -58,7 +58,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong checkpointCount = new AtomicLong(1L);
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
-    private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
     private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
@@ -219,10 +218,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             return false;
         }
         // Last: only copies this recording accepts count as seen.
-        if (!recipientCopies.record(packet)) {
-            recipientCopiesMerged.increment();
-            return false;
-        }
         return true;
     }
 
@@ -232,13 +227,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     /** Recipient copies merged into one frame, for diagnostics. */
-    long recipientCopiesMerged() {
-        return recipientCopiesMerged.sum();
-    }
-
     private final java.util.concurrent.atomic.LongAdder outOfScope =
-            new java.util.concurrent.atomic.LongAdder();
-    private final java.util.concurrent.atomic.LongAdder recipientCopiesMerged =
             new java.util.concurrent.atomic.LongAdder();
 
     /** Names the scene observation whose packets belong to this recording. */

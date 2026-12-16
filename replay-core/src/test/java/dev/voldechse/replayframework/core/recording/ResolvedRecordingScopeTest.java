@@ -45,7 +45,6 @@ class ResolvedRecordingScopeTest {
         return new CaptureContext(
                 disposition,
                 Optional.of(world),
-                Optional.ofNullable(position),
                 Optional.empty(),
                 Optional.empty());
     }

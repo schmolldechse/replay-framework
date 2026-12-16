@@ -110,6 +110,6 @@ final class Id121StopSoundPacketDefinition extends ClientboundPacketDefinition<P
     /** Built per recipient with equal content. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.privateView();
     }
 }

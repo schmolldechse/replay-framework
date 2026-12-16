@@ -247,7 +247,6 @@ final class RecordingCoordinatorTest {
                 new CaptureContext(
                         Optional.of(PacketDisposition.CONFIGURABLE),
                         Optional.empty(),
-                        Optional.empty(),
                         Optional.of("hello"),
                         Optional.empty()));
 
@@ -365,7 +364,6 @@ final class RecordingCoordinatorTest {
                 PacketPayload.copyOf(payload),
                 new CaptureContext(
                         Optional.of(PacketDisposition.STATEFUL),
-                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty(),
                         Optional.empty()).observedBy(session.value()));

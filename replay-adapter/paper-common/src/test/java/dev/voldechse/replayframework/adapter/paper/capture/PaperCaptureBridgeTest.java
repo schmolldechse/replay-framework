@@ -111,7 +111,6 @@ class PaperCaptureBridgeTest {
         assertEquals(1, sink.packets.size());
         CaptureBridge.CapturePacket captured = sink.packets.getFirst();
         assertEquals("minecraft:overworld", captured.context().world().orElseThrow().asString());
-        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), captured.context().position());
         assertTrue(captured.context().route() instanceof TrackRoute.Subject);
     }
 
@@ -146,9 +145,6 @@ class PaperCaptureBridgeTest {
         assertEquals(
                 "minecraft:overworld",
                 sink.packets.getFirst().context().world().orElseThrow().asString());
-        assertEquals(
-                Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position(),
-                "the position the server sends the sound around");
     }
 
     @Test
@@ -165,7 +161,6 @@ class PaperCaptureBridgeTest {
         invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.SOUND);
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(1, sink.packets.size());
-        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position());
     }
 
     /** Calls one of the bridge's methods behind the server hook. */
@@ -275,9 +270,9 @@ class PaperCaptureBridgeTest {
 
     private static void publishSent(PaperCaptureBridge bridge, String world, Object packet) throws Exception {
         Method publish = PaperCaptureBridge.class.getDeclaredMethod(
-                "publishSent", String.class, double.class, double.class, double.class, Object.class);
+                "publishSent", String.class, double.class, double.class, double.class, Object.class, boolean.class);
         publish.setAccessible(true);
-        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet);
+        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet, false);
     }
 
     @SuppressWarnings("unchecked")
@@ -437,9 +432,25 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
             return SOUND.equals(packet)
-                    ? Optional.of(new SentSound("minecraft:overworld", 10.5, 64.0, -3.25, packet))
+                    ? Optional.of(new Sent("minecraft:overworld", 10.5, 64.0, -3.25, packet))
                     : Optional.empty();
         }
     }
@@ -588,7 +599,23 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
     }
@@ -715,7 +742,23 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
     }

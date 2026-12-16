@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.RecipientCopy;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
@@ -34,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
@@ -245,6 +245,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 if (definition.worldWide()) {
                     context = context.asWorldWide();
                 }
+                BlockPosition position = null;
                 if (decision.recipientState()) {
                     // The recipient's own state, such as its health. It has no
                     // packet position, so the scope uses the player's latest
@@ -253,19 +254,15 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     Optional<PlayerAnchor> anchor = argus.player(connectionId);
                     if (anchor.isPresent()) {
                         PlayerAnchor subject = anchor.get();
-                        context = CaptureContexts.atPosition(
-                                context,
-                                Key.key(subject.world()),
-                                subject.x(),
-                                subject.y(),
-                                subject.z());
+                        context = CaptureContexts.inWorld(context, Key.key(subject.world()));
+                        position = blockAt(subject.x(), subject.y(), subject.z());
                     }
                     // It belongs to the recipient's state track.
                     context = context.withSubject(new CaptureSubject(
                             TrackSubject.player(connectionId), connectionName));
                 }
                 boolean publish = true;
-                if (decision.recipientState() && context.position().isEmpty()) {
+                if (decision.recipientState() && position == null) {
                     // Without an anchor nothing says where the player is.
                     publish = false;
                 } else if (definition.suppressesRecipientState(
@@ -279,26 +276,12 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     // only adds what no observer receives.
                     publish = false;
                 } else if (definition.recordedFromPlayers()) {
-                    RecipientCopies copies = definition.recipientCopies();
-                    if (copies.fromSceneOnly() || copies.sentByServer(message)) {
-                        // The scene or the server hook supplies the event. A
-                        // copy a connection receives may be for this player only.
-                        publish = false;
-                    } else {
-                        Optional<Object> identity = copies.identity(message, payload);
-                        if (copies.needsAllPlayers()) {
-                            // One event once every online player received it.
-                            publish = identity.isPresent()
-                                    && allPlayers.received(
-                                            List.of(packetId, identity.get()),
-                                            connectionId,
-                                            point.serverTick());
-                        } else if (identity.isPresent()) {
-                            // Each recording merges the copies other
-                            // recipients received; see RecipientCopy.
-                            context = context.asRecipientCopy(new RecipientCopy(connectionId, identity.get()));
-                        }
-                    }
+                    // Only chat is taken from connections: one event once
+                    // every online player received it.
+                    publish = definition.recipientCopies().identity(message, payload)
+                            .map(identity -> allPlayers.received(
+                                    List.of(packetId, identity), connectionId, point.serverTick()))
+                            .orElse(false);
                 } else if (decision.disposition() == CaptureDisposition.SCENE) {
                     // A scene packet with no player-copy identity and no
                     // observer source is not scene data.
@@ -306,7 +289,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 }
                 CaptureBridge.PacketSink publishSink = sink;
                 if (publish && publishSink != null && publishSink.hasActiveSinks()) {
-                    publishCovered(publishSink, point, packetId, payload, context);
+                    publishCovered(publishSink, point, packetId, payload, context, position);
                 }
             });
         } catch (Throwable failure) {
@@ -380,7 +363,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
         CaptureContext context = route.apply(new CaptureContext(
-                descriptor.disposition(), world, Optional.empty(), Optional.empty(), Optional.empty())
+                descriptor.disposition(), world, Optional.empty(), Optional.empty())
                 .observedBy(observationId));
         captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
                 point.captureTimeNanos(), point.serverTick(), point.sequence(),
@@ -409,6 +392,23 @@ public final class PaperCaptureBridge implements CaptureBridge {
             public void trackedSend(Object entity, Object packet) {
                 publishTrackedSound(entity, packet);
             }
+
+            @Override
+            public void particles(Object packet, Object level, Object receivers) {
+                publishFrom(() -> hooks.particles(level, receivers, packet), false);
+            }
+
+            @Override
+            public void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
+                    Object blockParticles, Object sound, Object source, Object level) {
+                publishFrom(() -> hooks.explosion(level, explosion, blocks, smallParticles, largeParticles,
+                        blockParticles, sound, source), false);
+            }
+
+            @Override
+            public void globalLevelEvent(Object level, int type, Object position, int data) {
+                publishFrom(() -> hooks.globalLevelEvent(level, type, position, data), true);
+            }
         };
         ServerHook.install(listener);
         serverSends = listener;
@@ -425,7 +425,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private void publishBroadcast(Object dimension, double x, double y, double z, Object packet) {
         if (recordingNow()) {
             try {
-                publishSent(hooks.dimensionKey(dimension), x, y, z, packet);
+                publishSent(hooks.dimensionKey(dimension), x, y, z, packet, false);
             } catch (Throwable failure) {
                 packetFailed(failure);
             }
@@ -437,7 +437,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             try {
                 BlockPosition block = hooks.blockPosition(position);
                 publishSent(hooks.levelKey(level), block.x(), block.y(), block.z(),
-                        hooks.blockDestruction(breakerId, position, progress));
+                        hooks.blockDestruction(breakerId, position, progress), false);
             } catch (Throwable failure) {
                 packetFailed(failure);
             }
@@ -450,10 +450,15 @@ public final class PaperCaptureBridge implements CaptureBridge {
      * it around a position.
      */
     private void publishTrackedSound(Object entity, Object packet) {
+        publishFrom(() -> hooks.trackedSound(entity, packet), false);
+    }
+
+    /** Records what a hooked method sends, when it sends it to the world. */
+    private void publishFrom(Supplier<Optional<CaptureHooks.Sent>> source, boolean worldWide) {
         if (recordingNow()) {
             try {
-                hooks.trackedSound(entity, packet).ifPresent(sound -> publishSent(
-                        sound.world(), sound.x(), sound.y(), sound.z(), sound.packet()));
+                source.get().ifPresent(sent -> publishSent(
+                        sent.world(), sent.x(), sent.y(), sent.z(), sent.packet(), worldWide));
             } catch (Throwable failure) {
                 packetFailed(failure);
             }
@@ -472,7 +477,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
      * (see {@link RecipientCopies#sentByServer()}). World and position are
      * the ones the server sends the packet around.
      */
-    private void publishSent(String world, double x, double y, double z, Object packet) {
+    private void publishSent(
+            String world, double x, double y, double z, Object packet, boolean worldWide) {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
         if (!registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
@@ -481,18 +487,22 @@ public final class PaperCaptureBridge implements CaptureBridge {
         ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
         if (definition.distribution().observable()
                 || !definition.recordedFromPlayers()
-                || !definition.recipientCopies().sentByServer(packet)) {
+                || !definition.recipientCopies().fromServer()) {
             return;
         }
-        CaptureContext sent = CaptureContexts.atPosition(
-                new CaptureContext(
-                        descriptor.disposition(), Optional.empty(), Optional.empty(), Optional.empty(),
-                        Optional.empty()),
-                Key.key(world), x, y, z);
-        CaptureContext context = definition.worldWide() ? sent.asWorldWide() : sent;
+        CaptureContext sent = CaptureContexts.inWorld(
+                new CaptureContext(descriptor.disposition(), Optional.empty(), Optional.empty(), Optional.empty()),
+                Key.key(world));
+        boolean wholeWorld = worldWide || definition.worldWide();
+        CaptureContext context = wholeWorld ? sent.asWorldWide() : sent;
+        BlockPosition position = wholeWorld ? null : blockAt(x, y, z);
         CaptureBridge.PacketSink currentSink = sink;
-        captureOrder.publish(point ->
-                publishCovered(currentSink, point, encoded.packetId(), encoded.payload(), context));
+        captureOrder.publish(point -> publishCovered(
+                currentSink, point, encoded.packetId(), encoded.payload(), context, position));
+    }
+
+    private static BlockPosition blockAt(double x, double y, double z) {
+        return new BlockPosition((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
     }
 
     /**
@@ -505,9 +515,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
             CheckpointEncoder.CapturePoint point,
             int packetId,
             PacketPayload payload,
-            CaptureContext context) {
-        BlockPosition position = context.worldWide() ? null : context.position().orElse(null);
-        for (UUID observation : argus.covering(context.world().map(Key::asString).orElse(null), position)) {
+            CaptureContext context,
+            BlockPosition position) {
+        for (UUID observation : argus.covering(
+                context.world().map(Key::asString).orElse(null), context.worldWide() ? null : position)) {
             target.accept(new CaptureBridge.CapturePacket(
                     point.captureTimeNanos(), point.serverTick(), point.sequence(),
                     PacketPhase.PLAY, packetId, payload, context.observedBy(observation)));

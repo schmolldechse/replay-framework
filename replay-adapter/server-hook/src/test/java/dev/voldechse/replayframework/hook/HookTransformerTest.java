@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.hook;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import java.util.Set;
+import java.util.Arrays;
+import java.lang.reflect.Method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,6 +19,17 @@ class HookTransformerTest {
 
     private static final String BROADCAST = "(Ljava/lang/Object;DDDDLjava/lang/Object;Ljava/lang/Object;)V";
     private static final String PROGRESS = "(ILjava/lang/Object;I)V";
+
+    /** Stands in for the particle packet. */
+    public static class Packet {
+    }
+
+    /** Stands in for the server's explosion. */
+    public static class Explosion {
+        public int explode() {
+            return 3;
+        }
+    }
 
     /** Stands in for the server's classes, with the same parameter layout. */
     public static class Server {
@@ -32,6 +47,19 @@ class HookTransformerTest {
         }
 
         public String entity = "cow";
+
+        public int sendParticlesSource(Object receivers, Object particle) {
+            Object packet = new Packet();
+            sent.add("particles " + particle);
+            return 1;
+        }
+
+        public Object explode0(Object source, int a, int b, int c, int d, int e, int f, int g, int h, int i,
+                int j, int k, Object small, Object large, Object block, Object sound) {
+            Explosion explosion = new Explosion();
+            sent.add("blocks " + explosion.explode());
+            return explosion;
+        }
 
         public void addPlayer(Object player) {
             sent.add("shown " + player);
@@ -67,6 +95,22 @@ class HookTransformerTest {
         @Override
         public void bossBar(Object bar) {
             heard.add(bar);
+        }
+
+        @Override
+        public void particles(Object packet, Object level, Object receivers) {
+            heard.addAll(List.of(packet, receivers));
+        }
+
+        @Override
+        public void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
+                Object blockParticles, Object sound, Object source, Object level) {
+            heard.addAll(List.of(explosion, blocks, smallParticles, largeParticles, blockParticles, sound, source));
+        }
+
+        @Override
+        public void globalLevelEvent(Object level, int type, Object position, int data) {
+            heard.addAll(List.of(type, position, data));
         }
     };
 
@@ -116,6 +160,49 @@ class HookTransformerTest {
     }
 
     @Test
+    void passesThePacketOfParticlesOnceItIsBuilt() throws Exception {
+        Object server = load(HookTransformer.particles(
+                name(), Set.of("(Ljava/lang/Object;Ljava/lang/Object;)I"), internal(Packet.class)));
+        server.getClass().getMethod("sendParticlesSource", Object.class, Object.class)
+                .invoke(server, "everyone", "flame");
+
+        assertEquals(2, heard.size());
+        assertInstanceOf(Packet.class, heard.get(0));
+        assertEquals("everyone", heard.get(1));
+    }
+
+    @Test
+    void passesAnExplosionWithItsBlocksAndKeepsThem() throws Exception {
+        String four = "Ljava/lang/Object;";
+        Object server = load(HookTransformer.explosion(
+                name(), "(Ljava/lang/Object;IIIIIIIIIII" + four.repeat(4) + ")Ljava/lang/Object;",
+                internal(Explosion.class)));
+        Object explosion = server.getClass().getMethods().length == 0 ? null : invokeExplode(server);
+
+        assertEquals(List.of(explosion, 3, "small", "large", "debris", "boom", "tnt"), heard);
+        assertEquals("blocks 3", server.getClass().getField("sent").get(server).toString().replaceAll("[\\[\\]]", ""));
+    }
+
+    @Test
+    void leavesAMethodWithoutTheInstructionAlone() throws Exception {
+        assertNull(HookTransformer.transform(
+                HookTransformer.particles(name(), Set.of("(Ljava/lang/Object;)V"), internal(Packet.class)),
+                bytes(), getClass().getClassLoader()));
+    }
+
+    private static Object invokeExplode(Object server) throws Exception {
+        Method explode = Arrays.stream(server.getClass().getMethods())
+                .filter(method -> method.getName().equals("explode0"))
+                .findFirst()
+                .orElseThrow();
+        return explode.invoke(server, "tnt", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "small", "large", "debris", "boom");
+    }
+
+    private static String internal(Class<?> type) {
+        return type.getName().replace('.', '/');
+    }
+
+    @Test
     void aFailingListenerDoesNotStopTheSend() throws Exception {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
         failing = true;
@@ -150,6 +237,19 @@ class HookTransformerTest {
             @Override
             public void bossBar(Object bar) {
             }
+
+            @Override
+            public void particles(Object packet, Object level, Object receivers) {
+            }
+
+            @Override
+            public void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
+                    Object blockParticles, Object sound, Object source, Object level) {
+            }
+
+            @Override
+            public void globalLevelEvent(Object level, int type, Object position, int data) {
+            }
         };
 
         assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
@@ -177,7 +277,8 @@ class HookTransformerTest {
                 loaded, "a class the server has not used yet is loaded before the check");
 
         assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress, "
-                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf, ServerBossEvent.addPlayer",
+                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf, ServerBossEvent.addPlayer, ServerLevel.sendParticlesSource, "
+                        + "ServerLevel.explode0, ServerLevel.globalLevelEvent",
                 unhooked.getMessage());
     }
 

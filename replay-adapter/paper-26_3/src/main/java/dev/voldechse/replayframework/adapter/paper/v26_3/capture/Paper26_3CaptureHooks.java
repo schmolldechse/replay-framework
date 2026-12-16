@@ -1,5 +1,18 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.capture;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.network.protocol.game.ClientboundExplodePacket;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.Vec3;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
@@ -143,14 +156,60 @@ public final class Paper26_3CaptureHooks implements CaptureHooks {
     }
 
     @Override
-    public Optional<SentSound> trackedSound(Object entity, Object packet) {
+    public Optional<Sent> trackedSound(Object entity, Object packet) {
         if (!(packet instanceof ClientboundSoundEntityPacket)) {
             return Optional.empty();
         }
         Entity tracked = (Entity) entity;
-        return Optional.of(new SentSound(
+        return Optional.of(new Sent(
                 tracked.level().dimension().identifier().toString(),
                 tracked.getX(), tracked.getY(), tracked.getZ(), packet));
+    }
+
+    @Override
+    public Optional<Sent> particles(Object level, Object receivers, Object sent) {
+        ServerLevel world = ServerLevel.class.cast(level);
+        // A plugin that names receivers of its own shows them their view.
+        if (receivers != world.players()) {
+            return Optional.empty();
+        }
+        ClientboundLevelParticlesPacket packet = ClientboundLevelParticlesPacket.class.cast(sent);
+        return Optional.of(new Sent(levelKey(world), packet.x(), packet.y(), packet.z(), packet));
+    }
+
+    @Override
+    public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+            Object largeParticles, Object blockParticles, Object sound, Object source) {
+        ServerExplosion exploded = ServerExplosion.class.cast(explosion);
+        if (exploded.wasCanceled) {
+            return Optional.empty();
+        }
+        Vec3 center = exploded.center();
+        @SuppressWarnings("unchecked")
+        Holder<SoundEvent> explosionSound = (Holder<SoundEvent>) sound;
+        @SuppressWarnings("unchecked")
+        WeightedList<ExplosionParticleInfo> debris = (WeightedList<ExplosionParticleInfo>) blockParticles;
+        ClientboundExplodePacket packet = new ClientboundExplodePacket(
+                center,
+                exploded.radius(),
+                blocks,
+                Optional.empty(),
+                ParticleOptions.class.cast(exploded.isSmall() ? smallParticles : largeParticles),
+                explosionSound,
+                debris,
+                source == null || !Entity.class.cast(source).isSilent());
+        return Optional.of(new Sent(levelKey(level), center.x, center.y, center.z, packet));
+    }
+
+    @Override
+    public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+        ServerLevel world = ServerLevel.class.cast(level);
+        if (!world.getGameRules().get(GameRules.GLOBAL_SOUND_EVENTS)) {
+            return Optional.empty();
+        }
+        BlockPos block = BlockPos.class.cast(position);
+        return Optional.of(new Sent(levelKey(world), block.getX(), block.getY(), block.getZ(),
+                new ClientboundLevelEventPacket(type, block, data, true)));
     }
 
     @Override
