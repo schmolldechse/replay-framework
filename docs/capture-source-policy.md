@@ -27,11 +27,11 @@ the packet's `CaptureOrigin`:
    and the tab list, are captured from the connections of real players. The
    server sends one packet object to all recipients, so copies of different
    recipients are merged.
-3. **The server's sends around a position.** The server hands sounds, level
-   events and block-breaking progress to listed players only, and not to the
-   player who caused them. An agent adds a hook to the two methods that send
-   them, so a recording receives each one with or without a player in range
-   (see below).
+3. **The server's sends.** The server hands sounds, level events and
+   block-breaking progress to listed players only, and not to the player who
+   caused them. An agent adds hooks to the methods that send them, so a
+   recording receives each one with or without a player in range (see
+   below).
 
 Serverbound packets are never recorded or read: whatever they change reaches
 the recording through an eye.
@@ -59,7 +59,7 @@ The core rejects only control and unsupported packets, whatever built them. `set
 the only recipient-state packets in the current adapters; player inventories
 and selected slots are sampled from the server instead.
 
-## The server's sends around a position
+## The server's sends
 
 The server sends the sound of a step, of a block that is placed, broken or
 used, and the progress of a block being broken through
@@ -68,18 +68,22 @@ listed players and skip the player who caused the event, because that
 player's client plays it itself. An unlisted eye never receives them, and
 with nobody else in range no connection does.
 
-The adapter therefore hooks both methods. `replay-adapter/server-hook` is a
-Java agent that inserts one call to `ServerHook` at the start of each. The
-server is started with it (see
+The Bukkit `World#playSound(Entity, ...)` takes a third way and sends to the
+entity's trackers. The adapter therefore hooks all three methods.
+`replay-adapter/server-hook` is a Java agent that inserts one call to
+`ServerHook` at the start of each. The server is started with it (see
 [virtual observers](virtual-observer.md#server-sends)) and the capture bridge
-listens. The hook takes the dimension and the packet, and the bridge publishes
-the packet as the one scene event.
+listens. The bridge publishes each event once, with the dimension and
+position it comes from; from the trackers it takes entity sounds only.
 
-The hook is the only source of such an event. A copy a player's connection
-receives never becomes scene data, because the server sends the same kind of
-packet to one player when a plugin calls `player.playSound(...)`: a private
-"kill confirmed" sound looks the same at the connection as the sound of a
-broken block. The definitions of these packets declare
+**Which plugin sounds are recorded.** A call on a world or the server that
+names a position or an emitting entity says that something sounds there, and
+is recorded. A call that addresses listeners is not: `player.playSound(...)`,
+audiences, `/playsound`, and an Adventure sound without a position or with
+`Emitter.self()`, which follows each listener. A private "kill confirmed"
+sound looks the same at the connection as the sound of a broken block, so the
+hook is the only source of these events and a copy a player's connection
+receives never becomes scene data. The definitions of these packets declare
 `RecipientCopies.sentByServer()`: sounds, entity sounds, block events,
 block-breaking progress and local level events. A global level event does not
 pass the hook; the server sends it to each player separately, and it is
@@ -241,8 +245,8 @@ Packet-driven capture is divided into small version-bound responsibilities:
   failure propagation;
 - the clientbound definitions own context, distribution and playback policy
   of their packet;
-- the server hook hands the packets the server sends around a position to the
-  bridge;
+- the server hook hands the packets the server sends around a position or
+  from an entity to the bridge;
 - the Argus platform owns the eye, sampled world state and player queries; and
 - the playback rewriter owns session-local entity and UUID references.
 

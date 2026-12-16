@@ -21,7 +21,9 @@ import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.Entity;
 import org.bukkit.entity.Player;
 
 /**
@@ -138,6 +140,17 @@ public final class Paper26_3CaptureHooks implements CaptureHooks {
     public Object blockDestruction(int breakerId, Object position, int progress) {
         return new net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket(
                 breakerId, (net.minecraft.core.BlockPos) position, progress);
+    }
+
+    @Override
+    public Optional<SentSound> trackedSound(Object entity, Object packet) {
+        if (!(packet instanceof ClientboundSoundEntityPacket)) {
+            return Optional.empty();
+        }
+        Entity tracked = (Entity) entity;
+        return Optional.of(new SentSound(
+                tracked.level().dimension().identifier().toString(),
+                tracked.getX(), tracked.getY(), tracked.getZ(), packet));
     }
 
     @Override

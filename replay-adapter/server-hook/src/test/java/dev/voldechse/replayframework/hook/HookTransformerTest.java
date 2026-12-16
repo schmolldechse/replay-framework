@@ -30,6 +30,12 @@ class HookTransformerTest {
         public void destroyBlockProgress(int id, Object position, int progress) {
             sent.add("progress " + progress);
         }
+
+        public String entity = "cow";
+
+        public void sendToTrackingPlayersAndSelf(Object packet) {
+            sent.add("tracked " + packet);
+        }
     }
 
     private final List<Object> heard = new ArrayList<>();
@@ -47,6 +53,11 @@ class HookTransformerTest {
         @Override
         public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
             heard.addAll(List.of(level, breakerId, position, progress));
+        }
+
+        @Override
+        public void trackedSend(Object entity, Object packet) {
+            heard.addAll(List.of(entity, packet));
         }
     };
 
@@ -79,6 +90,15 @@ class HookTransformerTest {
     }
 
     @Test
+    void passesTheTrackedEntityAndThePacket() throws Exception {
+        Object server = load(HookTransformer.trackedSend(name(), "(Ljava/lang/Object;)V", "Ljava/lang/String;"));
+        server.getClass().getMethod("sendToTrackingPlayersAndSelf", Object.class).invoke(server, "sound");
+
+        assertEquals(List.of("cow", "sound"), heard);
+        assertEquals(List.of("tracked sound"), server.getClass().getField("sent").get(server));
+    }
+
+    @Test
     void aFailingListenerDoesNotStopTheSend() throws Exception {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
         failing = true;
@@ -105,6 +125,10 @@ class HookTransformerTest {
             @Override
             public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
             }
+
+            @Override
+            public void trackedSend(Object entity, Object packet) {
+            }
         };
 
         assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
@@ -116,9 +140,23 @@ class HookTransformerTest {
 
     @Test
     void namesTheMethodsThatAreNotHooked() {
-        IllegalStateException unhooked = assertThrows(IllegalStateException.class, ServerHook::requireHooked);
+        List<String> loaded = new ArrayList<>();
+        ClassLoader server = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                loaded.add(name);
+                throw new ClassNotFoundException(name);
+            }
+        };
 
-        assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress",
+        IllegalStateException unhooked =
+                assertThrows(IllegalStateException.class, () -> ServerHook.requireHooked(server));
+
+        assertEquals(HookTransformer.SERVER.stream().map(target -> target.owner().replace('/', '.')).toList(),
+                loaded, "a class the server has not used yet is loaded before the check");
+
+        assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress, "
+                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf",
                 unhooked.getMessage());
     }
 

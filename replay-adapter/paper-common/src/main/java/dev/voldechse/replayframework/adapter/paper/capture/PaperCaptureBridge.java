@@ -443,6 +443,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
             public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
                 publishDestruction(level, breakerId, position, progress);
             }
+
+            @Override
+            public void trackedSend(Object entity, Object packet) {
+                publishTrackedSound(entity, packet);
+            }
         };
         ServerHook.install(listener);
         serverSends = listener;
@@ -472,6 +477,22 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 BlockPosition block = hooks.blockPosition(position);
                 publishSent(hooks.levelKey(level), block.x(), block.y(), block.z(),
                         hooks.blockDestruction(breakerId, position, progress));
+            } catch (Throwable failure) {
+                packetFailed(failure);
+            }
+        }
+    }
+
+    /**
+     * Records the sound a plugin plays on an entity through the Bukkit API,
+     * which the server sends to the entity's trackers instead of broadcasting
+     * it around a position.
+     */
+    private void publishTrackedSound(Object entity, Object packet) {
+        if (recordingNow()) {
+            try {
+                hooks.trackedSound(entity, packet).ifPresent(sound -> publishSent(
+                        sound.world(), sound.x(), sound.y(), sound.z(), sound.packet()));
             } catch (Throwable failure) {
                 packetFailed(failure);
             }

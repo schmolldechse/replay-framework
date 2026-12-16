@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class ServerHook {
 
-    /** Receives what the server sends around a position, on the sending thread. */
+    /** Receives what the server sends to everyone around a place, on the sending thread. */
     public interface Listener {
 
         /** A packet the server is about to broadcast around a position of this dimension. */
@@ -21,6 +21,9 @@ public final class ServerHook {
 
         /** The breaking progress of a block that the level is about to send. */
         void destroyBlockProgress(Object level, int breakerId, Object position, int progress);
+
+        /** A packet the server is about to send to everyone who tracks this entity. */
+        void trackedSend(Object entity, Object packet);
     }
 
     private static final AtomicReference<Listener> LISTENER = new AtomicReference<>();
@@ -31,12 +34,23 @@ public final class ServerHook {
     }
 
     /**
-     * Checks that the server's send methods call this class. The server loads
-     * their classes before it enables plugins.
+     * Checks that the server's send methods call this class. A class the
+     * server has not used yet, such as the tracker of an entity in a world
+     * without one, is loaded first, so that the agent can change it.
      *
+     * @param server the class loader of the server's classes
      * @throws IllegalStateException naming the methods that are not hooked
      */
-    public static void requireHooked() {
+    public static void requireHooked(ClassLoader server) {
+        for (HookTransformer.Target target : HookTransformer.SERVER) {
+            if (!HOOKED.contains(target.method())) {
+                try {
+                    Class.forName(target.owner().replace('/', '.'), false, server);
+                } catch (ClassNotFoundException ignored) {
+                    // Reported below with the methods that are not hooked.
+                }
+            }
+        }
         List<String> missing = HookTransformer.SERVER.stream()
                 .map(HookTransformer.Target::method)
                 .filter(method -> !HOOKED.contains(method))
@@ -83,6 +97,18 @@ public final class ServerHook {
         if (listener != null) {
             try {
                 listener.destroyBlockProgress(level, breakerId, position, progress);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called at the start of {@code ChunkMap.TrackedEntity.sendToTrackingPlayersAndSelf}. */
+    public static void trackedSend(Object entity, Object packet) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.trackedSend(entity, packet);
             } catch (Throwable ignored) {
                 // See above.
             }

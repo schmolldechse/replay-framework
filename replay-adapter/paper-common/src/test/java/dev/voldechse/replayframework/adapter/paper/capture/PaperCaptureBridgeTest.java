@@ -148,6 +148,32 @@ class PaperCaptureBridgeTest {
     }
 
     @Test
+    void recordsASoundSentToAnEntitysTrackersOnce() throws Exception {
+        PublicityHooks hooks = new PublicityHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+
+        invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.CHAT);
+        assertEquals(0, sink.packets.size(), "only sounds are taken from the trackers");
+
+        invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.SOUND);
+        capture(bridge, alex, PublicityHooks.SOUND);
+        assertEquals(1, sink.packets.size());
+        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position());
+    }
+
+    /** Calls one of the bridge's methods behind the server hook. */
+    private static void invoke(PaperCaptureBridge bridge, String name, Object... arguments) throws Exception {
+        Class<?>[] types = new Class<?>[arguments.length];
+        java.util.Arrays.fill(types, Object.class);
+        Method method = PaperCaptureBridge.class.getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        method.invoke(bridge, arguments);
+    }
+
+    @Test
     void recordsChatOnceWhenEveryOnlinePlayerReceivedIt() throws Exception {
         PublicityHooks hooks = new PublicityHooks();
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
@@ -402,6 +428,13 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public Optional<SentSound> trackedSound(Object entity, Object packet) {
+            return SOUND.equals(packet)
+                    ? Optional.of(new SentSound("minecraft:overworld", 10.5, 64.0, -3.25, packet))
+                    : Optional.empty();
+        }
+
+        @Override
         public Object bossBarRemove(UUID barId) {
             throw new UnsupportedOperationException();
         }
@@ -551,6 +584,11 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public Optional<SentSound> trackedSound(Object entity, Object packet) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Object bossBarRemove(UUID barId) {
             throw new UnsupportedOperationException();
         }
@@ -674,6 +712,11 @@ class PaperCaptureBridgeTest {
 
         @Override
         public Object blockDestruction(int breakerId, Object position, int progress) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<SentSound> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
 

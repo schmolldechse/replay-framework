@@ -73,8 +73,26 @@ public interface CaptureHooks {
     /** The native packet of a block-breaking progress. */
     Object blockDestruction(int breakerId, Object position, int progress);
 
+    /**
+     * The sound a packet to an entity's trackers plays on that entity; empty
+     * for any other packet.
+     */
+    Optional<SentSound> trackedSound(Object entity, Object packet);
+
     /** The native remove packet of a boss bar. */
     Object bossBarRemove(UUID barId);
+
+    /**
+     * A sound the server sends from a place.
+     *
+     * @param world the dimension key
+     * @param x the x coordinate of the place
+     * @param y the y coordinate of the place
+     * @param z the z coordinate of the place
+     * @param packet the native packet
+     */
+    record SentSound(String world, double x, double y, double z, Object packet) {
+    }
 
     /**
      * The player of a connection.

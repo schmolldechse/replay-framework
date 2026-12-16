@@ -75,7 +75,7 @@ one source, so no scene change is recorded twice.
 | sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
 | ears | `PLAYER_ONLY` | packets the server sends to listed players only: particles, global level events, explosions, boss bars, chat that every online player received, player profiles, the tab list |
 | own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
-| server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position, taken where it sends them, also those it keeps from the acting player |
+| server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
 A player connection publishes only packets no eye can receive. Scene packets
 it receives, and packets that describe one player's own view, such as its
@@ -332,8 +332,16 @@ any ear. Steps, eating, breaking, placing, doors, tools and buckets all
 travel this way.
 
 The adapter takes them where the server sends them. `replay-adapter/server-hook`
-is a Java agent of the JDK alone. It inserts one call at the start of
-`PlayerList.broadcast` and of `ServerLevel.destroyBlockProgress`. The call
+is a Java agent of the JDK alone. It inserts one call at the start of each of
+these methods:
+
+| method | what passes it |
+|---|---|
+| `PlayerList.broadcast` | sounds and level events around a position |
+| `ServerLevel.destroyBlockProgress` | block-breaking progress |
+| `ChunkMap.TrackedEntity.sendToTrackingPlayersAndSelf` | the sound of `World#playSound(Entity, ...)` |
+
+The call
 reaches `ServerHook`, which the server and the plugin share on the bootstrap
 class path and which never lets a failing listener affect the server's send.
 
@@ -343,7 +351,7 @@ class path and which never lets a failing listener affect the server's send.
 java -javaagent:replay-server-hook.jar -jar paper.jar nogui
 ```
 
-The agent changes the two methods while the server loads their classes, so
+The agent changes the methods while the server loads their classes, so
 nothing is attached to a running server. The jar names itself on the bootstrap
 class path: keep the file name `replay-server-hook.jar`, otherwise Java stops
 at startup. Without the agent, or when a method does not have the expected
@@ -354,10 +362,11 @@ load the hook, and there is no recording without it.
 each one once, in the world of the event, whether nobody, one or several
 players were in range. Copies that players receive of the same kind of packet
 are dropped, because the server sends the same packet to one player when a
-plugin plays a sound for that player only. A packet an eye delivers, or one
+plugin plays a sound for that player only. Which plugin calls count is set out
+in the [capture source policy](capture-source-policy.md#the-servers-sends). A packet an eye delivers, or one
 that is recorded from the scene only, is not taken.
 
-Particles and explosions do not pass these two methods: the server builds
+Particles and explosions do not pass these methods: the server builds
 them per player. With no player in range they are not recorded.
 
 ## Subject state
@@ -424,6 +433,8 @@ Measurements depend on the server version and build; each
   recorded at all.
 - **Private sounds and effects.** A sound a plugin plays for one player, such
   as a kill confirmation, is not recorded, because it does not pass the hook.
+  Neither is `/playsound`, nor an Adventure sound without a position or with
+  `Emitter.self()`.
   A `stop_sound` sent to one player can still reach the recording.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,

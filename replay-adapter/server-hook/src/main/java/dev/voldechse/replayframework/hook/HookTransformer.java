@@ -42,7 +42,11 @@ final class HookTransformer {
                             + "Lnet/minecraft/network/protocol/Packet;)V"),
             destroyBlockProgress(
                     "net/minecraft/server/level/ServerLevel",
-                    "(ILnet/minecraft/core/BlockPos;I)V"));
+                    "(ILnet/minecraft/core/BlockPos;I)V"),
+            trackedSend(
+                    "net/minecraft/server/level/ChunkMap$TrackedEntity",
+                    "(Lnet/minecraft/network/protocol/Packet;)V",
+                    "Lnet/minecraft/world/entity/Entity;"));
 
     private HookTransformer() {
     }
@@ -72,6 +76,18 @@ final class HookTransformer {
                 .iload(3)
                 .invokestatic(HOOK, "destroyBlockProgress", MethodTypeDesc.of(
                         ConstantDescs.CD_void, OBJECT, ConstantDescs.CD_int, OBJECT, ConstantDescs.CD_int)));
+    }
+
+    /**
+     * {@code sendToTrackingPlayersAndSelf(packet)} of an entity's tracker,
+     * whose field {@code entity} is the tracked entity.
+     */
+    static Target trackedSend(String owner, String descriptor, String entityType) {
+        return new Target(owner, "sendToTrackingPlayersAndSelf", descriptor, code -> code
+                .aload(0)
+                .getfield(ClassDesc.ofInternalName(owner), "entity", ClassDesc.ofDescriptor(entityType))
+                .aload(1)
+                .invokestatic(HOOK, "trackedSend", MethodTypeDesc.of(ConstantDescs.CD_void, OBJECT, OBJECT)));
     }
 
     /**

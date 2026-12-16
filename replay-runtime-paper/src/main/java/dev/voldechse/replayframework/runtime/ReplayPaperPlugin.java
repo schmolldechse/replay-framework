@@ -101,7 +101,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
      */
     private boolean serverIsHooked() {
         try {
-            ServerHook.requireHooked();
+            ServerHook.requireHooked(getServer().getClass().getClassLoader());
             return true;
         } catch (NoClassDefFoundError absent) {
             getLogger().severe("Replay Framework needs its Java agent. Start the server with"
