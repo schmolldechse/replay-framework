@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -92,7 +93,9 @@ public final class Paper26_3PlaybackHooks implements PlaybackHooks {
                 new Paper26_3ViewResetter(registry, callbacks::write, callbacks::fail,
                         () -> {
                             ServerPlayer player = ((CraftPlayer) viewer).getHandle();
-                            return List.of(player.level().clockManager().createFullSyncPacket(player));
+                            return List.of(
+                                    player.level().clockManager().createFullSyncPacket(player),
+                                    new ClientboundSetSimulationDistancePacket(viewer.getSimulationDistance()));
                         }));
     }
 
