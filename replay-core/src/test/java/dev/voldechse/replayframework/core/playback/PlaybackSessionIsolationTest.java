@@ -1,5 +1,25 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow;
+import java.nio.file.Files;
+import java.io.IOException;
+import java.util.HexFormat;
+import java.security.MessageDigest;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
@@ -117,6 +137,38 @@ final class PlaybackSessionIsolationTest {
                 java.util.concurrent.CompletionException.class,
                 () -> service.open(request).toCompletableFuture().join());
         assertEquals(2, repository.findCalls.get());
+    }
+
+    @Test
+    void aReplayOfAnotherProtocolFailsTheOpenAsIncompatible(@TempDir Path temporaryDirectory) throws Exception {
+        ReplayId replayId = ReplayId.random();
+        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
+        ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5);
+        byte[] bytes = Files.readAllBytes(temporaryDirectory.resolve("source/manifest.json"));
+        ReplayRow row = new ReplayRow(
+                replayId, "replay", "", RecordingStatus.AVAILABLE,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
+                ReplayStorageBackend.LOCAL, replayId.toString(),
+                manifest.durationNanos(), 0L, 0L, 0L, 0L,
+                Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
+                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                Document.empty(), 0L, 0L);
+        BlockingRepository repository = new BlockingRepository();
+        repository.result.complete(Optional.of(row));
+        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
+                .replay(replayId)
+                .viewer(viewer(UUID.randomUUID()))
+                .build();
+
+        java.util.concurrent.CompletionException failure = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> service(repository, storage, temporaryDirectory).open(request).toCompletableFuture().join());
+
+        IncompatibleReplayException incompatible = org.junit.jupiter.api.Assertions.assertInstanceOf(
+                IncompatibleReplayException.class, failure.getCause());
+        org.junit.jupiter.api.Assertions.assertInstanceOf(
+                ReplayCompatibility.AdapterMissing.class, incompatible.compatibility());
     }
 
     @Test
@@ -555,6 +607,56 @@ final class PlaybackSessionIsolationTest {
         };
     }
 
+    /** Publishes a one-segment replay recorded with another protocol than the adapter's. */
+    private static ReplayManifest publishForeign(Path root, LocalReplayStorage storage, ReplayId replayId, int protocol)
+            throws Exception {
+        String adapterId = "paper-26.2";
+        TrackDescriptor track = TrackDescriptor.global(0);
+        Path source = root.resolve("source");
+        String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
+        String segment = "tracks/0/segments/00000000.segment";
+        String index = "tracks/0/index.bin";
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 7, new byte[] {0});
+        new ReplayCheckpointWriter(source.resolve(checkpoint), adapterId, track)
+                .write(new ReplayCheckpoint(0, 0L, List.of(frame)));
+        SegmentHeader header;
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), adapterId, track)) {
+            writer.append(frame);
+            header = writer.finish();
+        }
+        new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(
+                List.of(new SeekPoint(0L, 0, 0, 0L, true)),
+                List.of(new SegmentWindow(header.startElapsedNanos(), header.endElapsedNanos(), header.frameCount()))));
+        List<ReplayManifest.ArtifactFile> files = new java.util.ArrayList<>();
+        files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
+        files.add(artifact(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
+        files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
+        ReplayManifest manifest = ReplayManifest.of(replayId.value().toString(), adapterId, protocol,
+                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files);
+        new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
+
+        StagingReplay staging = storage.stage(replayId).toCompletableFuture().get();
+        for (String path : List.of(checkpoint, segment, index, "manifest.json")) {
+            storage.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+        }
+        storage.publish(staging).toCompletableFuture().get();
+        return manifest;
+    }
+
+    private static ReplayManifest.ArtifactFile artifact(Path source, ReplayManifest.ArtifactType type, String path)
+            throws IOException, java.security.NoSuchAlgorithmException {
+        byte[] bytes = Files.readAllBytes(source.resolve(path));
+        return new ReplayManifest.ArtifactFile(type, path, bytes.length,
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+    }
+
+    /** A part the adapter has to offer and no test calls. */
+    private static <T> T unused(Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, arguments) -> {
+            throw new AssertionError(method.getName() + " must not be called");
+        }));
+    }
+
     private static DefaultPlaybackService service(
             ReplayRepository repository,
             ReplayStorage storage,
@@ -573,12 +675,12 @@ final class PlaybackSessionIsolationTest {
 
             @Override
             public CaptureBridge captureBridge() {
-                return null;
+                return unused(CaptureBridge.class);
             }
 
             @Override
             public CheckpointEncoder checkpointEncoder() {
-                return null;
+                return unused(CheckpointEncoder.class);
             }
 
             @Override
