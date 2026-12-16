@@ -96,17 +96,17 @@ public final class Json {
     /**
      * Maps a parsed document to its value.
      *
-     * @param document the parsed document
+     * @param node the parsed document or one of its values
      * @param codec its codec
      * @param what the name of the document for error messages
      * @param <T> the document type
      * @return the value
      * @throws CorruptReplayArtifactException when a known field is absent or has the wrong type
      */
-    public static <T> T decode(Document document, Codec<T> codec, String what)
+    public static <T> T decode(Node node, Codec<T> codec, String what)
             throws CorruptReplayArtifactException {
         try {
-            return codec.decode(document);
+            return codec.decode(node);
         } catch (DocumentException exception) {
             throw new CorruptReplayArtifactException(what + " has invalid fields: " + exception.getMessage(), exception);
         }

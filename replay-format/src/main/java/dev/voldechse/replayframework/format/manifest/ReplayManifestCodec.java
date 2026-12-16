@@ -1,26 +1,31 @@
 package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Reads and writes {@code manifest.json}.
  *
  * <p>Writing is deterministic, so equal manifests have equal bytes. Reading
- * checks the format version first, before any other field, because a newer
- * format may lay out the known fields differently. Unknown fields are
- * ignored: a newer framework may add optional data, and a field that
- * changes how a replay must be read comes with a required feature or a new
- * format version.</p>
+ * decides first whether this framework can read the replay at all: it checks
+ * the format version and then the required features, before it looks at any
+ * other field, because a newer format or a required feature may change them.
+ * Past that gate, unknown fields are ignored, and an unknown value such as a
+ * track kind is damage.</p>
  */
 public final class ReplayManifestCodec {
 
@@ -47,15 +52,31 @@ public final class ReplayManifestCodec {
      * @param json UTF-8 JSON bytes
      * @return validated manifest
      * @throws CorruptReplayArtifactException when the JSON or its values are invalid;
-     *         {@link dev.voldechse.replayframework.format.UnsupportedReplayFormatException}
-     *         when the format version cannot be read
+     *         {@link UnsupportedReplayFormatException} when the format version cannot be
+     *         read or a required feature is unknown
      */
     public ReplayManifest decode(byte[] json) throws CorruptReplayArtifactException {
         Document document = Json.parse(json, WHAT);
         Integer format = Json.integer(document, "format", WHAT).orElse(null);
         ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
         Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "tracks", "files");
+        requireKnownFeatures(document);
         return Json.decode(document, CODEC, WHAT).toManifest();
+    }
+
+    /** The only place that refuses a replay for a feature it needs. */
+    private static void requireKnownFeatures(Document document) throws CorruptReplayArtifactException {
+        Set<String> unknown = new TreeSet<>(Json.decode(
+                document.node("requiredFeatures").orElseThrow(), Codecs.STRING.listOf(), WHAT));
+        try {
+            unknown.forEach(ReplayFeatures::requireName);
+        } catch (IllegalArgumentException exception) {
+            throw new CorruptReplayArtifactException(WHAT + " values are invalid", exception);
+        }
+        unknown.removeAll(ReplayFeatures.KNOWN);
+        if (!unknown.isEmpty()) {
+            throw new UnsupportedReplayFormatException(unknown);
+        }
     }
 
     /**

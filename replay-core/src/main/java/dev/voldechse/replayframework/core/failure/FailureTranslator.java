@@ -37,8 +37,10 @@ public final class FailureTranslator {
             return cause;
         }
         if (cause instanceof UnsupportedReplayFormatException unsupported) {
-            return new IncompatibleReplayException(replayId, new ReplayCompatibility.UnsupportedFormat(
-                    unsupported.version(), unsupported.artifact().current()));
+            return new IncompatibleReplayException(replayId, unsupported.unknownFeatures().isEmpty()
+                    ? new ReplayCompatibility.UnsupportedFormat(
+                            unsupported.version(), unsupported.artifact().current())
+                    : ReplayCompatibility.UnknownRequiredFeatures.of(unsupported.unknownFeatures()));
         }
         if (cause instanceof CorruptReplayArtifactException) {
             return new CorruptReplayException("replay " + replayId + ": " + cause.getMessage(), cause);

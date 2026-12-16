@@ -37,8 +37,6 @@ export interface ReplayIdentity {
  * via the `definition` "Requirements".
  */
 export interface Requirements {
-  formatReadable: boolean;
-  unknownRequiredFeatures: string[];
   adapterId?: string;
   protocolVersion?: number;
   payloadVersion?: number;

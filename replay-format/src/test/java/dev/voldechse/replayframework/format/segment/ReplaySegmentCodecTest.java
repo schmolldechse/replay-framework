@@ -1,16 +1,18 @@
 package dev.voldechse.replayframework.format.segment;
 
-import dev.voldechse.replayframework.format.CompressionId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,7 +52,6 @@ class ReplaySegmentCodecTest {
         assertNotNull(decoded);
         assertEquals(SegmentHeader.CURRENT_FORMAT_VERSION, writtenHeader.formatVersion());
         assertEquals("paper-26.2", writtenHeader.adapterId());
-        assertEquals(CompressionId.ZSTD, writtenHeader.compressionId());
         assertEquals(100L, writtenHeader.startElapsedNanos());
         assertEquals(300L, writtenHeader.endElapsedNanos());
         assertEquals(3L, writtenHeader.frameCount());
@@ -89,6 +90,46 @@ class ReplaySegmentCodecTest {
         assertThrows(
                 CorruptReplayArtifactException.class,
                 () -> new ReplaySegmentReader().read(truncated, TRACK));
+    }
+
+    @Test
+    void anEarlierSegmentVersionIsUnsupported() throws Exception {
+        Path target = temporaryDirectory.resolve("earlier.segment");
+        Files.write(target, new byte[] {'R', 'F', 'S', '1', 5});
+
+        UnsupportedReplayFormatException failure = assertThrows(
+                UnsupportedReplayFormatException.class,
+                () -> new ReplaySegmentReader().read(target, TRACK));
+        assertEquals(5, failure.version());
+    }
+
+    @Test
+    void aBodyLargerThanTheWindowRoundTrips() throws Exception {
+        Path target = temporaryDirectory.resolve("large.segment");
+        byte[] payload = new byte[5 << 20];
+        new Random(1).nextBytes(payload);
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", TRACK)) {
+            writer.append(new RawPacketFrame(1L, 1L, 0, PacketPhase.PLAY, 1, payload));
+            writer.finish();
+        }
+
+        assertArrayEquals(payload, new ReplaySegmentReader().read(target, TRACK).frames().getFirst().payload());
+    }
+
+    @Test
+    void aLargerWindowThanTheWriterUsesIsRejected() throws Exception {
+        Path target = temporaryDirectory.resolve("window.segment");
+        ByteArrayOutputStream segment = new ByteArrayOutputStream();
+        // header: version 6, adapter "a", no frames
+        segment.write(new byte[] {'R', 'F', 'S', '1', 6, 1, 'a', 0, 0, 0, 0});
+        // an empty Zstandard frame that declares a window of 4 MiB (2^22)
+        segment.write(new byte[] {0x28, (byte) 0xB5, 0x2F, (byte) 0xFD, 0, (byte) ((22 - 10) << 3), 1, 0, 0});
+        Files.write(target, segment.toByteArray());
+
+        CorruptReplayArtifactException failure = assertThrows(
+                CorruptReplayArtifactException.class,
+                () -> new ReplaySegmentReader().read(target, TRACK));
+        assertTrue(failure.getCause().getMessage().contains("too much memory"), failure.getCause().getMessage());
     }
 
     private static void assertFrame(

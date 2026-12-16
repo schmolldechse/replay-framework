@@ -1,7 +1,5 @@
 package dev.voldechse.replayframework.analysis;
 
-import dev.voldechse.replayframework.format.ReplayFeatures;
-import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -98,8 +96,6 @@ public final class ReplayAnalyzer {
                         manifest.files().size(),
                         manifest.files().stream().mapToLong(ReplayManifest.ArtifactFile::sizeBytes).sum()),
                 new ReplayReport.Requirements(
-                        ReplayFormatVersions.Artifact.MANIFEST.readable(manifest.format()),
-                        List.copyOf(ReplayFeatures.unknownRequired(manifest)),
                         manifest.adapterId(),
                         manifest.protocolVersion(),
                         manifest.payloadVersion(),

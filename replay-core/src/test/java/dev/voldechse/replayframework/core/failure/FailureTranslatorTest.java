@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import java.io.IOException;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,11 @@ class FailureTranslatorTest {
                 new UnsupportedReplayFormatException(ReplayFormatVersions.Artifact.MANIFEST, 99)));
         assertInstanceOf(ReplayCompatibility.UnsupportedFormat.class,
                 assertInstanceOf(IncompatibleReplayException.class, unsupported).compatibility());
+
+        Throwable missingFeature = FailureTranslator.translate(REPLAY,
+                new UnsupportedReplayFormatException(Set.of("voice")));
+        assertEquals(ReplayCompatibility.UnknownRequiredFeatures.of(Set.of("voice")),
+                assertInstanceOf(IncompatibleReplayException.class, missingFeature).compatibility());
 
         assertInstanceOf(CorruptReplayException.class,
                 FailureTranslator.translate(REPLAY, new CorruptReplayArtifactException("digest")));

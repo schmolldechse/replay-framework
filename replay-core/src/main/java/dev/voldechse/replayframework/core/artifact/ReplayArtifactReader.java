@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
@@ -276,6 +277,9 @@ public final class ReplayArtifactReader {
                         "replay manifest identity does not match requested replay: " + replayId);
             }
             return new VerifiedReplay(replayId, manifest);
+        } catch (UnsupportedReplayFormatException exception) {
+            // Not damage: the caller reports what this framework is missing.
+            throw new CompletionException(exception);
         } catch (CorruptReplayArtifactException exception) {
             throw new CompletionException(new CorruptReplayArtifactException(
                     "replay " + replayId + " manifest " + normalized

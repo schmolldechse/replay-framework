@@ -55,6 +55,16 @@ class ReplayCheckpointCodecTest {
     }
 
     @Test
+    void anEarlierCheckpointVersionIsUnsupported() throws Exception {
+        Path target = temporaryDirectory.resolve("earlier.checkpoint");
+        Files.write(target, new byte[] {'R', 'F', 'C', '1', 5});
+
+        assertThrows(
+                dev.voldechse.replayframework.format.UnsupportedReplayFormatException.class,
+                () -> new ReplayCheckpointReader().read(target, TRACK));
+    }
+
+    @Test
     void truncatedCheckpointFailsAsCorruptArtifact() throws Exception {
         Path target = temporaryDirectory.resolve("00000001.checkpoint");
         ReplayCheckpoint checkpoint = new ReplayCheckpoint(

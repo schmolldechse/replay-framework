@@ -41,7 +41,6 @@ class ReplayAnalyzerTest {
         ReplayReport report = analyze();
 
         assertEquals(ReplayReport.SCHEMA, report.schema());
-        assertTrue(report.requirements().formatReadable());
         assertEquals(TestReplay.ADAPTER, report.requirements().adapterId());
         assertEquals(4, report.replay().files());
         assertNull(report.recording(), "the test replay was recorded without diagnostics");

@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.format.checkpoint;
 
-import dev.voldechse.replayframework.format.CompressionId;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
@@ -17,8 +16,8 @@ import java.util.Objects;
  *
  * <p>Layout after the magic {@code RFC1} and the format version: adapter ID
  * (length-prefixed UTF-8), ordinal (VarInt), elapsed time (VarLong), frame
- * count (VarLong), compression (VarInt), uncompressed body length (VarLong),
- * then the compressed frame body.</p>
+ * count (VarLong), uncompressed body length (VarLong), then the compressed
+ * frame body. The compression is fixed by the format version.</p>
  */
 public final class ReplayCheckpointWriter {
 
@@ -64,7 +63,6 @@ public final class ReplayCheckpointWriter {
                 Wire.writeVarInt(output, checkpoint.ordinal());
                 Wire.writeVarLong(output, checkpoint.elapsedNanos());
                 Wire.writeVarLong(output, body.frameCount());
-                Wire.writeVarInt(output, CompressionId.ZSTD.wireCode());
                 Wire.writeVarLong(output, body.uncompressedLength());
             });
         }

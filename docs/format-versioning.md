@@ -39,7 +39,7 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 |---|---|---|---|
 | **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from `1` to its own; refuses a newer one |
 | **Features** | manifest fields `requiredFeatures`, `optionalFeatures` | data is added | refuses a replay with an unknown required feature; ignores unknown optional features and their data |
-| **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout of that artifact kind changes | reads every version it ever wrote |
+| **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout or the compression of that artifact kind changes | reads every released version it wrote |
 | **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
@@ -68,14 +68,21 @@ lists are empty.
 - **Feature names** are lowercase, `[a-z0-9-]+`, and are never reused with
   another meaning. A feature that is retired keeps its name reserved in
   [the feature registry](#feature-registry).
-- **Unknown fields.** A reader ignores unknown top-level fields and unknown
-  fields inside objects it knows, unless they belong to a required feature it
-  does not know, in which case it already refused the replay. A writer only
-  writes a field that a feature or the container version defines.
+- **Order of reading.** A reader checks `format`, then `requiredFeatures`,
+  before any other field. An unknown required feature ends the read with
+  "unsupported", naming the features, whatever else the manifest holds.
+- **Unknown fields.** Past that gate a reader ignores unknown top-level fields
+  and unknown fields inside objects it knows. A writer only writes a field
+  that a feature or the container version defines.
+- **Unknown values.** Track kinds, subject kinds and file types are closed
+  lists of a container version. A new one comes with a required feature or a
+  new container version, so a value that is unknown past the gate is damage.
 - **Files of a feature** have the type `FEATURE` and name their feature.
   They lie outside the track directories, and their feature must be listed
   in `requiredFeatures` or `optionalFeatures`. Because the type is the same
   for every feature, a reader parses the files of features it does not know.
+  This is how data is added that an older reader may ignore: an optional
+  feature brings files of its own, never tracks.
   Playback fetches only the files of the tracks it plays;
   the [replay analysis](diagnostics.md#replay-analysis) verifies every file listed.
 
@@ -89,9 +96,11 @@ features this framework knows.
 
 ## Compatibility check
 
-`CompatibilityCheck` in `replay-core` decides whether a replay can be
-played with the active adapter and is the only place that compares the
-manifest with the adapter. Its result is the API type `ReplayCompatibility`:
+Two places decide, each about one thing. `ReplayManifestCodec` decides whether
+this framework can read the replay (container version, required features).
+`CompatibilityCheck` in `replay-core` decides whether it can be played with the
+active adapter and is the only place that compares the manifest with the
+adapter. The result is the API type `ReplayCompatibility`:
 
 | Result | Meaning | Failure code |
 |---|---|---|
@@ -111,9 +120,10 @@ manifest with the adapter. Its result is the API type `ReplayCompatibility`:
 - **Artifacts.** A segment, index or checkpoint whose binary version cannot
   be read raises `UnsupportedReplayFormatException` (kind and version) when
   it is read; playback reports it as `UNSUPPORTED_FORMAT`. The same
-  exception reports a manifest of a newer container version.
+  exception reports a manifest of a newer container version or with an unknown
+  required feature.
 - The replay report names the adapter, protocol and payload version a replay
-  needs, and whether its format and features can be read.
+  needs. A replay that cannot be read gets no report, only the reason.
 
 ## Adapter
 
@@ -144,7 +154,7 @@ model, the reader and the writer of its artifact:
 
 | Package | Contents |
 | --- | --- |
-| `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame`, `CompressionId` |
+| `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame` |
 | `format.track` | `TrackDescriptor`, `TrackKey`, `TrackKind`, `TrackSubject` |
 | `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
@@ -170,7 +180,8 @@ model, the reader and the writer of its artifact:
 - `BinaryArtifact`: the start of every binary artifact, magic and format
   version. The version is checked before anything else is read.
 - `FrameCodec` and `FrameBody`: the frame records and the compressed body
-  of segments and checkpoints.
+  of segments and checkpoints. The body is one Zstandard stream of level 3; a
+  reader rejects a window larger than the 2 MiB that level uses.
 - `AtomicFiles`: every artifact is written to a temporary file, forced to
   disk and moved to its target without replacing anything, so a reader
   sees the complete file or none.
@@ -211,7 +222,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 5 | 4 | 5 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it. The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier (index version 4) |
+| 1 | 6 | 4 | 6 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it. The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier (index version 4). Segment and checkpoint headers hold no compression code; the version fixes it (version 6) |
 
 ## Limits
 

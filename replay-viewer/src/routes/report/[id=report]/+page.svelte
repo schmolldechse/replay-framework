@@ -21,13 +21,6 @@
 	const headline = $derived.by(() => {
 		const { state, errors, warnings } = verdict;
 		const checked = `${count(report.verification.files)} files checked`;
-		if (state === "unplayable") {
-			const unknown = report.requirements.unknownRequiredFeatures;
-			const why = unknown.length
-				? `It requires features this version does not know: ${unknown.join(", ")}.`
-				: "Its format is newer than this version reads.";
-			return { title: "This replay cannot be played", text: why };
-		}
 		if (state === "damaged") {
 			const also = warnings ? ` and ${plural(warnings, "warning")}` : "";
 			return {
@@ -249,8 +242,7 @@
 		--tone-ink: var(--warning);
 	}
 
-	[data-verdict="damaged"],
-	[data-verdict="unplayable"] {
+	[data-verdict="damaged"] {
 		--tone: var(--failure);
 		--tone-ink: var(--failure-text);
 	}

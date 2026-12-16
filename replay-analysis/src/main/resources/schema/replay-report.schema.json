@@ -95,15 +95,6 @@
       "title": "Requirements",
       "type": "object",
       "properties": {
-        "formatReadable": {
-          "type": "boolean"
-        },
-        "unknownRequiredFeatures": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "adapterId": {
           "type": "string"
         },
@@ -118,11 +109,7 @@
         "registryFingerprint": {
           "type": "string"
         }
-      },
-      "required": [
-        "formatReadable",
-        "unknownRequiredFeatures"
-      ]
+      }
     },
     "TrackKind": {
       "title": "TrackKind",

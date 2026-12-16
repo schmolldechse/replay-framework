@@ -216,13 +216,52 @@ class ReplayManifestCodecTest {
     }
 
     @Test
-    void unknownRequiredFeaturesAreReported() throws Exception {
+    void anUnknownRequiredFeatureIsUnsupportedWhateverElseTheManifestHolds() {
         ReplayManifestCodec codec = new ReplayManifestCodec();
-        ReplayManifest manifest = codec.decode(bytes(VALID_JSON
-                .replace("\"requiredFeatures\":[]", "\"requiredFeatures\":[\"time-travel\"]")
-                .replace("\"optionalFeatures\":[]", "\"optionalFeatures\":[\"sparkles\"]")));
+        for (String laterValue : LATER_VALUES) {
+            String json = laterValue.replace("\"requiredFeatures\":[]", "\"requiredFeatures\":[\"voice\",\"teams\"]");
 
-        assertEquals(java.util.Set.of("time-travel"), ReplayFeatures.unknownRequired(manifest));
+            UnsupportedReplayFormatException failure = assertThrows(
+                    UnsupportedReplayFormatException.class, () -> codec.decode(bytes(json)), json);
+            assertEquals(java.util.Set.of("teams", "voice"), failure.unknownFeatures());
+        }
+    }
+
+    @Test
+    void anUnknownValueWithoutARequiredFeatureIsDamage() {
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        for (String laterValue : LATER_VALUES) {
+            String json = laterValue.replace("\"optionalFeatures\":[]", "\"optionalFeatures\":[\"voice\"]");
+
+            CorruptReplayArtifactException failure = assertThrows(
+                    CorruptReplayArtifactException.class, () -> codec.decode(bytes(json)), json);
+            assertEquals(CorruptReplayArtifactException.class, failure.getClass(), json);
+        }
+    }
+
+    @Test
+    void aMalformedRequiredFeatureIsDamage() {
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        for (String entry : List.of("\"Not A Name\"", "7", "null")) {
+            String json = VALID_JSON.replace("\"requiredFeatures\":[]", "\"requiredFeatures\":[" + entry + "]");
+
+            CorruptReplayArtifactException failure = assertThrows(
+                    CorruptReplayArtifactException.class, () -> codec.decode(bytes(json)), json);
+            assertEquals(CorruptReplayArtifactException.class, failure.getClass(), json);
+        }
+    }
+
+    @Test
+    void filesOfAnUnknownOptionalFeatureAreRead() throws Exception {
+        String json = VALID_JSON
+                .replace("\"optionalFeatures\":[]", "\"optionalFeatures\":[\"voice\"]")
+                .replace("\"files\":[", "\"files\":[{\"type\":\"FEATURE\",\"feature\":\"voice\","
+                        + "\"path\":\"voice/0.bin\",\"sizeBytes\":1,\"sha256\":\"" + SHA + "\"},");
+
+        ReplayManifest manifest = new ReplayManifestCodec().decode(bytes(json));
+
+        assertEquals(1, manifest.featureFiles("voice").size());
+        assertEquals(1, manifest.tracks().size());
     }
 
     private static final String VALID_JSON = "{"
@@ -239,6 +278,13 @@ class ReplayManifestCodecTest {
             + "\"files\":[{\"type\":\"INDEX\",\"path\":\"tracks/0/index.bin\",\"sizeBytes\":1,"
             + "\"sha256\":\"" + SHA + "\"}]"
             + "}";
+
+    /** What a later version could add: a track kind, a subject kind, a file type. */
+    private static final List<String> LATER_VALUES = List.of(
+            VALID_JSON.replace("\"kind\":\"GLOBAL\"", "\"kind\":\"AUXILIARY\""),
+            VALID_JSON.replace("\"kind\":\"GLOBAL\"", "\"kind\":\"STATE\",\"subjectKind\":\"BLOCK_ENTITY\","
+                    + "\"subjectId\":\"123e4567-e89b-12d3-a456-426614174000\""),
+            VALID_JSON.replace("\"type\":\"INDEX\"", "\"type\":\"STREAM\""));
 
     private static byte[] bytes(String json) {
         return json.getBytes(StandardCharsets.UTF_8);

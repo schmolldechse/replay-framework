@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.format.checkpoint;
 
-import dev.voldechse.replayframework.format.CompressionId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
@@ -43,17 +42,8 @@ public final class ReplayCheckpointReader {
             if (frameCount > Integer.MAX_VALUE) {
                 throw new CorruptReplayArtifactException("checkpoint frame count cannot be represented");
             }
-            int compression = Wire.readVarInt(file, "checkpoint compression id");
             long uncompressedLength = Wire.readVarLong(file, "checkpoint uncompressed length");
-            CompressionId compressionId;
-            try {
-                compressionId = CompressionId.fromWireCode(compression);
-            } catch (IllegalArgumentException exception) {
-                throw new CorruptReplayArtifactException(
-                        "unknown checkpoint compression id: " + compression, exception);
-            }
-            FrameBody.Decoded body = FrameBody.read(
-                    file, track, compressionId, frameCount, uncompressedLength);
+            FrameBody.Decoded body = FrameBody.read(file, track, frameCount, uncompressedLength);
             try {
                 return new ReplayCheckpoint(ordinal, elapsedNanos, body.frames());
             } catch (IllegalArgumentException | NullPointerException exception) {

@@ -20,16 +20,16 @@ class CompatibilityCheckTest {
 
     @Test
     void replayOfTheActiveAdapterIsPlayable() {
-        assertTrue(CompatibilityCheck.of(manifest(1, Set.of(), "paper-26.3", 776, 3, FINGERPRINT), ADAPTER)
+        assertTrue(CompatibilityCheck.of(manifest(1, "paper-26.3", 776, 3, FINGERPRINT), ADAPTER)
                 .playable());
-        assertTrue(CompatibilityCheck.of(manifest(1, Set.of(), "paper-26.3", 776, 2, FINGERPRINT), ADAPTER)
+        assertTrue(CompatibilityCheck.of(manifest(1, "paper-26.3", 776, 2, FINGERPRINT), ADAPTER)
                 .playable());
     }
 
     @Test
     void replayOfAnotherMinecraftVersionNeedsItsAdapter() {
         ReplayCompatibility result = CompatibilityCheck.of(
-                manifest(1, Set.of(), "paper-26.2", 775, 1, FINGERPRINT), ADAPTER);
+                manifest(1, "paper-26.2", 775, 1, FINGERPRINT), ADAPTER);
 
         assertEquals(new ReplayCompatibility.AdapterMissing("paper-26.2", 775), result);
     }
@@ -37,24 +37,15 @@ class CompatibilityCheckTest {
     @Test
     void payloadOutsideTheAdapterRangeIsAMismatch() {
         assertInstanceOf(ReplayCompatibility.AdapterMismatch.class, CompatibilityCheck.of(
-                manifest(1, Set.of(), "paper-26.3", 776, 1, FINGERPRINT), ADAPTER));
+                manifest(1, "paper-26.3", 776, 1, FINGERPRINT), ADAPTER));
         assertInstanceOf(ReplayCompatibility.AdapterMismatch.class, CompatibilityCheck.of(
-                manifest(1, Set.of(), "paper-26.3", 776, 4, FINGERPRINT), ADAPTER));
+                manifest(1, "paper-26.3", 776, 4, FINGERPRINT), ADAPTER));
     }
 
     @Test
     void differentPacketRegistryIsAMismatch() {
         assertInstanceOf(ReplayCompatibility.AdapterMismatch.class, CompatibilityCheck.of(
-                manifest(1, Set.of(), "paper-26.3", 776, 3, "b".repeat(64)), ADAPTER));
-    }
-
-    @Test
-    void unknownRequiredFeaturesAreNamed() {
-        ReplayCompatibility result = CompatibilityCheck.of(
-                manifest(1, Set.of("zeta", "alpha"), "paper-26.3", 776, 3, FINGERPRINT), ADAPTER);
-
-        assertEquals(ReplayCompatibility.UnknownRequiredFeatures.of(Set.of("alpha", "zeta")), result);
-        assertEquals("the replay requires unknown features alpha, zeta", result.describe());
+                manifest(1, "paper-26.3", 776, 3, "b".repeat(64)), ADAPTER));
     }
 
     @Test
@@ -66,9 +57,9 @@ class CompatibilityCheckTest {
     }
 
     private static ReplayManifest manifest(
-            int format, Set<String> required, String adapterId, int protocol, int payload, String fingerprint) {
+            int format, String adapterId, int protocol, int payload, String fingerprint) {
         return new ReplayManifest(
-                format, required, Set.of(), "123e4567-e89b-12d3-a456-426614174000", adapterId, protocol,
+                format, Set.of(), Set.of(), "123e4567-e89b-12d3-a456-426614174000", adapterId, protocol,
                 fingerprint, payload, 0L, List.of(TrackDescriptor.global(0)),
                 List.of(new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64))));

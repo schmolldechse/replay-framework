@@ -134,11 +134,6 @@ describe("the verdict of a report", () => {
 		expect(verdictOf(withFindings("WARNING")).state).toBe("warnings");
 		expect(verdictOf(withFindings("WARNING", "ERROR"))).toEqual({ state: "damaged", errors: 1, warnings: 1 });
 	});
-
-	test("cannot be played with an unknown required feature", () => {
-		const requirements = { ...fixture.requirements, unknownRequiredFeatures: ["later"] };
-		expect(verdictOf({ ...fixture, requirements }).state).toBe("unplayable");
-	});
 });
 
 describe("tick windows", () => {

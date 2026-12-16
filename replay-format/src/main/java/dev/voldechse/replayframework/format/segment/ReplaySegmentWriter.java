@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.format.segment;
 
-import dev.voldechse.replayframework.format.CompressionId;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
@@ -99,7 +98,6 @@ public final class ReplaySegmentWriter implements AutoCloseable {
                 first == null ? 0L : first.elapsedNanos(),
                 last == null ? 0L : last.elapsedNanos(),
                 body.frameCount(),
-                CompressionId.ZSTD,
                 body.uncompressedLength());
         try {
             body.publish(header::write);

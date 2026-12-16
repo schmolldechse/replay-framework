@@ -199,7 +199,7 @@ checkpoint and its following frames never overlap.
 
 ## Frame format
 
-Frames are written in segment and checkpoint format version 5 (see
+Frames are written in segment and checkpoint format version 6 (see
 [format versioning](format-versioning.md)):
 
 | Field | Encoding |

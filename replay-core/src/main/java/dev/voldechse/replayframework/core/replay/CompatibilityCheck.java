@@ -2,11 +2,9 @@ package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
-import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * The one place that decides whether a replay can be played with the active
@@ -14,9 +12,10 @@ import java.util.Set;
  *
  * <p>{@link #of(ReplayManifest, AdapterDescriptor)} is the complete check.
  * {@link #ofCatalog(Identity, AdapterDescriptor)} uses only what the catalog
- * stores, for listings without fetching the manifest; it cannot see
- * features or the registry fingerprint, which the complete check adds when
- * the replay is opened.</p>
+ * stores, for listings without fetching the manifest; it cannot see the
+ * registry fingerprint, which the complete check adds when the replay is
+ * opened. Required features are not checked here: reading a manifest with an
+ * unknown one already fails.</p>
  */
 public final class CompatibilityCheck {
 
@@ -38,10 +37,6 @@ public final class CompatibilityCheck {
         if (!catalog.playable()) {
             return catalog;
         }
-        Set<String> unknown = ReplayFeatures.unknownRequired(manifest);
-        if (!unknown.isEmpty()) {
-            return ReplayCompatibility.UnknownRequiredFeatures.of(unknown);
-        }
         if (!adapter.registryFingerprint().equals(manifest.registryFingerprint())) {
             return new ReplayCompatibility.AdapterMismatch(
                     "the packet registry differs from the one the replay was recorded with");
@@ -54,7 +49,7 @@ public final class CompatibilityCheck {
      *
      * @param replay the replay's identity
      * @param adapter the active adapter
-     * @return the result; features and the registry fingerprint are not checked
+     * @return the result; the registry fingerprint is not checked
      */
     public static ReplayCompatibility ofCatalog(Identity replay, AdapterDescriptor adapter) {
         Objects.requireNonNull(replay, "replay");

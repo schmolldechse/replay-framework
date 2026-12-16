@@ -64,16 +64,12 @@ public record ReplayReport(
      * What playing the replay needs. The analysis has no adapter, so it
      * names the adapter instead of checking it.
      *
-     * @param formatReadable whether this framework reads the format version
-     * @param unknownRequiredFeatures required features this framework does not know
      * @param adapterId adapter that recorded the replay
      * @param protocolVersion Minecraft protocol version
      * @param payloadVersion adapter payload version
      * @param registryFingerprint adapter registry fingerprint
      */
     public record Requirements(
-            boolean formatReadable,
-            List<String> unknownRequiredFeatures,
             @DocumentNullable String adapterId,
             int protocolVersion,
             int payloadVersion,

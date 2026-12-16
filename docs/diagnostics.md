@@ -209,7 +209,7 @@ first) and returns a `ReplayReport`, written as `report.json` by
 
 | Part | Content |
 |---|---|
-| replay, requirements | identity, size, features; format readable, unknown required features, adapter, protocol and payload version it needs |
+| replay, requirements | identity, size, features; adapter, protocol and payload version it needs |
 | recording | the replay's `diagnostics.json`, when it has one |
 | per track | kind, name, world and kind of subject ([privacy](#privacy-of-diagnostics)); frames, payload, ticks, peak frames per tick, stored bytes |
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |

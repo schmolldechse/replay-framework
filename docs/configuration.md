@@ -316,4 +316,7 @@ the publication.
   external deletion or credential changes can still make it unreadable.
 - Change configuration while the runtime is stopped, then restart Paper. The
   runtime owns configuration loading during bootstrap.
+- Replays are compressed with the native library of zstd-jni. From Java 24 on,
+  the JVM warns when it is loaded without permission, and a later version will
+  refuse it. Start Paper with `--enable-native-access=ALL-UNNAMED`.
 

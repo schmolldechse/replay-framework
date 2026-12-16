@@ -4,8 +4,8 @@ package dev.voldechse.replayframework.format;
  * The format versions of every artifact kind: the version that is written
  * and the range that is read.
  *
- * <p>See {@code docs/format-versioning.md}. A reader never drops a version it
- * once read: raising {@link Artifact#current()} keeps
+ * <p>See {@code docs/format-versioning.md}. A reader never drops a released
+ * version: raising {@link Artifact#current()} keeps
  * {@link Artifact#oldestReadable()}, and the reader of each older version
  * stays.</p>
  */
@@ -19,11 +19,11 @@ public final class ReplayFormatVersions {
         /** The replay manifest, {@code manifest.json}: the container version. */
         MANIFEST("manifest", 1, 1),
         /** A packet segment, {@code RFS1}. */
-        SEGMENT("segment", 5, 5),
+        SEGMENT("segment", 6, 6),
         /** A track index, {@code RFI1}. */
         INDEX("index", 4, 4),
         /** A checkpoint, {@code RFC1}. */
-        CHECKPOINT("checkpoint", 5, 5);
+        CHECKPOINT("checkpoint", 6, 6);
 
         private final String label;
         private final int current;

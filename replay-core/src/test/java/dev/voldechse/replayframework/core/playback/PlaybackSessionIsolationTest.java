@@ -144,32 +144,28 @@ final class PlaybackSessionIsolationTest {
     void aReplayOfAnotherProtocolFailsTheOpenAsIncompatible(@TempDir Path temporaryDirectory) throws Exception {
         ReplayId replayId = ReplayId.random();
         LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
-        ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5);
-        byte[] bytes = Files.readAllBytes(temporaryDirectory.resolve("source/manifest.json"));
-        ReplayRow row = new ReplayRow(
-                replayId, "replay", "", RecordingStatus.AVAILABLE,
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
-                ReplayStorageBackend.LOCAL, replayId.toString(),
-                manifest.durationNanos(), 0L, 0L, 0L, 0L,
-                Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
-                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
-                Document.empty(), 0L, 0L);
-        BlockingRepository repository = new BlockingRepository();
-        repository.result.complete(Optional.of(row));
-        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
-                .replay(replayId)
-                .viewer(viewer(UUID.randomUUID()))
-                .build();
+        ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5, java.util.Set.of());
 
-        java.util.concurrent.CompletionException failure = assertThrows(
-                java.util.concurrent.CompletionException.class,
-                () -> service(repository, storage, temporaryDirectory).open(request).toCompletableFuture().join());
+        IncompatibleReplayException incompatible =
+                openIncompatible(temporaryDirectory, storage, replayId, manifest);
 
-        IncompatibleReplayException incompatible = org.junit.jupiter.api.Assertions.assertInstanceOf(
-                IncompatibleReplayException.class, failure.getCause());
         org.junit.jupiter.api.Assertions.assertInstanceOf(
                 ReplayCompatibility.AdapterMissing.class, incompatible.compatibility());
+    }
+
+    @Test
+    void aReplayWithAnUnknownRequiredFeatureFailsTheOpenAsIncompatible(@TempDir Path temporaryDirectory)
+            throws Exception {
+        ReplayId replayId = ReplayId.random();
+        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
+        ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5, java.util.Set.of("voice"));
+
+        IncompatibleReplayException incompatible =
+                openIncompatible(temporaryDirectory, storage, replayId, manifest);
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ReplayCompatibility.UnknownRequiredFeatures.of(java.util.Set.of("voice")),
+                incompatible.compatibility());
     }
 
     @Test
@@ -608,9 +604,37 @@ final class PlaybackSessionIsolationTest {
         };
     }
 
-    /** Publishes a one-segment replay recorded with another protocol than the adapter's. */
-    private static ReplayManifest publishForeign(Path root, LocalReplayStorage storage, ReplayId replayId, int protocol)
+    private static IncompatibleReplayException openIncompatible(
+            Path temporaryDirectory, LocalReplayStorage storage, ReplayId replayId, ReplayManifest manifest)
             throws Exception {
+        byte[] bytes = Files.readAllBytes(temporaryDirectory.resolve("source/manifest.json"));
+        ReplayRow row = new ReplayRow(
+                replayId, "replay", "", RecordingStatus.AVAILABLE,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
+                ReplayStorageBackend.LOCAL, replayId.toString(),
+                manifest.durationNanos(), 0L, 0L, 0L, 0L,
+                Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
+                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                Document.empty(), 0L, 0L);
+        BlockingRepository repository = new BlockingRepository();
+        repository.result.complete(Optional.of(row));
+        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
+                .replay(replayId)
+                .viewer(viewer(UUID.randomUUID()))
+                .build();
+
+        java.util.concurrent.CompletionException failure = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> service(repository, storage, temporaryDirectory).open(request).toCompletableFuture().join());
+
+        return org.junit.jupiter.api.Assertions.assertInstanceOf(
+                IncompatibleReplayException.class, failure.getCause());
+    }
+
+    /** Publishes a one-segment replay with the given protocol and required features. */
+    private static ReplayManifest publishForeign(Path root, LocalReplayStorage storage, ReplayId replayId, int protocol,
+            java.util.Set<String> requiredFeatures) throws Exception {
         String adapterId = "paper-26.2";
         TrackDescriptor track = TrackDescriptor.global(0);
         Path source = root.resolve("source");
@@ -632,7 +656,8 @@ final class PlaybackSessionIsolationTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
         files.add(artifact(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
-        ReplayManifest manifest = ReplayManifest.of(replayId.value().toString(), adapterId, protocol,
+        ReplayManifest manifest = new ReplayManifest(1, requiredFeatures, java.util.Set.of(),
+                replayId.value().toString(), adapterId, protocol,
                 PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 

@@ -35,7 +35,7 @@ public final class ReplaySegmentReader {
         try (InputStream file = new BufferedInputStream(Files.newInputStream(source))) {
             SegmentHeader header = SegmentHeader.read(file);
             FrameBody.Decoded body = FrameBody.read(
-                    file, track, header.compressionId(), header.frameCount(), header.uncompressedLength());
+                    file, track, header.frameCount(), header.uncompressedLength());
             List<RawPacketFrame> frames = body.frames();
             long start = frames.isEmpty() ? 0L : frames.getFirst().elapsedNanos();
             long end = frames.isEmpty() ? 0L : frames.getLast().elapsedNanos();

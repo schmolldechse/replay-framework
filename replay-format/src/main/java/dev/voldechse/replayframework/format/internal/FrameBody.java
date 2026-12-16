@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.format.internal;
 
 import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
-import dev.voldechse.replayframework.format.CompressionId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -20,10 +19,16 @@ import java.util.Objects;
 /**
  * The compressed frame body of segments and checkpoints: a header written
  * by the artifact, then one Zstandard stream of {@link FrameCodec} records.
+ * The compression is part of the artifact format: another one is a new format
+ * version.
  *
  * <p>Not API: the package is internal to the replay format.</p>
  */
 public final class FrameBody {
+
+    private static final int LEVEL = 3;
+    /** The window of a {@link #LEVEL} stream; a reader never allocates a larger one. */
+    private static final int WINDOW_LOG = 21;
 
     private FrameBody() {
     }
@@ -105,7 +110,7 @@ public final class FrameBody {
                 try (OutputStream file = new BufferedOutputStream(Files.newOutputStream(
                         artifact, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
                     header.writeTo(file);
-                    try (ZstdOutputStream compressed = new ZstdOutputStream(file)) {
+                    try (ZstdOutputStream compressed = new ZstdOutputStream(file, LEVEL)) {
                         Files.copy(frames, compressed);
                     }
                 }
@@ -173,24 +178,20 @@ public final class FrameBody {
      *
      * @param file the artifact, positioned after its header
      * @param track the track of the frames; supplies their world
-     * @param compression the compression the header names
      * @param frameCount the number of frames the header declares
      * @param uncompressedLength the uncompressed length the header declares
      */
     public static Decoded read(
             InputStream file,
             TrackDescriptor track,
-            CompressionId compression,
             long frameCount,
             long uncompressedLength) throws IOException, CorruptReplayArtifactException {
-        if (compression != CompressionId.ZSTD) {
-            throw Wire.corrupt("unsupported compression: " + compression);
-        }
         FrameCodec.Decoder decoder = new FrameCodec.Decoder(track);
         // Never reserve memory from the untrusted frame count.
         List<RawPacketFrame> frames = new ArrayList<>();
         List<Long> offsets = new ArrayList<>();
-        try (ZstdInputStream compressed = new ZstdInputStream(file).setContinuous(false)) {
+        try (ZstdInputStream compressed =
+                new ZstdInputStream(file).setContinuous(false).setLongMax(WINDOW_LOG)) {
             Streams.Counting body = new Streams.Counting(compressed);
             RawPacketFrame previous = null;
             for (long index = 0; index < frameCount; index++) {

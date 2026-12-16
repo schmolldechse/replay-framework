@@ -265,15 +265,14 @@ function sum<T>(items: T[], value: (item: T) => number): number {
 }
 
 export interface Verdict {
-	state: "intact" | "warnings" | "damaged" | "unplayable";
+	state: "intact" | "warnings" | "damaged";
 	errors: number;
 	warnings: number;
 }
 
-/** Whether the replay is in order: what the verification found and whether this format can be read. */
+/** Whether the replay is in order, by what the verification found. */
 export function verdictOf(report: ReplayReport): Verdict {
 	const errors = report.verification.findings.filter((finding) => finding.severity === "ERROR").length;
 	const warnings = report.verification.findings.filter((finding) => finding.severity === "WARNING").length;
-	const playable = report.requirements.formatReadable && report.requirements.unknownRequiredFeatures.length === 0;
-	return { state: !playable ? "unplayable" : errors ? "damaged" : warnings ? "warnings" : "intact", errors, warnings };
+	return { state: errors ? "damaged" : warnings ? "warnings" : "intact", errors, warnings };
 }
