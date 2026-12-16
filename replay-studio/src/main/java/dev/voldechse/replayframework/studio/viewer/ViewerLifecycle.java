@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.studio.viewer;
 
+import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
@@ -516,7 +517,11 @@ public final class ViewerLifecycle {
     private void finishRestore(
             ViewerSessionRegistry.ViewerSession entry,
             Throwable terminalFailure) {
-        if (terminalFailure != null && !(unwrap(terminalFailure) instanceof CancellationException)) {
+        // A failure the framework reports for a pending open reaches whoever asked
+        // through openResult, and the command boundary decides what to log.
+        boolean handedOn = unwrap(terminalFailure) instanceof ReplayException && !entry.openResult().isDone();
+        if (terminalFailure != null && !handedOn
+                && !(unwrap(terminalFailure) instanceof CancellationException)) {
             logFailure("viewer lifecycle", entry, unwrap(terminalFailure));
         }
         if (!entry.openResult().isDone()) {
