@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
+import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,8 +45,8 @@ class DefaultReplayServiceMetadataTest {
                 .put("example:arena", "castle")
                 .put("other:key", "kept")
                 .build();
-        MetadataRegistry registry = new MetadataRegistry();
-        registry.register(ARENA);
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
+        registry.register(TestPlugin.enabled(), ARENA);
         ReplayRepository repository = new StubRepository(row(replayId, values));
         DefaultReplayService service = new DefaultReplayService(
                 repository,

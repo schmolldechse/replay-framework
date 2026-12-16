@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.kyori.adventure.key.Key;
 
 /**
@@ -43,42 +43,29 @@ public final class ReplayMarkers {
 
     static final List<String> RESERVED_FIELDS = List.of("at", "type", "style");
 
-    private static final Map<Key, MarkerKey<?>> REGISTERED = new ConcurrentHashMap<>();
-
-    private static final Codec<Marker> MARKER = Codec.<Marker>of("marker", ReplayMarkers::encode, ReplayMarkers::decode)
-            .shaped(ReplayMarkers::markerShape);
-
     /** The markers of a replay in order of time. */
-    public static final ReplayMetadataKey<List<Marker>> KEY = ReplayMetadataKey.of(
-            Key.key("replay", "markers"),
-            new ValueType<List<Marker>>() {},
-            Codecs.listOf(MARKER),
-            QueryCapabilities.none());
-
-    static {
-        register(PLAIN);
-    }
+    public static final ReplayMetadataKey<List<Marker>> KEY = key(() -> List.of(PLAIN));
 
     private ReplayMarkers() {
     }
 
     /**
-     * Makes a kind known to the editor.
+     * The definition of {@link #KEY} with a form that offers the given kinds.
+     * The stored values are the same for any kinds.
      *
-     * @param key the kind
-     * @throws IllegalArgumentException when another key has this name
+     * @param kinds the kinds, read every time the form is built
+     * @return the definition
+     * @since 1.0
      */
-    public static void register(MarkerKey<?> key) {
-        Objects.requireNonNull(key, "key");
-        MarkerKey<?> existing = REGISTERED.putIfAbsent(key.key(), key);
-        if (existing != null && existing != key) {
-            throw new IllegalArgumentException("marker key already registered: " + key.key().asString());
-        }
-    }
-
-    /** @return the registered kinds */
-    public static List<MarkerKey<?>> registered() {
-        return List.copyOf(REGISTERED.values());
+    public static ReplayMetadataKey<List<Marker>> key(Supplier<? extends List<MarkerKey<?>>> kinds) {
+        Objects.requireNonNull(kinds, "kinds");
+        Codec<Marker> marker = Codec.<Marker>of("marker", ReplayMarkers::encode, ReplayMarkers::decode)
+                .shaped(() -> markerShape(kinds.get()));
+        return ReplayMetadataKey.of(
+                Key.key("replay", "markers"),
+                new ValueType<List<Marker>>() {},
+                Codecs.listOf(marker),
+                QueryCapabilities.none());
     }
 
     private static Node encode(Marker marker) {
@@ -105,9 +92,9 @@ public final class ReplayMarkers {
         }
     }
 
-    private static Shape markerShape() {
+    private static Shape markerShape(List<MarkerKey<?>> kinds) {
         Map<String, Shape> variants = new LinkedHashMap<>();
-        for (MarkerKey<?> registered : REGISTERED.values()) {
+        for (MarkerKey<?> registered : kinds) {
             Shape data = registered.codec().shape();
             List<Shape.Property> properties = new ArrayList<>(base());
             if (data instanceof Shape.Structure structure) {

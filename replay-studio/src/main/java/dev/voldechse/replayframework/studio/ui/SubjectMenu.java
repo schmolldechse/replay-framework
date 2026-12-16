@@ -46,7 +46,7 @@ public final class SubjectMenu implements AutoCloseable {
     public SubjectMenu(JavaPlugin plugin, ViewerLifecycle environment, ReplayEventPublisher events) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.environment = Objects.requireNonNull(environment, "environment");
-        this.subscription = Objects.requireNonNull(events, "events").subscribe(this::handleEvent);
+        this.subscription = Objects.requireNonNull(events, "events").subscribe(plugin, this::handleEvent);
     }
 
     /** Opens the menu of a replay entity for a viewer. */

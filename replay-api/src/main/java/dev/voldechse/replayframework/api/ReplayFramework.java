@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.api;
 
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.marker.MarkerService;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
@@ -50,6 +51,14 @@ public interface ReplayFramework {
      * @return metadata service
      */
     ReplayMetadataService metadata();
+
+    /**
+     * Returns the marker kinds.
+     *
+     * @return marker service
+     * @since 1.0
+     */
+    MarkerService markers();
 
     /**
      * Editing replay metadata from a browser.

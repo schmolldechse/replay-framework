@@ -12,7 +12,7 @@ import net.kyori.adventure.key.Key;
  * <p>A key is to a marker what a {@code ReplayMetadataKey} is to a replay: it
  * names the kind, fixes the Java type and brings the codec that writes the
  * data. The codec must encode to an object, so that the editor can show its
- * fields. Register a key with {@link ReplayMarkers#register(MarkerKey)} so that
+ * fields. Register a key with {@link MarkerService#register} so that
  * the editor can build a form for it.</p>
  *
  * @param <T> the type of the data

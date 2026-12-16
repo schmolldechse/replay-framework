@@ -123,7 +123,7 @@ class MetadataPersistenceTest {
     @Test
     void persistsNativeEnumsRevisionHistoryAndTypedJsonbQuery() throws Exception {
         ReplayMetadataKey<String> arenaKey = stringKey("example:arena");
-        metadataService.register(arenaKey);
+        metadataService.register(TestPlugin.enabled(), arenaKey);
         replayId = ReplayId.random();
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId,
@@ -182,7 +182,7 @@ class MetadataPersistenceTest {
     @Test
     void keepsUnknownKeysAcrossPatchAndRemoval() throws Exception {
         ReplayMetadataKey<String> arenaKey = stringKey("example:arena");
-        metadataService.register(arenaKey);
+        metadataService.register(TestPlugin.enabled(), arenaKey);
         replayId = ReplayId.random();
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId,
@@ -351,7 +351,7 @@ class MetadataPersistenceTest {
         ReplayMetadataKey<Match> matchKey = ReplayMetadataKey.of(
                 Key.key("example:match"), Match.class,
                 QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
-        metadataService.register(matchKey);
+        metadataService.register(TestPlugin.enabled(), matchKey);
         replayId = ReplayId.random();
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,

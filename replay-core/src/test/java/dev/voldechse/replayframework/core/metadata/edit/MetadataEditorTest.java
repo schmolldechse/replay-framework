@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
+import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,7 +64,7 @@ class MetadataEditorTest {
 
     private final FakeRelay relay = new FakeRelay();
     private final Repository repository = new Repository();
-    private final MetadataRegistry registry = new MetadataRegistry();
+    private final MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
     private final DefaultReplayMetadataService metadata = new DefaultReplayMetadataService(repository, registry);
     private final RelaySessions sessions =
             new RelaySessions(Optional.of(new RelaySessions.Access(relay, VIEWER)), Runnable::run);
@@ -72,7 +74,7 @@ class MetadataEditorTest {
 
     MetadataEditorTest() {
         for (ReplayMetadataKey<?> key : List.of(ARENA, RANKED, SEED, MODE)) {
-            metadata.register(key);
+            metadata.register(TestPlugin.enabled(), key);
         }
         Document values = Document.builder()
                 .put("example:arena", "castle")
@@ -132,7 +134,7 @@ class MetadataEditorTest {
 
     @Test
     void theShapeOfATreeComesDownToItsLeavesAndNamesItselfByReference() throws Exception {
-        metadata.register(key("example:bracket", Bracket.class));
+        metadata.register(TestPlugin.enabled(), key("example:bracket", Bracket.class));
 
         JsonObject overview = browser(start()).ask("{\"type\":\"overview\",\"request\":1}").getAsJsonObject("overview");
 

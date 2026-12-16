@@ -96,11 +96,13 @@ class ReplayMarkersTest {
     }
 
     @Test
-    void offersEveryRegisteredKindToTheEditor() {
-        ReplayMarkers.register(KILL);
+    void offersTheGivenKindsToTheEditor() {
+        List<MarkerKey<?>> kinds = new ArrayList<>(List.of(ReplayMarkers.PLAIN));
+        var key = ReplayMarkers.key(() -> kinds);
+        kinds.add(KILL);
 
         Shape.Union union = assertInstanceOf(Shape.Union.class,
-                assertInstanceOf(Shape.Sequence.class, ReplayMarkers.KEY.codec().shape()).element());
+                assertInstanceOf(Shape.Sequence.class, key.codec().shape()).element());
 
         assertTrue(union.variants().containsKey("test_plugin:kill"));
         assertTrue(union.variants().containsKey("replay:plain"));

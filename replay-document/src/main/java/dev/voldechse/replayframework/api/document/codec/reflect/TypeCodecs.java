@@ -6,7 +6,6 @@ import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Derives codecs from Java types: records, enums, the types of
@@ -21,9 +20,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * TypeCodecs custom = TypeCodecs.builder().codec(Money.class, MONEY).strict().build();
  * }</pre>
  *
- * <p>The rules for records are those of {@link RecordCodec}. Codecs are
- * cached per type: asking twice for the same type returns the same codec.
- * Thread-safe.</p>
+ * <p>The rules for records are those of {@link RecordCodec}. Every call derives
+ * a new codec, so keep the one you use. Nothing is cached, because a cache would
+ * keep the classes of a disabled plugin reachable. Thread-safe.</p>
  */
 public final class TypeCodecs {
 
@@ -31,7 +30,6 @@ public final class TypeCodecs {
 
     private final Map<Class<?>, Codec<?>> custom;
     private final boolean strict;
-    private final Map<Type, Codec<?>> cache = new ConcurrentHashMap<>();
 
     private TypeCodecs(Map<Class<?>, Codec<?>> custom, boolean strict) {
         this.custom = custom;
@@ -51,19 +49,19 @@ public final class TypeCodecs {
     /**
      * @param type the type, with its type arguments
      * @param <T> the type
-     * @return its codec, the same instance on every call
+     * @return its codec
      * @throws IllegalArgumentException when the type or a part of it is not supported
      */
     @SuppressWarnings("unchecked")
     public <T> Codec<T> codec(ValueType<T> type) {
         Objects.requireNonNull(type, "type");
-        return (Codec<T>) cache.computeIfAbsent(type.type(), this::resolve);
+        return (Codec<T>) resolve(type.type());
     }
 
     /**
      * @param type a class without type arguments; primitives are boxed
      * @param <T> the type
-     * @return its codec, the same instance on every call
+     * @return its codec
      * @throws IllegalArgumentException when the type or a part of it is not supported
      */
     public <T> Codec<T> codec(Class<T> type) {
@@ -73,7 +71,7 @@ public final class TypeCodecs {
     /**
      * @param type a record class
      * @param <T> the record type
-     * @return its codec, the same instance on every call
+     * @return its codec
      * @throws IllegalArgumentException when a component is not supported
      */
     @SuppressWarnings("unchecked")

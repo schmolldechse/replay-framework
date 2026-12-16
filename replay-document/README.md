@@ -201,8 +201,9 @@ Codec<Map<UUID, List<Round>>> codec = TypeCodecs.standard().codec(type);
 Codec<Storage> storage = TypeCodecs.standard().codec(Storage.class);
 ```
 
-- `TypeCodecs.standard()` keeps one codec per type, so asking twice returns
-  the same instance. `RecordCodec.of` uses it too.
+- Every call derives a new codec, so keep the one you use, in a constant for
+  instance. Nothing is cached: a cache would keep the classes of a disabled
+  plugin in memory. `RecordCodec.of` works the same way.
 - `TypeCodecs.builder().codec(Cache.class, cacheCodec).build()` adds codecs
   for further types, used wherever the type occurs, also inside lists and
   records. `.strict()` makes every derived record codec strict.

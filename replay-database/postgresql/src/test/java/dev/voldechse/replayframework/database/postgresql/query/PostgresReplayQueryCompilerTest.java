@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.database.postgresql.query;
 
+import dev.voldechse.replayframework.database.postgresql.TestPlugin;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
@@ -30,8 +32,8 @@ class PostgresReplayQueryCompilerTest {
     @Test
     void compilesEqualityAsBoundJsonbContainmentParameter() {
         ReplayMetadataKey<String> arenaKey = arenaKey();
-        MetadataRegistry registry = new MetadataRegistry();
-        registry.register(arenaKey);
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
+        registry.register(TestPlugin.enabled(), arenaKey);
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
 
         PostgresReplayQueryCompiler.CompiledQuery compiled = compiler.compile(
@@ -51,7 +53,7 @@ class PostgresReplayQueryCompilerTest {
     void rejectsMetadataQueryForUnregisteredKey() {
         ReplayMetadataKey<String> arenaKey = arenaKey();
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(
-                new MetadataRegistry());
+                new MetadataRegistry(new MarkerRegistry()));
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -64,7 +66,7 @@ class PostgresReplayQueryCompilerTest {
 
     @Test
     void compilesFixedSortCursorWithTypedInstantParameter() {
-        MetadataRegistry registry = new MetadataRegistry();
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
         ReplayQuery firstPage = ReplayQuery.builder()
                 .orderBy(ReplayQuery.SortField.CREATED_AT, ReplayQuery.SortDirection.DESCENDING)
@@ -90,7 +92,7 @@ class PostgresReplayQueryCompilerTest {
 
     @Test
     void cursorsKeepTheirFormerBytes() {
-        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(new MetadataRegistry());
+        PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(new MetadataRegistry(new MarkerRegistry()));
         ReplayRepository.ReplayRow row = row(Instant.parse("2026-08-24T12:00:00Z"));
         ReplayQuery query = ReplayQuery.builder()
                 .orderBy(ReplayQuery.SortField.TITLE, ReplayQuery.SortDirection.ASCENDING)
@@ -109,8 +111,8 @@ class PostgresReplayQueryCompilerTest {
     @Test
     void compilesMissingMetadataSortCursorWithNullsLastPredicate() {
         ReplayMetadataKey<String> arenaKey = arenaKey();
-        MetadataRegistry registry = new MetadataRegistry();
-        registry.register(arenaKey);
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
+        registry.register(TestPlugin.enabled(), arenaKey);
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
         ReplayQuery firstPage = ReplayQuery.builder()
                 .orderBy(arenaKey, ReplayQuery.SortDirection.ASCENDING)
@@ -138,8 +140,8 @@ class PostgresReplayQueryCompilerTest {
         ReplayMetadataKey<Match> matchKey = ReplayMetadataKey.of(
                 Key.key("example:match"), Match.class,
                 QueryCapabilities.of(QueryCapabilities.Operation.CONTAINMENT));
-        MetadataRegistry registry = new MetadataRegistry();
-        registry.register(matchKey);
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
+        registry.register(TestPlugin.enabled(), matchKey);
         PostgresReplayQueryCompiler compiler = new PostgresReplayQueryCompiler(registry);
 
         PostgresReplayQueryCompiler.CompiledQuery compiled = compiler.compile(ReplayQuery.builder()

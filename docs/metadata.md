@@ -20,7 +20,7 @@ ReplayMetadataKey<String> ARENA = ReplayMetadataKey.of(
         QueryCapabilities.of(QueryCapabilities.Operation.EQUALITY));
 
 // During startup, after the framework is available:
-framework.metadata().register(ARENA);
+framework.metadata().register(plugin, ARENA);
 ```
 
 The value does not have to be a primitive. A Java `record` is an immutable
@@ -161,10 +161,12 @@ ReplayMetadataKey<List<Highlight>> HIGHLIGHTS = ReplayMetadataKey.of(
 
 ### Rules
 
-- Registration rejects a second definition of a key with a different type,
-  codec, or capabilities. Re-registering the same key is safe, and so is
-  declaring it twice with the same `ValueType`: derived codecs are shared per
-  type.
+- A key belongs to the plugin that registered it until that plugin is disabled;
+  then its stored values read as unknown values until it is registered again.
+- A name takes one key. Registering the same instance again is safe; any other
+  registration of the name is rejected.
+- The registered codec reads and writes the values. A key you only read with has
+  to declare the same type and query operations.
 - A codec must be strict and deterministic. The same codec writes the current
   value, the revision, and the query parameter, and reads all of them back.
 - A value that cannot be read fails with its path, for example
@@ -356,7 +358,7 @@ the cursor value.
 The framework registers one key itself: `replay:markers`
 (`ReplayMarkers.KEY`), the list of [markers](recording.md#mark-points-in-time)
 of a replay. In the editor each marker is a form that depends on its kind; a
-kind is added with `ReplayMarkers.register(markerKey)`. The key cannot be used
+kind is added with `framework.markers().register(plugin, markerKey)`. The key cannot be used
 in queries.
 
 ## Catalog ownership

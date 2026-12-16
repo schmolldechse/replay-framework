@@ -378,7 +378,7 @@ reads the viewer's serverbound `interact` or `attack` packet before the
 server's packet handler, consumes it, and publishes an event:
 
 ```java
-framework.events().subscribe(event -> {
+framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.PlaybackEntityInteracted clicked && !clicked.attack()) {
         // clicked.entity() is what the scene shows; schedule Bukkit work on the server thread
     }
@@ -409,7 +409,7 @@ packets it plays, and consumes the viewer's `use_item_on` packet for such a
 block before the server's packet handler; clicks on other blocks pass.
 
 ```java
-framework.events().subscribe(event -> {
+framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.PlaybackBlockInteracted clicked) {
         // clicked.world(), clicked.position(), clicked.block(); query session.container(...)
     }

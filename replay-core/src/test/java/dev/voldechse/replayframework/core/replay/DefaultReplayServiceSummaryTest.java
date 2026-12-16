@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.replay;
 
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -62,7 +63,7 @@ class DefaultReplayServiceSummaryTest {
 
         ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage(),
                 () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
-                new MetadataDecoder(new MetadataRegistry()))
+                new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())))
                 .querySummaries(ReplayQuery.builder().status(RecordingStatus.AVAILABLE).build())
                 .toCompletableFuture()
                 .join()

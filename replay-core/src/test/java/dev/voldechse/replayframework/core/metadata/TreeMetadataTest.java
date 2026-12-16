@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.metadata;
 
+import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import com.google.gson.Gson;
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
@@ -242,9 +244,9 @@ class TreeMetadataTest {
     }
 
     private static DefaultReplayMetadataService service(Repository repository) {
-        MetadataRegistry registry = new MetadataRegistry();
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
         for (ReplayMetadataKey<?> key : List.of(SUMMARY, ROUNDS, KILLS_BY_PLAYER, BRACKET, HIGHLIGHTS, LEGACY)) {
-            registry.register(key);
+            registry.register(TestPlugin.enabled(), key);
         }
         return new DefaultReplayMetadataService(repository, registry);
     }

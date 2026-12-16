@@ -30,7 +30,7 @@ by protocol version, using an exact Minecraft version match as the tie-breaker
 for providers that share a protocol, then opens it, constructs the dependency
 graph with Guice, runs Flyway before
 Hibernate, then publishes a `ReplayFramework` facade to Paper's
-`ServicesManager` and `ReplayFrameworkProvider`.
+`ServicesManager`.
 
 ### Shared Paper base and version modules
 
@@ -246,9 +246,15 @@ the framework facade. During shutdown it stops new recordings, attempts clean
 recording finalization, closes playback sessions, releases leases, and then
 closes shared cache, storage, and database resources in dependency order.
 
-Consuming plugins must not create their own runtime graph or call the provider's
-`install` or `clear` hooks. They should close subscriptions and viewer sessions
-they own while handling their own Paper plugin shutdown.
+Consuming plugins must not create their own runtime graph. They should close
+the viewer sessions they own while handling their own Paper plugin shutdown.
+
+### Plugin ownership
+
+Everything a plugin hands to the framework names that plugin: metadata keys,
+marker kinds and event subscriptions. When the plugin has finished disabling,
+the framework releases all of it, so that a new instance of the plugin can
+register the same names and the old classes can be collected.
 
 ## Intentional limitations
 

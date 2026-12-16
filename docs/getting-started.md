@@ -41,8 +41,7 @@ storage defaults but not production database credentials. See
 [Configuration](configuration.md) before attempting a production start.
 
 On successful bootstrap, the runtime registers `ReplayFramework` with Paper's
-`ServicesManager` and installs `ReplayFrameworkProvider` as a convenience
-fallback. Bootstrap occurs asynchronously, so the service may not exist during
+`ServicesManager`. Bootstrap occurs asynchronously, so the service may not exist during
 the first instant of another plugin's `onEnable` method.
 
 ### Libraries
@@ -94,24 +93,14 @@ does not guarantee immediate service availability.
 
 ## Acquire the framework safely
 
-Prefer Paper's service manager. `ReplayFrameworkProvider.get()` is available as
-a convenience fallback, but it throws until the runtime has installed the
-facade.
+The framework is published through Paper's service manager. It returns `null`
+until the runtime has started:
 
 ```java
 private ReplayFramework findFramework() {
-    ReplayFramework framework = getServer()
+    return getServer()
             .getServicesManager()
             .load(ReplayFramework.class);
-    if (framework != null) {
-        return framework;
-    }
-
-    try {
-        return ReplayFrameworkProvider.get();
-    } catch (IllegalStateException notReady) {
-        return null;
-    }
 }
 ```
 
@@ -128,9 +117,7 @@ public void onServiceRegistered(ServiceRegisterEvent event) {
 ```
 
 Register the listener before you look the service up, so that it cannot appear
-in between. Do not instantiate `ReplayFramework`, call
-`ReplayFrameworkProvider.install`, or call `clear`; those methods are runtime
-lifecycle hooks rather than integration APIs.
+in between. Do not instantiate `ReplayFramework` yourself.
 
 Once acquired, retain the interface reference and use only its public
 services:
@@ -193,14 +180,15 @@ up when it is first needed and subscribe to its events at that moment:
 private ReplayFramework framework() {
     ReplayFramework framework = findFramework(); // see "Acquire the framework safely"
     if (framework != null && events == null) {
-        events = framework.events().subscribe(this::onReplayEvent);
+        events = framework.events().subscribe(this, this::onReplayEvent);
     }
     return framework;
 }
 ```
 
 One subscription for the whole plugin is enough; the listener receives every
-framework event and picks the ones it needs.
+framework event and picks the ones it needs. It ends when your plugin is
+disabled.
 
 ### 2. Return to the server thread
 

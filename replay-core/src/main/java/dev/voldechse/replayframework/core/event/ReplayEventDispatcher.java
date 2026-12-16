@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import dev.voldechse.replayframework.core.ownership.Owned;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackBufferChanged;
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackCompleted;
@@ -33,7 +35,7 @@ import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.Recor
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingStatusChanged;
 
 /** Shared asynchronous event source for recording and playback lifecycle events. */
-public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCloseable {
+public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned, AutoCloseable {
     private final Executor eventExecutor;
     private final Consumer<String> logger;
     private final CopyOnWriteArrayList<SubscriptionImpl> subscriptions =
@@ -50,12 +52,13 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super ReplayEvent> listener) {
+    public Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener) {
+        Owned.requireEnabled(owner);
         if (closed.get()) {
             throw new IllegalStateException("replay event dispatcher is closed");
         }
         SubscriptionImpl subscription = new SubscriptionImpl(
-                Objects.requireNonNull(listener, "listener"));
+                owner, Objects.requireNonNull(listener, "listener"));
         subscriptions.add(subscription);
         if (closed.get()) {
             subscription.close();
@@ -200,6 +203,25 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     @Override
+    public void retire(Plugin owner) {
+        Objects.requireNonNull(owner, "owner");
+        for (SubscriptionImpl subscription : subscriptions) {
+            if (subscription.owner == owner) {
+                subscription.retired = true;
+            }
+        }
+    }
+
+    @Override
+    public void purge() {
+        for (SubscriptionImpl subscription : subscriptions) {
+            if (subscription.retired) {
+                subscription.close();
+            }
+        }
+    }
+
+    @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
             for (SubscriptionImpl subscription : subscriptions) {
@@ -254,10 +276,13 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     private final class SubscriptionImpl implements Subscription {
+        private final Plugin owner;
         private final Consumer<? super ReplayEvent> listener;
         private final AtomicBoolean active = new AtomicBoolean(true);
+        private volatile boolean retired;
 
-        private SubscriptionImpl(Consumer<? super ReplayEvent> listener) {
+        private SubscriptionImpl(Plugin owner, Consumer<? super ReplayEvent> listener) {
+            this.owner = owner;
             this.listener = listener;
         }
 

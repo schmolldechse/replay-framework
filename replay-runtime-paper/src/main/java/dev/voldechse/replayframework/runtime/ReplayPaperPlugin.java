@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.runtime;
 
+import java.util.List;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.Key;
@@ -11,7 +14,6 @@ import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
@@ -56,6 +58,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
     private volatile PaperAdapterHandle adapterHandle;
     private volatile RuntimeState runtimeState;
     private volatile ViewerDisconnectListener disconnectListener;
+    private volatile PluginOwnershipListener ownershipListener;
 
     @Override
     public void onEnable() {
@@ -113,8 +116,13 @@ public final class ReplayPaperPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         shutdownRequested.set(true);
-        ReplayFrameworkProvider.clear();
         unregisterService();
+
+        PluginOwnershipListener ownership = ownershipListener;
+        if (ownership != null) {
+            ownershipListener = null;
+            ownership.unregister();
+        }
 
         ViewerDisconnectListener disconnects = disconnectListener;
         if (disconnects != null) {
@@ -246,12 +254,19 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     state.injector().getInstance(PlaybackService.class),
                     state.injector().getInstance(ReplayService.class),
                     state.injector().getInstance(ReplayMetadataService.class),
+                    state.injector().getInstance(MarkerRegistry.class),
                     state.injector().getInstance(MetadataEditorService.class),
                     state.injector().getInstance(ReplayEventPublisher.class),
                     state.injector().getInstance(ReplayDiagnosticsService.class),
                     () -> state.startShutdown());
             state.installFramework(framework);
-            ReplayFrameworkProvider.install(framework);
+            // Before the service is published, so no registration goes unseen.
+            PluginOwnershipListener ownership = new PluginOwnershipListener(this, List.of(
+                    state.injector().getInstance(MetadataRegistry.class),
+                    state.injector().getInstance(MarkerRegistry.class),
+                    state.injector().getInstance(ReplayEventDispatcher.class)));
+            getServer().getPluginManager().registerEvents(ownership, this);
+            ownershipListener = ownership;
             getServer().getServicesManager().register(
                     ReplayFramework.class,
                     framework,
@@ -263,7 +278,6 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             getLogger().info("Replay Framework enabled on Java "
                     + Runtime.version().feature());
         } catch (Throwable bootstrapFailure) {
-            ReplayFrameworkProvider.clear();
             state.close(getLogger()::warning);
             getLogger().severe("Replay Framework publication failed: "
                     + safeFailureSummary(bootstrapFailure));

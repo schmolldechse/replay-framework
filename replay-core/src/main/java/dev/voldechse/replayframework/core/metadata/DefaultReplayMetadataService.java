@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Core implementation of the public typed metadata service.
@@ -65,8 +66,8 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     }
 
     @Override
-    public <T> void register(ReplayMetadataKey<T> key) {
-        registry.register(key);
+    public <T> void register(Plugin owner, ReplayMetadataKey<T> key) {
+        registry.register(owner, key);
     }
 
     @Override

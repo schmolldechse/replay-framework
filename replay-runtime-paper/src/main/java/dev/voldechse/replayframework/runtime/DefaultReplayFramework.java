@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.marker.MarkerService;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
@@ -19,6 +20,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
     private final PlaybackService playbacks;
     private final ReplayService replays;
     private final ReplayMetadataService metadata;
+    private final MarkerService markers;
     private final MetadataEditorService metadataEditor;
     private final ReplayEventPublisher events;
     private final ReplayDiagnosticsService diagnostics;
@@ -31,6 +33,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
             PlaybackService playbacks,
             ReplayService replays,
             ReplayMetadataService metadata,
+            MarkerService markers,
             MetadataEditorService metadataEditor,
             ReplayEventPublisher events,
             ReplayDiagnosticsService diagnostics,
@@ -40,6 +43,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
         this.playbacks = Objects.requireNonNull(playbacks, "playbacks");
         this.replays = Objects.requireNonNull(replays, "replays");
         this.metadata = Objects.requireNonNull(metadata, "metadata");
+        this.markers = Objects.requireNonNull(markers, "markers");
         this.metadataEditor = Objects.requireNonNull(metadataEditor, "metadataEditor");
         this.events = Objects.requireNonNull(events, "events");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
@@ -69,6 +73,11 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
     @Override
     public ReplayMetadataService metadata() {
         return metadata;
+    }
+
+    @Override
+    public MarkerService markers() {
+        return markers;
     }
 
     @Override

@@ -4,7 +4,6 @@ import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import java.util.LinkedHashMap;
@@ -35,9 +34,6 @@ public final class MetadataDecoder {
     @Inject
     public MetadataDecoder(MetadataRegistry registry) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        // The framework's own key must be known on every path, including the
-        // catalog path that does not instantiate the metadata service.
-        this.registry.register(ReplayMarkers.KEY);
     }
 
     /**

@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Read-only publisher for framework lifecycle events.
@@ -25,7 +26,8 @@ import java.util.function.Consumer;
  */
 public interface ReplayEventPublisher {
     /**
-     * Subscribes a listener to future events.
+     * Subscribes a listener to future events. The subscription ends when its
+     * plugin has finished disabling.
      *
      * <p>Implementations must isolate listener failures from framework
      * operations and may invoke listeners off the Paper server thread. The
@@ -33,10 +35,12 @@ public interface ReplayEventPublisher {
      * {@linkplain PlaybackEndReason#deliveredSynchronously() delivered
      * synchronously}: those run on the server thread.</p>
      *
+     * @param owner the plugin the listener belongs to
      * @param listener event listener
      * @return idempotent subscription handle
+     * @throws IllegalStateException when the plugin is not enabled
      */
-    Subscription subscribe(Consumer<? super ReplayEvent> listener);
+    Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener);
 
     /** Common immutable event contract. */
     sealed interface ReplayEvent

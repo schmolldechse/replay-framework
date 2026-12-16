@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TypeCodecsTest {
@@ -56,13 +55,6 @@ class TypeCodecsTest {
         assertEquals(value, Documents.parse(json, codec));
         assertEquals(List.of("a", 1), assertThrows(DocumentException.class,
                 () -> Documents.parse("{\"a\":[null,[{}]]}", codec)).path().subList(0, 2));
-    }
-
-    @Test
-    void cachesOneCodecPerType() {
-        assertSame(TypeCodecs.standard().codec(new ValueType<List<Leaf>>() {}),
-                TypeCodecs.standard().codec(new ValueType<List<Leaf>>() {}));
-        assertSame(RecordCodec.of(Leaf.class), TypeCodecs.standard().codec(Leaf.class));
     }
 
     @Test

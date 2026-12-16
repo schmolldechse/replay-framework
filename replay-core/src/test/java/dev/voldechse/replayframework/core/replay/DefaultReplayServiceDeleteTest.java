@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.replay;
 
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
@@ -85,7 +86,7 @@ class DefaultReplayServiceDeleteTest {
         DefaultReplayService service() {
             return new DefaultReplayService(new Repository(), new Storage(),
                     () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
-                    new MetadataDecoder(new MetadataRegistry()));
+                    new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())));
         }
 
         private final class Repository implements ReplayRepository {

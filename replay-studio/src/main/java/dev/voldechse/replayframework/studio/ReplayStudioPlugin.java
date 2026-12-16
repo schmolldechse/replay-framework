@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.studio;
 import org.bukkit.entity.Player;
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
 import dev.voldechse.replayframework.api.ReplayFramework;
-import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.resourcepack.ResourcePackSource;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
@@ -159,7 +158,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         if (closing.get() || commandContext.get() != null) {
             return;
         }
-        ReplayFramework framework = findFramework();
+        ReplayFramework framework = getServer().getServicesManager().load(ReplayFramework.class);
         if (framework == null) {
             if (++frameworkWaitTicks >= FRAMEWORK_WAIT_TICKS) {
                 getLogger().severe("Replay Framework service was not published during enable");
@@ -215,18 +214,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         }
         if (environment.isPresent()) {
             getLogger().info("Replay Studio services are ready");
-        }
-    }
-
-    private ReplayFramework findFramework() {
-        ReplayFramework framework = getServer().getServicesManager().load(ReplayFramework.class);
-        if (framework != null) {
-            return framework;
-        }
-        try {
-            return ReplayFrameworkProvider.get();
-        } catch (IllegalStateException ignored) {
-            return null;
         }
     }
 

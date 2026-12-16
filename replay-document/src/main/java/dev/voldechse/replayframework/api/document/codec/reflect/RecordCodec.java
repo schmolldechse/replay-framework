@@ -86,7 +86,7 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
     /**
      * @param type the record class
      * @param <T> the record type
-     * @return a tolerant codec with the built-in component types, cached per class
+     * @return a new tolerant codec with the built-in component types
      * @throws IllegalArgumentException when a component has an unsupported type
      */
     public static <T extends Record> RecordCodec<T> of(Class<T> type) {

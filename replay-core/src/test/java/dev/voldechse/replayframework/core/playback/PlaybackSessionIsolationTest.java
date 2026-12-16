@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.core.TestPlugin;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
@@ -182,10 +183,10 @@ final class PlaybackSessionIsolationTest {
                 });
         AtomicInteger received = new AtomicInteger();
         AtomicInteger completed = new AtomicInteger();
-        ReplayEventPublisher.Subscription failing = dispatcher.subscribe(event -> {
+        ReplayEventPublisher.Subscription failing = dispatcher.subscribe(TestPlugin.enabled(), event -> {
             throw new IllegalStateException("listener failure");
         });
-        ReplayEventPublisher.Subscription healthy = dispatcher.subscribe(event -> {
+        ReplayEventPublisher.Subscription healthy = dispatcher.subscribe(TestPlugin.enabled(), event -> {
             received.incrementAndGet();
             if (event instanceof ReplayEventPublisher.PlaybackCompleted) {
                 completed.incrementAndGet();
@@ -428,7 +429,7 @@ final class PlaybackSessionIsolationTest {
                 },
                 ignored -> {
                 });
-        dispatcher.subscribe(received::add);
+        dispatcher.subscribe(TestPlugin.enabled(), received::add);
 
         dispatcher.completed(completion(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
                 PlaybackEndReason.CLOSED, snapshot(PlaybackStatus.CLOSED), Optional.empty()));

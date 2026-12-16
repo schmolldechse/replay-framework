@@ -232,7 +232,7 @@ carries a value.
 record Kill(UUID killer, UUID victim, String weapon) {}
 
 MarkerKey<Kill> KILL = MarkerKey.of(Key.key("my_plugin", "kill"), Kill.class);
-ReplayMarkers.register(KILL);   // once, so that the editor can show its fields
+framework.markers().register(plugin, KILL);   // so that the editor can show its fields
 
 session.mark(KILL, new Kill(alice, bob, "bow"));
 session.mark(KILL, new Kill(alice, bob, "bow"), "<gradient:red:gold>");
@@ -442,7 +442,7 @@ Subscribe to `framework.events()` when the integration needs status updates for
 a UI or command feedback:
 
 ```java
-ReplayEventPublisher.Subscription subscription = framework.events().subscribe(event -> {
+ReplayEventPublisher.Subscription subscription = framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.RecordingCompleted completed) {
         // Dispatch to the Paper thread before updating Bukkit UI.
     }

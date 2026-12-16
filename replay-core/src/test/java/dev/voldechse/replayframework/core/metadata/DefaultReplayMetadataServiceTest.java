@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.metadata;
 
+import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
@@ -166,8 +168,8 @@ class DefaultReplayMetadataServiceTest {
     }
 
     private static DefaultReplayMetadataService service(InMemoryMetadataRepository repository) {
-        MetadataRegistry registry = new MetadataRegistry();
-        registry.register(ARENA_KEY);
+        MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
+        registry.register(TestPlugin.enabled(), ARENA_KEY);
         return new DefaultReplayMetadataService(repository, registry);
     }
 

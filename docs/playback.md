@@ -159,7 +159,7 @@ the listener runs ([why a session ended](#why-a-session-ended)):
 | `RUNTIME_SHUTDOWN` | server thread, in the framework's `onDisable` | restore synchronously; no task runs after disabling |
 
 ```java
-framework.events().subscribe(event -> {
+framework.events().subscribe(plugin, event -> {
     if (!(event instanceof ReplayEventPublisher.PlaybackCompleted completed)) {
         return;
     }

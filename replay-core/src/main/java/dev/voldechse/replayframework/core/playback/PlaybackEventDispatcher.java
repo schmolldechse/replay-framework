@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 /** Core playback adapter for the shared recording/playback event dispatcher. */
 final class PlaybackEventDispatcher implements ReplayEventPublisher {
@@ -29,8 +30,8 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super ReplayEvent> listener) {
-        return delegate.subscribe(listener);
+    public Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener) {
+        return delegate.subscribe(owner, listener);
     }
 
     void statusChanged(

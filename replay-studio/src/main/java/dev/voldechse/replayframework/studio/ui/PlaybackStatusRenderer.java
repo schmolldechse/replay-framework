@@ -55,7 +55,7 @@ public final class PlaybackStatusRenderer implements AutoCloseable {
         this.environment = Objects.requireNonNull(environment, "environment");
         this.hotbar = Objects.requireNonNull(hotbar, "hotbar");
         this.layout = new PlaybackStatusLayout(layouts);
-        this.subscription = Objects.requireNonNull(events, "events").subscribe(this::handleEvent);
+        this.subscription = Objects.requireNonNull(events, "events").subscribe(plugin, this::handleEvent);
     }
 
     /** Renders the first snapshot after a successful viewer open. */

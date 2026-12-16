@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -30,7 +31,7 @@ class MetadataMarkerWriterTest {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
         MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry())));
 
         writer.write(replayId, List.of(marker(30), marker(10))).toCompletableFuture().join();
 
@@ -44,7 +45,7 @@ class MetadataMarkerWriterTest {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
         MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry())));
 
         writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
         writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
@@ -57,7 +58,7 @@ class MetadataMarkerWriterTest {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
         MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry())));
         Marker marker = new Marker(Duration.ofNanos(12_345_678_901L), KIND,
                 Document.builder().put("weapon", "bow").put("count", 3).put("distance", 1.5d).build(),
                 Optional.of("<red>"));
@@ -74,7 +75,7 @@ class MetadataMarkerWriterTest {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
         MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry())));
 
         writer.write(replayId, List.of()).toCompletableFuture().join();
 
@@ -86,7 +87,7 @@ class MetadataMarkerWriterTest {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, true);
         MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry())));
 
         writer.write(replayId, List.of(marker(30))).toCompletableFuture().join();
 
@@ -95,7 +96,7 @@ class MetadataMarkerWriterTest {
     }
 
     private static List<Marker> read(Repository repository) {
-        ReplayMetadata metadata = new DefaultReplayMetadataService(repository, new MetadataRegistry())
+        ReplayMetadata metadata = new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()))
                 .get(repository.current.replayId()).toCompletableFuture().join();
         return metadata.value(ReplayMarkers.KEY).orElseThrow();
     }
