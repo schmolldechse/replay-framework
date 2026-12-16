@@ -1,17 +1,13 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.entity;
 
 import com.mojang.datafixers.util.Pair;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -45,21 +41,6 @@ final class Id104SetEquipmentPacketDefinition extends RebuildingPacketDefinition
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
         return java.util.Optional.of(
                 dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.EQUIPMENT);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        return CaptureContexts.atEntity(
-                base, state, connectionId,
-                ClientboundSetEquipmentPacket.class.cast(decodedPacket).getEntity());
     }
 
     @Override

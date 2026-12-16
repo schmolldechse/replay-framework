@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -144,8 +145,8 @@ final class Id033DisguisedChatPacketDefinitionTest {
         assertFalse(definition.suppressesRecipientState(chat, state, 0L, null));
         assertTrue(definition.recipientCopies().needsAllPlayers());
         assertNotEquals(
-                definition.recipientCopies().identity(whisper, new byte[] {1}),
-                definition.recipientCopies().identity(chat, new byte[] {2}));
+                definition.recipientCopies().identity(whisper, PacketPayload.copyOf(new byte[] {1})),
+                definition.recipientCopies().identity(chat, PacketPayload.copyOf(new byte[] {2})));
         assertTrue(definition.worldWide());
     }
 
@@ -365,7 +366,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

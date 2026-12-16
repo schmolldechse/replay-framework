@@ -216,11 +216,11 @@ final class DefaultPacketInspection implements PacketInspection {
                 frame.packetId(),
                 names.getOrDefault(frame.packetId(), "#" + frame.packetId()),
                 Optional.ofNullable(dispositions.get(frame.packetId())),
-                frame.payloadLength());
+                frame.payload().length());
     }
 
     private PacketDetail detail(PacketRef ref, RawPacketFrame frame) {
-        byte[] payload = frame.payload();
+        byte[] payload = frame.payload().toByteArray();
         if (payload.length > PacketDetail.MAX_PAYLOAD) {
             payload = Arrays.copyOf(payload, PacketDetail.MAX_PAYLOAD);
         }

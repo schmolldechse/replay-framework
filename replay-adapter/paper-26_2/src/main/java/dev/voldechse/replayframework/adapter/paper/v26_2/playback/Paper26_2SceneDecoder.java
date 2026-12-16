@@ -141,7 +141,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
      */
     private static List<SceneChange> move(
             RawPacketFrame frame, IntPredicate knownEntity, boolean position, boolean rotation) {
-        byte[] payload = frame.payload();
+        byte[] payload = frame.payload().toByteArray();
         int[] cursor = {0};
         int id = readVarInt(payload, cursor);
         int needed = (position ? 6 : 0) + (rotation ? 2 : 0);
@@ -296,7 +296,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
     }
 
     private static int entityId(RawPacketFrame frame) {
-        return readVarInt(frame.payload(), new int[] {0});
+        return readVarInt(frame.payload().toByteArray(), new int[] {0});
     }
 
     private static int readVarInt(byte[] bytes, int[] cursor) {

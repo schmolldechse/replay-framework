@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -11,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The blocks of one watch with state the scene does not show, such as the
@@ -33,6 +33,9 @@ final class BlockStates {
     private final long intervalTicks;
     private final Map<Chunk, Map<BlockPosition, Long>> known = new HashMap<>();
     private long tick;
+    private List<ChunkArea> areas = List.of();
+    /** The covered chunks, by the tick of the sampling interval that reads them. */
+    private Map<Long, List<Chunk>> turns = Map.of();
 
     BlockStates(ArgusServices services, UUID observationId, long intervalTicks) {
         this.services = Objects.requireNonNull(services, "services");
@@ -45,14 +48,21 @@ final class BlockStates {
 
     /** Reads the chunks of the coverage whose turn it is this tick. */
     void tick(RecordingScope coverage) {
-        Set<Chunk> chunks = chunks(coverage);
-        known.keySet().retainAll(chunks);
-        long phase = Math.floorMod(tick++, intervalTicks);
-        for (Chunk chunk : chunks) {
-            if (Math.floorMod(chunk.hashCode(), intervalTicks) == phase) {
-                read(chunk);
-            }
+        List<ChunkArea> covered = areas(coverage);
+        if (!covered.equals(areas)) {
+            cover(covered);
         }
+        long phase = Math.floorMod(tick++, intervalTicks);
+        turns.getOrDefault(phase, List.of()).forEach(this::read);
+    }
+
+    /** Rebuilds the reading plan; the coverage is a new object every tick but rarely covers new chunks. */
+    private void cover(List<ChunkArea> covered) {
+        Set<Chunk> chunks = chunks(covered);
+        known.keySet().retainAll(chunks);
+        turns = chunks.stream().collect(Collectors.groupingBy(
+                chunk -> Math.floorMod((long) chunk.hashCode(), intervalTicks)));
+        areas = covered;
     }
 
     private void read(Chunk chunk) {
@@ -84,20 +94,34 @@ final class BlockStates {
 
     /** Every chunk the coverage touches, in a stable order. */
     static Set<Chunk> chunks(RecordingScope coverage) {
+        return chunks(areas(coverage));
+    }
+
+    private static List<ChunkArea> areas(RecordingScope coverage) {
+        return coverage.regions().stream()
+                .map(region -> new ChunkArea(
+                        region.world().asString(),
+                        region.min().x() >> 4,
+                        region.max().x() >> 4,
+                        region.min().z() >> 4,
+                        region.max().z() >> 4))
+                .toList();
+    }
+
+    private static Set<Chunk> chunks(List<ChunkArea> areas) {
         Set<Chunk> chunks = new LinkedHashSet<>();
-        for (CuboidRegion region : coverage.regions()) {
-            String world = region.world().asString();
-            int minX = region.min().x() >> 4;
-            int maxX = region.max().x() >> 4;
-            int minZ = region.min().z() >> 4;
-            int maxZ = region.max().z() >> 4;
-            for (int x = minX; x <= maxX; x++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    chunks.add(new Chunk(world, x, z));
+        for (ChunkArea area : areas) {
+            for (int x = area.minX(); x <= area.maxX(); x++) {
+                for (int z = area.minZ(); z <= area.maxZ(); z++) {
+                    chunks.add(new Chunk(area.world(), x, z));
                 }
             }
         }
         return chunks;
+    }
+
+    /** The chunk rectangle of one covered region. */
+    private record ChunkArea(String world, int minX, int maxX, int minZ, int maxZ) {
     }
 
     /** A chunk of a world. */

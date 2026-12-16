@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -103,7 +103,7 @@ final class ResolvedRecordingScope {
      * and unsupported packets never become recording data; replayable packets
      * are filtered by the configured category policy.
      */
-    boolean accepts(CapturedPacket packet) {
+    boolean accepts(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         CaptureContext context = packet.context();
         PacketDisposition disposition = context.disposition().orElse(null);
@@ -152,6 +152,6 @@ final class ResolvedRecordingScope {
     /** Adapter/runtime-owned, already resolved membership predicate. */
     @FunctionalInterface
     interface Membership {
-        boolean matches(CapturedPacket packet);
+        boolean matches(CaptureBridge.CapturePacket packet);
     }
 }

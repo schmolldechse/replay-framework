@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -67,7 +68,7 @@ final class Id000BundleDelimiterPacketDefinitionTest {
                 "paper-26.3/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.UNSAFE);
         RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 0, new byte[0]);
+                0L, 0L, 0, PacketPhase.PLAY, 0, PacketPayload.copyOf(new byte[0]));
         AtomicBoolean decoded = new AtomicBoolean();
         PacketCodec<Object> codec = new PacketCodec<>() {
             @Override

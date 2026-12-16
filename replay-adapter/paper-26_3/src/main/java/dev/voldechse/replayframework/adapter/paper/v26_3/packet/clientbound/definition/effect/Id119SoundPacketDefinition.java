@@ -43,7 +43,7 @@ final class Id119SoundPacketDefinition extends ClientboundPacketDefinition<Paper
                             + ", expected " + ClientboundSoundPacket.class.getName());
         }
 
-        WireFields wireFields = readWireFields(frame.payload());
+        WireFields wireFields = readWireFields(frame.payload().toByteArray());
         if (packet.getSource() != wireFields.source()
                 || Float.floatToRawIntBits(packet.getVolume())
                         != Float.floatToRawIntBits(wireFields.volume())
@@ -161,23 +161,6 @@ final class Id119SoundPacketDefinition extends ClientboundPacketDefinition<Paper
                         "sound contains a non-finite " + field + " value");
             }
         }
-    }
-
-    /** Places the effect in the world so that a region recording can accept it. */
-    @Override
-    public dev.voldechse.replayframework.adapter.CaptureContext captureContext(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        var base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        var packet = net.minecraft.network.protocol.game.ClientboundSoundPacket.class.cast(decodedPacket);
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atBlockPosition(
-                base,
-                new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        (int) Math.floor(packet.getX()), (int) Math.floor(packet.getY()), (int) Math.floor(packet.getZ())));
     }
 
     /** The server hands it to a path the hook watches; the hook is the source. */

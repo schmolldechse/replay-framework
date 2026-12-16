@@ -23,10 +23,8 @@ final class Paper26_2PacketCodec implements PacketCodec<Object> {
 
     @Override
     public EncodedPacket encode(Object packet) {
-        PaperConnectionAccessor.WirePacket encoded = accessor.inspectAndEncode(
+        return accessor.inspectAndEncode(
                 connection, packet, registry);
-        return new EncodedPacket(
-                encoded.phase(), encoded.direction(), encoded.packetId(), encoded.payload());
     }
 
     @Override

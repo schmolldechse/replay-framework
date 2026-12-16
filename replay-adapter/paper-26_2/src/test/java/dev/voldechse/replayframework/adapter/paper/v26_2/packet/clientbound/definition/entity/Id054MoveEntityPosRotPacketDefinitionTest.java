@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -376,7 +377,7 @@ final class Id054MoveEntityPosRotPacketDefinitionTest {
 
     private static RawPacketFrame frame() {
         return new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, new byte[] {1});
+                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundMoveEntityPacket.PosRot decoded) {
@@ -388,7 +389,7 @@ final class Id054MoveEntityPosRotPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         PACKET_ID,
-                        new byte[0]);
+                        PacketPayload.copyOf(new byte[0]));
             }
 
             @Override

@@ -72,7 +72,7 @@ final class Paper26_2NativePacketCodecTest {
                         42, values, true));
 
         assertEquals(35, encoded.packetId());
-        assertEquals(58, encoded.payload().length);
+        assertEquals(58, encoded.payload().length());
         assertEquals("play.clientbound.minecraft:entity_position_sync", encoded.descriptor().typeName());
         assertEquals(
                 dev.voldechse.replayframework.adapter.PacketDisposition.STATEFUL,

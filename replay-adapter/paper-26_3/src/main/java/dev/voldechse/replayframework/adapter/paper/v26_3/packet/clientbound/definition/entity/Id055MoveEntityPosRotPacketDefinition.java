@@ -1,20 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.entity;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
-import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3MovementDeltas;
 import java.util.Objects;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.VecDelta;
-import java.util.UUID;
 
 /** Complete read/rewrite/rebuild contract for {@code minecraft:move_entity_pos_rot}. */
 final class Id055MoveEntityPosRotPacketDefinition extends RebuildingPacketDefinition<
@@ -32,26 +27,6 @@ final class Id055MoveEntityPosRotPacketDefinition extends RebuildingPacketDefini
                 PacketClassification.stateful(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundMoveEntityPacket.PosRot.class);
-    }
-
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        Value value = read(ClientboundMoveEntityPacket.PosRot.class.cast(decodedPacket));
-        long[] units = Paper26_3MovementDeltas.totalUnits(value.delta());
-        state.moveEntity(connectionId, value.entityId(),
-                units[0] / Paper26_3MovementDeltas.UNITS_PER_BLOCK,
-                units[1] / Paper26_3MovementDeltas.UNITS_PER_BLOCK,
-                units[2] / Paper26_3MovementDeltas.UNITS_PER_BLOCK);
-        return CaptureContexts.atEntity(base, state, connectionId, value.entityId());
     }
 
     @Override

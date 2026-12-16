@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -12,15 +13,14 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.Paper26_2CaptureTestState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPhase;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
-import net.minecraft.network.protocol.game.ClientboundSoundPacket;
-import net.minecraft.sounds.SoundSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -37,16 +37,6 @@ final class RegionCaptureContextTest {
     static void bootstrapMinecraftRegistries() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
-    }
-
-    @Test
-    void placesASoundWhereItPlays() {
-        ClientboundSoundPacket sound = new ClientboundSoundPacket(
-                Holder.direct(net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
-                        net.minecraft.resources.Identifier.withDefaultNamespace("entity.cow.ambient"))), SoundSource.NEUTRAL,
-                10.5, 64.0, -3.25, 1.0F, 1.0F, 7L);
-
-        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), context(0x75, sound).position());
     }
 
     @Test
@@ -71,6 +61,33 @@ final class RegionCaptureContextTest {
         assertTrue(definition(0x45).worldWide(), "player_info_remove");
         assertFalse(definition(0x75).worldWide(), "sound");
         assertFalse(definition(0x08).worldWide(), "block_update");
+    }
+
+    /**
+     * What a connection adds to the scene itself must state its own position,
+     * belong to no place, or concern the whole world: nothing looks one up.
+     */
+    @Test
+    void onlyTheseScenePacketsReachARecordingThroughAConnection() {
+        List<String> published = Paper26_2ClientboundPacketCatalog.catalog().definitions().stream()
+                .filter(definition -> definition.captureDisposition() == CaptureDisposition.SCENE)
+                .filter(ClientboundPacketDefinition::recordedFromPlayers)
+                .filter(definition -> !definition.recipientCopies().fromSceneOnly())
+                .filter(definition -> !definition.worldWide())
+                .map(ClientboundPacketDefinition::typeName)
+                .sorted()
+                .toList();
+
+        assertEquals(Stream.of(
+                        // The server hook records the send, with its coordinates.
+                        "block_destruction", "block_event", "sound", "sound_entity",
+                        // The packet states its position.
+                        "explode", "level_event", "level_particles",
+                        // No place in the world to begin with.
+                        "boss_event", "remove_mob_effect", "stop_sound", "update_mob_effect")
+                .map(name -> "play.clientbound.minecraft:" + name)
+                .sorted()
+                .toList(), published);
     }
 
     private static CaptureContext context(int packetId, Object packet) {

@@ -1,15 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.entity;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 
 /** Complete read/rewrite/rebuild contract for {@code minecraft:remove_entities}. */
@@ -28,19 +25,6 @@ final class Id078RemoveEntitiesPacketDefinition extends RebuildingPacketDefiniti
                 PacketClassification.stateful(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundRemoveEntitiesPacket.class);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        ClientboundRemoveEntitiesPacket packet = ClientboundRemoveEntitiesPacket.class.cast(decodedPacket);
-        packet.entityIds().intStream().forEach(state::removeEntity);
-        return super.captureContext(decodedPacket, descriptor, connectionId, state, serverTick);
     }
 
     @Override

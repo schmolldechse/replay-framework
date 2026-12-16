@@ -85,29 +85,19 @@ public final class Paper26_2SnapshotProvider
     public Paper26_2SnapshotProvider(
             JavaPlugin owner,
             Supplier<CheckpointEncoder.CapturePoint> capturePointSource) {
-        this(owner, capturePointSource, (entityId, worldKey, x, y, z) -> {});
-    }
-
-    /** Creates a provider that seeds packet-relative positions from checkpoint entities. */
-    public Paper26_2SnapshotProvider(
-            JavaPlugin owner,
-            Supplier<CheckpointEncoder.CapturePoint> capturePointSource,
-            EntityPositionSeeder entityPositionSeeder) {
-        this(owner, capturePointSource, entityPositionSeeder, worldKey -> List.of());
+        this(owner, capturePointSource, worldKey -> List.of());
     }
 
     /** Creates a provider that also restores the active boss bars of a world. */
     public Paper26_2SnapshotProvider(
             JavaPlugin owner,
             Supplier<CheckpointEncoder.CapturePoint> capturePointSource,
-            EntityPositionSeeder entityPositionSeeder,
             Function<String, List<BossBarSnapshot>> bossBars) {
         Objects.requireNonNull(owner, "owner");
         Server server = Objects.requireNonNull(owner.getServer(), "owner.server");
         this.scheduler = new BukkitMainThreadScheduler(owner, server);
         this.worldAccess = new LivePaper26_2WorldAccess(
                 server,
-                Objects.requireNonNull(entityPositionSeeder, "entityPositionSeeder"),
                 Objects.requireNonNull(bossBars, "bossBars"));
         this.capturePointSource = capturePointSource == null
                 ? () -> new CheckpointEncoder.CapturePoint(
@@ -369,11 +359,6 @@ public final class Paper26_2SnapshotProvider
                 List<ScopedChunk> chunks);
     }
 
-    @FunctionalInterface
-    public interface EntityPositionSeeder {
-        void seed(int entityId, String worldKey, double x, double y, double z);
-    }
-
     record ChunkCoordinate(int x, int z) {
         private static final Comparator<ChunkCoordinate> ORDER = Comparator
                 .comparingInt(ChunkCoordinate::x)
@@ -445,15 +430,12 @@ public final class Paper26_2SnapshotProvider
 
     private static final class LivePaper26_2WorldAccess implements Paper26_2WorldAccess {
         private final Server server;
-        private final EntityPositionSeeder entityPositionSeeder;
         private final Function<String, List<BossBarSnapshot>> bossBars;
 
         private LivePaper26_2WorldAccess(
                 Server server,
-                EntityPositionSeeder entityPositionSeeder,
                 Function<String, List<BossBarSnapshot>> bossBars) {
             this.server = server;
-            this.entityPositionSeeder = entityPositionSeeder;
             this.bossBars = bossBars;
         }
 
@@ -663,8 +645,6 @@ public final class Paper26_2SnapshotProvider
                 if (!included.contains(entity.getId())) {
                     continue;
                 }
-                entityPositionSeeder.seed(
-                        entity.getId(), worldKey, entity.getX(), entity.getY(), entity.getZ());
                 String targetKey = "entity:" + entity.getId();
                 packets.add(blueprint(
                         entity.getAddEntityPacket(new SnapshotServerEntity(level, entity)),

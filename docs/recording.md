@@ -325,7 +325,8 @@ Capture callbacks enter the central router on Netty's event loop. The router
 uses the immutable sink snapshot to evaluate each session's resolved scope and
 capture policy, then enqueues only matching packets. It does not perform
 format writes, database work, or storage I/O on the capture callback. Each
-session queue atomically reserves payload bytes before accepting an entry; if
+session queue atomically reserves the payload bytes and a fixed overhead per
+packet before accepting an entry; if
 the requested reservation exceeds its configured limit, the runtime fails that
 recording with `QUEUE_OVERFLOW` rather than blocking the network thread or
 discarding an apparently accepted frame.

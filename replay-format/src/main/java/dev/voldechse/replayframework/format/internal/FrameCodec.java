@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.internal;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -77,14 +78,14 @@ public final class FrameCodec {
         public void write(OutputStream output, RawPacketFrame frame) throws IOException {
             Objects.requireNonNull(output, "output");
             validate(frame);
-            byte[] payload = frame.payload();
+            PacketPayload payload = frame.payload();
             Wire.writeVarInt(output, bodyLength(frame));
             Wire.writeVarLong(output, frame.elapsedNanos() - previousElapsedNanos);
             Wire.writeVarLong(output, Wire.zigzag(frame.serverTick() - previousServerTick));
             Wire.writeVarInt(output, frame.sequence());
             Wire.writeVarInt(output, frame.packetId());
-            Wire.writeVarInt(output, payload.length);
-            output.write(payload);
+            Wire.writeVarInt(output, payload.length());
+            payload.writeTo(output);
             previousElapsedNanos = frame.elapsedNanos();
             previousServerTick = frame.serverTick();
         }
@@ -102,13 +103,13 @@ public final class FrameCodec {
             if (frame.elapsedNanos() < previousElapsedNanos) {
                 throw new IllegalArgumentException("frames must be ordered by elapsed time");
             }
-            if (frame.payloadLength() > MAX_PAYLOAD_LENGTH) {
+            if (frame.payload().length() > MAX_PAYLOAD_LENGTH) {
                 throw new IllegalArgumentException("frame payload exceeds maximum length");
             }
         }
 
         private int bodyLength(RawPacketFrame frame) {
-            int payloadLength = frame.payloadLength();
+            int payloadLength = frame.payload().length();
             long length = Wire.sizeOfVarLong(frame.elapsedNanos() - previousElapsedNanos)
                     + (long) Wire.sizeOfVarLong(Wire.zigzag(frame.serverTick() - previousServerTick))
                     + Wire.sizeOfVarInt(frame.sequence())
@@ -153,7 +154,8 @@ public final class FrameCodec {
             if (payloadLength > record.remaining()) {
                 throw Wire.corrupt("payload length exceeds its frame record");
             }
-            byte[] payload = Wire.readBytes(record, payloadLength, "frame payload");
+            PacketPayload payload = PacketPayload.owning(
+                    Wire.readBytes(record, payloadLength, "frame payload"));
             if (record.remaining() != 0L) {
                 throw Wire.corrupt("frame record contains trailing bytes");
             }

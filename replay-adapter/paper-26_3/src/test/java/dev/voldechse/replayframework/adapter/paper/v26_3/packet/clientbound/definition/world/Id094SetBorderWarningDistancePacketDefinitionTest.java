@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -155,7 +156,7 @@ final class Id094SetBorderWarningDistancePacketDefinitionTest {
             assertEquals(warningBlocks, rebuilt.getWarningBlocks());
             var encoded = definition.encode(rebuilt, descriptor(), codec(rebuilt));
             assertEquals(PACKET_ID, encoded.packetId());
-            assertArrayEquals(nativePayload(rebuilt), encoded.payload());
+            assertArrayEquals(nativePayload(rebuilt), encoded.payload().toByteArray());
         }
     }
 
@@ -323,7 +324,7 @@ final class Id094SetBorderWarningDistancePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> codec(ClientboundSetBorderWarningDistancePacket decoded) {
@@ -339,7 +340,7 @@ final class Id094SetBorderWarningDistancePacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(encoded));
+                            PacketPayload.copyOf(bytes(encoded)));
                 } finally {
                     encoded.release();
                 }

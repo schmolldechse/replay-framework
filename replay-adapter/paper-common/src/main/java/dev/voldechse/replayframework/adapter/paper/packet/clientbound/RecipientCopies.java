@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import java.util.Arrays;
+import dev.voldechse.replayframework.format.PacketPayload;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -152,7 +152,7 @@ public abstract sealed class RecipientCopies {
      * @param decodedPacket the native packet
      * @param payload the packet's wire payload
      */
-    public abstract Optional<Object> identity(Object decodedPacket, byte[] payload);
+    public abstract Optional<Object> identity(Object decodedPacket, PacketPayload payload);
 
     private static final class Unique extends RecipientCopies {
         private final boolean declared;
@@ -162,7 +162,7 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
             return Optional.empty();
         }
 
@@ -185,8 +185,8 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
-            return Optional.of(new PayloadIdentity(payload));
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
+            return Optional.of(payload);
         }
 
         @Override
@@ -202,7 +202,7 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
             return Optional.empty();
         }
 
@@ -219,7 +219,7 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
             return Optional.empty();
         }
 
@@ -254,7 +254,7 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
             return perRecipient.identity(decodedPacket, payload);
         }
 
@@ -281,7 +281,7 @@ public abstract sealed class RecipientCopies {
         }
 
         @Override
-        public Optional<Object> identity(Object decodedPacket, byte[] payload) {
+        public Optional<Object> identity(Object decodedPacket, PacketPayload payload) {
             if (!packetType.isInstance(decodedPacket)) {
                 throw new IncompatibleAdapterException(
                         "recipient copy identity expects " + packetType.getName()
@@ -295,28 +295,6 @@ public abstract sealed class RecipientCopies {
         public String toString() {
             return (toAllPlayers ? "to all players, keyed by " : "keyed by ")
                     + packetType.getSimpleName();
-        }
-    }
-
-    /** Wire bytes with value equality. */
-    private static final class PayloadIdentity {
-        private final byte[] payload;
-        private final int hashCode;
-
-        private PayloadIdentity(byte[] payload) {
-            this.payload = payload.clone();
-            this.hashCode = Arrays.hashCode(this.payload);
-        }
-
-        @Override
-        public boolean equals(Object other) {
-            return this == other
-                    || other instanceof PayloadIdentity that && Arrays.equals(payload, that.payload);
-        }
-
-        @Override
-        public int hashCode() {
-            return hashCode;
         }
     }
 }

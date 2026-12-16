@@ -4,6 +4,7 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
@@ -216,7 +217,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
      */
     static boolean acceptsOrigin(
             boolean observed,
-            dev.voldechse.replayframework.core.capture.CapturedPacket packet) {
+            CaptureBridge.CapturePacket packet) {
         return switch (packet.context().origin()) {
             case PLAYER_ONLY -> true;
             case OBSERVER -> observed;
@@ -225,7 +226,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
 
     static boolean acceptsScope(
             RecordingScope requested,
-            dev.voldechse.replayframework.core.capture.CapturedPacket packet) {
+            CaptureBridge.CapturePacket packet) {
         if (requested.worlds().isEmpty() && requested.regions().isEmpty()) {
             return true;
         }

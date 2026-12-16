@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
@@ -641,7 +642,7 @@ final class PlaybackSessionIsolationTest {
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         String segment = "tracks/0/segments/00000000.segment";
         String index = "tracks/0/index.bin";
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 7, new byte[] {0});
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0}));
         new ReplayCheckpointWriter(source.resolve(checkpoint), adapterId, track)
                 .write(new ReplayCheckpoint(0, 0L, List.of(frame)));
         SegmentHeader header;

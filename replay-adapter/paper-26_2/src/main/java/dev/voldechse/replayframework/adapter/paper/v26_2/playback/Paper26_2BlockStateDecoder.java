@@ -63,8 +63,8 @@ final class Paper26_2BlockStateDecoder {
             HolderLookup.Provider registries) {
         Map<Long, RawPacketFrame> latest = new HashMap<>();
         for (RawPacketFrame frame : frames) {
-            if (frame.payload().length >= Long.BYTES && isBlockState.test(frame)) {
-                latest.put(position(frame.payload()), frame);
+            if (frame.payload().length() >= Long.BYTES && isBlockState.test(frame)) {
+                latest.put(position(frame.payload().toByteArray()), frame);
             }
         }
         Optional<Block> block = block(latest.get(asLong(target)), decoder);

@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -124,7 +125,7 @@ public final class Paper26_2NativePacketCodec
                         blueprint.family(),
                         blueprint.worldKey(),
                         blueprint.targetKey(),
-                        payload);
+                        PacketPayload.owning(payload));
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -176,7 +177,7 @@ public final class Paper26_2NativePacketCodec
                 }
                 byte[] payload = new byte[buffer.readableBytes()];
                 buffer.readBytes(payload);
-                return new EncodedStatePacket(packetId, payload, descriptor);
+                return new EncodedStatePacket(packetId, PacketPayload.owning(payload), descriptor);
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -216,7 +217,7 @@ public final class Paper26_2NativePacketCodec
                 }
                 byte[] payload = new byte[buffer.readableBytes()];
                 buffer.readBytes(payload);
-                return java.util.Optional.of(new EncodedStatePacket(packetId, payload, descriptor));
+                return java.util.Optional.of(new EncodedStatePacket(packetId, PacketPayload.owning(payload), descriptor));
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -263,20 +264,15 @@ public final class Paper26_2NativePacketCodec
     /** Immutable wire data produced for an adapter-generated state transition. */
     public record EncodedStatePacket(
             int packetId,
-            byte[] payload,
+            PacketPayload payload,
             PacketDescriptor descriptor) {
 
         public EncodedStatePacket {
             if (packetId < 0) {
                 throw new IllegalArgumentException("packetId must not be negative");
             }
-            payload = Objects.requireNonNull(payload, "payload").clone();
+            Objects.requireNonNull(payload, "payload");
             Objects.requireNonNull(descriptor, "descriptor");
-        }
-
-        @Override
-        public byte[] payload() {
-            return payload.clone();
         }
     }
 

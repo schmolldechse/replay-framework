@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.capture.Paper26_2Captur
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -537,7 +538,7 @@ final class Id065PlayerChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static Paper26_2ReplayPacketRewriter rewriter() {
@@ -585,7 +586,7 @@ final class Id065PlayerChatPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            payload);
+                            PacketPayload.copyOf(payload));
                 } finally {
                     wire.release();
                 }
@@ -597,7 +598,7 @@ final class Id065PlayerChatPacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     writeVarInt(wire, frame.packetId());
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return Id065PlayerChatPacketDefinitionTest.decode(protocol, wire);
                 } finally {
                     wire.release();

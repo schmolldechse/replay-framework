@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.analysis;
 
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
@@ -83,7 +84,7 @@ final class TestReplay {
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
         new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER, track)
                 .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, new byte[10], track.frameWorld()))));
+                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]), track.frameWorld()))));
         files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
         new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(
@@ -121,7 +122,7 @@ final class TestReplay {
     }
 
     private static RawPacketFrame frame(long elapsed, long tick, int packetId, int bytes) {
-        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, new byte[bytes]);
+        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[bytes]));
     }
 
     private static ReplayManifest.ArtifactFile file(Path root, ReplayManifest.ArtifactType type, String path)

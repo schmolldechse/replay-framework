@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -51,7 +51,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private long lastElapsedNanos = -1L;
     private long lastServerTick = -1L;
     private int lastSequence = -1;
-    private CapturedPacket deferredPacket;
+    private CaptureBridge.CapturePacket deferredPacket;
     private boolean budgetStopNotified;
     private RecordingArtifacts sealedArtifacts;
 
@@ -122,7 +122,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         try {
             initializeArtifacts();
             while (true) {
-                Optional<CapturedPacket> next;
+                Optional<CaptureBridge.CapturePacket> next;
                 if (deferredPacket != null) {
                     next = Optional.of(deferredPacket);
                     deferredPacket = null;
@@ -171,7 +171,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         countCheckpointFrames(initialCheckpoint);
     }
 
-    private void processPacket(CapturedPacket captured) throws IOException {
+    private void processPacket(CaptureBridge.CapturePacket captured) throws IOException {
         if (predatesRecording(captured)) {
             return;
         }
@@ -183,7 +183,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     /** Appends one ordered delta without recursively scheduling a checkpoint. */
-    private void appendPacket(CapturedPacket captured) throws IOException {
+    private void appendPacket(CaptureBridge.CapturePacket captured) throws IOException {
         if (predatesRecording(captured)) {
             return;
         }
@@ -258,11 +258,11 @@ final class RecordingSegmentAppender implements AutoCloseable {
      */
     private void drainPacketsThrough(CheckpointEncoder.CapturePoint point) throws IOException {
         while (deferredPacket == null) {
-            Optional<CapturedPacket> next = queue.pollNext();
+            Optional<CaptureBridge.CapturePacket> next = queue.pollNext();
             if (next.isEmpty()) {
                 return;
             }
-            CapturedPacket packet = next.orElseThrow();
+            CaptureBridge.CapturePacket packet = next.orElseThrow();
             if (isAfter(packet, point)) {
                 deferredPacket = packet;
                 return;
@@ -272,7 +272,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private static boolean isAfter(
-            CapturedPacket packet,
+            CaptureBridge.CapturePacket packet,
             CheckpointEncoder.CapturePoint point) {
         return packet.captureTimeNanos() > point.captureTimeNanos()
                 || (packet.captureTimeNanos() == point.captureTimeNanos()
@@ -286,11 +286,11 @@ final class RecordingSegmentAppender implements AutoCloseable {
      * A packet captured before the recording became active but queued after.
      * The recording starts at its start time, so it has no place for it.
      */
-    private boolean predatesRecording(CapturedPacket captured) {
+    private boolean predatesRecording(CaptureBridge.CapturePacket captured) {
         return captured.captureTimeNanos() < recordingStartCaptureTimeNanos;
     }
 
-    private RawPacketFrame toFrame(CapturedPacket captured) {
+    private RawPacketFrame toFrame(CaptureBridge.CapturePacket captured) {
         long elapsedNanos;
         try {
             elapsedNanos = Math.subtractExact(

@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -269,7 +270,7 @@ final class Id094SetChunkCacheCenterPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -280,7 +281,7 @@ final class Id094SetChunkCacheCenterPacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     VarInt.write(wire, PACKET_ID);
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return decodePacket(protocol(), wire);
                 } finally {
                     wire.release();
@@ -361,7 +362,7 @@ final class Id094SetChunkCacheCenterPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

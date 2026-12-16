@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -46,7 +47,7 @@ class TrackSetBarrierCostTest {
             for (int index = 0; index < TRACKS; index++) {
                 // Only a few subjects have state at a barrier; the rest are alive but unchanged.
                 List<RawPacketFrame> frames = index < BUSY
-                        ? List.of(new RawPacketFrame(ordinal, ordinal, 0, PacketPhase.PLAY, 1, new byte[8]))
+                        ? List.of(new RawPacketFrame(ordinal, ordinal, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[8])))
                         : List.of();
                 states.add(new CheckpointEncoder.SubjectState(subjects.get(index), frames));
             }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -170,6 +171,6 @@ class RecordingDiagnosticsCollectorTest {
     }
 
     private static RawPacketFrame frame(long elapsed, long tick, int packetId, int payloadBytes) {
-        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, new byte[payloadBytes]);
+        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[payloadBytes]));
     }
 }

@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -139,7 +140,7 @@ final class Id118SoundEntityPacketDefinitionTest {
             assertEquals(PacketPhase.PLAY, output.phase());
             assertEquals(PacketDescriptor.Direction.CLIENTBOUND, output.direction());
             assertEquals(PACKET_ID, output.packetId());
-            assertOutputBody(output.payload(), sound.value(), source,
+            assertOutputBody(output.payload().toByteArray(), sound.value(), source,
                     expectedEntityId, volume, pitch, seed);
         }
     }
@@ -231,13 +232,13 @@ final class Id118SoundEntityPacketDefinitionTest {
         PacketCodec.EncodedPacket encoded = definition.encode(rewritten, descriptor(), codec);
 
         assertOutputBody(
-                encoded.payload(), sound.value(), SoundSource.VOICE,
+                encoded.payload().toByteArray(), sound.value(), SoundSource.VOICE,
                 context.mapEntityId(0x1234), 0.75F, 1.5F, 0x1020304050607080L);
 
         ByteBuf fullWire = Unpooled.buffer();
         try {
             VarInt.write(fullWire, PACKET_ID);
-            fullWire.writeBytes(encoded.payload());
+            fullWire.writeBytes(encoded.payload().toByteArray());
             fullWire.writeByte(0x7A);
             ClientboundSoundEntityPacket decoded = assertInstanceOf(
                     ClientboundSoundEntityPacket.class, decode(protocol, fullWire));
@@ -257,7 +258,7 @@ final class Id118SoundEntityPacketDefinitionTest {
                         Identifier.parse("replay:truncation"), 12.0F)),
                 SoundSource.BLOCKS, 77, 0.5F, 1.25F, 17L);
         PacketCodec<Object> codec = nativePacketCodec(protocol);
-        byte[] body = valid.payload();
+        byte[] body = valid.payload().toByteArray();
 
         for (int length = 0; length < body.length; length++) {
             byte[] truncated = java.util.Arrays.copyOf(body, length);
@@ -360,7 +361,7 @@ final class Id118SoundEntityPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static ByteBuf packetBody(java.util.function.Consumer<ByteBuf> writer) {
@@ -423,7 +424,7 @@ final class Id118SoundEntityPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(encoded));
+                            PacketPayload.copyOf(bytes(encoded)));
                 } finally {
                     encoded.release();
                 }
@@ -434,7 +435,7 @@ final class Id118SoundEntityPacketDefinitionTest {
                 ByteBuf encoded = Unpooled.buffer();
                 try {
                     VarInt.write(encoded, frame.packetId());
-                    encoded.writeBytes(frame.payload());
+                    encoded.writeBytes(frame.payload().toByteArray());
                     return Id118SoundEntityPacketDefinitionTest.decode(protocol, encoded);
                 } finally {
                     encoded.release();

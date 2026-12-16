@@ -129,9 +129,9 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
             return;
         }
 
-        final CapturedPacket captured;
+        final CaptureBridge.CapturePacket captured;
         try {
-            captured = CapturedPacket.from(packet);
+            captured = packet;
         } catch (Throwable failure) {
             reportAdapterFailure(failure);
             return;

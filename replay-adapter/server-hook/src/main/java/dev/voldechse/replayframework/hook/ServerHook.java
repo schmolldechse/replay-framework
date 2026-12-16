@@ -16,8 +16,8 @@ public final class ServerHook {
     /** Receives what the server sends around a position, on the sending thread. */
     public interface Listener {
 
-        /** A packet the server is about to broadcast in this dimension. */
-        void broadcast(Object dimension, Object packet);
+        /** A packet the server is about to broadcast around a position of this dimension. */
+        void broadcast(Object dimension, double x, double y, double z, Object packet);
 
         /** The breaking progress of a block that the level is about to send. */
         void destroyBlockProgress(Object level, int breakerId, Object position, int progress);
@@ -66,11 +66,11 @@ public final class ServerHook {
     }
 
     /** Called at the start of {@code PlayerList.broadcast}. */
-    public static void broadcast(Object dimension, Object packet) {
+    public static void broadcast(Object dimension, double x, double y, double z, Object packet) {
         Listener listener = LISTENER.get();
         if (listener != null) {
             try {
-                listener.broadcast(dimension, packet);
+                listener.broadcast(dimension, x, y, z, packet);
             } catch (Throwable ignored) {
                 // The server's send must happen whatever the listener does.
             }

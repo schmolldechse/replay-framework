@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackSubject;
@@ -54,7 +55,7 @@ class CheckpointAssemblerTest {
 
         List<RawPacketFrame> frames = capture.initializationFrames();
         assertEquals(List.of("chunk:0,0", "player:1", "entity:9", "entity:10"),
-                frames.stream().map(frame -> new String(frame.payload(), StandardCharsets.UTF_8)).toList());
+                frames.stream().map(frame -> new String(frame.payload().toByteArray(), StandardCharsets.UTF_8)).toList());
         assertEquals(List.of(0, 1, 2, 3), frames.stream().map(RawPacketFrame::sequence).toList());
         assertEquals(List.of(10, 40, 20, 20), frames.stream().map(RawPacketFrame::packetId).toList());
         // The tab list applies in every world, the rest in its own.
@@ -78,7 +79,7 @@ class CheckpointAssemblerTest {
 
             @Override
             public StatePacket encodeStatePacket(Object nativePacket) {
-                return new StatePacket(7, nativePacket.toString().getBytes(StandardCharsets.UTF_8));
+                return new StatePacket(7, PacketPayload.copyOf(nativePacket.toString().getBytes(StandardCharsets.UTF_8)));
             }
         };
 
@@ -99,7 +100,7 @@ class CheckpointAssemblerTest {
         CheckpointSnapshot snapshot = new CheckpointSnapshot(List.of(blueprint(SPAWN, "entity:9")));
         CheckpointAssembler assembler = assembler(snapshot, blueprint -> new EncodedPacket(
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                SPAWN.packetId(), blueprint.family(), blueprint.worldKey(), "entity:10", new byte[0]));
+                SPAWN.packetId(), blueprint.family(), blueprint.worldKey(), "entity:10", PacketPayload.copyOf(new byte[0])));
 
         CompletableFuture<CheckpointEncoder.CheckpointCapture> capture =
                 assembler.capture(request()).toCompletableFuture();
@@ -197,7 +198,7 @@ class CheckpointAssemblerTest {
         return new EncodedPacket(
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
                 packetId, blueprint.family(), blueprint.worldKey(), blueprint.targetKey(),
-                blueprint.targetKey().getBytes(StandardCharsets.UTF_8));
+                PacketPayload.copyOf(blueprint.targetKey().getBytes(StandardCharsets.UTF_8)));
     }
 
     private static PacketBlueprint blueprint(TestDefinition definition, String target) {

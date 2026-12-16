@@ -1,18 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.entity;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.world.entity.PositionPath;
 import net.minecraft.world.phys.Vec3;
@@ -41,34 +35,6 @@ final class Id035EntityPositionSyncPacketDefinition extends RebuildingPacketDefi
                 PacketClassification.stateful(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundEntityPositionSyncPacket.class);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        Value value = read(ClientboundEntityPositionSyncPacket.class.cast(decodedPacket));
-        Optional<String> world = state.entityPosition(connectionId, value.entityId())
-                .map(PacketCaptureState.EntityPosition::world)
-                .or(() -> state.world(connectionId))
-                .or(() -> base.world().map(Key::toString));
-        world.ifPresent(key -> state.entityPosition(
-                connectionId, value.entityId(), key,
-                value.path().endPosition().x,
-                value.path().endPosition().y,
-                value.path().endPosition().z));
-        return world.<CaptureContext>map(key -> CaptureContexts.atPosition(
-                        base, Key.key(key),
-                        value.path().endPosition().x,
-                        value.path().endPosition().y,
-                        value.path().endPosition().z))
-                .orElse(base);
     }
 
     @Override

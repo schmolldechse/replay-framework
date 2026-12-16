@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.checkpoint;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -33,10 +34,10 @@ class ReplayCheckpointCodecTest {
                 List.of(
                         new RawPacketFrame(
                                 10_000L, 40L, 0,
-                                PacketPhase.PLAY, 3, configurationPayload),
+                                PacketPhase.PLAY, 3, PacketPayload.copyOf(configurationPayload)),
                         new RawPacketFrame(
                                 20_000L, 41L, 0,
-                                PacketPhase.PLAY, 7, new byte[]{0x7F, (byte) 0xFF})));
+                                PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[]{0x7F, (byte) 0xFF}))));
         configurationPayload[0] = 0x55;
 
         new ReplayCheckpointWriter(target, "paper-26.2", TRACK).write(checkpoint);
@@ -48,10 +49,10 @@ class ReplayCheckpointCodecTest {
         assertEquals(checkpoint.initializationFrames().size(), decoded.initializationFrames().size());
         assertArrayEquals(
                 new byte[]{0x01, 0x02, 0x03},
-                decoded.initializationFrames().get(0).payload());
+                decoded.initializationFrames().get(0).payload().toByteArray());
         assertArrayEquals(
                 new byte[]{0x7F, (byte) 0xFF},
-                decoded.initializationFrames().get(1).payload());
+                decoded.initializationFrames().get(1).payload().toByteArray());
     }
 
     @Test
@@ -71,7 +72,7 @@ class ReplayCheckpointCodecTest {
                 1,
                 100L,
                 List.of(new RawPacketFrame(
-                        100L, 1L, 0, PacketPhase.PLAY, 1, new byte[]{0x01, 0x02})));
+                        100L, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[]{0x01, 0x02}))));
         new ReplayCheckpointWriter(target, "paper-26.2", TRACK).write(checkpoint);
 
         byte[] complete = Files.readAllBytes(target);
@@ -93,7 +94,7 @@ class ReplayCheckpointCodecTest {
                 2,
                 100L,
                 List.of(new RawPacketFrame(
-                        100L, 1L, 0, PacketPhase.PLAY, 1, new byte[]{0x01})));
+                        100L, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[]{0x01}))));
         new ReplayCheckpointWriter(target, "paper-26.2", TRACK).write(checkpoint);
         Files.write(target, new byte[]{0x42}, StandardOpenOption.APPEND);
 

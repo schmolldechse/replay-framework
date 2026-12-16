@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
 import java.util.Objects;
@@ -51,7 +51,7 @@ final class CheckpointScheduler {
     }
 
     /** Creates one regular request when the next interval has been reached. */
-    Optional<CheckpointEncoder.CheckpointRequest> dueForFrame(CapturedPacket packet) {
+    Optional<CheckpointEncoder.CheckpointRequest> dueForFrame(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         return dueForElapsed(packet.captureTimeNanos(), packet.serverTick());
     }

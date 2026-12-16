@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.List;
@@ -342,7 +343,7 @@ class PlaybackFrameDecisionsTest {
 
             @Override
             public Object decode(RawPacketFrame frame) {
-                String entityKey = switch (frame.payload()[0]) {
+                String entityKey = switch (frame.payload().toByteArray()[0]) {
                     case 1 -> "minecraft:player";
                     case 2 -> "minecraft:armor_stand";
                     default -> "minecraft:cow";
@@ -364,9 +365,9 @@ class PlaybackFrameDecisionsTest {
             }
         };
         List<RawPacketFrame> frames = List.of(
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 7, new byte[] {0}),
-                new RawPacketFrame(0L, 0L, 2, PacketPhase.PLAY, 7, new byte[] {1}),
-                new RawPacketFrame(0L, 0L, 3, PacketPhase.PLAY, 7, new byte[] {2}));
+                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0})),
+                new RawPacketFrame(0L, 0L, 2, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {1})),
+                new RawPacketFrame(0L, 0L, 3, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {2})));
 
         List<ObserverAnchor> anchors = Paper26_2ViewerScene.observerAnchors(
                 frames, registry, codec);
@@ -395,6 +396,6 @@ class PlaybackFrameDecisionsTest {
 
     private static RawPacketFrame frame(int packetId) {
         return new RawPacketFrame(
-                0L, 0L, packetId, PacketPhase.PLAY, packetId, new byte[] {1});
+                0L, 0L, packetId, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[] {1}));
     }
 }

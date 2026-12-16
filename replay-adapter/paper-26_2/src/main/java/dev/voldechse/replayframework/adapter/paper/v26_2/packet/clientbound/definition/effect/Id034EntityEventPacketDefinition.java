@@ -1,19 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.effect;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.world.entity.EntityEvent;
-import java.util.UUID;
 
 /**
  * Complete read/rewrite/rebuild contract for {@code minecraft:entity_event}.
@@ -40,21 +36,6 @@ final class Id034EntityEventPacketDefinition extends RebuildingPacketDefinition<
                 PacketClassification.ephemeral(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
                 ClientboundEntityEventPacket.class);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        return CaptureContexts.atEntity(
-                base, state, connectionId,
-                read(ClientboundEntityEventPacket.class.cast(decodedPacket)).entityId());
     }
 
     @Override

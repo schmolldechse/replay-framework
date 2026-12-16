@@ -140,7 +140,7 @@ final class TrackAnalysis {
         TickCounter ticks = new TickCounter();
         long bytes = 0L;
         for (RawPacketFrame frame : decoded.frames()) {
-            int length = frame.payloadLength();
+            int length = frame.payload().length();
             ticks.add(frame.serverTick());
             trackTicks.add(frame.serverTick());
             checkCaptureEligibility(frame.packetId(), ref.file().path());

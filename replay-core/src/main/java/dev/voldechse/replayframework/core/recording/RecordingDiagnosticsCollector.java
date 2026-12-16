@@ -96,7 +96,7 @@ final class RecordingDiagnosticsCollector {
         while (elapsed >= windowStart + WINDOW_NANOS) {
             closeWindow(windowStart + WINDOW_NANOS);
         }
-        int bytes = frame.payloadLength();
+        int bytes = frame.payload().length();
         windowFrames++;
         windowBytes += bytes;
         lastElapsedNanos = Math.max(lastElapsedNanos, elapsed);

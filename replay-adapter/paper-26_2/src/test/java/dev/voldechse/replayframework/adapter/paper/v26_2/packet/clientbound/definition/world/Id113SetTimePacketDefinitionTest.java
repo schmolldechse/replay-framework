@@ -30,6 +30,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -230,7 +231,7 @@ final class Id113SetTimePacketDefinitionTest {
                         candidate.family(),
                         candidate.worldKey(),
                         candidate.targetKey(),
-                        nativePayload((ClientboundSetTimePacket) candidate.nativePacket())),
+                        PacketPayload.copyOf(nativePayload((ClientboundSetTimePacket) candidate.nativePacket()))),
                 Runnable::run);
 
         var checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
@@ -244,7 +245,7 @@ final class Id113SetTimePacketDefinitionTest {
         assertEquals(1, checkpoint.initializationFrames().size());
         RawPacketFrame frame = checkpoint.initializationFrames().getFirst();
         assertEquals(PACKET_ID, frame.packetId());
-        ClientboundSetTimePacket restored = decode(protocol(), fullWire(frame.payload()));
+        ClientboundSetTimePacket restored = decode(protocol(), fullWire(frame.payload().toByteArray()));
         assertEquals(packet.gameTime(), restored.gameTime());
         assertEquals(packet.clockUpdates(), restored.clockUpdates());
     }
@@ -271,7 +272,7 @@ final class Id113SetTimePacketDefinitionTest {
 
         var encoded = definition.encode(rebuilt, descriptor(), codec);
         assertEquals(PACKET_ID, encoded.packetId());
-        ClientboundSetTimePacket decodedAgain = decode(protocol(), fullWire(encoded.payload()));
+        ClientboundSetTimePacket decodedAgain = decode(protocol(), fullWire(encoded.payload().toByteArray()));
         assertEquals(original.gameTime(), decodedAgain.gameTime());
         assertEquals(standing, decodedAgain.clockUpdates());
     }
@@ -430,7 +431,7 @@ final class Id113SetTimePacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -439,7 +440,7 @@ final class Id113SetTimePacketDefinitionTest {
             @Override
             public Object decode(RawPacketFrame frame) {
                 return Id113SetTimePacketDefinitionTest.decode(
-                        protocol(), fullWire(frame.payload()));
+                        protocol(), fullWire(frame.payload().toByteArray()));
             }
         };
     }
@@ -524,7 +525,7 @@ final class Id113SetTimePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

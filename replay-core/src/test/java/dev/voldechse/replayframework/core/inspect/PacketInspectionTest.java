@@ -23,6 +23,7 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -268,7 +269,7 @@ class PacketInspectionTest {
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
                 .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY, 7, new byte[] {0}))));
+                        0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0})))));
         List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0L, 0, 0, 0L, true)));
         List<SegmentWindow> windows = new ArrayList<>();
         List<String> paths = new ArrayList<>(List.of(checkpoint));
@@ -280,7 +281,7 @@ class PacketInspectionTest {
                     int second = ordinal * 2 + frame;
                     int packet = second == SEGMENTS * 2 - 1 ? 9 : 7;
                     writer.append(new RawPacketFrame(seconds(second), second * 20L, 0, PacketPhase.PLAY, packet,
-                            new byte[] {(byte) second, (byte) second}));
+                            PacketPayload.copyOf(new byte[] {(byte) second, (byte) second})));
                 }
                 SegmentHeader header = writer.finish();
                 windows.add(new SegmentWindow(

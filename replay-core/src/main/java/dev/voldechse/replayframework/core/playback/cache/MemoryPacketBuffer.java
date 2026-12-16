@@ -401,7 +401,7 @@ public final class MemoryPacketBuffer {
     }
 
     private static long accountedBytes(RawPacketFrame frame) {
-        return addExact(FRAME_OVERHEAD_BYTES, Objects.requireNonNull(frame, "frame").payloadLength());
+        return addExact(FRAME_OVERHEAD_BYTES, Objects.requireNonNull(frame, "frame").payload().length());
     }
 
     private static long toNanos(Duration value, String name) {

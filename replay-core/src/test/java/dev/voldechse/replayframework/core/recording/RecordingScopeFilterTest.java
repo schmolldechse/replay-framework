@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -10,7 +11,7 @@ import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
@@ -123,7 +124,7 @@ class RecordingScopeFilterTest {
         return context(OVERWORLD, null).observedBy(java.util.UUID.randomUUID());
     }
 
-    private static CapturedPacket packet(CaptureContext context) {
-        return new CapturedPacket(0L, 0L, 0, PacketPhase.PLAY, 1, new byte[0], context);
+    private static CaptureBridge.CapturePacket packet(CaptureContext context) {
+        return new CaptureBridge.CapturePacket(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]), context);
     }
 }

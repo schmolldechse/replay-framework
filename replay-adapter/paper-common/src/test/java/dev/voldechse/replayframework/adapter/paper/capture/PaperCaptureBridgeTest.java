@@ -22,6 +22,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientC
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.Channel;
 import java.lang.reflect.Field;
@@ -141,6 +142,9 @@ class PaperCaptureBridgeTest {
         assertEquals(
                 "minecraft:overworld",
                 sink.packets.getFirst().context().world().orElseThrow().asString());
+        assertEquals(
+                Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position(),
+                "the position the server sends the sound around");
     }
 
     @Test
@@ -235,9 +239,10 @@ class PaperCaptureBridgeTest {
     }
 
     private static void publishSent(PaperCaptureBridge bridge, String world, Object packet) throws Exception {
-        Method publish = PaperCaptureBridge.class.getDeclaredMethod("publishSent", String.class, Object.class);
+        Method publish = PaperCaptureBridge.class.getDeclaredMethod(
+                "publishSent", String.class, double.class, double.class, double.class, Object.class);
         publish.setAccessible(true);
-        publish.invoke(bridge, world, packet);
+        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet);
     }
 
     @SuppressWarnings("unchecked")
@@ -363,7 +368,7 @@ class PaperCaptureBridgeTest {
                     PacketPhase.PLAY,
                     PacketDescriptor.Direction.CLIENTBOUND,
                     SOUND.equals(message) ? SOUND_ID : CHAT_ID,
-                    message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    PacketPayload.copyOf(message.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }
 
         @Override
@@ -383,6 +388,11 @@ class PaperCaptureBridgeTest {
 
         @Override
         public String levelKey(Object level) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public BlockPosition blockPosition(Object position) {
             throw new UnsupportedOperationException();
         }
 
@@ -531,6 +541,11 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public BlockPosition blockPosition(Object position) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Object blockDestruction(int breakerId, Object position, int progress) {
             throw new UnsupportedOperationException();
         }
@@ -619,7 +634,7 @@ class PaperCaptureBridgeTest {
                     PacketPhase.PLAY,
                     PacketDescriptor.Direction.CLIENTBOUND,
                     PACKET_ID,
-                    new byte[] {1}));
+                    PacketPayload.copyOf(new byte[] {1})));
         }
 
         @Override
@@ -649,6 +664,11 @@ class PaperCaptureBridgeTest {
 
         @Override
         public String levelKey(Object level) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public BlockPosition blockPosition(Object position) {
             throw new UnsupportedOperationException();
         }
 

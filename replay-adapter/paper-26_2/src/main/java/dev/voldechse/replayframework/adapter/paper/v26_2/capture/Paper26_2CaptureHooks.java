@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.Channel;
 import java.util.List;
@@ -97,10 +98,10 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
         if (player.isEmpty()) {
             return Optional.empty();
         }
-        PaperConnectionAccessor.WirePacket wire = accessor.inspectAndEncode(
+        PacketCodec.EncodedPacket wire = accessor.inspectAndEncode(
                 new PaperConnectionAccessor.ConnectionHandle(player.get().id(), channel), message, registry);
         return wire.phase() == PacketPhase.PLAY
-                ? Optional.of(clientbound(wire.packetId(), wire.payload()))
+                ? Optional.of(wire)
                 : Optional.empty();
     }
 
@@ -124,6 +125,13 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     @Override
     public String levelKey(Object level) {
         return ((net.minecraft.server.level.ServerLevel) level).dimension().identifier().toString();
+    }
+
+    @Override
+    public dev.voldechse.replayframework.api.recording.BlockPosition blockPosition(Object position) {
+        net.minecraft.core.BlockPos block = (net.minecraft.core.BlockPos) position;
+        return new dev.voldechse.replayframework.api.recording.BlockPosition(
+                block.getX(), block.getY(), block.getZ());
     }
 
     @Override
@@ -155,7 +163,7 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
         return nativePacket;
     }
 
-    private static PacketCodec.EncodedPacket clientbound(int packetId, byte[] payload) {
+    private static PacketCodec.EncodedPacket clientbound(int packetId, PacketPayload payload) {
         return new PacketCodec.EncodedPacket(
                 PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId, payload);
     }

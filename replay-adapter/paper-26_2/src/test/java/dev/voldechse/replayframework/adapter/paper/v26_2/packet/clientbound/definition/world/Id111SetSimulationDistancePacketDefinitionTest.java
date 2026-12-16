@@ -29,6 +29,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -126,8 +127,8 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
                         candidate.family(),
                         candidate.worldKey(),
                         candidate.targetKey(),
-                        nativePayload((ClientboundSetSimulationDistancePacket)
-                                candidate.nativePacket())),
+                        PacketPayload.copyOf(nativePayload((ClientboundSetSimulationDistancePacket)
+                                candidate.nativePacket()))),
                 Runnable::run);
 
         var checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
@@ -140,7 +141,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
 
         assertEquals(1, checkpoint.initializationFrames().size());
         assertEquals(PACKET_ID, checkpoint.initializationFrames().getFirst().packetId());
-        assertArrayEquals(nativePayload(packet), checkpoint.initializationFrames().getFirst().payload());
+        assertArrayEquals(nativePayload(packet), checkpoint.initializationFrames().getFirst().payload().toByteArray());
     }
 
     @Test
@@ -259,7 +260,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
             assertEquals(simulationDistance, rebuilt.simulationDistance());
             var encoded = definition.encode(rebuilt, descriptor(), codec);
             assertEquals(PACKET_ID, encoded.packetId());
-            assertArrayEquals(payload, encoded.payload());
+            assertArrayEquals(payload, encoded.payload().toByteArray());
         }
     }
 
@@ -320,7 +321,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -331,7 +332,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     VarInt.write(wire, PACKET_ID);
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return decodePacket(protocol(), wire);
                 } finally {
                     wire.release();
@@ -412,7 +413,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

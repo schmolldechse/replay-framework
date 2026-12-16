@@ -4,7 +4,6 @@ import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import net.kyori.adventure.key.Key;
 
 /** Small helpers for packet definitions to add only protocol-proven context. */
@@ -36,19 +35,6 @@ public final class CaptureContexts {
                 Optional.of(Objects.requireNonNull(position, "position")),
                 base.normalizedChat(),
                 base.customPayloadChannel());
-    }
-
-    public static CaptureContext atEntity(
-            CaptureContext base,
-            PacketCaptureState state,
-            UUID connectionId,
-            int entityId) {
-        Objects.requireNonNull(base, "base");
-        Objects.requireNonNull(state, "state");
-        return state.entityPosition(connectionId, entityId)
-                .map(position -> atPosition(
-                        base, Key.key(position.world()), position.x(), position.y(), position.z()))
-                .orElse(base);
     }
 
     public static CaptureContext withChat(CaptureContext base, String text) {

@@ -62,7 +62,7 @@ class TrackFramesTest {
             assertThrows(IllegalArgumentException.class,
                     () -> writer.append(frame(0L, 0L, 0, Optional.empty())));
             assertThrows(IllegalArgumentException.class, () -> writer.append(new RawPacketFrame(
-                    0L, 0L, 0, PacketPhase.CONFIGURATION, 1, new byte[0], Optional.of(OVERWORLD))));
+                    0L, 0L, 0, PacketPhase.CONFIGURATION, 1, PacketPayload.copyOf(new byte[0]), Optional.of(OVERWORLD))));
         }
     }
 
@@ -184,6 +184,6 @@ class TrackFramesTest {
     private static RawPacketFrame frame(
             long elapsedNanos, long serverTick, int sequence, Optional<String> world) {
         return new RawPacketFrame(
-                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, 45, new byte[] {1, 2, 3}, world);
+                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, 45, PacketPayload.copyOf(new byte[] {1, 2, 3}), world);
     }
 }

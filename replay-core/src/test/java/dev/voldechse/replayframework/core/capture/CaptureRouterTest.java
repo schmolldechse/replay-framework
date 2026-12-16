@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,8 +67,8 @@ final class CaptureRouterTest {
 
     @Test
     void fansOutOneImmutablePacketOnlyToAcceptingSinks() {
-        List<CapturedPacket> accepted = new ArrayList<>();
-        List<CapturedPacket> rejected = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> accepted = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> rejected = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, accepted, null));
         router.register(sink(RecordingSessionId.random(), false, rejected, null));
 
@@ -77,14 +78,14 @@ final class CaptureRouterTest {
 
         assertEquals(1, accepted.size());
         assertTrue(rejected.isEmpty());
-        assertArrayEquals(new byte[] {1, 2, 3}, accepted.get(0).payload());
+        assertArrayEquals(new byte[] {1, 2, 3}, accepted.get(0).payload().toByteArray());
         assertTrue(adapterFailures.isEmpty());
     }
 
     @Test
     void failingSinkIsRemovedAndDoesNotBlockOtherSinks() {
         RecordingSessionId failingId = RecordingSessionId.random();
-        List<CapturedPacket> healthyPackets = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> healthyPackets = new ArrayList<>();
         router.register(sink(failingId, true, new ArrayList<>(),
                 new IllegalStateException("queue failed")));
         router.register(sink(RecordingSessionId.random(), true, healthyPackets, null));
@@ -107,7 +108,7 @@ final class CaptureRouterTest {
 
     @Test
     void controlAndUnknownPacketsNeverEnterRecordingSinks() {
-        List<CapturedPacket> received = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> received = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, received, null));
 
         router.accept(packet(2, new byte[] {6}));
@@ -120,7 +121,7 @@ final class CaptureRouterTest {
     /** An adapter records state it read itself as packets no traffic source takes. */
     @Test
     void aPacketTypeNotTakenFromTrafficReachesTheSinks() {
-        List<CapturedPacket> received = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> received = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, received, null));
 
         router.accept(packet(3, new byte[] {9}));
@@ -131,7 +132,7 @@ final class CaptureRouterTest {
 
     @Test
     void closedRouterRejectsNewRegistrationAndDoesNotEnqueue() {
-        List<CapturedPacket> received = new ArrayList<>();
+        List<CaptureBridge.CapturePacket> received = new ArrayList<>();
         router.close();
 
         assertThrows(IllegalStateException.class,
@@ -143,7 +144,7 @@ final class CaptureRouterTest {
     private static CaptureSink sink(
             RecordingSessionId id,
             boolean accepts,
-            List<CapturedPacket> received,
+            List<CaptureBridge.CapturePacket> received,
             RuntimeException failure) {
         return new CaptureSink() {
             @Override
@@ -152,12 +153,12 @@ final class CaptureRouterTest {
             }
 
             @Override
-            public boolean accepts(CapturedPacket packet) {
+            public boolean accepts(CaptureBridge.CapturePacket packet) {
                 return accepts;
             }
 
             @Override
-            public void enqueue(CapturedPacket packet) {
+            public void enqueue(CaptureBridge.CapturePacket packet) {
                 if (failure != null) {
                     throw failure;
                 }
@@ -173,7 +174,7 @@ final class CaptureRouterTest {
                 0,
                 PacketPhase.PLAY,
                 packetId,
-                payload,
+                PacketPayload.copyOf(payload),
                 TestContexts.plain());
     }
 }

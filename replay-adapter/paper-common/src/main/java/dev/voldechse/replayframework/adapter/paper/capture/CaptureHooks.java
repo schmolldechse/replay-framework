@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +66,9 @@ public interface CaptureHooks {
 
     /** The dimension key of a native level. */
     String levelKey(Object level);
+
+    /** The coordinates of a native block position. */
+    BlockPosition blockPosition(Object position);
 
     /** The native packet of a block-breaking progress. */
     Object blockDestruction(int breakerId, Object position, int progress);

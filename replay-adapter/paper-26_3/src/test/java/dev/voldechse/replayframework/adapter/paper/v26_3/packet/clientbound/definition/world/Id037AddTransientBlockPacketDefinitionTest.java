@@ -5,20 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -76,14 +72,10 @@ final class Id037AddTransientBlockPacketDefinitionTest {
     }
 
     @Test
-    void placesTheEffectAtItsBlockAndReplaysItUnchanged() {
+    void replaysTheEffectUnchanged() {
         var definition = new Id037AddTransientBlockPacketDefinition();
         var position = new BlockPos(-7, 81, 12);
         var original = new ClientboundAddTransientBlockPacket(position, Blocks.SAND.defaultBlockState());
-
-        CaptureContext context = definition.captureContext(
-                original, descriptor(), UUID.randomUUID(), Paper26_3CaptureTestState.create(), 5L);
-        assertEquals(Optional.of(new BlockPosition(-7, 81, 12)), context.position());
 
         var rewritten = definition.rewrite(definition.read(original), rewriter()).value().orElseThrow();
         ClientboundAddTransientBlockPacket rebuilt = definition.rebuild(rewritten);

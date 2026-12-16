@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -13,7 +14,6 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Instant;
 import java.time.Duration;
@@ -207,7 +207,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
-    public boolean accepts(CapturedPacket packet) {
+    public boolean accepts(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING
                 || queue.closed()
@@ -247,7 +247,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     /** Observer packets are private to the recording that placed the observers. */
-    private boolean ownsObservation(CapturedPacket packet) {
+    private boolean ownsObservation(CaptureBridge.CapturePacket packet) {
         return packet.context().observation()
                 .map(observation -> observation.equals(observationId))
                 .orElse(true);
@@ -256,14 +256,14 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private volatile java.util.UUID observationId;
 
     @Override
-    public void enqueue(CapturedPacket packet) {
+    public void enqueue(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING) {
             throw new IllegalStateException("recording session does not accept packets: " + status.get());
         }
         queue.enqueue(packet);
         packetCount.incrementAndGet();
-        totalBytes.addAndGet(packet.payload().length);
+        totalBytes.addAndGet(packet.payload().length());
         coordinator.packetCaptured();
         coordinator.sessionUpdated(this);
     }

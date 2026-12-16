@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
@@ -87,7 +88,7 @@ public interface CaptureBridge {
             int sequence,
             PacketPhase phase,
             int packetId,
-            byte[] payload,
+            PacketPayload payload,
             CaptureContext context) {
 
         /** Validates and defensively copies the captured packet data. */
@@ -103,7 +104,6 @@ public interface CaptureBridge {
                 throw new IllegalArgumentException("packetId must not be negative");
             }
             Objects.requireNonNull(payload, "payload");
-            payload = payload.clone();
             Objects.requireNonNull(context, "context");
         }
 
@@ -112,11 +112,6 @@ public interface CaptureBridge {
          *
          * @return copied payload
          */
-        @Override
-        public byte[] payload() {
-            return payload.clone();
-        }
-
         /**
          * Rebases the monotonic capture timestamp to one recording session.
          *

@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.nio.ByteBuffer;
@@ -35,7 +36,7 @@ final class ClientStateProbe extends StubPlaybackBridge {
 
     @Override
     public void send(RawPacketFrame frame) {
-        ByteBuffer buffer = ByteBuffer.wrap(frame.payload());
+        ByteBuffer buffer = ByteBuffer.wrap(frame.payload().toByteArray());
         switch (frame.packetId()) {
             case SPAWN -> {
                 int entityId = buffer.getInt();
@@ -125,7 +126,7 @@ final class ClientStateProbe extends StubPlaybackBridge {
     static RawPacketFrame frame(
             long elapsedNanos, long serverTick, int sequence, int packetId, byte[] payload) {
         return new RawPacketFrame(
-                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, packetId, payload);
+                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, packetId, PacketPayload.copyOf(payload));
     }
 
     private static String readString(ByteBuffer buffer) {

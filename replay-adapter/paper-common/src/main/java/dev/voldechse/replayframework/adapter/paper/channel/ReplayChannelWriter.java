@@ -69,10 +69,10 @@ public final class ReplayChannelWriter {
         Objects.requireNonNull(packet, "packet");
         onEventLoop(() -> {
             ChannelHandlerContext anchor = anchor();
-            ByteBuf buffer = channel.alloc().buffer(varIntSize(packet.packetId()) + packet.payload().length);
+            ByteBuf buffer = channel.alloc().buffer(varIntSize(packet.packetId()) + packet.payload().length());
             try {
                 writeVarInt(buffer, packet.packetId());
-                buffer.writeBytes(packet.payload());
+                buffer.writeBytes(packet.payload().asReadOnlyBuffer());
                 ChannelPromise promise = anchor.newPromise();
                 promise.addListener(future -> {
                     if (!future.isSuccess()) {

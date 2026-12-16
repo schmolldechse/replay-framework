@@ -37,11 +37,11 @@ class HookTransformerTest {
 
     private final ServerHook.Listener listener = new ServerHook.Listener() {
         @Override
-        public void broadcast(Object dimension, Object packet) {
+        public void broadcast(Object dimension, double x, double y, double z, Object packet) {
             if (failing) {
                 throw new IllegalStateException();
             }
-            heard.add(dimension + " " + packet);
+            heard.add(dimension + " " + x + " " + y + " " + z + " " + packet);
         }
 
         @Override
@@ -65,7 +65,7 @@ class HookTransformerTest {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
         invokeBroadcast(server);
 
-        assertEquals(List.of("overworld sound"), heard);
+        assertEquals(List.of("overworld 1.5 64.0 -3.25 sound"), heard);
         assertEquals(List.of("sent sound"), server.getClass().getField("sent").get(server));
     }
 
@@ -99,7 +99,7 @@ class HookTransformerTest {
     void keepsTheFirstListener() {
         ServerHook.Listener other = new ServerHook.Listener() {
             @Override
-            public void broadcast(Object dimension, Object packet) {
+            public void broadcast(Object dimension, double x, double y, double z, Object packet) {
             }
 
             @Override
@@ -109,9 +109,9 @@ class HookTransformerTest {
 
         assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
         ServerHook.uninstall(other);
-        ServerHook.broadcast("overworld", "sound");
+        ServerHook.broadcast("overworld", 1.5, 64.0, -3.25, "sound");
 
-        assertEquals(List.of("overworld sound"), heard);
+        assertEquals(List.of("overworld 1.5 64.0 -3.25 sound"), heard);
     }
 
     @Test
@@ -126,7 +126,7 @@ class HookTransformerTest {
         server.getClass()
                 .getMethod("broadcast", Object.class, double.class, double.class, double.class, double.class,
                         Object.class, Object.class)
-                .invoke(server, null, 0.0, 0.0, 0.0, 16.0, "overworld", "sound");
+                .invoke(server, null, 1.5, 64.0, -3.25, 16.0, "overworld", "sound");
     }
 
     private static String name() {

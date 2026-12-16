@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -110,7 +111,7 @@ final class Paper26_3CheckpointFixtureTest {
                             blueprint.family(),
                             blueprint.worldKey(),
                             blueprint.targetKey(),
-                            new byte[]{(byte) packetId});
+                            PacketPayload.copyOf(new byte[]{(byte) packetId}));
                 },
                 directExecutor());
 
@@ -162,7 +163,7 @@ final class Paper26_3CheckpointFixtureTest {
                         candidate.family(),
                         candidate.worldKey(),
                         candidate.targetKey(),
-                        new byte[]{1}),
+                        PacketPayload.copyOf(new byte[]{1})),
                 directExecutor());
 
         CheckpointEncoder.CheckpointCapture capture = encoder.capture(
@@ -243,7 +244,7 @@ final class Paper26_3CheckpointFixtureTest {
                         blueprint.family(),
                         blueprint.worldKey(),
                         blueprint.targetKey(),
-                        new byte[]{(byte) packetIds.get(blueprint.descriptorTypeName()).intValue()}),
+                        PacketPayload.copyOf(new byte[]{(byte) packetIds.get(blueprint.descriptorTypeName()).intValue()})),
                 directExecutor());
 
         ReplayCheckpoint checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
@@ -269,7 +270,7 @@ final class Paper26_3CheckpointFixtureTest {
                 checkpoint.initializationFrames().stream()
                         .map(RawPacketFrame::elapsedNanos)
                         .toList());
-        byte[] firstPayload = checkpoint.initializationFrames().get(0).payload();
+        byte[] firstPayload = checkpoint.initializationFrames().get(0).payload().toByteArray();
         assertNotSame(firstPayload, checkpoint.initializationFrames().get(0).payload());
 
         CheckpointEncoder.CheckpointCapture capture = encoder.capture(

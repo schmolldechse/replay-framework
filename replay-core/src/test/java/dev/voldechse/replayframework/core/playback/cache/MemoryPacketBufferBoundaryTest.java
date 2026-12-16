@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.playback.cache;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -115,6 +116,6 @@ class MemoryPacketBufferBoundaryTest {
                 sequence,
                 PacketPhase.PLAY,
                 packetId,
-                new byte[] {(byte) packetId});
+                PacketPayload.copyOf(new byte[] {(byte) packetId}));
     }
 }

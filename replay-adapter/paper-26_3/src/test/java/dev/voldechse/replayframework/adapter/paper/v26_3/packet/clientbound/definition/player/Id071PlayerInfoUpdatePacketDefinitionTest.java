@@ -23,6 +23,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -460,7 +461,7 @@ final class Id071PlayerInfoUpdatePacketDefinitionTest {
 
         var encoded = definition.encode(rewritten, descriptor(), codec);
         assertEquals(PACKET_ID, encoded.packetId());
-        assertArrayEquals(nativePayload(protocol, rewritten), encoded.payload());
+        assertArrayEquals(nativePayload(protocol, rewritten), encoded.payload().toByteArray());
         assertEquals(1, encodes.get());
     }
 
@@ -686,7 +687,7 @@ final class Id071PlayerInfoUpdatePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> nativeCodec(
@@ -707,7 +708,7 @@ final class Id071PlayerInfoUpdatePacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -719,7 +720,7 @@ final class Id071PlayerInfoUpdatePacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     VarInt.write(wire, frame.packetId());
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return Id071PlayerInfoUpdatePacketDefinitionTest.decode(protocol, wire);
                 } finally {
                     wire.release();

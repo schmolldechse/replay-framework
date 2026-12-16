@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -53,7 +54,7 @@ final class Id135UpdateMobEffectPacketDefinition
                     "decoded type for " + typeName() + " was " + decoded.getClass().getName());
         }
 
-        byte[] payload = Objects.requireNonNull(frame.payload(), "frame payload");
+        byte[] payload = Objects.requireNonNull(frame.payload(), "frame payload").toByteArray();
         int payloadEntityId = readEntityId(payload);
         if (payloadEntityId != packet.getEntityId()) {
             throw new IncompatibleAdapterException(
@@ -90,7 +91,7 @@ final class Id135UpdateMobEffectPacketDefinition
                 0,
                 PacketPhase.PLAY,
                 PACKET_ID,
-                rebuilt.payload());
+                PacketPayload.owning(rebuilt.payload()));
         Object decoded = codec.decode(frame);
         if (!(decoded instanceof ClientboundUpdateMobEffectPacket nativePacket)) {
             throw new IncompatibleAdapterException(

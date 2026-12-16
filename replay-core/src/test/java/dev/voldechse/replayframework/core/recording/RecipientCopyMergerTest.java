@@ -4,9 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.RecipientCopy;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.List;
 import java.util.Optional;
@@ -68,8 +69,8 @@ class RecipientCopyMergerTest {
                 Optional.empty(), Optional.empty())
                 .asWorldWide().asRecipientCopy(new RecipientCopy(STEVE, "advancement"));
 
-        assertTrue(merger.record(new CapturedPacket(0L, 20L, 0, PacketPhase.PLAY, 7, new byte[] {1}, overworld)));
-        assertFalse(merger.record(new CapturedPacket(0L, 20L, 1, PacketPhase.PLAY, 7, new byte[] {1}, nether)));
+        assertTrue(merger.record(new CaptureBridge.CapturePacket(0L, 20L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {1}), overworld)));
+        assertFalse(merger.record(new CaptureBridge.CapturePacket(0L, 20L, 1, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {1}), nether)));
     }
 
     @Test
@@ -86,17 +87,17 @@ class RecipientCopyMergerTest {
         assertFalse(merger.record(copy(20L, STEVE, List.of(1, "explosion"))));
     }
 
-    private static CapturedPacket copy(long tick, UUID recipient, Object identity) {
+    private static CaptureBridge.CapturePacket copy(long tick, UUID recipient, Object identity) {
         return packet(tick, 7, OVERWORLD, Optional.of(new RecipientCopy(recipient, identity)));
     }
 
-    private static CapturedPacket packet(
+    private static CaptureBridge.CapturePacket packet(
             long tick, int packetId, Key world, Optional<RecipientCopy> copy) {
         CaptureContext context = new CaptureContext(
                 Optional.empty(), Optional.of(world), Optional.empty(), Optional.empty(), Optional.empty());
         if (copy.isPresent()) {
             context = context.asRecipientCopy(copy.get());
         }
-        return new CapturedPacket(0L, tick, 0, PacketPhase.PLAY, packetId, new byte[] {1}, context);
+        return new CaptureBridge.CapturePacket(0L, tick, 0, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[] {1}), context);
     }
 }

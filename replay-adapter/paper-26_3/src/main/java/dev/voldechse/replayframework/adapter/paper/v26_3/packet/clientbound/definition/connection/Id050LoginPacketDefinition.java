@@ -39,7 +39,6 @@ final class Id050LoginPacketDefinition
         ClientboundLoginPacket packet = ClientboundLoginPacket.class.cast(decodedPacket);
         Key world = Key.key(packet.commonPlayerSpawnInfo().dimension().identifier().toString());
         state.world(connectionId, world.toString());
-        state.connectionEntityId(connectionId, packet.playerId());
         return super.captureContext(decodedPacket, descriptor, connectionId, state, serverTick);
     }
 

@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewr
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -399,7 +400,7 @@ final class Id024CustomPayloadPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 24, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 24, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

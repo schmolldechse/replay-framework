@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -204,7 +205,7 @@ final class Id132TransferPacketDefinitionTest {
                 0,
                 PacketPhase.PLAY,
                 Id132TransferPacketDefinition.PACKET_ID,
-                payload);
+                PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {

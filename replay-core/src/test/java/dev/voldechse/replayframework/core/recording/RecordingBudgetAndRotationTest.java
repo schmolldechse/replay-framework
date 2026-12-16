@@ -1,11 +1,12 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.TestContexts;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -177,7 +178,7 @@ final class RecordingBudgetAndRotationTest {
                         request.elapsedNanos(),
                         List.of(new RawPacketFrame(
                                 request.elapsedNanos(), request.serverTick(), 0,
-                                PacketPhase.PLAY, 2, new byte[] {9}))));
+                                PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9})))));
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 Duration.ofNanos(10),
                 encoder,
@@ -220,12 +221,12 @@ final class RecordingBudgetAndRotationTest {
     void advancesDeltasToTheActualCheckpointCaptureBarrier(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
-        queue.enqueue(new CapturedPacket(
-                10L, 10L, 0, PacketPhase.PLAY, 1, new byte[] {1}, TestContexts.plain()));
-        queue.enqueue(new CapturedPacket(
-                12L, 12L, 0, PacketPhase.PLAY, 1, new byte[] {2}, TestContexts.plain()));
-        queue.enqueue(new CapturedPacket(
-                18L, 18L, 0, PacketPhase.PLAY, 1, new byte[] {3}, TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                10L, 10L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {1}), TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                12L, 12L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {2}), TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                18L, 18L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {3}), TestContexts.plain()));
         queue.closeForEnqueue();
 
         CheckpointEncoder encoder = new CheckpointEncoder() {
@@ -244,7 +245,7 @@ final class RecordingBudgetAndRotationTest {
                                 new CapturePoint(15L, 15L, 0),
                                 List.of(new RawPacketFrame(
                                         15L, 15L, 0, PacketPhase.PLAY, 2,
-                                        new byte[] {9}))));
+                                        PacketPayload.copyOf(new byte[] {9})))));
             }
         };
         var scope = dev.voldechse.replayframework.api.recording.RecordingScope.builder().build();
@@ -312,7 +313,7 @@ final class RecordingBudgetAndRotationTest {
         RawPacketFrame decoded = new ReplaySegmentReader()
                 .read(appender.finishForFinalization().tracks().getFirst().segmentFiles().get(0), GLOBAL)
                 .frames().get(0);
-        assertArrayEquals(payload, decoded.payload());
+        assertArrayEquals(payload, decoded.payload().toByteArray());
     }
 
     @Test
@@ -367,14 +368,14 @@ final class RecordingBudgetAndRotationTest {
                 TestWorldDimensions.ANY);
     }
 
-    private static CapturedPacket packet(long captureTimeNanos, int sequence, byte[] payload) {
-        return new CapturedPacket(
+    private static CaptureBridge.CapturePacket packet(long captureTimeNanos, int sequence, byte[] payload) {
+        return new CaptureBridge.CapturePacket(
                 captureTimeNanos, sequence, sequence,
-                PacketPhase.PLAY, 1, payload, TestContexts.plain());
+                PacketPhase.PLAY, 1, PacketPayload.copyOf(payload), TestContexts.plain());
     }
 
     private static RawPacketFrame frame(long elapsedNanos, byte[] payload) {
-        return new RawPacketFrame(elapsedNanos, 1L, 0, PacketPhase.PLAY, 1, payload);
+        return new RawPacketFrame(elapsedNanos, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload));
     }
 
 }

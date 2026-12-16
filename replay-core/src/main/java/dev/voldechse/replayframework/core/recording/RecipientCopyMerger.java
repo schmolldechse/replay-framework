@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.RecipientCopy;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -43,7 +43,7 @@ final class RecipientCopyMerger {
      * its recipient received this event more often than every other
      * recipient so far.
      */
-    synchronized boolean record(CapturedPacket packet) {
+    synchronized boolean record(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         Optional<RecipientCopy> copy = packet.context().recipientCopy();
         if (copy.isEmpty()) {

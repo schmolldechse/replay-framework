@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3Captur
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -135,7 +136,7 @@ final class Id124SystemChatPacketDefinitionTest {
         assertFalse(definition.suppressesRecipientState(
                 joined, Paper26_3CaptureTestState.create(), 0L, null));
         assertTrue(definition.worldWide());
-        assertTrue(definition.recipientCopies().identity(joined, new byte[] {1}).isPresent());
+        assertTrue(definition.recipientCopies().identity(joined, PacketPayload.copyOf(new byte[] {1})).isPresent());
     }
 
     @Test
@@ -205,7 +206,7 @@ final class Id124SystemChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

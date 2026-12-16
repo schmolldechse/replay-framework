@@ -47,12 +47,20 @@ final class HookTransformer {
     private HookTransformer() {
     }
 
-    /** {@code broadcast(except, x, y, z, range, dimension, packet)}: slots 10 and 11. */
+    /**
+     * {@code broadcast(except, x, y, z, range, dimension, packet)}: the
+     * position is in the slots 2, 4 and 6, dimension and packet in 10 and 11.
+     */
     static Target broadcast(String owner, String descriptor) {
         return new Target(owner, "broadcast", descriptor, code -> code
                 .aload(10)
+                .dload(2)
+                .dload(4)
+                .dload(6)
                 .aload(11)
-                .invokestatic(HOOK, "broadcast", MethodTypeDesc.of(ConstantDescs.CD_void, OBJECT, OBJECT)));
+                .invokestatic(HOOK, "broadcast", MethodTypeDesc.of(
+                        ConstantDescs.CD_void, OBJECT, ConstantDescs.CD_double, ConstantDescs.CD_double,
+                        ConstantDescs.CD_double, OBJECT)));
     }
 
     /** {@code destroyBlockProgress(id, position, progress)} of the level itself. */

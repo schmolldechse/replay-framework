@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -85,7 +86,7 @@ final class DiagnosticPacketDefinitionTestSupport {
             IncompatibleAdapterException failure = assertThrows(
                     IncompatibleAdapterException.class,
                     () -> definition.handlePlayback(
-                            new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, definition.packetId(), payload),
+                            new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, definition.packetId(), PacketPayload.copyOf(payload)),
                             descriptor(definition),
                             codec,
                             null));

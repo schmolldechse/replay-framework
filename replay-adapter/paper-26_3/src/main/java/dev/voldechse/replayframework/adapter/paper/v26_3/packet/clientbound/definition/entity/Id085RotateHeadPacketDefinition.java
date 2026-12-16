@@ -1,17 +1,13 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.entity;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundRotateHeadPacket;
-import java.util.UUID;
 
 /** Complete read/rewrite/rebuild contract for {@code minecraft:rotate_head}. */
 final class Id085RotateHeadPacketDefinition extends RebuildingPacketDefinition<
@@ -29,21 +25,6 @@ final class Id085RotateHeadPacketDefinition extends RebuildingPacketDefinition<
                 PacketClassification.stateful(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundRotateHeadPacket.class);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        return CaptureContexts.atEntity(
-                base, state, connectionId,
-                read(ClientboundRotateHeadPacket.class.cast(decodedPacket)).entityId());
     }
 
     @Override

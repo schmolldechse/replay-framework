@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.mojang.authlib.GameProfile;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.io.ByteArrayOutputStream;
@@ -148,13 +149,13 @@ class Paper26_2SceneDecoderTest {
 
     private void observe(String type, int entityId, Object packet, Optional<String> world) {
         RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 1, varInt(entityId), world);
+                0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(varInt(entityId)), world);
         packets.put(frame, packet);
         scene.observe(frame, PREFIX + type);
     }
 
     private void observeRaw(String type, byte[] payload) {
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, payload);
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload));
         scene.observe(frame, PREFIX + type);
     }
 

@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.segment;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
@@ -37,12 +38,12 @@ class ReplaySegmentCodecTest {
         SegmentHeader writtenHeader;
         try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", TRACK)) {
             writer.append(new RawPacketFrame(
-                    100L, 40L, 0, PacketPhase.PLAY, 3, configurationPayload));
+                    100L, 40L, 0, PacketPhase.PLAY, 3, PacketPayload.copyOf(configurationPayload)));
             configurationPayload[0] = 0x55;
             writer.append(new RawPacketFrame(
-                    200L, 40L, 1, PacketPhase.PLAY, 7, emptyPayload));
+                    200L, 40L, 1, PacketPhase.PLAY, 7, PacketPayload.copyOf(emptyPayload)));
             writer.append(new RawPacketFrame(
-                    300L, 41L, 0, PacketPhase.PLAY, 11, playPayload));
+                    300L, 41L, 0, PacketPhase.PLAY, 11, PacketPayload.copyOf(playPayload)));
             writtenHeader = writer.finish();
         }
 
@@ -77,9 +78,9 @@ class ReplaySegmentCodecTest {
         Path target = temporaryDirectory.resolve("00000001.segment");
         try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", TRACK)) {
             writer.append(new RawPacketFrame(
-                    1L, 1L, 0, PacketPhase.PLAY, 1, new byte[]{0x01}));
+                    1L, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[]{0x01})));
             writer.append(new RawPacketFrame(
-                    2L, 1L, 1, PacketPhase.PLAY, 2, new byte[]{0x02, 0x03}));
+                    2L, 1L, 1, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[]{0x02, 0x03})));
             writer.finish();
         }
 
@@ -109,11 +110,11 @@ class ReplaySegmentCodecTest {
         byte[] payload = new byte[5 << 20];
         new Random(1).nextBytes(payload);
         try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", TRACK)) {
-            writer.append(new RawPacketFrame(1L, 1L, 0, PacketPhase.PLAY, 1, payload));
+            writer.append(new RawPacketFrame(1L, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload)));
             writer.finish();
         }
 
-        assertArrayEquals(payload, new ReplaySegmentReader().read(target, TRACK).frames().getFirst().payload());
+        assertArrayEquals(payload, new ReplaySegmentReader().read(target, TRACK).frames().getFirst().payload().toByteArray());
     }
 
     @Test
@@ -145,6 +146,6 @@ class ReplaySegmentCodecTest {
         assertEquals(sequence, actual.sequence());
         assertEquals(phase, actual.phase());
         assertEquals(packetId, actual.packetId());
-        assertArrayEquals(payload, actual.payload());
+        assertArrayEquals(payload, actual.payload().toByteArray());
     }
 }

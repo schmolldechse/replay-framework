@@ -1,12 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.world;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -42,22 +40,6 @@ final class Id006BlockEntityDataPacketDefinition extends RebuildingPacketDefinit
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
         return java.util.Optional.of(
                 dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.BLOCK_ENTITY);
-    }
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        return CaptureContexts.atBlockPosition(
-                base, new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        ClientboundBlockEntityDataPacket.class.cast(decodedPacket).getPos().getX(),
-                        ClientboundBlockEntityDataPacket.class.cast(decodedPacket).getPos().getY(),
-                        ClientboundBlockEntityDataPacket.class.cast(decodedPacket).getPos().getZ()));
     }
 
     @Override

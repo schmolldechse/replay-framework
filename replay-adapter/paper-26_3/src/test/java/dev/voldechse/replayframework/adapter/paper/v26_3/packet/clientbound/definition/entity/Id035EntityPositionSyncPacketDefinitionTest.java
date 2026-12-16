@@ -13,10 +13,10 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -171,21 +171,6 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
     }
 
     @Test
-    void captureContextPlacesTheEntityAtTheEndOfItsPath() {
-        var definition = new Id035EntityPositionSyncPacketDefinition();
-        var captureState = Paper26_3CaptureTestState.create();
-        UUID connectionId = UUID.randomUUID();
-        captureState.world(connectionId, "minecraft:overworld");
-
-        definition.captureContext(packet(300, STEPPED, false), descriptor(), connectionId, captureState, 4L);
-
-        var position = captureState.entityPosition(connectionId, 300).orElseThrow();
-        assertEquals(14.75, position.x());
-        assertEquals(-62.5, position.y());
-        assertEquals(342.25, position.z());
-    }
-
-    @Test
     void playbackRewritesAndEncodesTheRebuiltState() {
         var definition = new Id035EntityPositionSyncPacketDefinition();
         var context = rewriter();
@@ -332,7 +317,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
 
     private static RawPacketFrame frame() {
         return new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, new byte[] {1});
+                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundEntityPositionSyncPacket decoded) {
@@ -344,7 +329,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         PACKET_ID,
-                        new byte[0]);
+                        PacketPayload.copyOf(new byte[0]));
             }
 
             @Override

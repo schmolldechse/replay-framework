@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -112,7 +113,7 @@ final class Id119StopSoundPacketDefinitionTest {
             assertEquals(PacketPhase.PLAY, output.phase());
             assertEquals(PacketDescriptor.Direction.CLIENTBOUND, output.direction());
             assertEquals(PACKET_ID, output.packetId());
-            assertOutputBody(output.payload(), testCase);
+            assertOutputBody(output.payload().toByteArray(), testCase);
         }
     }
 
@@ -128,7 +129,7 @@ final class Id119StopSoundPacketDefinitionTest {
                 ClientboundStopSoundPacket rewritten = rewrite(definition, codec, testCase);
                 assertEquals(source, rewritten.getSource());
                 assertEquals(sound, rewritten.getName());
-                assertOutputBody(definition.encode(rewritten, descriptor(), codec).payload(), testCase);
+                assertOutputBody(definition.encode(rewritten, descriptor(), codec).payload().toByteArray(), testCase);
             }
         }
     }
@@ -239,7 +240,7 @@ final class Id119StopSoundPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static void assertOutputBody(byte[] payload, StopSoundCase expected) {
@@ -273,7 +274,7 @@ final class Id119StopSoundPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(encoded));
+                            PacketPayload.copyOf(bytes(encoded)));
                 } finally {
                     encoded.release();
                 }
@@ -284,7 +285,7 @@ final class Id119StopSoundPacketDefinitionTest {
                 ByteBuf encoded = Unpooled.buffer();
                 try {
                     VarInt.write(encoded, frame.packetId());
-                    encoded.writeBytes(frame.payload());
+                    encoded.writeBytes(frame.payload().toByteArray());
                     return Id119StopSoundPacketDefinitionTest.decode(protocol, encoded);
                 } finally {
                     encoded.release();

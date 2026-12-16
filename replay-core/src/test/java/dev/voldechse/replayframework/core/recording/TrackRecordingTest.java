@@ -3,12 +3,13 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -42,8 +43,8 @@ class TrackRecordingTest {
         queue.enqueue(packet(40L, 3, Optional.of(OVERWORLD), false));
         queue.closeForEnqueue();
         ReplayCheckpoint initial = new ReplayCheckpoint(0, 0L, List.of(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, new byte[] {1}, Optional.of(OVERWORLD)),
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, new byte[] {2})));
+                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}), Optional.of(OVERWORLD)),
+                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, PacketPayload.copyOf(new byte[] {2}))));
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
         appender.runWriterLoop();
@@ -68,8 +69,8 @@ class TrackRecordingTest {
         queue.enqueue(packet(20L, 0, Optional.of(NETHER), false));
         queue.closeForEnqueue();
         ReplayCheckpoint initial = new ReplayCheckpoint(0, 0L, List.of(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, new byte[] {1}, Optional.of(OVERWORLD)),
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, new byte[] {2})));
+                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}), Optional.of(OVERWORLD)),
+                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, PacketPayload.copyOf(new byte[] {2}))));
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
         appender.runWriterLoop();
@@ -164,8 +165,8 @@ class TrackRecordingTest {
         CaptureContext state = new CaptureContext(
                 Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty(), Optional.empty(), Optional.empty())
                 .withSubject(new CaptureSubject(alex, "Alex"));
-        queue.enqueue(new CapturedPacket(20L, 1L, 1, PacketPhase.PLAY, 2, new byte[] {9}, state));
-        queue.enqueue(new CapturedPacket(30L, 1L, 2, PacketPhase.PLAY, 2, new byte[] {8}, state));
+        queue.enqueue(new CaptureBridge.CapturePacket(20L, 1L, 1, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}), state));
+        queue.enqueue(new CaptureBridge.CapturePacket(30L, 1L, 2, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {8}), state));
         queue.closeForEnqueue();
 
         RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
@@ -193,7 +194,7 @@ class TrackRecordingTest {
         CaptureContext chest = new CaptureContext(
                 Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty(), Optional.empty(), Optional.empty())
                 .asBlockState();
-        queue.enqueue(new CapturedPacket(20L, 1L, 1, PacketPhase.PLAY, 6, new byte[] {9}, chest));
+        queue.enqueue(new CaptureBridge.CapturePacket(20L, 1L, 1, PacketPhase.PLAY, 6, PacketPayload.copyOf(new byte[] {9}), chest));
         queue.closeForEnqueue();
 
         RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
@@ -232,14 +233,14 @@ class TrackRecordingTest {
                 .toList();
     }
 
-    private static CapturedPacket packet(
+    private static CaptureBridge.CapturePacket packet(
             long time, int sequence, Optional<String> world, boolean worldWide) {
         CaptureContext context = new CaptureContext(
                 Optional.empty(), world.map(Key::key), Optional.empty(), Optional.empty(), Optional.empty());
         if (worldWide) {
             context = context.asWorldWide();
         }
-        return new CapturedPacket(time, 1L, sequence, PacketPhase.PLAY, 1, new byte[] {7}, context);
+        return new CaptureBridge.CapturePacket(time, 1L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {7}), context);
     }
 
     private static RecordingSegmentAppender appender(

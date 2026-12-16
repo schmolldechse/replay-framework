@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -76,7 +77,7 @@ class ChannelHandlersTest {
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
-                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 300, new byte[] {7, 8}));
+                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 300, PacketPayload.copyOf(new byte[] {7, 8})));
         writer.flush();
 
         List<String> names = channel.pipeline().names();
@@ -96,7 +97,7 @@ class ChannelHandlersTest {
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
-                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1, new byte[0]));
+                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1, PacketPayload.copyOf(new byte[0])));
         writer.flush();
         writer.uninstall();
 

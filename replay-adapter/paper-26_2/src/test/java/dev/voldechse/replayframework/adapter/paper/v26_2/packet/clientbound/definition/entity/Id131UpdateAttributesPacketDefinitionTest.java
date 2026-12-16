@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -227,7 +228,7 @@ final class Id131UpdateAttributesPacketDefinitionTest {
         assertEquals(PACKET_ID, encoded.packetId());
         ClientboundUpdateAttributesPacket decoded = assertInstanceOf(
                 ClientboundUpdateAttributesPacket.class,
-                decodePayload(protocol, encoded.payload()));
+                decodePayload(protocol, encoded.payload().toByteArray()));
         assertEquals(rebuilt.getEntityId(), decoded.getEntityId());
         assertSnapshotsEqual(attributeValues(), decoded.getValues());
     }
@@ -499,7 +500,7 @@ final class Id131UpdateAttributesPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> codec(ProtocolInfo<?> protocol) {
@@ -516,7 +517,7 @@ final class Id131UpdateAttributesPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(fields));
+                            PacketPayload.copyOf(bytes(fields)));
                 } finally {
                     wire.release();
                 }
@@ -524,7 +525,7 @@ final class Id131UpdateAttributesPacketDefinitionTest {
 
             @Override
             public Object decode(RawPacketFrame frame) {
-                return decodePayload(protocol, frame.payload());
+                return decodePayload(protocol, frame.payload().toByteArray());
             }
         };
     }

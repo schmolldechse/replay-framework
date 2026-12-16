@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
@@ -119,7 +120,7 @@ class StateTracksTest {
     }
 
     private static RawPacketFrame frame(long elapsedNanos) {
-        return new RawPacketFrame(elapsedNanos, 0L, 0, PacketPhase.PLAY, 1, new byte[0]);
+        return new RawPacketFrame(elapsedNanos, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     /** Reports the number of frames it was given as the experience level. */

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.format.PacketPayload;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -140,7 +141,7 @@ class RecipientCopiesTest {
     }
 
     private static Object identity(RecipientCopies copies, Object packet) {
-        return copies.identity(packet, new byte[0]).orElseThrow();
+        return copies.identity(packet, PacketPayload.copyOf(new byte[0])).orElseThrow();
     }
 
     private static ClientboundExplodePacket explosion(Vec3 center, Optional<Vec3> knockback) {

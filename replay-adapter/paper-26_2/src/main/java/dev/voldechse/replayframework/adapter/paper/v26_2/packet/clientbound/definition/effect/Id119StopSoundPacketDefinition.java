@@ -41,7 +41,7 @@ final class Id119StopSoundPacketDefinition extends ClientboundPacketDefinition<P
                             + ", expected " + ClientboundStopSoundPacket.class.getName());
         }
 
-        WireFields fields = readWireFields(frame.payload());
+        WireFields fields = readWireFields(frame.payload().toByteArray());
         if (!Objects.equals(packet.getSource(), fields.source().orElse(null))
                 || !Objects.equals(packet.getName(), fields.sound().orElse(null))) {
             throw new IncompatibleAdapterException(

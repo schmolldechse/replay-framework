@@ -3,6 +3,8 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.capture;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -89,7 +91,7 @@ public final class PaperConnectionAccessor {
         ByteBuf buffer = Unpooled.buffer();
         try {
             writeVarInt(buffer, frame.packetId());
-            buffer.writeBytes(frame.payload());
+            buffer.writeBytes(frame.payload().asReadOnlyBuffer());
             Object decoded = decode(protocolInfo, buffer);
             if (buffer.isReadable()) {
                 throw incompatible("replay packet payload has trailing bytes", null);
@@ -118,7 +120,7 @@ public final class PaperConnectionAccessor {
      * @param registry verified 26.3 packet registry
      * @return phase, direction, numeric packet ID and uncompressed packet body
      */
-    public WirePacket inspectAndEncode(
+    public PacketCodec.EncodedPacket inspectAndEncode(
             ConnectionHandle connection,
             Object outboundPacket,
             PacketRegistry registry) {
@@ -155,7 +157,7 @@ public final class PaperConnectionAccessor {
 
             byte[] payload = new byte[buffer.readableBytes()];
             buffer.readBytes(payload);
-            return new WirePacket(phase, direction, packetId, payload);
+            return new PacketCodec.EncodedPacket(phase, direction, packetId, PacketPayload.owning(payload));
         } catch (IncompatibleAdapterException exception) {
             throw exception;
         } catch (RuntimeException | LinkageError exception) {
@@ -286,28 +288,6 @@ public final class PaperConnectionAccessor {
         public ConnectionHandle {
             Objects.requireNonNull(connectionId, "connectionId");
             Objects.requireNonNull(channel, "channel");
-        }
-    }
-
-    /** Immutable result of one live-codec inspection. */
-    public record WirePacket(
-            PacketPhase phase,
-            PacketDescriptor.Direction direction,
-            int packetId,
-            byte[] payload) {
-        public WirePacket {
-            Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(direction, "direction");
-            if (packetId < 0) {
-                throw new IllegalArgumentException("packetId must not be negative");
-            }
-            Objects.requireNonNull(payload, "payload");
-            payload = payload.clone();
-        }
-
-        @Override
-        public byte[] payload() {
-            return payload.clone();
         }
     }
 }

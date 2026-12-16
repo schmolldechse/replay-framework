@@ -29,7 +29,7 @@ public final class Paper26_3PacketInspector implements PacketInspector {
         if (frame.phase() != PacketPhase.PLAY) {
             throw new IllegalArgumentException("only PLAY packets can be decoded");
         }
-        Packet<?> packet = codec.decode(frame.packetId(), frame.payload());
+        Packet<?> packet = codec.decode(frame.packetId(), frame.payload().toByteArray());
         return walker.walk(packet.type().id().toString(), packet);
     }
 }

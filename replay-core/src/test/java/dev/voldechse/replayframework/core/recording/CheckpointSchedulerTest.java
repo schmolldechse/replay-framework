@@ -1,9 +1,10 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.TestContexts;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
@@ -67,14 +68,14 @@ final class CheckpointSchedulerTest {
                         RecordingScope.builder().build(), elapsedNanos, serverTick, kind));
     }
 
-    private static CapturedPacket packet(long captureTimeNanos, long serverTick) {
-        return new CapturedPacket(
+    private static CaptureBridge.CapturePacket packet(long captureTimeNanos, long serverTick) {
+        return new CaptureBridge.CapturePacket(
                 captureTimeNanos,
                 serverTick,
                 0,
                 PacketPhase.PLAY,
                 1,
-                new byte[] {1},
+                PacketPayload.copyOf(new byte[] {1}),
                 TestContexts.plain());
     }
 }

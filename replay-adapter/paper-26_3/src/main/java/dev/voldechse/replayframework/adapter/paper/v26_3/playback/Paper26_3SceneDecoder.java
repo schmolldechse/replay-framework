@@ -306,7 +306,7 @@ final class Paper26_3SceneDecoder implements SceneDecoder {
     }
 
     private static int entityId(RawPacketFrame frame) {
-        return readVarInt(frame.payload(), new int[] {0});
+        return readVarInt(frame.payload().toByteArray(), new int[] {0});
     }
 
     private static int readVarInt(byte[] bytes, int[] cursor) {

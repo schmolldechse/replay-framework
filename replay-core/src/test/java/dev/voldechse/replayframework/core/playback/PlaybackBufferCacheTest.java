@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -213,9 +214,9 @@ class PlaybackBufferCacheTest {
                 Duration.ZERO,
                 Duration.ofNanos(3L)));
         assertEquals(2L * (MemoryPacketBuffer.FRAME_OVERHEAD_BYTES + 1L), buffer.accountedBytes());
-        byte[] originalPayload = middle.payload();
+        byte[] originalPayload = middle.payload().toByteArray();
         originalPayload[0] = 99;
-        assertEquals(2, middle.payload()[0]);
+        assertEquals(2, middle.payload().toByteArray()[0]);
         assertThrows(
                 MemoryPacketBuffer.MemoryBufferCapacityException.class,
                 () -> buffer.addAll(List.of(new RawPacketFrame(
@@ -224,7 +225,7 @@ class PlaybackBufferCacheTest {
                         4,
                         PacketPhase.PLAY,
                         1,
-                        new byte[100]))));
+                        PacketPayload.copyOf(new byte[100])))));
     }
 
     @Test
@@ -757,7 +758,7 @@ class PlaybackBufferCacheTest {
                 payloadValue,
                 PacketPhase.PLAY,
                 1,
-                new byte[]{(byte) payloadValue});
+                PacketPayload.copyOf(new byte[]{(byte) payloadValue}));
     }
 
     private static SegmentCache.SegmentRef segmentRef(

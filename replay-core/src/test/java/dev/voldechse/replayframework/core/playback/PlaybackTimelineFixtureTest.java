@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
@@ -550,7 +551,7 @@ final class PlaybackTimelineFixtureTest {
                 sequence,
                 PacketPhase.PLAY,
                 1,
-                new byte[] {(byte) sequence});
+                PacketPayload.copyOf(new byte[] {(byte) sequence}));
     }
 
     private static final class RecordingBridge extends StubPlaybackBridge {
