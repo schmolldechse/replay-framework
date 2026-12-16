@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.CaptureContext;
@@ -55,14 +54,6 @@ final class RegionCaptureContextTest {
         assertEquals(Optional.of(new BlockPosition(4, 65, 9)), context(0x2E, event).position());
     }
 
-    @Test
-    void marksTheTabListAsWorldWideAndNothingElseByDefault() {
-        assertTrue(definition(0x46).worldWide(), "player_info_update");
-        assertTrue(definition(0x45).worldWide(), "player_info_remove");
-        assertFalse(definition(0x75).worldWide(), "sound");
-        assertFalse(definition(0x08).worldWide(), "block_update");
-    }
-
     /**
      * What a connection adds to the scene itself must state its own position,
      * belong to no place, or concern the whole world: nothing looks one up.
@@ -84,7 +75,7 @@ final class RegionCaptureContextTest {
                         // The packet states its position.
                         "explode", "level_event", "level_particles",
                         // No place in the world to begin with.
-                        "boss_event", "remove_mob_effect", "stop_sound", "update_mob_effect")
+                        "remove_mob_effect", "stop_sound", "update_mob_effect")
                 .map(name -> "play.clientbound.minecraft:" + name)
                 .sorted()
                 .toList(), published);

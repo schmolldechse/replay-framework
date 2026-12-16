@@ -13,18 +13,18 @@ packet names and encodings that implement the policy for its version.
 
 ## Source precedence
 
-A recording takes every packet from exactly one of three sources, recorded as
-the packet's `CaptureOrigin`:
+A recording takes every packet from exactly one of three sources, and only
+through the watch that covers it:
 
-1. **Argus eyes (`OBSERVER`).** The scene, meaning chunks, blocks, block
+1. **Argus eyes.** The scene, meaning chunks, blocks, block
    entities and every tracked entity including players, comes from the
    virtual observers of the recording (see
    [virtual observers](virtual-observer.md)). An eye receives exactly what a
    neutral player at its position would receive, independent of the players
    that happen to be connected.
-2. **Player connections (`PLAYER_ONLY`).** Packets the server sends only to
-   listed players, such as sounds, particles, level events, explosions, chat
-   and the tab list, are captured from the connections of real players. The
+2. **Player connections.** Packets the server sends only to
+   listed players, such as sounds, particles, level events, explosions and
+   chat, are captured from the connections of real players. The
    server sends one packet object to all recipients, so copies of different
    recipients are merged.
 3. **The server's sends.** The server hands sounds, level events and
@@ -129,11 +129,11 @@ identifier; which kind a packet has is decided per adapter and listed in its
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| `identicalPayload` | equal bytes for every recipient, often one packet object; a copy at any connection is the event | particles, boss bar, tab list |
+| `identicalPayload` | equal bytes for every recipient, often one packet object; a copy at any connection is the event | particles, stop sound |
 | `keyedBy` | built per recipient with recipient-specific fields; the identity holds only the fields that describe the event | explosion without knockback, global level event without its projected position, mob effect without its remaining duration |
 | `sentByServer` | the server hands the packet to a path the hook watches; the hook is the only source, and copies at connections are dropped as private | sounds, block events, block-breaking progress, local level events |
 | `deliveredToAllPlayers` | chat is public only when every online player received it; then it is one event | player chat, disguised chat, system chat |
-| `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, sampled by Argus |
+| `deliveredByScene` | the scene supplies the packet itself; copies from players are dropped | time and weather, boss bars and the tab list, sampled by Argus |
 | `unique` | every observation is an event of its own | |
 
 A copy at a connection does not tell whether the server meant it for everyone

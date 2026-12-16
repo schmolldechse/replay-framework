@@ -33,6 +33,10 @@ class HookTransformerTest {
 
         public String entity = "cow";
 
+        public void addPlayer(Object player) {
+            sent.add("shown " + player);
+        }
+
         public void sendToTrackingPlayersAndSelf(Object packet) {
             sent.add("tracked " + packet);
         }
@@ -58,6 +62,11 @@ class HookTransformerTest {
         @Override
         public void trackedSend(Object entity, Object packet) {
             heard.addAll(List.of(entity, packet));
+        }
+
+        @Override
+        public void bossBar(Object bar) {
+            heard.add(bar);
         }
     };
 
@@ -99,6 +108,14 @@ class HookTransformerTest {
     }
 
     @Test
+    void namesTheBarAPlayerIsShown() throws Exception {
+        Object server = load(HookTransformer.bossBar(name(), "(Ljava/lang/Object;)V"));
+        server.getClass().getMethod("addPlayer", Object.class).invoke(server, "alex");
+
+        assertEquals(List.of(server), heard);
+    }
+
+    @Test
     void aFailingListenerDoesNotStopTheSend() throws Exception {
         Object server = load(HookTransformer.broadcast(name(), BROADCAST));
         failing = true;
@@ -129,6 +146,10 @@ class HookTransformerTest {
             @Override
             public void trackedSend(Object entity, Object packet) {
             }
+
+            @Override
+            public void bossBar(Object bar) {
+            }
         };
 
         assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
@@ -156,7 +177,7 @@ class HookTransformerTest {
                 loaded, "a class the server has not used yet is loaded before the check");
 
         assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress, "
-                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf",
+                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf, ServerBossEvent.addPlayer",
                 unhooked.getMessage());
     }
 

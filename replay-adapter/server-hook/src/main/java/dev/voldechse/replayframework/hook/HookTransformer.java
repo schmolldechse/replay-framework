@@ -46,7 +46,10 @@ final class HookTransformer {
             trackedSend(
                     "net/minecraft/server/level/ChunkMap$TrackedEntity",
                     "(Lnet/minecraft/network/protocol/Packet;)V",
-                    "Lnet/minecraft/world/entity/Entity;"));
+                    "Lnet/minecraft/world/entity/Entity;"),
+            bossBar(
+                    "net/minecraft/server/level/ServerBossEvent",
+                    "(Lnet/minecraft/server/level/ServerPlayer;)V"));
 
     private HookTransformer() {
     }
@@ -88,6 +91,13 @@ final class HookTransformer {
                 .getfield(ClassDesc.ofInternalName(owner), "entity", ClassDesc.ofDescriptor(entityType))
                 .aload(1)
                 .invokestatic(HOOK, "trackedSend", MethodTypeDesc.of(ConstantDescs.CD_void, OBJECT, OBJECT)));
+    }
+
+    /** {@code addPlayer(player)} of a boss bar, which names the bar. */
+    static Target bossBar(String owner, String descriptor) {
+        return new Target(owner, "addPlayer", descriptor, code -> code
+                .aload(0)
+                .invokestatic(HOOK, "bossBar", MethodTypeDesc.of(ConstantDescs.CD_void, OBJECT)));
     }
 
     /**

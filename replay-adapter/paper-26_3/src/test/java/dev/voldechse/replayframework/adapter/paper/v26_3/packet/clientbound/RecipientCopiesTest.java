@@ -56,7 +56,7 @@ class RecipientCopiesTest {
 
         Map<String, String> expected = new TreeMap<>();
         for (String identical : new String[] {
-                "boss_event", "level_particles", "player_info_remove", "player_info_update", "stop_sound"}) {
+                "level_particles", "stop_sound"}) {
             expected.put(identical, "identical payload");
         }
         for (String sent : new String[] {"block_destruction", "block_event", "sound", "sound_entity"}) {
@@ -70,6 +70,9 @@ class RecipientCopiesTest {
         expected.put("player_chat", "to all players, keyed by ClientboundPlayerChatPacket");
         expected.put("remove_mob_effect", "keyed by ClientboundRemoveMobEffectPacket");
         expected.put("update_mob_effect", "keyed by ClientboundUpdateMobEffectPacket");
+        expected.put("boss_event", "delivered by the scene");
+        expected.put("player_info_remove", "delivered by the scene");
+        expected.put("player_info_update", "delivered by the scene");
         expected.put("game_event", "delivered by the scene");
         expected.put("initialize_border", "delivered by the scene");
         expected.put("set_border_center", "delivered by the scene");

@@ -24,6 +24,9 @@ public final class ServerHook {
 
         /** A packet the server is about to send to everyone who tracks this entity. */
         void trackedSend(Object entity, Object packet);
+
+        /** A boss bar a player is about to be shown; every kind of bar passes here. */
+        void bossBar(Object bar);
     }
 
     private static final AtomicReference<Listener> LISTENER = new AtomicReference<>();
@@ -97,6 +100,18 @@ public final class ServerHook {
         if (listener != null) {
             try {
                 listener.destroyBlockProgress(level, breakerId, position, progress);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called at the start of {@code ServerBossEvent.addPlayer}. */
+    public static void bossBar(Object bar) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.bossBar(bar);
             } catch (Throwable ignored) {
                 // See above.
             }

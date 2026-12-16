@@ -26,7 +26,7 @@ public interface CaptureHooks {
     ClientboundPacketDefinitionCatalog<?> definitions();
 
     /** The eyes, sampled state and platform queries of this version. */
-    ArgusPlatform argus();
+    ArgusPlatform argus(dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry bossBars);
 
     /** The current server tick. */
     long serverTick();
@@ -79,9 +79,6 @@ public interface CaptureHooks {
      */
     Optional<SentSound> trackedSound(Object entity, Object packet);
 
-    /** The native remove packet of a boss bar. */
-    Object bossBarRemove(UUID barId);
-
     /**
      * A sound the server sends from a place.
      *
@@ -103,3 +100,4 @@ public interface CaptureHooks {
     record ConnectionPlayer(UUID id, String name) {
     }
 }
+

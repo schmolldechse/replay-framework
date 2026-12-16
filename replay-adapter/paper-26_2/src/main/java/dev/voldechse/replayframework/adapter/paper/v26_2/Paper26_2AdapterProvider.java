@@ -57,7 +57,7 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
             snapshotProvider = new Paper26_2SnapshotProvider(
                     plugin,
                     captureBridge::checkpointCapturePoint,
-                    captureBridge::activeBossBars);
+                    captureBridge.bossBars());
             checkpointExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                     new ArrayBlockingQueue<>(128),
                     Thread.ofPlatform().name("replay-checkpoint-", 0).factory(),

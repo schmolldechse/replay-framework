@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
-import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.BorderValue;
 import dev.voldechse.replayframework.adapter.paper.argus.ClockValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
@@ -26,11 +26,11 @@ public final class Paper26_2AmbientValues {
     private Paper26_2AmbientValues() {
     }
 
-    public static List<AmbientValue<?>> of(ServerLevel level) {
+    public static List<WatchValue<?>> of(ServerLevel level) {
         return List.of(new Spawn(level), new Border(level), new Clocks(level), new Weather(level));
     }
 
-    private record Spawn(ServerLevel level) implements AmbientValue<LevelData.RespawnData> {
+    private record Spawn(ServerLevel level) implements WatchValue<LevelData.RespawnData> {
 
         @Override
         public String key() {
@@ -106,7 +106,7 @@ public final class Paper26_2AmbientValues {
     }
 
     /** The packets of {@code PlayerList.sendLevelInfo}, also for clear weather. */
-    private record Weather(ServerLevel level) implements AmbientValue<Weather.Reading> {
+    private record Weather(ServerLevel level) implements WatchValue<Weather.Reading> {
 
         record Reading(boolean raining, float rainLevel, float thunderLevel) {
         }

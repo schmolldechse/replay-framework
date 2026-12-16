@@ -10,7 +10,8 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.TrackRoute;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
@@ -357,7 +358,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return argus;
         }
 
@@ -441,11 +442,6 @@ class PaperCaptureBridgeTest {
                     ? Optional.of(new SentSound("minecraft:overworld", 10.5, 64.0, -3.25, packet))
                     : Optional.empty();
         }
-
-        @Override
-        public Object bossBarRemove(UUID barId) {
-            throw new UnsupportedOperationException();
-        }
     }
 
     private static final class TestPlugin extends JavaPlugin {
@@ -516,7 +512,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return new TestArgusPlatform();
         }
 
@@ -595,11 +591,6 @@ class PaperCaptureBridgeTest {
         public Optional<SentSound> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
-
-        @Override
-        public Object bossBarRemove(UUID barId) {
-            throw new UnsupportedOperationException();
-        }
     }
 
     private static final class RecipientStateHooks implements CaptureHooks {
@@ -650,7 +641,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return argus;
         }
 
@@ -727,11 +718,6 @@ class PaperCaptureBridgeTest {
         public Optional<SentSound> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
-
-        @Override
-        public Object bossBarRemove(UUID barId) {
-            throw new UnsupportedOperationException();
-        }
     }
 
     private static final class TestArgusPlatform implements ArgusPlatform {
@@ -772,18 +758,18 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<AmbientValue<?>> ambient(String world) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<WatchValue<?>> serverValues() {
+            return List.of();
         }
 
         @Override
         public List<PlayerAnchor> players() {
             return players;
-        }
-
-        @Override
-        public Object removePlayerInfo(List<UUID> players) {
-            throw new UnsupportedOperationException();
         }
 
         @Override

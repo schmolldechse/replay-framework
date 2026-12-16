@@ -2,11 +2,13 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Everything Argus needs from one Minecraft version.
@@ -40,17 +42,18 @@ public interface ArgusPlatform {
      */
     int trackingRangeBlocks(String world);
 
-    /** The values of a world that Argus samples because no eye receives them. */
-    List<AmbientValue<?>> ambient(String world);
+    /**
+     * The values of a world that Argus samples because no eye receives them.
+     *
+     * @param coverage what the watch that follows them sees right now
+     */
+    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage);
+
+    /** The values of the whole server, such as the player list. */
+    List<WatchValue<?>> serverValues();
 
     /** Returns every online player, read on the server thread. */
     List<PlayerAnchor> players();
-
-    /**
-     * Builds the native packet that removes players from the tab list. The
-     * server sends it only to the players that stay online.
-     */
-    Object removePlayerInfo(List<UUID> players);
 
     /**
      * Looks at the subjects with state of their own inside the areas of one

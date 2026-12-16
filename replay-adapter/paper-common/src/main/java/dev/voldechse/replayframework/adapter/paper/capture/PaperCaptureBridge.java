@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.RecipientCopy;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
 import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
@@ -25,7 +26,6 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.hook.ServerHook;
 import io.netty.channel.Channel;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,6 +66,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private final CaptureHooks hooks;
     private final PacketRegistry registry;
     private final CaptureStateIndex captureState = new CaptureStateIndex();
+    private final BossBarRegistry bossBars = new BossBarRegistry();
     private final CaptureOrder captureOrder;
     private final Argus argus;
     private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
@@ -101,11 +102,17 @@ public final class PaperCaptureBridge implements CaptureBridge {
         this.registry = Objects.requireNonNull(hooks.registry(), "registry");
         this.captureOrder = new CaptureOrder(System::nanoTime, hooks::serverTick);
         this.argus = new Argus(
-                hooks.argus(),
+                hooks.argus(bossBars),
                 new ArgusPublisher() {
                     @Override
                     public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
                         publishObserved(observationId, sceneId, world, packet);
+                    }
+
+                    @Override
+                    public void publishGlobal(UUID observationId, Object packet) {
+                        PaperCaptureBridge.this.publishState(
+                                observationId, packet, CaptureContext::asWorldWide, Optional.empty());
                     }
 
                     @Override
@@ -192,10 +199,9 @@ public final class PaperCaptureBridge implements CaptureBridge {
         return captureOrder.barrier();
     }
 
-    /** The boss bars active for at least one recipient in this world. */
-    public java.util.List<dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot> activeBossBars(
-            String worldKey) {
-        return captureState.bossBars().activeInWorld(worldKey);
+    /** The boss bars the server has shown, which checkpoints read like the stream does. */
+    public BossBarRegistry bossBars() {
+        return bossBars;
     }
 
     /**
@@ -326,56 +332,9 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
     }
 
-    /**
-     * Closes one connection. A boss bar whose last recipient leaves without a
-     * remove packet gets a synthetic remove first, so a linear stream and a
-     * seek after the disconnect agree on the bar's absence.
-     */
     private void connectionClosed(UUID connectionId) {
-        try {
-            List<BossBarCaptureState.Removal> removals =
-                    captureState.bossBars().lastRecipientRemovals(connectionId);
-            for (BossBarCaptureState.Removal removal : removals) {
-                publishBossBarRemoval(removal);
-            }
-            onlineConnections.remove(connectionId);
-            captureState.removeConnection(connectionId);
-        } catch (Throwable failure) {
-            packetFailed(failure);
-        }
-    }
-
-    private void publishBossBarRemoval(BossBarCaptureState.Removal removal) {
-        CaptureBridge.PacketSink currentSink = sink;
-        if (state.get() != State.INSTALLED
-                || currentSink == null
-                || !currentSink.hasActiveSinks()) {
-            return;
-        }
-        Object packet = hooks.bossBarRemove(removal.barId());
-        Optional<PacketCodec.EncodedPacket> encoded = hooks.encodeObserved(packet);
-        if (encoded.isEmpty()) {
-            return;
-        }
-        PacketCodec.EncodedPacket wire = encoded.get();
-        PacketDescriptor descriptor = descriptor(wire.packetId());
-        ClientboundPacketDefinition<?> definition = definition(wire.packetId());
-        for (String world : removal.worlds()) {
-            UUID synthetic = UUID.nameUUIDFromBytes((
-                    "replay:bossbar-disconnect:" + removal.barId() + ':' + world)
-                    .getBytes(StandardCharsets.UTF_8));
-            captureState.world(synthetic, world);
-            captureOrder.publish(point -> {
-                CaptureContext context = definition.captureContext(
-                        packet, descriptor, synthetic, captureState, point.serverTick());
-                Optional<Object> identity = definition.recipientCopies().identity(packet, wire.payload());
-                if (identity.isPresent()) {
-                    context = context.asRecipientCopy(new RecipientCopy(synthetic, identity.get()));
-                }
-                publishCovered(currentSink, point, wire.packetId(), wire.payload(), context);
-            });
-            captureState.removeConnection(synthetic);
-        }
+        onlineConnections.remove(connectionId);
+        captureState.removeConnection(connectionId);
     }
 
     /**
@@ -402,9 +361,6 @@ public final class PaperCaptureBridge implements CaptureBridge {
             CaptureContext context = definition.captureContext(
                             packet, descriptor, sceneId, captureState, point.serverTick())
                     .observedBy(observationId);
-            if (definition.suppressesObserved(packet, captureState, point.serverTick(), world)) {
-                return;
-            }
             currentSink.accept(new CaptureBridge.CapturePacket(
                     point.captureTimeNanos(), point.serverTick(), point.sequence(),
                     PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context));
@@ -433,6 +389,12 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
     private void listenToServerSends() {
         ServerHook.Listener listener = new ServerHook.Listener() {
+            @Override
+            public void bossBar(Object bar) {
+                // Kept whether a recording runs or not: a later one shows it.
+                bossBars.add(bar);
+            }
+
             @Override
             public void broadcast(Object dimension, double x, double y, double z, Object packet) {
                 publishBroadcast(dimension, x, y, z, packet);

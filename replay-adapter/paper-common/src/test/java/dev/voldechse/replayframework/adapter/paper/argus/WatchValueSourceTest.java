@@ -5,11 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class AmbientSourceTest {
+class WatchValueSourceTest {
 
     private final Value weather = new Value("weather", "clear");
     private final Value border = new Value("border", "wide");
-    private final AmbientSource source = new AmbientSource(List.of(weather, border));
+    private final WatchValueSource source = new WatchValueSource(List.of(weather, border));
 
     @Test
     void firstLookReturnsEveryValue() {
@@ -27,7 +27,7 @@ class AmbientSourceTest {
         assertEquals(List.of(), source.sample());
     }
 
-    private static final class Value implements AmbientValue<String> {
+    private static final class Value implements WatchValue<String> {
 
         private final String name;
         private String current;

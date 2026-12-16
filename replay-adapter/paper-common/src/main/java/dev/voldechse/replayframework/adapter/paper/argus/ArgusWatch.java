@@ -44,6 +44,7 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final Map<String, WatchScene> scenes = new LinkedHashMap<>();
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
+    private final WatchValueSource serverValues;
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -62,6 +63,7 @@ final class ArgusWatch implements SceneObservation.Watch {
         this.coverage = initialCoverage;
         this.onClose = onClose;
         long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
+        this.serverValues = new WatchValueSource(services.platform().serverValues());
         this.subjects = new SubjectStates(services, request.observationId(), intervalTicks);
         this.blocks = new BlockStates(services, request.observationId(), intervalTicks);
     }
@@ -167,25 +169,12 @@ final class ArgusWatch implements SceneObservation.Watch {
         follow(online, serverTick);
         new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
         refreshCoverage();
+        serverValues.sample().forEach(
+                packet -> services.publisher().publishGlobal(request.observationId(), packet));
         if (!scenes.isEmpty()) {
             subjects.tick(coverage);
             blocks.tick(coverage);
         }
-    }
-
-    /**
-     * Publishes the tab-list removal of players who left the server, for a
-     * moment in which no online player received it.
-     */
-    void playersLeft(List<UUID> players) {
-        if (scenes.isEmpty() || players.isEmpty()) {
-            return;
-        }
-        Companion companion = companions.get(players.get(0));
-        WatchScene scene = companion != null && scenes.containsKey(companion.world)
-                ? scenes.get(companion.world)
-                : scenes.values().iterator().next();
-        scene.publish(services.platform().removePlayerInfo(players));
     }
 
     /** Closes every eye and publishes the unloads of what they held. */
@@ -265,7 +254,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private WatchScene scene(String world) {
         return scenes.computeIfAbsent(
-                world, key -> new WatchScene(services, request.observationId(), key));
+                world, key -> new WatchScene(services, request.observationId(), key, this::coverage));
     }
 
     private void refreshCoverage() {

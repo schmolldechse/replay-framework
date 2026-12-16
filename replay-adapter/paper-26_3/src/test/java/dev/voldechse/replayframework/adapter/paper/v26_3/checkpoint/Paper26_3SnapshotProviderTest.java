@@ -231,17 +231,6 @@ final class Paper26_3SnapshotProviderTest {
         }
 
         @Override
-        public java.util.Optional<net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket> playerProfiles() {
-            return java.util.Optional.empty();
-        }
-
-        @Override
-        public List<dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot> activeBossBars(
-                String worldKey) {
-            return List.of();
-        }
-
-        @Override
         public List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope) {
             return onlinePlayerStates.get();
         }

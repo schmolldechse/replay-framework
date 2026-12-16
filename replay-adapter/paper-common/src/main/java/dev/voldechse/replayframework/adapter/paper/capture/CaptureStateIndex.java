@@ -9,11 +9,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.key.Key;
 
-/** Packet-derived world and boss-bar state of capture, keyed by connection. */
+/** Packet-derived world state of capture, keyed by connection. */
 public final class CaptureStateIndex implements PacketCaptureState {
 
     private final Map<UUID, String> connectionWorlds = new ConcurrentHashMap<>();
-    private final BossBarCaptureState bossBars = new BossBarCaptureState();
 
     @Override
     public Optional<String> world(UUID connectionId) {
@@ -26,16 +25,8 @@ public final class CaptureStateIndex implements PacketCaptureState {
     public void world(UUID connectionId, String world) {
         if (connectionId != null) {
             String nextWorld = java.util.Objects.requireNonNull(world, "world");
-            String previousWorld = connectionWorlds.put(connectionId, nextWorld);
-            if (previousWorld != null && !previousWorld.equals(nextWorld)) {
-                bossBars.moveRecipient(connectionId, nextWorld);
-            }
+            connectionWorlds.put(connectionId, nextWorld);
         }
-    }
-
-    @Override
-    public BossBarCaptureState bossBars() {
-        return bossBars;
     }
 
     @Override
@@ -55,11 +46,9 @@ public final class CaptureStateIndex implements PacketCaptureState {
             return;
         }
         connectionWorlds.remove(connectionId);
-        bossBars.removeRecipient(connectionId);
     }
 
     public void clear() {
         connectionWorlds.clear();
-        bossBars.clear();
     }
 }

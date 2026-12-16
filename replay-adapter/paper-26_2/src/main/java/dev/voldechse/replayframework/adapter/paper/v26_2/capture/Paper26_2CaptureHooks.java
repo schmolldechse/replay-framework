@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.capture.CaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
@@ -38,7 +39,6 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     private final PaperConnectionAccessor accessor;
     private final PacketRegistry registry;
     private final Paper26_2NativePacketCodec codec;
-    private final Paper26_2ArgusPlatform argus = new Paper26_2ArgusPlatform();
 
     /**
      * @param accessor access to Paper connections
@@ -63,8 +63,8 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     }
 
     @Override
-    public ArgusPlatform argus() {
-        return argus;
+    public ArgusPlatform argus(BossBarRegistry bossBars) {
+        return new Paper26_2ArgusPlatform(bossBars);
     }
 
     @Override
@@ -151,11 +151,6 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
         return Optional.of(new SentSound(
                 tracked.level().dimension().identifier().toString(),
                 tracked.getX(), tracked.getY(), tracked.getZ(), packet));
-    }
-
-    @Override
-    public Object bossBarRemove(java.util.UUID barId) {
-        return net.minecraft.network.protocol.game.ClientboundBossEventPacket.createRemovePacket(barId);
     }
 
     @Override

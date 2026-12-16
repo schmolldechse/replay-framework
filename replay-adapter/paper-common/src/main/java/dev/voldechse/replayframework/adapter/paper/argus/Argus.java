@@ -6,7 +6,6 @@ import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +44,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
     private final Set<ArgusWatch> routed = new CopyOnWriteArraySet<>();
     private volatile List<PlayerAnchor> online = List.of();
     private volatile Map<UUID, PlayerAnchor> onlineByPlayer = Map.of();
-    private Set<UUID> onlineIds = Set.of();
     private volatile boolean closed;
 
     public Argus(
@@ -136,7 +134,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
             for (ArgusWatch watch : watches) {
                 watch.tick(players, serverTick);
             }
-            announceDepartures(players);
         } catch (Throwable failure) {
             services.failureHandler().accept(failure);
         }
@@ -150,28 +147,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
         routed.clear();
         watches.forEach(ArgusWatch::closeQuietly);
         watches.clear();
-    }
-
-    /**
-     * The server removes a departing player from the tab list only for the
-     * players that stay. With nobody left online, no connection receives it,
-     * so it is published from the server's own player list instead.
-     */
-    private void announceDepartures(List<PlayerAnchor> players) {
-        Set<UUID> now = new HashSet<>();
-        players.forEach(player -> now.add(player.id()));
-        List<UUID> departed = new ArrayList<>();
-        for (UUID id : onlineIds) {
-            if (!now.contains(id)) {
-                departed.add(id);
-            }
-        }
-        onlineIds = Set.copyOf(now);
-        if (!departed.isEmpty() && now.isEmpty()) {
-            for (ArgusWatch watch : watches) {
-                watch.playersLeft(List.copyOf(departed));
-            }
-        }
     }
 
     private List<EyeSpec> fixedEyes(Request request) {

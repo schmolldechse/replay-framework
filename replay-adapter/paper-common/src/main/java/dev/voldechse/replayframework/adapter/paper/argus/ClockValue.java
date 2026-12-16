@@ -11,7 +11,7 @@ import java.util.Objects;
  *
  * @param <K> how a version identifies a clock
  */
-public abstract class ClockValue<K> implements AmbientValue<ClockValue.Reading<K>> {
+public abstract class ClockValue<K> implements WatchValue<ClockValue.Reading<K>> {
 
     /** The server synchronizes the game time once per second. */
     private static final long INTERVAL_TICKS = 20L;

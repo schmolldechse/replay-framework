@@ -1,7 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
+import java.util.function.Supplier;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
@@ -13,13 +16,12 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Pape
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,6 +38,12 @@ import org.spigotmc.SpigotWorldConfig;
 public final class Paper26_3ArgusPlatform implements ArgusPlatform {
 
     private static final String TYPE_PREFIX = "play.clientbound.";
+
+    private final BossBarRegistry bossBars;
+
+    public Paper26_3ArgusPlatform(BossBarRegistry bossBars) {
+        this.bossBars = Objects.requireNonNull(bossBars, "bossBars");
+    }
 
     @Override
     public ArgusEye openEye(EyeSpec spec, Consumer<Object> packets) {
@@ -88,8 +96,16 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<AmbientValue<?>> ambient(String world) {
-        return Paper26_3AmbientValues.of(level(world));
+    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage) {
+        ServerLevel level = level(world);
+        List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
+        values.add(new Paper26_3BossBars(level, coverage, bossBars));
+        return values;
+    }
+
+    @Override
+    public List<WatchValue<?>> serverValues() {
+        return List.of(new Paper26_3PlayerList());
     }
 
     @Override
@@ -107,11 +123,6 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
                     player.getBukkitEntity().getSendViewDistance()));
         }
         return players;
-    }
-
-    @Override
-    public Object removePlayerInfo(List<UUID> players) {
-        return new ClientboundPlayerInfoRemovePacket(List.copyOf(players));
     }
 
     @Override

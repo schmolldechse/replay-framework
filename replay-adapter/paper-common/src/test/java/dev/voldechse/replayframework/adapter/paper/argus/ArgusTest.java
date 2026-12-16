@@ -56,6 +56,11 @@ class ArgusTest {
                 }
 
                 @Override
+                public void publishGlobal(UUID observationId, Object packet) {
+                    published.add(packet);
+                }
+
+                @Override
                 public void publishState(
                         UUID observationId,
                         dev.voldechse.replayframework.adapter.CaptureSubject subject,
@@ -426,20 +431,17 @@ class ArgusTest {
     }
 
     @Test
-    void announcesADepartureOnlyWhenNobodyElseReceivedIt() {
+    void publishesThePlayerListAsItChangesWhoeverIsLeftToReceiveIt() {
         platform.online(alex(OVERWORLD, 0.0, 64.0, 0.0, true), sam(OVERWORLD, 100.0, 64.0, 0.0));
         argus.watch(request(WORLD_SCOPE, OBSERVATION));
         step();
         published.clear();
 
-        platform.online(sam(OVERWORLD, 100.0, 64.0, 0.0));
-        step();
-        assertTrue(published.stream().noneMatch(PlayerInfoRemove.class::isInstance));
-
         platform.online();
         step();
+
         assertEquals(
-                List.of(new PlayerInfoRemove(List.of(SAM))),
+                List.of(new PlayerInfoRemove(List.of(ALEX, SAM).stream().sorted().toList())),
                 published.stream().filter(PlayerInfoRemove.class::isInstance).toList());
     }
 
@@ -587,11 +589,6 @@ class ArgusTest {
         }
 
         @Override
-        public Object removePlayerInfo(List<UUID> left) {
-            return new PlayerInfoRemove(left);
-        }
-
-        @Override
         public List<SubjectSample> subjects(
                 String world,
                 java.util.Collection<dev.voldechse.replayframework.api.recording.CuboidRegion> areas,
@@ -659,8 +656,39 @@ class ArgusTest {
         }
 
         @Override
-        public List<AmbientValue<?>> ambient(String world) {
-            return List.of(new AmbientValue<List<Object>>() {
+        public List<WatchValue<?>> serverValues() {
+            return List.of(new PlayerListValue<PlayerAnchor>() {
+                @Override
+                protected List<PlayerAnchor> players() {
+                    return FakePlatform.this.players();
+                }
+
+                @Override
+                protected UUID id(PlayerAnchor player) {
+                    return player.id();
+                }
+
+                @Override
+                protected List<Object> shown(PlayerAnchor player) {
+                    return List.of(player.id());
+                }
+
+                @Override
+                protected Object add(List<PlayerAnchor> players) {
+                    return "players " + players.size();
+                }
+
+                @Override
+                protected Object remove(List<UUID> players) {
+                    return new PlayerInfoRemove(players);
+                }
+            });
+        }
+
+        @Override
+        public List<WatchValue<?>> worldValues(
+                String world, java.util.function.Supplier<RecordingScope> coverage) {
+            return List.of(new WatchValue<List<Object>>() {
                 @Override
                 public String key() {
                     return "queued";

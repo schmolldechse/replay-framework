@@ -60,7 +60,7 @@ exposes it to adapter discovery.
 | Package | Owns |
 |---|---|
 | `packet` | protocol discovery (`Paper26_3ProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `Paper26_3PacketRegistry` validates it with the shared `PaperPacketRegistry` against the 26.3 catalog), the native codec and every packet definition, in `packet.clientbound` |
-| `argus` | the eye (`Paper26_3ArgusEye`), sampled ambient values such as time and weather (`Paper26_3AmbientValues`), sampled entity state (`Paper26_3SubjectStates`) and the platform queries Argus needs |
+| `argus` | the eye (`Paper26_3ArgusEye`), sampled values such as time, weather, boss bars and the player list (`Paper26_3AmbientValues`), sampled entity state (`Paper26_3SubjectStates`) and the platform queries Argus needs |
 | `capture` | `Paper26_3CaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook and the native packets the server hook delivers |
 | `checkpoint` | `Paper26_3SnapshotProvider` and `Paper26_3NativePacketCodec`, the version half of the shared `CheckpointAssembler`: snapshots of a coverage, the capture barrier that separates them from later frames, and their encoding |
 | `playback` | rewriting, the viewer gate, injection, view reset, scene queries and interactions |
