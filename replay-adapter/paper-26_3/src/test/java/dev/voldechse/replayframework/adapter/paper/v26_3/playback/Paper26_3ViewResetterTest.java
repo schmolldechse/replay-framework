@@ -142,7 +142,6 @@ class Paper26_3ViewResetterTest {
     void keepsTrackedCracksWhenTheResetWriterFails() {
         AtomicBoolean fail = new AtomicBoolean(true);
         List<Object> writes = new ArrayList<>();
-        List<Throwable> failures = new ArrayList<>();
         RuntimeException expected = new RuntimeException("write failed");
         Paper26_3ViewResetter resetter = new Paper26_3ViewResetter(
                 PacketRegistry.of(List.of()),
@@ -152,13 +151,11 @@ class Paper26_3ViewResetterTest {
                     }
                     writes.add(packet);
                 },
-                failures::add,
                 List::of);
         BlockPos position = new BlockPos(3, 70, -4);
         resetter.observe(new ClientboundBlockDestructionPacket(91, position, 3));
 
         assertSame(expected, assertThrows(RuntimeException.class, resetter::reset));
-        assertEquals(List.of(expected), failures);
 
         fail.set(false);
         resetter.reset();
@@ -173,9 +170,6 @@ class Paper26_3ViewResetterTest {
         Paper26_3ViewResetter resetter = new Paper26_3ViewResetter(
                 PacketRegistry.of(List.of()),
                 writes::add,
-                failure -> {
-                    throw new AssertionError(failure);
-                },
                 () -> List.of(live));
 
         resetter.detach();
@@ -187,9 +181,6 @@ class Paper26_3ViewResetterTest {
         return new Paper26_3ViewResetter(
                 PacketRegistry.of(List.of()),
                 writes::add,
-                failure -> {
-                    throw new AssertionError(failure);
-                },
                 List::of);
     }
 

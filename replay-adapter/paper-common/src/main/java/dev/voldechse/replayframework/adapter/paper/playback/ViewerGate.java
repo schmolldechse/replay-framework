@@ -40,7 +40,6 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
 
     private final PacketRegistry registry;
     private final Function<Object, Optional<PacketDescriptor>> classify;
-    private final Runnable readyHandler;
     private final Consumer<Throwable> failureHandler;
     private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
     private final AtomicBoolean failureReported = new AtomicBoolean();
@@ -52,17 +51,14 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
      * @param registry the verified registry
      * @param classify the PLAY clientbound descriptor of a live packet object,
      *                 empty for anything that is not such a packet
-     * @param readyHandler runs once the gate is in the pipeline
      * @param failureHandler receives a failure; the live packet passes regardless
      */
     public ViewerGate(
             PacketRegistry registry,
             Function<Object, Optional<PacketDescriptor>> classify,
-            Runnable readyHandler,
             Consumer<Throwable> failureHandler) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.classify = Objects.requireNonNull(classify, "classify");
-        this.readyHandler = Objects.requireNonNull(readyHandler, "readyHandler");
         this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
     }
 
@@ -71,12 +67,6 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         this.context = Objects.requireNonNull(context, "context");
         if (!state.compareAndSet(State.NEW, State.ACTIVE)) {
             throw new IllegalStateException("replay viewer gate was added more than once");
-        }
-        try {
-            readyHandler.run();
-        } catch (Throwable failure) {
-            fail(failure);
-            throw failure;
         }
     }
 

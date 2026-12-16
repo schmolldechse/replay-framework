@@ -136,7 +136,6 @@ class ViewerGateTest {
                 message -> message instanceof TestPacket packet
                         ? registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packet.packetId())
                         : Optional.empty(),
-                () -> { },
                 failure::set);
     }
 

@@ -275,9 +275,12 @@ session.close();
 - Repeated `close()` calls are idempotent.
 - `close()` removes what the replay added to the viewer's client and what
   would survive a world change: boss bars, tab-list entries, entities and
-  block cracks, all of which carry replay-owned identities. Chunks are left
-  to the integration, which moves the viewer to another world. The viewer's
-  live state, such as live boss bars, is the integration's concern.
+  block cracks, all of which carry replay-owned identities. A session that
+  fails removes the same things before its completion is reported.
+- Chunks, weather and the world border are not restored: the integration
+  moves the viewer to another world, and the client takes all three from the
+  world it enters. The viewer's live state, such as live boss bars, is the
+  integration's concern.
 
 Supported speeds are `QUARTER` (0.25x), `HALF` (0.5x), `NORMAL` (1x),
 `DOUBLE` (2x), and `QUADRUPLE` (4x). Pause is an explicit state, not a

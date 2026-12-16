@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -13,27 +11,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
-import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
-import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
-import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
-import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
-import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
-import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
-import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.scores.DisplaySlot;
 
 /**
  * Tracks only replay-visible state that can be removed with clientbound
@@ -44,7 +31,6 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
 
     private final PacketRegistry registry;
     private final Consumer<Object> writer;
-    private final Consumer<Throwable> failureHandler;
     private final Supplier<List<Object>> liveState;
     private final ReplayViewState state = new ReplayViewState();
     private final Map<Integer, BlockPos> blockCracks = new LinkedHashMap<>();
@@ -52,12 +38,10 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
     Paper26_2ViewResetter(
             PacketRegistry registry,
             Consumer<Object> writer,
-            Consumer<Throwable> failureHandler,
             Supplier<List<Object>> liveState) {
         this.liveState = Objects.requireNonNull(liveState, "liveState");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.writer = Objects.requireNonNull(writer, "writer");
-        this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
     }
 
     /** Observes one successfully decoded and planned replay packet. Returns whether it may be sent. */
@@ -87,14 +71,6 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
             state.chunkPositions.add(new ChunkKey(chunk.getX(), chunk.getZ()));
         } else if (packet instanceof ClientboundForgetLevelChunkPacket forget) {
             state.chunkPositions.remove(new ChunkKey(forget.pos().x(), forget.pos().z()));
-        }
-
-        if (packet instanceof ClientboundOpenScreenPacket openScreen) {
-            state.containerId = openScreen.getContainerId();
-        } else if (packet instanceof ClientboundContainerClosePacket close) {
-            state.containerId = state.containerId != null && state.containerId == close.getContainerId()
-                    ? null
-                    : state.containerId;
         }
 
         if (packet instanceof ClientboundBossEventPacket bossEvent) {
@@ -137,32 +113,6 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
             });
         }
 
-        if (packet instanceof ClientboundSetPlayerTeamPacket team) {
-            if (team.getTeamAction() == ClientboundSetPlayerTeamPacket.Action.ADD) {
-                state.teamNames.add(team.getName());
-            } else if (team.getTeamAction() == ClientboundSetPlayerTeamPacket.Action.REMOVE) {
-                state.teamNames.remove(team.getName());
-            }
-        }
-
-        if (packet instanceof ClientboundSetObjectivePacket objective) {
-            if (objective.getMethod() == ClientboundSetObjectivePacket.METHOD_REMOVE) {
-                state.objectiveNames.remove(objective.getObjectiveName());
-            } else {
-                state.objectiveNames.add(objective.getObjectiveName());
-            }
-        } else if (packet instanceof ClientboundSetDisplayObjectivePacket display) {
-            if (display.getObjectiveName() == null) {
-                state.displaySlots.remove(display.getSlot());
-            } else {
-                state.displaySlots.add(display.getSlot());
-            }
-        } else if (packet instanceof ClientboundSetScorePacket score) {
-            state.scores.put(new ScoreKey(score.owner(), score.objectiveName()), Boolean.TRUE);
-        } else if (packet instanceof ClientboundResetScorePacket score) {
-            state.scores.remove(new ScoreKey(score.owner(), score.objectiveName()));
-        }
-
         if (packet instanceof ClientboundPlayerInfoUpdatePacket update) {
             state.tabListProfileIds.addAll(update.entries().stream()
                     .map(ClientboundPlayerInfoUpdatePacket.Entry::profileId)
@@ -185,30 +135,10 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
         for (ChunkKey chunk : state.chunkPositions) {
             packets.add(new ClientboundForgetLevelChunkPacket(new ChunkPos(chunk.x(), chunk.z())));
         }
-        if (state.containerId != null) {
-            packets.add(new ClientboundContainerClosePacket(state.containerId));
-        }
         addBossBarRemovals(packets);
-        for (String teamName : state.teamNames) {
-            packets.add(teamRemoval(teamName));
-        }
-        for (DisplaySlot slot : state.displaySlots) {
-            packets.add(new ClientboundSetDisplayObjectivePacket(slot, null));
-        }
-        for (String objectiveName : state.objectiveNames) {
-            packets.add(objectiveRemoval(objectiveName));
-        }
-        for (ScoreKey score : state.scores.keySet()) {
-            packets.add(new ClientboundResetScorePacket(score.owner(), score.objectiveName()));
-        }
         addTabListRemoval(packets);
 
-        try {
-            write(packets);
-        } catch (Throwable failure) {
-            reportFailure(failure);
-            throw failure;
-        }
+        write(packets);
     }
 
     /**
@@ -294,75 +224,19 @@ final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapt
         return value instanceof Integer integer ? integer : null;
     }
 
-    private static ClientboundSetPlayerTeamPacket teamRemoval(String name) {
-        return decodePacket(
-                buffer -> {
-                    buffer.writeUtf(name);
-                    buffer.writeByte(1);
-                },
-                ClientboundSetPlayerTeamPacket.STREAM_CODEC);
-    }
-
-    private static ClientboundSetObjectivePacket objectiveRemoval(String name) {
-        return decodePacket(
-                buffer -> {
-                    buffer.writeUtf(name);
-                    buffer.writeByte(ClientboundSetObjectivePacket.METHOD_REMOVE);
-                },
-                ClientboundSetObjectivePacket.STREAM_CODEC);
-    }
-
-    private static <T> T decodePacket(
-            Consumer<RegistryFriendlyByteBuf> encoder,
-            net.minecraft.network.codec.StreamCodec<RegistryFriendlyByteBuf, T> codec) {
-        ByteBuf source = Unpooled.buffer();
-        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(source, RegistryAccess.EMPTY);
-        try {
-            encoder.accept(buffer);
-            return codec.decode(buffer);
-        } finally {
-            source.release();
-        }
-    }
-
-    private void reportFailure(Throwable failure) {
-        try {
-            failureHandler.accept(Objects.requireNonNull(failure, "failure"));
-        } catch (Throwable ignored) {
-            // Reset failure reporting must not escape the event loop.
-        }
-    }
-
     private final class ReplayViewState {
         private final Set<Integer> entityIds = new LinkedHashSet<>();
         private final Set<ChunkKey> chunkPositions = new LinkedHashSet<>();
         private final Set<UUID> bossBarIds = new LinkedHashSet<>();
-        private final Set<String> teamNames = new LinkedHashSet<>();
-        private final Set<String> objectiveNames = new LinkedHashSet<>();
-        private final Set<DisplaySlot> displaySlots = new LinkedHashSet<>();
         private final Set<UUID> tabListProfileIds = new LinkedHashSet<>();
-        private final LinkedHashMap<ScoreKey, Boolean> scores = new LinkedHashMap<>();
-        private Integer containerId;
 
         private void clear() {
             entityIds.clear();
             chunkPositions.clear();
             bossBarIds.clear();
-            teamNames.clear();
-            objectiveNames.clear();
-            displaySlots.clear();
             tabListProfileIds.clear();
-            scores.clear();
-            containerId = null;
         }
     }
 
     private record ChunkKey(int x, int z) {}
-
-    private record ScoreKey(String owner, String objectiveName) {
-        private ScoreKey {
-            Objects.requireNonNull(owner, "owner");
-            Objects.requireNonNull(objectiveName, "objectiveName");
-        }
-    }
 }

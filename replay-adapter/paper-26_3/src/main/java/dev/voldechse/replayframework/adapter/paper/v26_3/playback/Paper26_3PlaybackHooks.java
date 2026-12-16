@@ -90,7 +90,7 @@ public final class Paper26_3PlaybackHooks implements PlaybackHooks {
         return new Parts(
                 codec,
                 new Paper26_3ViewerScene(registry, codec),
-                new Paper26_3ViewResetter(registry, callbacks::write, callbacks::fail,
+                new Paper26_3ViewResetter(registry, callbacks::write,
                         () -> {
                             ServerPlayer player = ((CraftPlayer) viewer).getHandle();
                             return List.of(
