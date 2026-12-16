@@ -43,12 +43,9 @@ public interface ReplayAdapter {
     CheckpointEncoder checkpointEncoder();
 
     /**
-     * Returns the adapter's virtual-observer source. Adapters that only
-     * capture player connections keep the default.
+     * Returns the adapter's virtual-observer source.
      */
-    default SceneObservation sceneObservation() {
-        return SceneObservation.none();
-    }
+    SceneObservation sceneObservation();
 
     /**
      * Returns the decoder for packet inspection. Adapters that cannot decode

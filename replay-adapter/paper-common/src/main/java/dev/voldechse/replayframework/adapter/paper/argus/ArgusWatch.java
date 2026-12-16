@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -68,6 +69,26 @@ final class ArgusWatch implements SceneObservation.Watch {
     @Override
     public RecordingScope coverage() {
         return coverage;
+    }
+
+    UUID observationId() {
+        return request.observationId();
+    }
+
+    /** Whether a packet of this world and block belongs to the recording; see {@link Argus#covering}. */
+    boolean covers(String world, BlockPosition position) {
+        RecordingScope current = coverage;
+        if (world == null) {
+            return request.scope().worlds().isEmpty() && request.scope().regions().isEmpty();
+        }
+        if (position != null) {
+            return ScopeMembership.contains(current, world, position.x(), position.y(), position.z());
+        }
+        boolean worldListed = current.worlds().isEmpty()
+                || current.worlds().stream().anyMatch(key -> key.asString().equals(world));
+        boolean regionPresent = current.regions().isEmpty()
+                || current.regions().stream().anyMatch(region -> region.world().asString().equals(world));
+        return worldListed && regionPresent;
     }
 
     @Override

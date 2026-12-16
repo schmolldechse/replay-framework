@@ -68,16 +68,18 @@ Each source covers what the others cannot. The capture route tags every
 packet with its `CaptureOrigin` and accepts each kind of packet from exactly
 one source, so no scene change is recorded twice.
 
-| Source | Origin | Delivers |
-|---|---|---|
-| eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
-| sampled world state | `OBSERVER` | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
-| sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: particles, global level events, explosions, boss bars, chat that every online player received, player profiles, the tab list |
-| own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
-| server sends | `PLAYER_ONLY` | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
+| Source | Delivers |
+|---|---|
+| eyes | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
+| sampled world state | the ambient values of a world: spawn, border, clocks and weather, see [ambient packets](#ambient-packets) |
+| sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
+| ears | packets the server sends to listed players only: particles, global level events, explosions, boss bars, chat that every online player received, player profiles, the tab list |
+| own state | the recipient's own health and experience, kept in its state track |
+| server sends | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
-A player connection publishes only packets no eye can receive. Scene packets
+Every packet that no eye received is published once for each watch that
+covers it, see [the watch is the boundary](#the-watch-is-the-boundary). A
+player connection publishes only packets no eye can receive. Scene packets
 it receives, and packets that describe one player's own view, such as its
 chunk cache center or a position correction, are dropped in the capture
 bridge, because every scope is observed by Argus.
@@ -254,8 +256,13 @@ the spawn.
 
 Every watch has scenes of its own, and each scene packet carries the
 identity of its watch. A recording accepts every packet of its own watch
-and none of another, without looking at the packet's position. A region
-recording therefore contains its regions plus the margin its eyes see.
+and none of another, and the core does not look at a packet's position. A
+region recording therefore contains its regions plus the margin its eyes see.
+
+Packets the server hook or a player connection deliver have no eye. Argus
+assigns them to the watches whose coverage contains their position, or, for
+a packet of a whole world such as chat, whose coverage is in that world.
+Stream and checkpoint so share one boundary.
 
 Filtering scene packets one by one by position would corrupt movement. The
 tracker sends entity movement as steps relative to the last position:

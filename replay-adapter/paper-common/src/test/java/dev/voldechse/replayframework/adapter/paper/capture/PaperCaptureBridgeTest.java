@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
+import java.util.Set;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ObserverOptions;
+import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -111,7 +115,7 @@ class PaperCaptureBridgeTest {
     }
 
     @Test
-    void leavesRecipientStateWithoutAPositionWhenNoAnchorIsKnown() throws Exception {
+    void recordsNoRecipientStateWithoutAnAnchor() throws Exception {
         RecipientStateHooks hooks = new RecipientStateHooks();
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
@@ -121,8 +125,7 @@ class PaperCaptureBridgeTest {
 
         capture(bridge);
 
-        assertEquals(1, sink.packets.size());
-        assertTrue(sink.packets.getFirst().context().position().isEmpty());
+        assertEquals(List.of(), sink.packets);
     }
 
     @Test
@@ -238,6 +241,11 @@ class PaperCaptureBridgeTest {
         Field sinkField = PaperCaptureBridge.class.getDeclaredField("sink");
         sinkField.setAccessible(true);
         sinkField.set(bridge, sink);
+
+        argus(bridge).watch(new SceneObservation.Request(
+                UUID.randomUUID(), RecordingScope.builder().build(),
+                // Follows nobody, so the watch needs no eyes of the test platform.
+                Set.of(UUID.randomUUID()), ObserverOptions.defaults()));
     }
 
     private static CaptureStateIndex captureState(PaperCaptureBridge bridge) throws Exception {

@@ -4,13 +4,10 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
@@ -29,7 +26,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
-import net.kyori.adventure.key.Key;
 
 /** Internal Guice composition for the asynchronous recording pipeline. */
 public final class RecordingRuntimeModule extends AbstractModule {
@@ -61,19 +57,14 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     RecordingCoordinator.ScopeResolver provideScopeResolver() {
-        return request -> {
-            boolean observed = adapter.sceneObservation().observes(request.scope());
-            return java.util.concurrent.CompletableFuture.completedFuture(
+        return request -> java.util.concurrent.CompletableFuture.completedFuture(
                 new ResolvedRecordingScope(
                         request.scope(),
                         0L,
                         request.scope().worlds(),
                         request.scope().regions(),
                         CapturePolicy.builder().build(),
-                        request.participants(),
-                        packet -> acceptsOrigin(observed, packet)
-                                && acceptsScope(request.scope(), packet)));
-        };
+                        request.participants()));
     }
 
     @Provides
@@ -208,66 +199,6 @@ public final class RecordingRuntimeModule extends AbstractModule {
             CaptureRouter captureRouter,
             RecordingCoordinator coordinator) {
         return new RecordingRuntimeLifecycle(replayAdapter, captureRouter, coordinator);
-    }
-
-    /**
-     * A recording takes its scene from the virtual observers the adapter
-     * places for its scope. Packets no observer receives belong to every
-     * recording.
-     */
-    static boolean acceptsOrigin(
-            boolean observed,
-            CaptureBridge.CapturePacket packet) {
-        return switch (packet.context().origin()) {
-            case PLAYER_ONLY -> true;
-            case OBSERVER -> observed;
-        };
-    }
-
-    static boolean acceptsScope(
-            RecordingScope requested,
-            CaptureBridge.CapturePacket packet) {
-        if (requested.worlds().isEmpty() && requested.regions().isEmpty()) {
-            return true;
-        }
-        var context = packet.context();
-        if (context.origin() == dev.voldechse.replayframework.adapter.CaptureOrigin.OBSERVER) {
-            // The observers of this recording were placed for this scope. What
-            // they see is the recording; dropping single packets by position
-            // would break relative entity movement.
-            return true;
-        }
-        Key world = context.world().orElse(null);
-        if (world == null) {
-            return false;
-        }
-        if (!requested.worlds().isEmpty() && !requested.worlds().contains(world)) {
-            return false;
-        }
-        if (requested.regions().isEmpty()) {
-            return true;
-        }
-        if (context.worldWide()) {
-            return requested.regions().stream().anyMatch(region -> region.world().equals(world));
-        }
-        var position = context.position().orElse(null);
-        if (position == null) {
-            return false;
-        }
-        return requested.regions().stream().anyMatch(region -> contains(region, world, position));
-    }
-
-    private static boolean contains(
-            CuboidRegion region,
-            Key world,
-            dev.voldechse.replayframework.api.recording.BlockPosition position) {
-        return region.world().equals(world)
-                && position.x() >= region.min().x()
-                && position.x() <= region.max().x()
-                && position.y() >= region.min().y()
-                && position.y() <= region.max().y()
-                && position.z() >= region.min().z()
-                && position.z() <= region.max().z();
     }
 
     /** Deferred failure callbacks break the CaptureRouter/coordinator cycle. */

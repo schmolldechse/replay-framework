@@ -223,6 +223,11 @@ class PacketInspectionTest {
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
         return new ReplayAdapter() {
             @Override
+            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+            }
+
+            @Override
             public AdapterDescriptor descriptor() {
                 return new AdapterDescriptor(ADAPTER, protocol, 1, REGISTRY.fingerprint());
             }

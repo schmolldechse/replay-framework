@@ -246,11 +246,11 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         this.observationId = Objects.requireNonNull(observationId, "observationId");
     }
 
-    /** Observer packets are private to the recording that placed the observers. */
+    /** A packet belongs to the recording whose watch delivered it, and to no other. */
     private boolean ownsObservation(CaptureBridge.CapturePacket packet) {
         return packet.context().observation()
                 .map(observation -> observation.equals(observationId))
-                .orElse(true);
+                .orElse(false);
     }
 
     private volatile java.util.UUID observationId;

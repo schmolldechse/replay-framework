@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -39,6 +41,8 @@ public final class Argus implements SceneObservation, AutoCloseable {
     private final ArgusServices services;
     private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
     private final List<ArgusWatch> watches = new ArrayList<>();
+    /** Every watch from the moment it is requested, readable from any thread. */
+    private final Set<ArgusWatch> routed = new CopyOnWriteArraySet<>();
     private volatile List<PlayerAnchor> online = List.of();
     private volatile Map<UUID, PlayerAnchor> onlineByPlayer = Map.of();
     private Set<UUID> onlineIds = Set.of();
@@ -55,13 +59,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
                 Objects.requireNonNull(serverTick, "serverTick"),
                 Objects.requireNonNull(failureHandler, "failureHandler"),
                 () -> closed);
-    }
-
-    /** Every scope is observed: regions by fixed eyes, worlds by companions. */
-    @Override
-    public boolean observes(RecordingScope scope) {
-        Objects.requireNonNull(scope, "scope");
-        return true;
     }
 
     @Override
@@ -84,13 +81,37 @@ public final class Argus implements SceneObservation, AutoCloseable {
         return Optional.ofNullable(onlineByPlayer.get(playerId));
     }
 
+    /**
+     * The observations whose watch covers a packet that no eye received, such
+     * as one the server sends around a position. A watch is the only boundary
+     * of its recording. May be called from any thread.
+     *
+     * @param world namespaced world key; {@code null} when the packet belongs
+     *              to no known world, which only a recording of everything takes
+     * @param position block the packet concerns; {@code null} when it concerns
+     *                 its whole world
+     */
+    public List<UUID> covering(String world, BlockPosition position) {
+        List<UUID> observations = new ArrayList<>(1);
+        for (ArgusWatch watch : routed) {
+            if (watch.covers(world, position)) {
+                observations.add(watch.observationId());
+            }
+        }
+        return observations;
+    }
+
     @Override
     public Watch watch(Request request) {
         Objects.requireNonNull(request, "request");
         List<EyeSpec> fixed = fixedEyes(request);
         ArgusWatch watch = new ArgusWatch(
                 services, request, fixed, coverage(request),
-                closing -> commands.add(() -> close(closing)));
+                closing -> {
+                    routed.remove(closing);
+                    commands.add(() -> close(closing));
+                });
+        routed.add(watch);
         commands.add(() -> open(watch));
         return watch;
     }
@@ -126,6 +147,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
     public void close() {
         closed = true;
         commands.clear();
+        routed.clear();
         watches.forEach(ArgusWatch::closeQuietly);
         watches.clear();
     }

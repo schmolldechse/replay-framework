@@ -691,6 +691,11 @@ final class PlaybackSessionIsolationTest {
         PacketRegistry registry = PacketRegistry.of(List.of());
         ReplayAdapter adapter = new ReplayAdapter() {
             @Override
+            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+            }
+
+            @Override
             public AdapterDescriptor descriptor() {
                 return new AdapterDescriptor("paper-26.2", 0, 1, registry.fingerprint());
             }

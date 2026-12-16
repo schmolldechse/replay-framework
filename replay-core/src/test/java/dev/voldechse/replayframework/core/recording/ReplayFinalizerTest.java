@@ -649,8 +649,7 @@ final class ReplayFinalizerTest {
                                     Set.of(),
                                     List.of(),
                                     CapturePolicy.builder().build(),
-                                    recordingRequest.participants(),
-                                    packet -> true)),
+                                    recordingRequest.participants())),
                     new RecordingCoordinator.RecordingTarget(
                             ReplayStorageBackend.LOCAL,
                             ReplayId::toString,
@@ -749,6 +748,11 @@ final class ReplayFinalizerTest {
             }
         };
         return new ReplayAdapter() {
+            @Override
+            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+            }
+
             @Override
             public AdapterDescriptor descriptor() {
                 return descriptor;

@@ -10,22 +10,16 @@ import java.util.UUID;
  * Adapter boundary for observing a recording scope independently of the
  * players that happen to be connected.
  *
- * <p>An adapter that supports it places virtual observers for a scope and
- * publishes what they see through its {@link CaptureBridge} with
- * {@link CaptureOrigin#OBSERVER} and the identity of the watch. The core only
+ * <p>An adapter places virtual observers for a scope and
+ * publishes what they see through its {@link CaptureBridge} with the identity
+ * of the watch in {@link CaptureContext#observation()}. The core only
  * opens and closes a watch per recording; it never sees an observer.</p>
  *
- * <p>The observers define what such a recording contains: everything they
- * see belongs to it. Filtering their packets one by one would tear relative
- * movement apart.</p>
+ * <p>The watch is the only boundary of a recording: everything its observers
+ * see belongs to it, and the adapter publishes every other packet once for
+ * each watch that covers it.</p>
  */
 public interface SceneObservation {
-
-    /**
-     * Reports whether a watch on this scope delivers the scene. When it does,
-     * the recording must not take scene packets from player connections.
-     */
-    boolean observes(RecordingScope scope);
 
     /**
      * Returns the scope a watch on this request would see if it opened now.
@@ -82,30 +76,5 @@ public interface SceneObservation {
 
         @Override
         void close();
-    }
-
-    /** Observation of an adapter that only captures player connections. */
-    static SceneObservation none() {
-        return new SceneObservation() {
-            @Override
-            public boolean observes(RecordingScope scope) {
-                return false;
-            }
-
-            @Override
-            public Watch watch(Request request) {
-                RecordingScope scope = Objects.requireNonNull(request, "request").scope();
-                return new Watch() {
-                    @Override
-                    public RecordingScope coverage() {
-                        return scope;
-                    }
-
-                    @Override
-                    public void close() {
-                    }
-                };
-            }
-        };
     }
 }

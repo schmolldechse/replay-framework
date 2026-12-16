@@ -128,9 +128,9 @@ and non-recipient-state packets before a recording sees them, regardless of
 the policy.
 
 `RECIPIENT_STATE` packets have no position of their own. In a region scope,
-capture filters them by the recipient's latest player anchor, sampled by Argus
+capture places them at the recipient's latest player anchor, sampled by Argus
 each server tick. The anchor is at most one tick old; a recipient outside the
-scope is not recorded.
+watch's coverage, or without an anchor yet, is not recorded.
 
 ```java
 CapturePolicy policy = CapturePolicy.builder()

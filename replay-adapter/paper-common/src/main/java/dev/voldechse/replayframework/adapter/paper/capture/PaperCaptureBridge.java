@@ -259,7 +259,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
                             TrackSubject.player(connectionId), connectionName));
                 }
                 boolean publish = true;
-                if (definition.suppressesRecipientState(
+                if (decision.recipientState() && context.position().isEmpty()) {
+                    // Without an anchor nothing says where the player is.
+                    publish = false;
+                } else if (definition.suppressesRecipientState(
                         message,
                         captureState,
                         point.serverTick(),
@@ -297,9 +300,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 }
                 CaptureBridge.PacketSink publishSink = sink;
                 if (publish && publishSink != null && publishSink.hasActiveSinks()) {
-                    publishSink.accept(new CaptureBridge.CapturePacket(
-                            point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                            PacketPhase.PLAY, packetId, payload, context));
+                    publishCovered(publishSink, point, packetId, payload, context);
                 }
             });
         } catch (Throwable failure) {
@@ -371,9 +372,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 if (identity.isPresent()) {
                     context = context.asRecipientCopy(new RecipientCopy(synthetic, identity.get()));
                 }
-                currentSink.accept(new CaptureBridge.CapturePacket(
-                        point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                        PacketPhase.PLAY, wire.packetId(), wire.payload(), context));
+                publishCovered(currentSink, point, wire.packetId(), wire.payload(), context);
             });
             captureState.removeConnection(synthetic);
         }
@@ -530,9 +529,27 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 Key.key(world), x, y, z);
         CaptureContext context = definition.worldWide() ? sent.asWorldWide() : sent;
         CaptureBridge.PacketSink currentSink = sink;
-        captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
-                point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
+        captureOrder.publish(point ->
+                publishCovered(currentSink, point, encoded.packetId(), encoded.payload(), context));
+    }
+
+    /**
+     * Publishes a packet no eye received, once for every watch that covers
+     * it. A packet of its whole world, or one without a position, goes to
+     * every watch of that world.
+     */
+    private void publishCovered(
+            CaptureBridge.PacketSink target,
+            CheckpointEncoder.CapturePoint point,
+            int packetId,
+            PacketPayload payload,
+            CaptureContext context) {
+        BlockPosition position = context.worldWide() ? null : context.position().orElse(null);
+        for (UUID observation : argus.covering(context.world().map(Key::asString).orElse(null), position)) {
+            target.accept(new CaptureBridge.CapturePacket(
+                    point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                    PacketPhase.PLAY, packetId, payload, context.observedBy(observation)));
+        }
     }
 
     /**

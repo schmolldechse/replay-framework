@@ -75,10 +75,28 @@ class ArgusTest {
             failures::add);
 
     @Test
-    void observesEveryScope() {
-        assertTrue(argus.observes(scope(region(0, 0, 15, 15))));
-        assertTrue(argus.observes(RecordingScope.builder().addWorld(WORLD).build()));
-        assertTrue(argus.observes(RecordingScope.builder().build()));
+    void aWatchCoversWhatItsEyesSee() {
+        argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+
+        assertEquals(List.of(OBSERVATION), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
+        assertEquals(List.of(OBSERVATION), argus.covering(WORLD.asString(), null));
+        assertEquals(List.of(), argus.covering(WORLD.asString(), new BlockPosition(100_000, 64, 8)));
+        assertEquals(List.of(), argus.covering("minecraft:the_nether", null));
+        assertEquals(List.of(), argus.covering(null, null));
+    }
+
+    @Test
+    void overlappingWatchesEachCoverAPlaceUntilTheyClose() {
+        UUID other = UUID.randomUUID();
+        SceneObservation.Watch first = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+        argus.watch(request(RecordingScope.builder().build(), other));
+
+        assertEquals(List.of(OBSERVATION, other), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
+        assertEquals(List.of(other), argus.covering(null, null));
+
+        first.close();
+
+        assertEquals(List.of(other), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
     }
 
     @Test

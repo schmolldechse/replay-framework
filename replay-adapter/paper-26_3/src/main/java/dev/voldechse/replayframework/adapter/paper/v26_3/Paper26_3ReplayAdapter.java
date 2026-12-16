@@ -81,10 +81,8 @@ public final class Paper26_3ReplayAdapter extends AbstractReplayAdapter {
 
     @Override
     public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
-        return captureBridge() instanceof
-                        dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge bridge
-                ? bridge.sceneObservation()
-                : dev.voldechse.replayframework.adapter.SceneObservation.none();
+        return ((dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge) captureBridge())
+                .sceneObservation();
     }
 
     private static Components discover() {
