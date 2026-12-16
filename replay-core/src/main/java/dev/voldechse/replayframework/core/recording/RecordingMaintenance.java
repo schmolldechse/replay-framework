@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.port.LeaseRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,24 +74,29 @@ public final class RecordingMaintenance implements AutoCloseable {
         this.orphanGrace = requirePositive(orphanGrace, "orphanGrace");
     }
 
-    /** Runs one startup pass: lease recovery, then workspace cleanup. */
+    /** Runs one startup pass: publication resumption, lease recovery, then workspace cleanup. */
     public CompletionStage<RecordingRecoveryService.RecoveryReport> recoverNow() {
-        return resumePublications().thenCompose(ignored -> {
-            final CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage;
-            try {
-                recoveryStage = Objects.requireNonNull(
-                        recovery.apply(clock.instant()), "recovery result");
-            } catch (Throwable failure) {
-                return CompletableFuture.failedFuture(failure);
-            }
-            return recovered(recoveryStage);
-        });
+        return resumeAndRecover().thenCompose(report -> cleanup().thenApply(cleanup -> {
+            logCleanup(cleanup);
+            return report;
+        }));
+    }
+
+    private CompletionStage<RecordingRecoveryService.RecoveryReport> resumeAndRecover() {
+        return resumePublications()
+                .thenCompose(ignored -> Objects.requireNonNull(
+                        recovery.apply(clock.instant()), "recovery result"))
+                .thenApply(report -> {
+                    logRecovery(report);
+                    return report;
+                });
     }
 
     /**
-     * Continues the publication of every recording that sealed before the
-     * last stop. It runs before recovery, so the recordings it takes over
-     * hold a fresh lease when recovery looks at expired ones.
+     * Continues the publication of every sealed recording that nobody is
+     * publishing. It runs before every recovery pass: after a fast restart the
+     * lease of the previous process is still held, and a later pass takes it
+     * over once it has expired.
      */
     private CompletionStage<Void> resumePublications() {
         return CompletableFuture.supplyAsync(workspaces::list, executor).thenCompose(ids -> {
@@ -100,7 +106,10 @@ public final class RecordingMaintenance implements AutoCloseable {
                     try {
                         return resumption.resume(id, workspaces.path(id))
                                 .handle((started, failure) -> {
-                                    if (failure != null) {
+                                    if (failure != null && isLeaseHeld(failure)) {
+                                        LOGGER.log(System.Logger.Level.DEBUG,
+                                                "lease of " + id + " is still held, trying again later");
+                                    } else if (failure != null) {
                                         LOGGER.log(System.Logger.Level.WARNING,
                                                 "could not continue the publication of " + id, failure);
                                     } else if (Boolean.TRUE.equals(started)) {
@@ -120,15 +129,13 @@ public final class RecordingMaintenance implements AutoCloseable {
         });
     }
 
-    private CompletionStage<RecordingRecoveryService.RecoveryReport> recovered(
-            CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage) {
-        return recoveryStage.thenCompose(report -> {
-            logRecovery(report);
-            return cleanup().thenApply(cleanup -> {
-                logCleanup(cleanup);
-                return report;
-            });
-        });
+    private static boolean isLeaseHeld(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LeaseRepository.LeaseAlreadyHeldException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Starts the periodic recovery and cleanup passes once. */
@@ -170,12 +177,10 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private void runRecovery() {
         try {
-            recovery.apply(clock.instant()).whenComplete((report, failure) -> {
+            resumeAndRecover().whenComplete((report, failure) -> {
                 if (failure != null) {
                     LOGGER.log(System.Logger.Level.WARNING,
                             "periodic recording recovery failed", failure);
-                } else {
-                    logRecovery(report);
                 }
             });
         } catch (Throwable failure) {

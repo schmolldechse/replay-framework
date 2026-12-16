@@ -129,6 +129,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             }
             markers.add(marker);
         }
+        coordinator.onMarked(this);
         return MarkResult.KEPT;
     }
 

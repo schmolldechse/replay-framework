@@ -59,6 +59,11 @@ public final class RecordingWorkspaces {
         return directory;
     }
 
+    /** Whether the workspace of a replay holds a sealed recording that waits for publication. */
+    public boolean isSealed(ReplayId replayId) {
+        return SealedRecording.exists(path(replayId));
+    }
+
     /** Deletes one workspace, rejecting the root and paths outside it. */
     public void delete(ReplayId replayId) {
         delete(path(replayId));

@@ -53,6 +53,13 @@ public interface ReplayDiagnosticsService {
     CompletionStage<PublishedReport> publishSessionReport(PlaybackSession session);
 
     /**
+     * The retries and isolated packet errors of recording since this server started.
+     *
+     * @return the counts at this moment and the latest incident
+     */
+    RecordingIncidents recordingIncidents();
+
+    /**
      * Looking at single packets of stored replays.
      *
      * @return the inspection service; switched off unless configured

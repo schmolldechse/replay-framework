@@ -220,10 +220,11 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             ReplayRepository replayRepository,
             ReplayArtifactReader artifactReader,
             Clock clock,
-            Executor executor) {
+            Executor executor,
+            RecordingWorkspaces workspaces) {
         return new RecordingRecoveryService(
                 leaseRepository, replayRepository, artifactReader, clock, executor,
-                configuration.recording().publishRetryWindow());
+                configuration.recording().publishRetryWindow(), workspaces::isSealed);
     }
 
     @Provides
@@ -260,7 +261,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ReplayAdapter adapter,
-            Clock clock) {
+            Clock clock,
+            ReplayDiagnostics incidents) {
         ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
         ReplayRuntimeConfiguration.ViewerSettings viewer = configuration.viewer();
         Path dataDirectory = plugin.getDataFolder().toPath();
@@ -294,7 +296,8 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         clock),
                 inspection,
                 new DefaultRemoteInspectionService(
-                        inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())));
+                        inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())),
+                incidents);
         return diagnosticsService;
     }
 

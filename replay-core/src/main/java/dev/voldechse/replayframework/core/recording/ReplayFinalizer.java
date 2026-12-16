@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
@@ -9,6 +10,7 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
@@ -67,7 +69,10 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
     private final Duration retryWindow;
     private final Duration retryBase;
     private final ConcurrentHashMap<ReplayId, Job> jobs = new ConcurrentHashMap<>();
+    /** Recordings whose markers are being stored right now or wait for their next attempt. */
+    private final java.util.Set<ReplayId> storingMarkers = ConcurrentHashMap.newKeySet();
     private volatile boolean suspended;
+    private volatile ReplayDiagnostics diagnostics = new ReplayDiagnostics();
 
     ReplayFinalizer(
             ReplayRepository replayRepository,
@@ -109,6 +114,11 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         this.retryBase = Objects.requireNonNull(retryBase, "retryBase");
     }
 
+    /** Counts retries in the runtime's diagnostics; set once while the runtime is assembled. */
+    void reportTo(ReplayDiagnostics diagnostics) {
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+    }
+
     /**
      * Stops further attempts. Jobs that are still publishing keep their
      * catalog row and their workspace; the next start continues them.
@@ -116,6 +126,55 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
     @Override
     public void suspend() {
         suspended = true;
+    }
+
+    /**
+     * Stores the markers of a running recording, so that they survive a crash
+     * of the server. Markers set while a write is under way are stored by the
+     * next one; publication writes the sealed markers once more.
+     */
+    @Override
+    public void markersChanged(DefaultRecordingSession session) {
+        if (!suspended && storingMarkers.add(session.replayId())) {
+            try {
+                executor.execute(() -> storeMarkers(session));
+            } catch (Throwable rejected) {
+                storingMarkers.remove(session.replayId());
+            }
+        }
+    }
+
+    private void storeMarkers(DefaultRecordingSession session) {
+        ReplayId replayId = session.replayId();
+        List<Marker> markers = session.markers();
+        CompletionStage<Void> write;
+        try {
+            write = Objects.requireNonNull(markerWriter.write(replayId, markers), "marker write result");
+        } catch (Throwable failure) {
+            write = CompletableFuture.failedFuture(failure);
+        }
+        write.whenCompleteAsync((ignored, failure) -> {
+            if (failure == null) {
+                storingMarkers.remove(replayId);
+                if (session.markers().size() > markers.size()) {
+                    markersChanged(session);
+                }
+                return;
+            }
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "could not store the markers of recording " + replayId + ", trying again",
+                    unwrap(failure));
+            diagnostics.recordingIncident(
+                    RecordingIncidents.Kind.MARKER_WRITE_RETRY, replayId, unwrap(failure));
+            CompletableFuture.delayedExecutor(retryBase.toMillis(), TimeUnit.MILLISECONDS, executor)
+                    .execute(() -> {
+                        storingMarkers.remove(replayId);
+                        // A sealed recording carries its markers to publication.
+                        if (session.status() == RecordingStatus.RECORDING) {
+                            markersChanged(session);
+                        }
+                    });
+        }, executor);
     }
 
     @Override
@@ -505,6 +564,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         }
         long delay = Math.min(RETRY_MAX.toMillis(), retryBase.toMillis() << Math.min(job.attempts, 10));
         job.attempts++;
+        diagnostics.recordingIncident(RecordingIncidents.Kind.PUBLICATION_RETRY, job.replayId, cause);
         LOGGER.log(System.Logger.Level.WARNING,
                 diagnostic(job, stage, cause) + "; attempt " + job.attempts + " failed, retrying in "
                         + delay + " ms", cause);

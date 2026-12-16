@@ -150,7 +150,8 @@ class RecordingRecoveryPersistenceTest {
                 reader,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 Runnable::run,
-                Duration.ofMinutes(30));
+                Duration.ofMinutes(30),
+                id -> false);
 
         RecordingRecoveryService.RecoveryReport report = service
                 .recoverExpired(NOW)

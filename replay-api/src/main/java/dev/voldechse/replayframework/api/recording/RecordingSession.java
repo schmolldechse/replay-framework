@@ -68,7 +68,7 @@ public interface RecordingSession {
 
     /**
      * Marks the current time of the recording. The markers are written to the
-     * replay when the recording ends, see {@link ReplayMarkers#KEY}.
+     * replay while it is recorded, see {@link ReplayMarkers#KEY}.
      *
      * @param key the kind of the marker
      * @param value the data of the marker

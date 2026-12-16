@@ -4,6 +4,7 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
@@ -93,11 +94,15 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Singleton
     CaptureRouter provideCaptureRouter(
             PacketRegistry registry,
-            RecordingCoordinatorReference reference) {
-        return new CaptureRouter(
+            RecordingCoordinatorReference reference,
+            ReplayDiagnostics diagnostics) {
+        CaptureRouter router = new CaptureRouter(
                 registry,
                 reference::adapterFailure,
                 reference::sinkFailure);
+        router.observeAborts(cause -> diagnostics.recordingIncident(
+                RecordingIncidents.Kind.CAPTURE_FAILURE, null, cause));
+        return router;
     }
 
     @Provides
@@ -106,8 +111,13 @@ public final class RecordingRuntimeModule extends AbstractModule {
             LeaseRepository repository,
             Clock clock,
             @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
-            Executor callbackExecutor) {
-        return new RecordingLeaseManager(repository, clock, scheduler, callbackExecutor);
+            Executor callbackExecutor,
+            ReplayDiagnostics diagnostics) {
+        RecordingLeaseManager manager =
+                new RecordingLeaseManager(repository, clock, scheduler, callbackExecutor);
+        manager.observeRetries((replayId, cause) -> diagnostics.recordingIncident(
+                RecordingIncidents.Kind.LEASE_RENEWAL_RETRY, replayId, cause));
+        return manager;
     }
 
     @Provides
@@ -128,8 +138,9 @@ public final class RecordingRuntimeModule extends AbstractModule {
             RecordingLeaseManager leaseManager,
             dev.voldechse.replayframework.api.metadata.ReplayMetadataService metadata,
             Executor executor,
-            Clock clock) {
-        return new ReplayFinalizer(
+            Clock clock,
+            ReplayDiagnostics diagnostics) {
+        ReplayFinalizer finalizer = new ReplayFinalizer(
                 repository,
                 artifactPublisher,
                 indexWriter,
@@ -140,6 +151,8 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 clock,
                 workspaces::delete,
                 publishRetryWindow);
+        finalizer.reportTo(diagnostics);
+        return finalizer;
     }
 
     @Provides

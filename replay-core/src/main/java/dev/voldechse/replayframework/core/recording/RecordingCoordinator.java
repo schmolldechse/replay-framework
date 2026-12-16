@@ -173,6 +173,11 @@ public final class RecordingCoordinator {
         failSession(session, RecordingStatus.RECORDING, code, "recording sink failure", failure);
     }
 
+    /** A running recording kept a new marker. */
+    void onMarked(DefaultRecordingSession session) {
+        finalizationHandler.markersChanged(session);
+    }
+
     /** Stops admitting new starts and leaves existing finalizer callbacks valid. */
     void shutdown() {
         synchronized (lifecycleLock) {
@@ -489,6 +494,10 @@ public final class RecordingCoordinator {
         CompletionStage<RecordingSession> finalize(
                 DefaultRecordingSession session,
                 ReplayCompletionReason reason);
+
+        /** A running recording kept a new marker, which is to be stored now. */
+        default void markersChanged(DefaultRecordingSession session) {
+        }
 
         /** Stops further publication attempts; sealed recordings are continued at the next start. */
         default void suspend() {

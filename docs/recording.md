@@ -251,11 +251,12 @@ session.mark();                 // a point without data
   `NOT_RECORDING` when the recording is not running, `LIMIT_REACHED` when the
   replay already has 1,024 markers, `TOO_LARGE` when the data is longer than
   4,096 characters as JSON.
-- Markers are kept in memory and written as one metadata revision when the
-  recording ends, as the value `replay:markers` (`ReplayMarkers.KEY`). A
-  recording that fails or is cut short before it is sealed loses them. They are
-  part of the seal, and writing them is repeated with the rest of the
-  publication; writing the same markers again changes nothing.
+- Markers are written to the metadata while the recording runs, as the value
+  `replay:markers` (`ReplayMarkers.KEY`). Markers set in quick succession share
+  one revision, and a failed write is repeated. A replay that fails, or whose
+  server crashes, keeps the markers that were written. The seal holds them too,
+  and publication writes them once more; writing the same markers again changes
+  nothing.
 - A marker of a kind nobody has registered, for instance because its plugin
   was removed, stays in the replay and appears in the editor as plain fields.
 
@@ -411,10 +412,13 @@ framework service is published. First it continues the publication of every
 workspace that has a seal and whose catalog row is `RECORDING` or `FINALIZING`.
 Then it marks recordings whose lease expired during a crash as `FAILED` with
 `SERVER_CRASH`, releases the leases and logs the affected replay IDs. A
-`FINALIZING` recording is skipped until its lease has been expired for longer
-than `recording.publishRetryWindow`. A periodic pass repeats the recovery every half lease TTL,
-so a fast restart cannot miss an expired lease. A failed recovery pass is
-logged; the periodic pass retries it, and the runtime still starts.
+recording that is sealed in a workspace of this server is never failed this
+way, and a `FINALIZING` recording of another server is skipped until its lease
+has been expired for longer than `recording.publishRetryWindow`. A periodic
+pass repeats both steps every half lease TTL: after a fast restart the lease of
+the previous process is still held, and a later pass continues the publication
+once it has expired. A failed pass is logged; the next one retries it, and the
+runtime still starts.
 
 The publisher's own work directory (`artifact-publisher/.publish-*`) is deleted
 after a successful or failed publication. Work directories left by a hard kill

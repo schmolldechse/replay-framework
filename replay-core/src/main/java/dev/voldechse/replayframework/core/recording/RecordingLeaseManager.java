@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 
 /**
  * Owns the runtime identity and heartbeat handles for active recordings.
@@ -44,6 +45,8 @@ public final class RecordingLeaseManager implements AutoCloseable {
     private final UUID runtimeInstanceId;
     private final ConcurrentHashMap<ReplayId, LeaseHandle> handles = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile BiConsumer<ReplayId, Throwable> retryObserver = (replayId, cause) -> {
+    };
 
     /** Creates a manager with the standard runtime lease durations. */
     public RecordingLeaseManager(
@@ -80,6 +83,11 @@ public final class RecordingLeaseManager implements AutoCloseable {
         this.heartbeatExecutor = Objects.requireNonNull(heartbeatExecutor, "heartbeatExecutor");
         this.callbackExecutor = Objects.requireNonNull(callbackExecutor, "callbackExecutor");
         this.runtimeInstanceId = Objects.requireNonNull(runtimeInstanceId, "runtimeInstanceId");
+    }
+
+    /** Reports every failed renewal that will be repeated; set once while the runtime is assembled. */
+    void observeRetries(BiConsumer<ReplayId, Throwable> observer) {
+        this.retryObserver = Objects.requireNonNull(observer, "observer");
     }
 
     /** Returns the lease time-to-live used by this manager. */
@@ -336,6 +344,7 @@ public final class RecordingLeaseManager implements AutoCloseable {
             long delayMillis = Math.min(
                     heartbeatInterval.toMillis(), RETRY_BASE.toMillis() << Math.min(failedRenewals, 4));
             failedRenewals++;
+            retryObserver.accept(replayId, cause);
             try {
                 heartbeatExecutor.schedule(
                         () -> renew(replayId), delayMillis, TimeUnit.MILLISECONDS);

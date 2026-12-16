@@ -151,6 +151,29 @@ final class ReplayFinalizerTest {
     }
 
     @Test
+    void storesMarkersWhileTheRecordingRuns(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.markerWriteFailures.set(1);
+            RecordingSession session = fixture.start();
+            assertEquals(MarkResult.KEPT, session.mark());
+
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (fixture.writtenMarkers.isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
+            assertEquals(1, fixture.writtenMarkers.size(), "a failed write is repeated without another marker");
+            assertEquals(1, fixture.diagnostics.recordingIncidents().markerWriteRetries());
+            assertEquals(RecordingStatus.RECORDING, session.status());
+
+            session.mark();
+            assertEquals(2, fixture.writtenMarkers.size());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
     void keepsNoMoreMarkersThanAReplayAllows(@TempDir Path temporaryDirectory) throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
         try {
@@ -363,7 +386,8 @@ final class ReplayFinalizerTest {
                 reader,
                 Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
                 Runnable::run,
-                Duration.ofMinutes(30))
+                Duration.ofMinutes(30),
+                id -> false)
                 .recoverExpired(Instant.parse("2026-08-25T10:00:00Z"))
                 .toCompletableFuture()
                 .join();
@@ -401,7 +425,8 @@ final class ReplayFinalizerTest {
                 reader,
                 Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
                 Runnable::run,
-                Duration.ofHours(2))
+                Duration.ofHours(2),
+                id -> false)
                 .recoverExpired(Instant.parse("2026-08-25T10:00:00Z"))
                 .toCompletableFuture()
                 .join();
@@ -409,6 +434,39 @@ final class ReplayFinalizerTest {
         assertEquals(0, report.failedRecordings());
         assertTrue(catalog.failureTransitions.isEmpty());
         assertTrue(leases.released.isEmpty(), "the lease row dates how long the publication has waited");
+    }
+
+    @Test
+    void recoveryLeavesALocallySealedRecordingToItsPublication(@TempDir Path temporaryDirectory) {
+        RecoveryLeaseFixture leases = new RecoveryLeaseFixture();
+        RecoveryCatalogFixture catalog = new RecoveryCatalogFixture();
+        ReplayId sealed = ReplayId.parse("55555555-5555-5555-5555-555555555554");
+        leases.rows.add(lease(sealed));
+        catalog.rows.put(sealed, row(sealed, RecordingStatus.RECORDING));
+        LocalReplayStorage storage = new LocalReplayStorage(
+                temporaryDirectory.resolve("recovery-storage"), Runnable::run);
+        ReplayArtifactReader reader = new ReplayArtifactReader(
+                storage,
+                new ReplayManifestCodec(),
+                new ArtifactIntegrityVerifier(),
+                Runnable::run,
+                temporaryDirectory.resolve("reader-work"));
+
+        RecordingRecoveryService.RecoveryReport report = new RecordingRecoveryService(
+                leases,
+                catalog,
+                reader,
+                Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
+                Runnable::run,
+                Duration.ofSeconds(1),
+                sealed::equals)
+                .recoverExpired(Instant.parse("2026-08-25T10:00:00Z"))
+                .toCompletableFuture()
+                .join();
+
+        assertEquals(0, report.failedRecordings());
+        assertTrue(catalog.failureTransitions.isEmpty());
+        assertTrue(leases.released.isEmpty());
     }
 
     @Test
@@ -514,6 +572,8 @@ final class ReplayFinalizerTest {
             if (markerWriteFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
                 return CompletableFuture.failedFuture(new java.io.UncheckedIOException(new IOException("metadata is down")));
             }
+            // Every write carries all markers so far; the store merges them.
+            writtenMarkers.clear();
             writtenMarkers.addAll(markers);
             return CompletableFuture.completedFuture(null);
         };
@@ -557,6 +617,7 @@ final class ReplayFinalizerTest {
                     Runnable::run,
                     temporaryDirectory.resolve("publisher-work"));
             finalizer = newFinalizer(retryWindow);
+            finalizer.reportTo(diagnostics);
             AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
             dev.voldechse.replayframework.core.capture.CaptureRouter router =
                     new dev.voldechse.replayframework.core.capture.CaptureRouter(
