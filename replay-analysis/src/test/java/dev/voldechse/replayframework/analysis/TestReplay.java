@@ -38,6 +38,8 @@ final class TestReplay {
     static final long SECOND = 1_000_000_000L;
     static final String ADAPTER = "paper-26.3";
     static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    /** The packet type only the checkpoints hold. */
+    static final int CHECKPOINT_PACKET = 8;
 
     private TestReplay() {
     }
@@ -81,7 +83,7 @@ final class TestReplay {
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
         new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER, track)
                 .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 1, 0, PacketPhase.PLAY, 7, new byte[10], track.frameWorld()))));
+                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, new byte[10], track.frameWorld()))));
         files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
         new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(

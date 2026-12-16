@@ -113,9 +113,6 @@ final class TrackAnalysis {
                     findings.error(ref.file().path(),
                             "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
                 }
-                for (RawPacketFrame frame : checkpoint.initializationFrames()) {
-                    checkCaptureEligibility(frame.packetId(), ref.file().path());
-                }
             } catch (IOException exception) {
                 findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
             }
@@ -258,10 +255,11 @@ final class TrackAnalysis {
     }
 
     /**
-     * Warns once per track and packet type when a scene or global frame has a
-     * type the adapter never takes from traffic. State tracks hold what the
-     * adapter read itself, which is not bound to that rule. Diagnostics from
-     * before the flag existed leave it unknown.
+     * Warns once per track and packet type when a segment frame of a scene or
+     * global track has a type the adapter never takes from traffic.
+     * Checkpoints and state tracks hold what the adapter built itself, which is
+     * not bound to that rule. Diagnostics from before the flag existed leave it
+     * unknown.
      */
     private void checkCaptureEligibility(int packetId, String path) {
         if (track.kind().role() != TrackKind.Role.STATE

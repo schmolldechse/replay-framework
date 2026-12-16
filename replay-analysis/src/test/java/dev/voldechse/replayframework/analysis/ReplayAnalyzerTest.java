@@ -132,6 +132,17 @@ class ReplayAnalyzerTest {
     }
 
     @Test
+    void checkpointsMayHoldPacketTypesNotTakenFromTraffic() throws Exception {
+        TestReplay.write(root);
+        TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK), List.of(
+                new RecordingDiagnostics.PacketType(
+                        TestReplay.CHECKPOINT_PACKET,
+                        "play.clientbound.minecraft:set_simulation_distance", "STATEFUL", false)));
+
+        assertEquals(List.of(), analyze().verification().findings());
+    }
+
+    @Test
     void findsChangedMissingAndUnlistedFiles() throws Exception {
         TestReplay.write(root);
         Files.write(root.resolve("tracks/0/segments/00000001.segment"), new byte[] {0}, StandardOpenOption.APPEND);
