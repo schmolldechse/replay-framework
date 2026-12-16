@@ -236,8 +236,9 @@ A mutation is either a patch or a full replacement:
 - Every mutation must specify a non-negative `expectedRevision` and make at
   least one change.
 
-If another writer commits first, the operation fails with a metadata revision
-conflict. Reload the current snapshot, let the application resolve the conflict
+If another writer commits first, the operation fails with a
+`MetadataConflictException` that names the expected and the current revision
+([failures](api-compatibility.md#failures)). Reload the current snapshot, let the application resolve the conflict
 where necessary, then create a new mutation from the new revision. Do not
 blindly retry a stale overwrite, particularly for user-authored fields.
 

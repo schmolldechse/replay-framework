@@ -1,5 +1,10 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.playback.ViewerBusyException;
 import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
@@ -38,6 +43,7 @@ import java.util.List;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.lang.reflect.Proxy;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -52,6 +58,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 final class PlaybackSessionIsolationTest {
 
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(64L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
+
     @Test
     void oneViewerCannotOwnTwoActivePlaybackSessions() {
         PlaybackCoordinator coordinator = new PlaybackCoordinator();
@@ -64,7 +75,7 @@ final class PlaybackSessionIsolationTest {
 
         assertSame(first, coordinator.active(first.id()).orElseThrow());
         assertThrows(
-                IllegalStateException.class,
+                ViewerBusyException.class,
                 () -> coordinator.reserve(second.id(), viewerId));
 
         coordinator.release(first.id(), viewerId);
@@ -81,7 +92,7 @@ final class PlaybackSessionIsolationTest {
         DefaultPlaybackService service = service(repository, storage, temporaryDirectory);
         UUID viewerId = UUID.randomUUID();
         ReplayId replayId = ReplayId.random();
-        PlaybackRequest request = PlaybackRequest.builder()
+        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
                 .replay(replayId)
                 .viewer(viewer(viewerId))
                 .build();
@@ -96,9 +107,11 @@ final class PlaybackSessionIsolationTest {
         assertEquals(0, storage.existsCalls.get());
 
         repository.result.complete(Optional.empty());
-        assertThrows(
+        java.util.concurrent.CompletionException missing = assertThrows(
                 java.util.concurrent.CompletionException.class,
                 () -> firstOpen.toCompletableFuture().join());
+        org.junit.jupiter.api.Assertions.assertInstanceOf(
+                dev.voldechse.replayframework.api.replay.ReplayNotFoundException.class, missing.getCause());
 
         assertThrows(
                 java.util.concurrent.CompletionException.class,
@@ -135,26 +148,26 @@ final class PlaybackSessionIsolationTest {
                 PlaybackStatus.PREPARING,
                 PlaybackStatus.BUFFERING,
                 buffering);
-        dispatcher.completed(
+        dispatcher.completed(completion(
                 sessionId,
                 replayId,
                 viewerId,
                 PlaybackEndReason.CLOSED,
                 snapshot(PlaybackStatus.CLOSED),
-                Optional.empty());
+                Optional.empty()));
 
         assertEquals(2, received.get());
         assertEquals(1, completed.get());
 
         failing.close();
         healthy.close();
-        dispatcher.completed(
+        dispatcher.completed(completion(
                 sessionId,
                 replayId,
                 viewerId,
                 PlaybackEndReason.CLOSED,
                 snapshot(PlaybackStatus.CLOSED),
-                Optional.empty());
+                Optional.empty()));
         assertEquals(2, received.get());
     }
 
@@ -365,12 +378,12 @@ final class PlaybackSessionIsolationTest {
                 });
         dispatcher.subscribe(received::add);
 
-        dispatcher.completed(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
-                PlaybackEndReason.CLOSED, snapshot(PlaybackStatus.CLOSED), Optional.empty());
+        dispatcher.completed(completion(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
+                PlaybackEndReason.CLOSED, snapshot(PlaybackStatus.CLOSED), Optional.empty()));
         assertEquals(0, received.size());
 
-        dispatcher.completed(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
-                PlaybackEndReason.VIEWER_DISCONNECTED, snapshot(PlaybackStatus.CLOSED), Optional.empty());
+        dispatcher.completed(completion(PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
+                PlaybackEndReason.VIEWER_DISCONNECTED, snapshot(PlaybackStatus.CLOSED), Optional.empty()));
         assertEquals(1, received.size());
         ReplayEventPublisher.PlaybackCompleted completed =
                 (ReplayEventPublisher.PlaybackCompleted) received.getFirst();
@@ -437,6 +450,11 @@ final class PlaybackSessionIsolationTest {
                 Duration.ZERO,
                 Duration.ZERO);
         return new PlaybackSession() {
+            @Override
+            public CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion() {
+                return new CompletableFuture<>();
+            }
+
             @Override
             public PlaybackSessionId id() {
                 return sessionId;
@@ -772,5 +790,16 @@ final class PlaybackSessionIsolationTest {
         public void close() {
             closeCount.incrementAndGet();
         }
+    }
+
+    private static ReplayEventPublisher.PlaybackCompleted completion(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackEndReason reason,
+            PlaybackSnapshot snapshot,
+            Optional<ReplayFailureCode> failureCode) {
+        return new ReplayEventPublisher.PlaybackCompleted(
+                sessionId, replayId, viewerId, snapshot.status(), reason, snapshot, failureCode, Instant.now());
     }
 }

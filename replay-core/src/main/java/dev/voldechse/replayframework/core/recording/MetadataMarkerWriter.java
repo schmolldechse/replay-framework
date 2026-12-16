@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
@@ -54,7 +55,7 @@ final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
                     }
                     Throwable cause = failure instanceof CompletionException && failure.getCause() != null
                             ? failure.getCause() : failure;
-                    if (cause instanceof MetadataRepository.MetadataRevisionConflictException && remaining > 1) {
+                    if (cause instanceof MetadataConflictException && remaining > 1) {
                         return attempt(replayId, markers, remaining - 1).toCompletableFuture();
                     }
                     return CompletableFuture.<Void>failedFuture(cause);

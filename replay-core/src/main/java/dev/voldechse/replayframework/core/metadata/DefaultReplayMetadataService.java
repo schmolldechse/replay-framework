@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.metadata;
 
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -86,9 +88,8 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
                 .thenCompose(current -> {
                     ReplayMetadata observed = requireCurrent(current, mutation.replayId());
                     if (observed.revision() != mutation.expectedRevision()) {
-                        return CompletableFuture.failedFuture(
-                                new MetadataRepository.MetadataRevisionConflictException(
-                                        mutation.replayId(), mutation.expectedRevision()));
+                        return CompletableFuture.failedFuture(new MetadataConflictException(
+                                mutation.replayId(), mutation.expectedRevision(), observed.revision()));
                     }
 
                     ReplayMetadata next = buildNextSnapshot(mutation, observed);
@@ -136,7 +137,7 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
             ReplayId replayId) {
         return current
                 .map(this::decodeSnapshot)
-                .orElseThrow(() -> new MetadataRepository.MetadataNotFoundException(replayId));
+                .orElseThrow(() -> new ReplayNotFoundException(replayId));
     }
 
     private ReplayMetadata buildNextSnapshot(

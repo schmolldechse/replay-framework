@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
@@ -155,7 +157,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
                 throw new ReplayNotFoundException(command.replayId());
             }
             if (entity.getStatus() != command.expectedStatus()) {
-                throw new StatusTransitionConflictException(
+                throw new ReplayStateException(
                         command.replayId(), command.expectedStatus());
             }
 
@@ -203,7 +205,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
                 throw new ReplayNotFoundException(replayId);
             }
             if (entity.getStatus() != RecordingStatus.DELETING) {
-                throw new StatusTransitionConflictException(replayId, RecordingStatus.DELETING);
+                throw new ReplayStateException(replayId, RecordingStatus.DELETING);
             }
             session.remove(entity);
             session.flush();

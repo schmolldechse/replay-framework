@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.report;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.analysis.ReplayAnalyzer;
 import dev.voldechse.replayframework.analysis.ReplayDirectory;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
@@ -81,7 +83,7 @@ public final class ReplayReportBuilder {
         Objects.requireNonNull(replayId, "replayId");
         if (!busy.compareAndSet(false, true)) {
             return CompletableFuture.failedFuture(
-                    new IllegalStateException("another replay report is being built"));
+                    new FeatureUnavailableException("another replay report is being built"));
         }
         CompletionStage<byte[]> report;
         try {
@@ -91,7 +93,7 @@ public final class ReplayReportBuilder {
         } catch (RuntimeException failure) {
             report = CompletableFuture.failedFuture(failure);
         }
-        return report.whenComplete((ignored, failure) -> busy.set(false));
+        return FailureTranslator.translated(replayId, report).whenComplete((ignored, failure) -> busy.set(false));
     }
 
     private CompletionStage<byte[]> copyAndAnalyze(ReplayId replayId, ReplayManifest manifest) {

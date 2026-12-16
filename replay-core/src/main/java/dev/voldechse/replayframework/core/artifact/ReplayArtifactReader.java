@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.core.artifact;
 
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import dev.voldechse.replayframework.api.failure.ReplayException;
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
@@ -95,9 +99,9 @@ public final class ReplayArtifactReader {
         Objects.requireNonNull(replayId, "replayId");
         return repository.find(replayId).thenApply(row -> {
             ReplayRepository.ReplayRow replay = row.orElseThrow(
-                    () -> new ReplayRepository.ReplayNotFoundException(replayId));
+                    () -> new ReplayNotFoundException(replayId));
             if (replay.status() != RecordingStatus.AVAILABLE) {
-                throw new IllegalStateException("replay is not available: " + replayId);
+                throw new ReplayStateException(replayId, RecordingStatus.AVAILABLE);
             }
             return replay.manifestSha256().orElseThrow(() -> new CompletionException(
                     new CorruptReplayArtifactException(
@@ -132,7 +136,7 @@ public final class ReplayArtifactReader {
                             if (!exists) {
                                 deleteQuietly(manifestTarget);
                                 return CompletableFuture.failedFuture(
-                                        new ReplayUnavailableException(
+                                        new CorruptReplayArtifactException(
                                                 "replay manifest is not published: " + replayId));
                             }
                             return measuredFetch(
@@ -199,6 +203,20 @@ public final class ReplayArtifactReader {
                         .whenComplete((ignored, failure) -> deleteQuietly(download)));
     }
 
+    /** Types what the storage backend reports; a corrupt artifact stays what it is. */
+    private static <T> CompletionStage<T> stored(ReplayId replayId, CompletionStage<T> stage) {
+        return stage.exceptionallyCompose(failure -> {
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                    ? failure.getCause()
+                    : failure;
+            return CompletableFuture.failedFuture(
+                    cause instanceof CorruptReplayArtifactException || cause instanceof ReplayException
+                            ? cause
+                            : ReplayStorageException.storage(
+                                    "the storage could not read replay " + replayId, cause));
+        });
+    }
+
     private CompletionStage<Boolean> measuredExists(ReplayId replayId, ArtifactKey key) {
         ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(0L);
         final CompletionStage<Boolean> exists;
@@ -208,13 +226,13 @@ public final class ReplayArtifactReader {
             operation.fail();
             return CompletableFuture.failedFuture(failure);
         }
-        return exists.whenComplete((ignored, failure) -> {
+        return stored(replayId, exists.whenComplete((ignored, failure) -> {
             if (failure == null) {
                 operation.complete();
             } else {
                 operation.fail();
             }
-        });
+        }));
     }
 
     private CompletionStage<Path> measuredFetch(
@@ -231,13 +249,13 @@ public final class ReplayArtifactReader {
             operation.fail();
             return CompletableFuture.failedFuture(failure);
         }
-        return fetch.whenComplete((ignored, failure) -> {
+        return stored(replayId, fetch.whenComplete((ignored, failure) -> {
             if (failure == null) {
                 operation.complete();
             } else {
                 operation.fail();
             }
-        });
+        }));
     }
 
     private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256) {
@@ -356,20 +374,6 @@ public final class ReplayArtifactReader {
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new IllegalArgumentException("manifest does not belong to replayId");
             }
-        }
-    }
-
-    /** Signals that a replay cannot be opened as a committed, trusted artifact set. */
-    public static final class ReplayUnavailableException extends IOException {
-
-        /** Creates an unavailable-replay error. */
-        public ReplayUnavailableException(String message) {
-            super(message);
-        }
-
-        /** Creates an unavailable-replay error with its storage or decoding cause. */
-        public ReplayUnavailableException(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 

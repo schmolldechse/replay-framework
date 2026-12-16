@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.api.marker;
 
 import dev.voldechse.replayframework.api.document.node.Document;
+import org.jspecify.annotations.Nullable;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,7 +46,7 @@ public record Marker(Duration at, Key type, Document data, Optional<String> styl
      * @param <T> the type of the data
      * @return the marker
      */
-    public static <T> Marker of(Duration at, MarkerKey<T> key, T value, String style) {
+    public static <T> Marker of(Duration at, MarkerKey<T> key, T value, @Nullable String style) {
         Objects.requireNonNull(key, "key");
         if (!(key.codec().encode(value) instanceof Document data)) {
             throw new IllegalArgumentException("the codec of " + key.key().asString() + " must encode an object");

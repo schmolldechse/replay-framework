@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -45,8 +46,8 @@ class ViewerDimensionsTest {
 
     @Test
     void anOverworldCannotShowTheNetherAndTheMessageSaysWhy() {
-        ViewerDimensions.DimensionMismatchException mismatch = assertThrows(
-                ViewerDimensions.DimensionMismatchException.class,
+        ViewerPlacementException mismatch = assertThrows(
+                ViewerPlacementException.class,
                 () -> ViewerDimensions.requireFits(NETHER, world("world", -64, 384)));
 
         assertEquals(true, mismatch.getMessage().contains("the_nether"), mismatch.getMessage());
@@ -58,7 +59,7 @@ class ViewerDimensionsTest {
         World[] current = {world("world", -64, 384)};
         ViewerDimensions dimensions = new ViewerDimensions(Map.of("minecraft:the_nether", NETHER), () -> current[0]);
 
-        assertThrows(ViewerDimensions.DimensionMismatchException.class, () -> dimensions.requireFits(NETHER));
+        assertThrows(ViewerPlacementException.class, () -> dimensions.requireFits(NETHER));
         current[0] = world("nether_viewer", 0, 256);
         assertDoesNotThrow(() -> dimensions.requireFits(NETHER));
     }

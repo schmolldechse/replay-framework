@@ -12,14 +12,13 @@ restoration of normal player state.
 
 ## Open a viewer session
 
-Only an `AVAILABLE` replay can be opened. Supply the online Paper player and
-session-local buffer options:
+Only an `AVAILABLE` replay can be opened. Supply the online Paper player; the
+buffer options start from the runtime's defaults:
 
 ```java
-PlaybackRequest request = PlaybackRequest.builder()
+PlaybackRequest request = PlaybackRequest.builder(framework.defaults())
         .replay(replayId)
         .viewer(player)
-        .buffer(framework.defaults().playbackBufferOptions())
         .observerPlacement(ObserverPlacement.automatic(replayWorld))
         .build();
 

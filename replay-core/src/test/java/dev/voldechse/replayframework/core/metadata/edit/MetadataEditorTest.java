@@ -1,12 +1,14 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -171,7 +173,7 @@ class MetadataEditorTest {
                 "nothing would change");
         JsonObject stale = browser.ask("{\"type\":\"propose\",\"request\":9,\"draft\":{\"revision\":4,"
                 + "\"title\":\"x\"}}");
-        assertTrue(stale.get("message").getAsString().contains("changed since"));
+        assertTrue(stale.get("message").getAsString().contains("is at revision 0, not 4"));
         assertEquals(0, notices);
     }
 
@@ -253,7 +255,7 @@ class MetadataEditorTest {
 
         CompletionException failure = assertThrows(CompletionException.class, () -> join(session.apply(code)));
 
-        assertTrue(failure.getCause().getMessage().contains("nothing was written"));
+        assertInstanceOf(MetadataConflictException.class, failure.getCause());
         assertEquals("Theirs", repository.current.title());
         assertEquals("CONFLICT", browser.read().getAsJsonObject("resolution").get("outcome").getAsString());
     }

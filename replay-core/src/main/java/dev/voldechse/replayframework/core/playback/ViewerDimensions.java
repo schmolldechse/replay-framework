@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
@@ -60,18 +61,11 @@ final class ViewerDimensions {
     }
 
     /**
-     * @throws DimensionMismatchException when the world's build limits differ from the recorded ones
+     * @throws ViewerPlacementException when the world's build limits differ from the recorded ones
      */
     static void requireFits(RecordedWorld recorded, World world) {
         if (!recorded.fits(world)) {
-            throw new DimensionMismatchException(recorded.describeMismatch(world));
-        }
-    }
-
-    /** A viewer's world cannot show a recorded world; no scene was sent to a client that would reject it. */
-    static final class DimensionMismatchException extends IllegalStateException {
-        DimensionMismatchException(String message) {
-            super(message);
+            throw new ViewerPlacementException(recorded.describeMismatch(world));
         }
     }
 }

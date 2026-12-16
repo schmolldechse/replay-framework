@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
@@ -8,7 +11,7 @@ import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
@@ -320,7 +323,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
             }
             if (row == null || row.isEmpty()) {
                 fail(job, ReplayFailureCode.DATABASE_ERROR, "load replay row",
-                        new ReplayRepository.ReplayNotFoundException(job.replayId));
+                        new ReplayNotFoundException(job.replayId));
                 return;
             }
             prepare(job, row.orElseThrow());
@@ -579,8 +582,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
     }
 
     private static boolean retryable(Throwable cause) {
-        return !(cause instanceof ReplayRepository.ReplayNotFoundException
-                || cause instanceof ReplayRepository.StatusTransitionConflictException
+        return !(cause instanceof ReplayNotFoundException
+                || cause instanceof ReplayStateException
                 || cause instanceof IllegalStateException
                 || cause instanceof ArtifactValidationException);
     }
@@ -613,7 +616,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         }
         return find.thenCompose(row -> {
             if (row.isEmpty()) {
-                return CompletableFuture.failedFuture(new ReplayRepository.ReplayNotFoundException(replayId));
+                return CompletableFuture.failedFuture(new ReplayNotFoundException(replayId));
             }
             ReplayRepository.ReplayRow current = row.orElseThrow();
             if (current.status() == RecordingStatus.AVAILABLE
@@ -631,7 +634,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
                         Optional.empty(),
                         Optional.of(new ReplayRepository.FailureDetails(code, description, clock.instant())),
                         Optional.empty()));
-            } catch (ReplayRepository.StatusTransitionConflictException conflict) {
+            } catch (ReplayStateException conflict) {
                 return replayRepository.find(replayId).thenCompose(latest -> latest
                         .map(CompletableFuture::completedFuture)
                         .orElseGet(() -> CompletableFuture.failedFuture(conflict)));
@@ -800,7 +803,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         /** Leaves the catalog row and the workspace as they are. */
         void abandon() {
             result.completeExceptionally(
-                    new IllegalStateException("publication of " + replayId + " is suspended"));
+                    new FeatureUnavailableException("publication of " + replayId + " is suspended"));
         }
     }
 

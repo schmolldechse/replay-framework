@@ -1,8 +1,9 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
@@ -182,7 +183,7 @@ public final class RecordingRecoveryService {
                                     clock.instant())),
                             Optional.empty())),
                     "replay failure transition result");
-        } catch (ReplayRepository.StatusTransitionConflictException conflict) {
+        } catch (ReplayStateException conflict) {
             counters.failedRecordings++;
             counters.failed.add(replay.replayId());
             return CompletableFuture.completedFuture(null);
@@ -190,7 +191,7 @@ public final class RecordingRecoveryService {
             return CompletableFuture.completedFuture(null);
         }
         return transition.handle((ignored, failure) -> {
-            if (failure == null || unwrap(failure) instanceof ReplayRepository.StatusTransitionConflictException) {
+            if (failure == null || unwrap(failure) instanceof ReplayStateException) {
                 counters.failedRecordings++;
                 counters.failed.add(replay.replayId());
             }

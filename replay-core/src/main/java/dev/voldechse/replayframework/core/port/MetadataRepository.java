@@ -88,20 +88,6 @@ public interface MetadataRepository {
         }
     }
 
-    /** Indicates that a replay does not exist for a metadata operation. */
-    final class MetadataNotFoundException extends RuntimeException {
-        public MetadataNotFoundException(ReplayId replayId) {
-            super("metadata replay not found: " + replayId);
-        }
-    }
-
-    /** Indicates that the observed metadata revision is stale. */
-    final class MetadataRevisionConflictException extends RuntimeException {
-        public MetadataRevisionConflictException(ReplayId replayId, long expectedRevision) {
-            super("metadata revision conflict for " + replayId + "; expected " + expectedRevision);
-        }
-    }
-
     private static void requireNonBlank(String value, String name) {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {

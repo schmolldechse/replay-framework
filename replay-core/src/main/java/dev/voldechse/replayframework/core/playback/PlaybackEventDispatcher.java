@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import java.time.Duration;
 import java.util.Objects;
@@ -112,13 +112,7 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
         delegate.playbackOpened(sessionId, replayId, viewerId, snapshot);
     }
 
-    void completed(
-            PlaybackSessionId sessionId,
-            ReplayId replayId,
-            UUID viewerId,
-            PlaybackEndReason reason,
-            PlaybackSnapshot snapshot,
-            Optional<ReplayFailureCode> failureCode) {
-        delegate.playbackCompleted(sessionId, replayId, viewerId, reason, snapshot, failureCode);
+    void completed(ReplayEventPublisher.PlaybackCompleted completed) {
+        delegate.playbackCompleted(completed);
     }
 }

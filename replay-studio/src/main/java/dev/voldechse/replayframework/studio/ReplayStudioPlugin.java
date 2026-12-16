@@ -252,12 +252,11 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             ViewerLifecycle environment = new ViewerLifecycle(
                     this,
                     framework.playbacks(),
-                    framework.events(),
                     packService,
                     recovery,
                     new ViewerLifecycle.Configuration(
                             GameMode.ADVENTURE,
-                            framework.defaults().playbackBufferOptions(),
+                            framework.defaults(),
                             Set.of("replay"),
                             models::isControlItem));
             resourcePackService = packService;

@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -91,8 +92,8 @@ final class WorldSwitchTest {
     void aViewerInTheWrongWorldFailsThePlayback() {
         Fixture fixture = new Fixture();
         fixture.prepare();
-        ViewerDimensions.DimensionMismatchException mismatch =
-                new ViewerDimensions.DimensionMismatchException("overworld cannot show the nether");
+        ViewerPlacementException mismatch =
+                new ViewerPlacementException("overworld cannot show the nether");
 
         CompletionStage<PlaybackSnapshot> switching = fixture.timeline.switchWorld(
                 NETHER,
@@ -103,7 +104,7 @@ final class WorldSwitchTest {
 
         CompletionException failure = assertThrows(
                 CompletionException.class, () -> switching.toCompletableFuture().join());
-        assertInstanceOf(ViewerDimensions.DimensionMismatchException.class, failure.getCause());
+        assertInstanceOf(ViewerPlacementException.class, failure.getCause());
         assertEquals(PlaybackStatus.FAILED, fixture.timeline.snapshot().status());
     }
 

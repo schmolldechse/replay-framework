@@ -6,4 +6,7 @@
  * inventories, UUIDs and skins. It is switched off unless the runtime's
  * {@code diagnostics.inspector.enabled} turns it on.</p>
  */
+@NullMarked
 package dev.voldechse.replayframework.api.diagnostics.inspect;
+
+import org.jspecify.annotations.NullMarked;

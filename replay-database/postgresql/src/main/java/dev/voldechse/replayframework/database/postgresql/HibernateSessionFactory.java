@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.database.postgresql;
 
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import com.zaxxer.hikari.HikariDataSource;
@@ -10,6 +11,7 @@ import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.database.postgresql.entity.MetadataRevisionEntity;
 import dev.voldechse.replayframework.database.postgresql.entity.RecordingLeaseEntity;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
+import jakarta.persistence.PersistenceException;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -83,6 +85,14 @@ public final class HibernateSessionFactory implements AutoCloseable {
         if (closed.get()) {
             throw new IllegalStateException("HibernateSessionFactory is closed");
         }
+        try {
+            return commit(work);
+        } catch (PersistenceException failure) {
+            throw ReplayStorageException.database("the replay catalog database operation failed", failure);
+        }
+    }
+
+    private <T> T commit(Function<Session, T> work) {
         try (Session session = sessionFactory.openSession()) {
             Transaction transaction = session.beginTransaction();
             try {

@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.playback.ViewerBusyException;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
@@ -30,14 +32,12 @@ final class PlaybackCoordinator {
         PlaybackSessionId existing;
         synchronized (lifecycleLock) {
             if (closed.get()) {
-                throw new IllegalStateException("playback coordinator is shut down");
+                throw new FeatureUnavailableException("playback is shut down");
             }
             existing = byViewerId.putIfAbsent(viewerId, sessionId);
         }
         if (existing != null) {
-            throw new IllegalStateException(
-                    "viewer already has an active playback session: " + viewerId
-                            + " (" + existing + ")");
+            throw new ViewerBusyException(viewerId, existing);
         }
     }
 
@@ -46,7 +46,7 @@ final class PlaybackCoordinator {
         Objects.requireNonNull(session, "session");
         synchronized (lifecycleLock) {
             if (closed.get()) {
-                throw new IllegalStateException("playback coordinator is shut down");
+                throw new FeatureUnavailableException("playback is shut down");
             }
             PlaybackSessionId reserved = byViewerId.get(session.viewerId());
             if (!session.id().equals(reserved)) {

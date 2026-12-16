@@ -122,9 +122,9 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
     }
 
     /**
-     * Tells a sender why an operation on a session failed. The framework's
-     * refusals say what is wrong and are passed on; anything else is only
-     * logged. Called on the server thread.
+     * Tells a sender why an operation on a session failed. An argument the
+     * framework refuses is passed on with its reason. Called on the server
+     * thread.
      *
      * @param plugin logs the failure
      * @param sender who asked
@@ -133,8 +133,7 @@ public final class SenderSessions<S extends RemoteSession> implements AutoClosea
      */
     public static void refuse(JavaPlugin plugin, CommandSender sender, String operation, Throwable failure) {
         Throwable cause = ReplayCommand.unwrap(failure);
-        if ((cause instanceof IllegalStateException || cause instanceof IllegalArgumentException)
-                && cause.getMessage() != null) {
+        if (cause instanceof IllegalArgumentException && cause.getMessage() != null) {
             tell(sender, List.of(Component.translatable("replay-studio.common.request-refused.error",
                     Argument.string("reason", cause.getMessage()))));
         } else {

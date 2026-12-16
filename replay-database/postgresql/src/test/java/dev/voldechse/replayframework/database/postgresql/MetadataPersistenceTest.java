@@ -3,6 +3,9 @@ package dev.voldechse.replayframework.database.postgresql;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.concurrent.CompletionException;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
@@ -34,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -100,6 +105,19 @@ class MetadataPersistenceTest {
         if (sessionFactory != null) {
             sessionFactory.close();
         }
+    }
+
+    @Test
+    void aDatabaseFailureReachesTheCallerAsAStorageFailure() {
+        CompletionException failure = assertThrows(CompletionException.class, () -> sessionFactory
+                .executeAsync(session -> session
+                        .createNativeQuery("select * from no_such_table", Object.class)
+                        .getResultList())
+                .toCompletableFuture()
+                .join());
+
+        ReplayStorageException storage = assertInstanceOf(ReplayStorageException.class, failure.getCause());
+        assertEquals(ReplayFailureCode.DATABASE_ERROR, storage.code());
     }
 
     @Test
@@ -304,7 +322,7 @@ class MetadataPersistenceTest {
                 dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
                 java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
                 java.util.Optional.of(new ReplayRepository.FailureDetails(
-                        dev.voldechse.replayframework.api.recording.ReplayFailureCode.STORAGE_ERROR,
+                        dev.voldechse.replayframework.api.failure.ReplayFailureCode.STORAGE_ERROR,
                         "disk full", createdAt.plusSeconds(5))),
                 java.util.Optional.empty())).toCompletableFuture().join();
 

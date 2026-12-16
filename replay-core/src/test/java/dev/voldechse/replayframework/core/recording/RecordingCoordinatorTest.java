@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,7 +31,7 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
@@ -52,6 +56,11 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 final class RecordingCoordinatorTest {
+
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(64L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
 
     private static final Path STAGING = createStagingRoot();
 
@@ -320,7 +329,7 @@ final class RecordingCoordinatorTest {
     }
 
     private static RecordingRequest request(long queueBytes) {
-        return RecordingRequest.builder()
+        return RecordingRequest.builder(DEFAULTS)
                 .title("test")
                 .description("description")
                 .scope(RecordingScope.builder().build())

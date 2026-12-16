@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import java.time.Instant;
 import java.util.List;
@@ -224,27 +224,6 @@ public interface ReplayRepository {
             Objects.requireNonNull(metadata, "metadata");
             requireNonNegative(metadataRevision, "metadataRevision");
             requireNonNegative(entityVersion, "entityVersion");
-        }
-    }
-
-    /** Indicates that the requested replay does not exist. */
-    final class ReplayNotFoundException extends RuntimeException {
-        public ReplayNotFoundException(ReplayId replayId) {
-            super("replay not found: " + replayId);
-        }
-    }
-
-    /** Indicates that the expected status no longer matches the persisted status. */
-    final class StatusTransitionConflictException extends RuntimeException {
-        public StatusTransitionConflictException(ReplayId replayId, RecordingStatus expected) {
-            super("replay status transition conflict for " + replayId + "; expected " + expected);
-        }
-    }
-
-    /** Indicates that a query contains metadata criteria not supported by this compiler. */
-    final class MetadataQueryUnavailableException extends RuntimeException {
-        public MetadataQueryUnavailableException() {
-            super("custom metadata query compilation is not available in this persistence stage");
         }
     }
 

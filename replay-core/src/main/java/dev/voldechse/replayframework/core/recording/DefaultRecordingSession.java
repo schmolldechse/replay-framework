@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
@@ -10,10 +11,11 @@ import dev.voldechse.replayframework.api.recording.MarkResult;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
 import dev.voldechse.replayframework.core.capture.CapturedPacket;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -58,6 +60,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
+    private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
     DefaultRecordingSession(
             RecordingSessionId id,
@@ -114,7 +117,16 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
+    public <T> MarkResult mark(MarkerKey<T> key, T value) {
+        return keep(key, value, null);
+    }
+
+    @Override
     public <T> MarkResult mark(MarkerKey<T> key, T value, String style) {
+        return keep(key, value, Objects.requireNonNull(style, "style"));
+    }
+
+    private <T> MarkResult keep(MarkerKey<T> key, T value, String style) {
         Objects.requireNonNull(key, "key");
         if (status.get() != RecordingStatus.RECORDING) {
             return MarkResult.NOT_RECORDING;
@@ -146,6 +158,26 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     @Override
     public Optional<String> failureDescription() {
         return Optional.ofNullable(failureDescription.get());
+    }
+
+    @Override
+    public CompletionStage<ReplayEventPublisher.RecordingCompleted> completion() {
+        return completion.minimalCompletionStage();
+    }
+
+    /** Completes {@link #completion()} once, after the status became terminal. */
+    private void terminated() {
+        RecordingStatus current = status.get();
+        boolean available = current == RecordingStatus.AVAILABLE;
+        completion.complete(new ReplayEventPublisher.RecordingCompleted(
+                id,
+                replayId,
+                current,
+                available
+                        ? Optional.of(requestedCompletionReason().orElse(ReplayCompletionReason.MANUAL))
+                        : Optional.empty(),
+                available ? Optional.empty() : failureCode(),
+                Instant.now()));
     }
 
     @Override
@@ -324,6 +356,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }
@@ -366,6 +399,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }
@@ -426,6 +460,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         boolean changed = status.compareAndSet(RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE);
         if (changed) {
             coordinator.sessionUpdated(this);
+            terminated();
         }
         return changed;
     }
@@ -445,6 +480,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         queue.closeForEnqueue();
         coordinator.unregister(id);
         coordinator.sessionUpdated(this);
+        terminated();
         return true;
     }
 
@@ -464,6 +500,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }

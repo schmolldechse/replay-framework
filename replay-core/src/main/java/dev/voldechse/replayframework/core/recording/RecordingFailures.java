@@ -1,10 +1,11 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Instant;
 import java.util.Objects;
@@ -101,7 +102,7 @@ final class RecordingFailures {
                 }
                 try {
                     replayRepository.transition(failedTransition(replayId, currentStatus, code, description));
-                } catch (ReplayRepository.StatusTransitionConflictException ignored) {
+                } catch (ReplayStateException ignored) {
                     // A concurrent terminal path has already resolved the row.
                 } catch (Throwable ignored) {
                     // The local session remains failed when diagnostic persistence rejects the update.
@@ -138,7 +139,7 @@ final class RecordingFailures {
                     return replayRepository.transition(
                                     failedTransition(replayId, currentStatus, code, description))
                             .thenApply(ignored -> null);
-                } catch (ReplayRepository.StatusTransitionConflictException conflict) {
+                } catch (ReplayStateException conflict) {
                     return CompletableFuture.completedFuture(null);
                 }
             });

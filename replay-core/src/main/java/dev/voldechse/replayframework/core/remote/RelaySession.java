@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.remote;
 
+import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
@@ -233,7 +234,7 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
         Throwable cause = failure instanceof CompletionException && failure.getCause() != null
                 ? failure.getCause()
                 : failure;
-        if (cause instanceof IllegalArgumentException || cause instanceof IllegalStateException) {
+        if (cause instanceof ReplayException || cause instanceof IllegalArgumentException) {
             return String.valueOf(cause.getMessage());
         }
         LOGGER.log(System.Logger.Level.WARNING, "a request of " + this + " failed", cause);

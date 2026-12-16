@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
@@ -9,7 +11,7 @@ import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
@@ -69,17 +71,17 @@ final class RecordingInitialization {
                 try {
                     services.replayRepository().create(create).whenCompleteAsync((ignored, failure) -> {
                         if (failure != null) {
-                            result.completeExceptionally(unwrap(failure));
+                            failStart(ReplayFailureCode.DATABASE_ERROR, "replay creation", unwrap(failure));
                             return;
                         }
                         acquireLease();
                     }, executor);
                 } catch (Throwable failure) {
-                    result.completeExceptionally(failure);
+                    failStart(ReplayFailureCode.DATABASE_ERROR, "replay creation", failure);
                 }
             });
         } catch (Throwable failure) {
-            result.completeExceptionally(failure);
+            failStart(ReplayFailureCode.INTERNAL_ERROR, "replay creation", failure);
         }
         return result;
     }
@@ -106,7 +108,7 @@ final class RecordingInitialization {
     private void acquireLease() {
         if (coordinator.isClosed()) {
             fail(ReplayFailureCode.SERVER_CRASH,
-                    "server shutdown", new IllegalStateException("recording runtime is stopping"));
+                    "server shutdown", new FeatureUnavailableException("recording is shutting down"));
             return;
         }
         final CompletionStage<LeaseRepository.LeaseRow> leaseStage;
@@ -196,7 +198,7 @@ final class RecordingInitialization {
     private void register(ResolvedRecordingScope resolvedScope, ReplayCheckpoint checkpoint) {
         if (coordinator.isClosed()) {
             fail(ReplayFailureCode.SERVER_CRASH,
-                    "server shutdown", new IllegalStateException("recording runtime is stopping"));
+                    "server shutdown", new FeatureUnavailableException("recording is shutting down"));
             return;
         }
         if (coordinator.isAdapterFailed()) {
@@ -246,7 +248,7 @@ final class RecordingInitialization {
             coordinator.forget(sessionId);
             failures.initializationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
                     "recording transition", failure);
-            result.completeExceptionally(failure);
+            failStart(ReplayFailureCode.DATABASE_ERROR, "recording transition", failure);
             return;
         }
 
@@ -257,7 +259,7 @@ final class RecordingInitialization {
                 coordinator.forget(sessionId);
                 failures.activationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
                         "recording transition", unwrap(transitionFailure));
-                result.completeExceptionally(unwrap(transitionFailure));
+                failStart(ReplayFailureCode.DATABASE_ERROR, "recording transition", unwrap(transitionFailure));
                 return;
             }
             activate(session);
@@ -273,8 +275,7 @@ final class RecordingInitialization {
                         replayId,
                         ReplayFailureCode.SERVER_CRASH,
                         "recording activation interrupted by server shutdown");
-                result.completeExceptionally(
-                        new IllegalStateException("recording runtime is stopping"));
+                result.completeExceptionally(new FeatureUnavailableException("recording is shutting down"));
                 return;
             }
             session.activate();
@@ -296,7 +297,7 @@ final class RecordingInitialization {
             coordinator.retire(session);
             services.failures().activationFailed(replayId, ReplayFailureCode.INTERNAL_ERROR,
                     "session activation", activationFailure);
-            result.completeExceptionally(activationFailure);
+            failStart(ReplayFailureCode.INTERNAL_ERROR, "session activation", activationFailure);
         }
     }
 
@@ -355,7 +356,16 @@ final class RecordingInitialization {
     /** Fails the start before a session is registered. */
     private void fail(ReplayFailureCode code, String stage, Throwable cause) {
         services.failures().initializationFailed(replayId, code, stage, cause);
-        result.completeExceptionally(cause);
+        failStart(code, stage, cause);
+    }
+
+    /**
+     * Completes the start stage with the public form of a failure. A wrong
+     * request stays an argument error, and an unavailable feature stays one.
+     */
+    private void failStart(ReplayFailureCode code, String stage, Throwable cause) {
+        boolean asItIs = cause instanceof IllegalArgumentException || cause instanceof FeatureUnavailableException;
+        result.completeExceptionally(asItIs ? cause : new RecordingFailedException(replayId, code, stage, cause));
     }
 
     private static Throwable unwrap(Throwable failure) {

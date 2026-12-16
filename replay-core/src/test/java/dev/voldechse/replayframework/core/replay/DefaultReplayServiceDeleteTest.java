@@ -1,12 +1,14 @@
 package dev.voldechse.replayframework.core.replay;
 
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
@@ -57,7 +59,7 @@ class DefaultReplayServiceDeleteTest {
         CompletionException failure = assertThrows(CompletionException.class,
                 () -> fixture.service().delete(fixture.id).toCompletableFuture().join());
 
-        assertInstanceOf(ReplayRepository.StatusTransitionConflictException.class, failure.getCause());
+        assertInstanceOf(ReplayStateException.class, failure.getCause());
         assertEquals(List.of(), fixture.steps);
     }
 
@@ -68,7 +70,7 @@ class DefaultReplayServiceDeleteTest {
         CompletionException failure = assertThrows(CompletionException.class,
                 () -> fixture.service().delete(fixture.id).toCompletableFuture().join());
 
-        assertInstanceOf(ReplayRepository.ReplayNotFoundException.class, failure.getCause());
+        assertInstanceOf(ReplayNotFoundException.class, failure.getCause());
     }
 
     private static final class Fixture {
@@ -120,7 +122,7 @@ class DefaultReplayServiceDeleteTest {
             @Override
             public CompletionStage<ReplayRow> transition(ReplayTransition command) {
                 if (command.expectedStatus() != status) {
-                    return CompletableFuture.failedFuture(new StatusTransitionConflictException(
+                    return CompletableFuture.failedFuture(new ReplayStateException(
                             command.replayId(), command.expectedStatus()));
                 }
                 steps.add(command.expectedStatus() + "->" + command.nextStatus());

@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -164,27 +164,12 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
      * reason is delivered synchronously reach the listeners on the calling
      * thread before this method returns.
      */
-    public void playbackCompleted(
-            PlaybackSessionId sessionId,
-            ReplayId replayId,
-            UUID viewerId,
-            PlaybackEndReason reason,
-            PlaybackSnapshot snapshot,
-            Optional<ReplayFailureCode> failureCode) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        if (completedPlaybacks.putIfAbsent(sessionId, Boolean.TRUE) != null) {
+    public void playbackCompleted(PlaybackCompleted event) {
+        Objects.requireNonNull(event, "event");
+        if (completedPlaybacks.putIfAbsent(event.sessionId(), Boolean.TRUE) != null) {
             return;
         }
-        PlaybackCompleted event = new PlaybackCompleted(
-                sessionId,
-                replayId,
-                viewerId,
-                snapshot.status(),
-                reason,
-                snapshot,
-                Objects.requireNonNull(failureCode, "failureCode"),
-                Instant.now());
-        if (reason.deliveredSynchronously()) {
+        if (event.reason().deliveredSynchronously()) {
             publishNow(event);
         } else {
             publish(event);

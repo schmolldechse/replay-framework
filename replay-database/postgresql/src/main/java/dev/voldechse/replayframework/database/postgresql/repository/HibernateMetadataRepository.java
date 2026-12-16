@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
@@ -38,7 +40,7 @@ public final class HibernateMetadataRepository implements MetadataRepository {
         Objects.requireNonNull(replayId, "replayId");
         return sessionFactory.executeAsync(session -> {
             if (session.find(ReplayEntity.class, replayId.value()) == null) {
-                throw new MetadataNotFoundException(replayId);
+                throw new ReplayNotFoundException(replayId);
             }
             Query<MetadataRevisionEntity> query = session.createQuery(
                     "from MetadataRevisionEntity m where m.replayId = :replayId order by m.revision asc",
@@ -57,11 +59,11 @@ public final class HibernateMetadataRepository implements MetadataRepository {
                     command.replayId().value(),
                     LockMode.PESSIMISTIC_WRITE);
             if (replay == null) {
-                throw new MetadataNotFoundException(command.replayId());
+                throw new ReplayNotFoundException(command.replayId());
             }
             if (replay.getMetadataRevision() != command.expectedRevision()) {
-                throw new MetadataRevisionConflictException(
-                        command.replayId(), command.expectedRevision());
+                throw new MetadataConflictException(
+                        command.replayId(), command.expectedRevision(), replay.getMetadataRevision());
             }
 
             MetadataSnapshot next = command.nextSnapshot();

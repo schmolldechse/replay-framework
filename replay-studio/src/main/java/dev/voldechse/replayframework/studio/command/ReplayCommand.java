@@ -25,6 +25,8 @@ import dev.voldechse.replayframework.studio.menu.ReplayMenus;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
+import dev.voldechse.replayframework.api.failure.ReplayException;
+import dev.voldechse.replayframework.api.failure.ReplayFailureException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -233,7 +235,10 @@ public final class ReplayCommand implements AutoCloseable {
     }
 
     /**
-     * Logs an unexpected failure as an error and tells the sender, without its details.
+     * Tells the sender why something failed. A failure the framework reports is
+     * said as it is; one that says a replay, the storage or a recording is broken
+     * is also logged for the operator. Anything else is an unexpected fault: it
+     * is logged as an error and the sender learns only what failed.
      *
      * @param failed translation key of the message that tells what failed
      */
@@ -247,6 +252,11 @@ public final class ReplayCommand implements AutoCloseable {
             // The client's choice or download, not a fault of the server.
             plugin.getLogger().info(pack.getMessage());
             message = pack.message();
+        } else if (unwrap(failure) instanceof ReplayException reported) {
+            message = FailureMessages.of(reported);
+            if (reported instanceof ReplayFailureException) {
+                plugin.getLogger().log(Level.WARNING, "Command failed: " + failed, reported);
+            }
         } else {
             plugin.getLogger().log(Level.SEVERE, "Command failed: " + failed, unwrap(failure));
         }

@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.inspect.remote;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
 import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionService;
 import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionSession;
@@ -48,7 +49,7 @@ public final class DefaultRemoteInspectionService implements RemoteInspectionSer
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(listener, "listener");
         if (!available()) {
-            return CompletableFuture.failedFuture(new IllegalStateException(
+            return CompletableFuture.failedFuture(new FeatureUnavailableException(
                     "remote inspection is not configured (diagnostics.inspector and relay)"));
         }
         return inspections.open(replayId).thenCompose(inspection -> {

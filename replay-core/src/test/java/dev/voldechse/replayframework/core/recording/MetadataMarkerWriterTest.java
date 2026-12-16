@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
@@ -135,8 +136,8 @@ class MetadataMarkerWriterTest {
                 Document other = Document.of(ReplayMarkers.KEY.key().asString(),
                         ReplayMarkers.KEY.codec().encode(List.of(marker(5))));
                 current = new MetadataSnapshot(current.replayId(), "Replay", "", current.revision() + 1, other);
-                return CompletableFuture.failedFuture(new MetadataRevisionConflictException(
-                        command.replayId(), command.expectedRevision()));
+                return CompletableFuture.failedFuture(new MetadataConflictException(
+                        command.replayId(), command.expectedRevision(), command.expectedRevision() + 1));
             }
             applied++;
             current = command.nextSnapshot();

@@ -115,9 +115,20 @@ private ReplayFramework findFramework() {
 }
 ```
 
-If `findFramework()` returns `null`, retry from a scheduled Paper task or defer
-your feature setup until the service becomes available. Replay Studio uses
-this approach. Do not instantiate `ReplayFramework`, call
+If `findFramework()` returns `null`, the runtime is still starting. Listen for
+its registration instead of polling:
+
+```java
+@EventHandler
+public void onServiceRegistered(ServiceRegisterEvent event) {
+    if (event.getProvider().getProvider() instanceof ReplayFramework framework) {
+        setUp(framework);
+    }
+}
+```
+
+Register the listener before you look the service up, so that it cannot appear
+in between. Do not instantiate `ReplayFramework`, call
 `ReplayFrameworkProvider.install`, or call `clear`; those methods are runtime
 lifecycle hooks rather than integration APIs.
 
@@ -201,11 +212,27 @@ reports failures to the player:
 private <T> void whenDone(Player player, CompletionStage<T> stage, Consumer<T> onSuccess) {
     stage.whenComplete((result, failure) -> getServer().getScheduler().runTask(this, () -> {
         if (failure != null) {
-            player.sendMessage("Failed: " + failure.getMessage());
+            report(player, failure);
         } else {
             onSuccess.accept(result);
         }
     }));
+}
+```
+
+What can go wrong arrives as a `ReplayException`, wrapped in the stage's
+`CompletionException`. Choose the answer by its type
+([failures](api-compatibility.md#failures)):
+
+```java
+private void report(Player player, Throwable failure) {
+    Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+    player.sendMessage(switch (cause) {
+        case ReplayNotFoundException missing -> "There is no such replay.";
+        case IncompatibleReplayException incompatible -> incompatible.compatibility().describe();
+        case ViewerBusyException busy -> "You are already watching a replay.";
+        default -> "Failed: " + cause.getMessage();
+    });
 }
 ```
 
@@ -219,13 +246,10 @@ The defaults come from the runtime's configuration:
 
 ```java
 void record(Player player, ReplayFramework framework) {
-    RecordingRequest request = RecordingRequest.builder()
+    RecordingRequest request = RecordingRequest.builder(framework.defaults())
             .title(player.getName() + "'s recording")
             .description("Recorded with /myreplay record")
             .scope(RecordingScope.builder().build())
-            .capturePolicy(CapturePolicy.builder().build())
-            .budget(framework.defaults().recordingBudget())
-            .options(framework.defaults().recordingOptions())
             .participants(Set.of(player.getUniqueId()))
             .build();
     whenDone(player, framework.recordings().start(request), session -> {
@@ -242,7 +266,8 @@ void stopRecording(Player player) {
 }
 ```
 
-`stop()` finalizes the replay; it becomes playable once its status is
+The builder starts from the runtime's budget and options and the default
+capture policy; set only what differs. `stop()` finalizes the replay; it becomes playable once its status is
 `AVAILABLE`. The framework keeps a recording running when a participant
 leaves the server, so whether a quit ends it is your decision. This plugin
 stops it:
@@ -284,10 +309,9 @@ a real integration supplies a world of its own per dimension
 
 ```java
 void play(Player player, ReplayId replay, ReplayFramework framework) {
-    PlaybackRequest request = PlaybackRequest.builder()
+    PlaybackRequest request = PlaybackRequest.builder(framework.defaults())
             .replay(replay)
             .viewer(player)
-            .buffer(framework.defaults().playbackBufferOptions())
             .observerPlacement(ObserverPlacement.automatic(player.getWorld()))
             .build();
     whenDone(player, framework.playbacks().open(request), session -> {
@@ -328,6 +352,7 @@ private void onReplayEvent(ReplayEventPublisher.ReplayEvent event) {
         case VIEWER_DISCONNECTED -> null; // the viewer is gone
         case RUNTIME_SHUTDOWN -> "The server is stopping.";
         case FAILED -> "Playback failed: " + completed.failureCode().orElseThrow();
+        default -> "Playback ended.";  // a later release may add reasons
     };
     if (message != null) {
         getServer().getScheduler().runTask(this, () -> {
@@ -339,6 +364,11 @@ private void onReplayEvent(ReplayEventPublisher.ReplayEvent event) {
     }
 }
 ```
+
+To follow one session only, use `session.completion()` instead of the
+subscription: the stage completes with the same event, also for a listener
+that attaches late. `RecordingSession.completion()` does the same for a
+recording.
 
 Your plugin needs no quit handling for playbacks: the framework closes the
 playback of a viewer who leaves the server and reports `VIEWER_DISCONNECTED`.
@@ -373,6 +403,7 @@ methods from it; the command tree itself is not part of the framework.
 
 ## Next steps
 
+- Check what you may rely on in [API compatibility](api-compatibility.md).
 - Create a replay with [Recording](recording.md).
 - Provide a viewer experience with [Playback](playback.md) and
   [prepare the viewer](playback.md#prepare-the-viewer).

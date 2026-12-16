@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
@@ -35,7 +36,7 @@ public final class HibernateLeaseRepository implements LeaseRepository {
                     command.replayId().value(),
                     LockMode.PESSIMISTIC_WRITE);
             if (replay == null) {
-                throw new ReplayRepository.ReplayNotFoundException(command.replayId());
+                throw new ReplayNotFoundException(command.replayId());
             }
             if (!isActiveRecordingStatus(replay.getStatus())) {
                 throw new LeaseNotActiveException(command.replayId());

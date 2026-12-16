@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -165,6 +165,16 @@ class ReplayDiagnosticsTest {
         @Override
         public CompletionStage<RecordingSession> stop() {
             return CompletableFuture.completedFuture(this);
+        }
+
+        @Override
+        public CompletionStage<dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingCompleted> completion() {
+            return new CompletableFuture<>();
+        }
+
+        @Override
+        public <T> dev.voldechse.replayframework.api.recording.MarkResult mark(MarkerKey<T> key, T value) {
+            return dev.voldechse.replayframework.api.recording.MarkResult.NOT_RECORDING;
         }
 
         @Override

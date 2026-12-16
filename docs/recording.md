@@ -7,13 +7,11 @@ frames and checkpoints into [tracks](recording-tracks.md), and publishes a
 replay only after finalization succeeds.
 
 ```java
-RecordingRequest request = RecordingRequest.builder()
+RecordingRequest request = RecordingRequest.builder(framework.defaults())
         .title("Tournament final")
         .description("Round three, north arena")
         .scope(scope)
         .capturePolicy(policy)
-        .budget(framework.defaults().recordingBudget())
-        .options(framework.defaults().recordingOptions())
         .participants(Set.of(player.getUniqueId()))
         .build();
 
@@ -194,7 +192,9 @@ corresponding completion reason.
 ## Monitor and stop a session
 
 `RecordingSession` is the sole public mutable recording handle. It exposes
-point-in-time metrics and one lifecycle operation: `stop()`.
+point-in-time metrics, one lifecycle operation, `stop()`, and `completion()`,
+which completes when the recording is `AVAILABLE` or `FAILED`, however it got
+there.
 
 ```java
 RecordingSession session = /* result of start(...) */;

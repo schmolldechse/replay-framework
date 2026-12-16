@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.api.playback;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import java.time.Duration;
@@ -163,4 +164,16 @@ public interface PlaybackSession {
      * @return stage completed with a closed snapshot
      */
     CompletionStage<PlaybackSnapshot> close();
+
+    /**
+     * Completes when this session has ended, however it ended: closed, run to
+     * the end of its owner, or failed. The value is the event that {@link
+     * ReplayEventPublisher} reports for this session. For the reasons that are
+     * delivered synchronously, dependent actions that were added before run on
+     * the delivering thread.
+     *
+     * @return the end of this session; it never completes exceptionally
+     * @since 1.0
+     */
+    CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion();
 }

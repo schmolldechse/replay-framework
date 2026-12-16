@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.studio.viewer;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -32,12 +35,17 @@ import org.junit.jupiter.api.Test;
 
 class ViewerLifecycleTest {
 
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(1L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
+
     @Test
     void normalizesViewerCommandRoots() {
         ViewerLifecycle.Configuration configuration =
                 new ViewerLifecycle.Configuration(
                         GameMode.ADVENTURE,
-                        PlaybackBufferOptions.builder().build(),
+                        DEFAULTS,
                         Set.of("Replay"),
                         item -> false);
 
@@ -46,7 +54,7 @@ class ViewerLifecycleTest {
                 IllegalArgumentException.class,
                 () -> new ViewerLifecycle.Configuration(
                         GameMode.ADVENTURE,
-                        PlaybackBufferOptions.builder().build(),
+                        DEFAULTS,
                         Set.of("/replay"),
                         item -> false));
     }

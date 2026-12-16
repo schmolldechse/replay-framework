@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.metadata;
 
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -159,7 +160,7 @@ class DefaultReplayMetadataServiceTest {
                         .join());
 
         assertInstanceOf(
-                MetadataRepository.MetadataRevisionConflictException.class,
+                MetadataConflictException.class,
                 exception.getCause());
         assertEquals(0, repository.applyCount);
     }

@@ -1,8 +1,10 @@
-package dev.voldechse.replayframework.api.recording;
+package dev.voldechse.replayframework.api.failure;
 
 /**
- * Stable failure classification for an unplayable recording or replay
- * operation.
+ * Stable classification of why a recording or a playback failed. It is
+ * reported by failure events, by {@link
+ * dev.voldechse.replayframework.api.recording.RecordingSession#failureCode()}
+ * and by every {@link ReplayFailureException}.
  */
 public enum ReplayFailureCode {
     /** The server process stopped before the recording could be finalized. */

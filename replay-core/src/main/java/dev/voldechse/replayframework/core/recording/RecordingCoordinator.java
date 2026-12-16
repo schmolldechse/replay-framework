@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
@@ -8,7 +10,7 @@ import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
@@ -114,7 +116,7 @@ public final class RecordingCoordinator {
         synchronized (lifecycleLock) {
             if (closed.get()) {
                 return CompletableFuture.failedFuture(
-                        new IllegalStateException("recording coordinator is shut down"));
+                        new FeatureUnavailableException("recording is shut down"));
             }
         }
         return new RecordingInitialization(
@@ -241,7 +243,8 @@ public final class RecordingCoordinator {
             retire(session);
             failures.releaseLease(session.replayId());
             session.completeFinalization(null,
-                    new IllegalStateException("recording finalization exceeded shutdown timeout"));
+                    new RecordingFailedException(session.replayId(), ReplayFailureCode.SERVER_CRASH,
+                            "finalization exceeded the shutdown timeout", null));
             stages.add(failures.persistStage(
                     session.replayId(),
                     ReplayFailureCode.SERVER_CRASH,
@@ -335,7 +338,7 @@ public final class RecordingCoordinator {
     void register(DefaultRecordingSession session) {
         synchronized (lifecycleLock) {
             if (closed.get()) {
-                throw new IllegalStateException("recording runtime is stopping");
+                throw new FeatureUnavailableException("recording is shutting down");
             }
             sessions.put(session.id(), session);
             captureRouter.register(session);

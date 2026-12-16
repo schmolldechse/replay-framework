@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
+import dev.voldechse.replayframework.api.metadata.editor.ProposalNotFoundException;
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.document.Shape;
 import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -196,7 +199,7 @@ final class MetadataDesk {
         Objects.requireNonNull(draft, "draft");
         return current().thenApply(snapshot -> {
             if (snapshot.revision() != draft.revision()) {
-                throw new IllegalStateException("the metadata changed since it was read; load it again");
+                throw new MetadataConflictException(replayId, draft.revision(), snapshot.revision());
             }
             return hold(snapshot, draft);
         });
@@ -213,7 +216,7 @@ final class MetadataDesk {
             taken = matching(code);
             if (taken == null) {
                 return CompletableFuture.failedFuture(
-                        new IllegalStateException("no open proposal has this code"));
+                        new ProposalNotFoundException());
             }
             pending = null;
         }
@@ -234,10 +237,9 @@ final class MetadataDesk {
             Throwable cause = failure instanceof CompletionException && failure.getCause() != null
                     ? failure.getCause()
                     : failure;
-            if (cause instanceof MetadataRepository.MetadataRevisionConflictException) {
+            if (cause instanceof MetadataConflictException) {
                 resolve(used, Resolution.of(Outcome.CONFLICT));
-                applied.completeExceptionally(
-                        new IllegalStateException("the metadata changed meanwhile; nothing was written"));
+                applied.completeExceptionally(cause);
             } else {
                 resolve(used, Resolution.of(Outcome.FAILED));
                 applied.completeExceptionally(cause);
@@ -343,7 +345,7 @@ final class MetadataDesk {
         boolean announce;
         synchronized (this) {
             if (closed) {
-                throw new IllegalStateException("the editor is closed");
+                throw new FeatureUnavailableException("the editor is closed");
             }
             proposal = new MetadataProposal(newCode(), snapshot.revision(), changes);
             replaced = pending == null ? null : pending.proposal().code();

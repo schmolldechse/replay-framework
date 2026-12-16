@@ -72,6 +72,7 @@ Using the framework:
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |
+| [API compatibility](docs/api-compatibility.md) | what an integration may rely on: versioning, failures and nullness |
 | [Documents](replay-document/README.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
 
 How it is built:
@@ -104,14 +105,11 @@ A recording that follows two players through every world, and a viewer
 inspecting one of them later:
 
 ```java
-RecordingRequest request = RecordingRequest.builder()
+RecordingRequest request = RecordingRequest.builder(framework.defaults())
         .title("Speedrun")
         .description("Any%, two players")
         .scope(RecordingScope.builder().build())
         .participants(Set.of(runner.getUniqueId(), partner.getUniqueId()))
-        .capturePolicy(CapturePolicy.builder().build())
-        .budget(framework.defaults().recordingBudget())
-        .options(framework.defaults().recordingOptions())
         .build();
 framework.recordings().start(request);
 

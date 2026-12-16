@@ -340,7 +340,7 @@ class ReplayArtifactFlowTest {
                 CompletionException.class,
                 () -> reader.openVerified(REPLAY_ID, "0".repeat(64)).toCompletableFuture().join());
 
-        assertTrue(failure.getCause() instanceof ReplayArtifactReader.ReplayUnavailableException);
+        assertTrue(failure.getCause() instanceof dev.voldechse.replayframework.format.CorruptReplayArtifactException);
     }
 
     private static ReplayManifest manifestWithIndex(byte[] bytes) {

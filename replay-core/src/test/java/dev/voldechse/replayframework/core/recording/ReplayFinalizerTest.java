@@ -1,5 +1,10 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
@@ -19,7 +24,7 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
@@ -69,6 +74,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ReplayFinalizerTest {
 
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(64L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
+
     @Test
     void publishesManifestBeforeCatalogAvailable(@TempDir Path temporaryDirectory) throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
@@ -76,6 +86,8 @@ final class ReplayFinalizerTest {
             RecordingSession session = fixture.start();
             RecordingSession completed = session.stop().toCompletableFuture().join();
 
+            assertEquals(RecordingStatus.AVAILABLE,
+                    session.completion().toCompletableFuture().join().finalStatus());
             assertEquals(0, fixture.diagnostics.retainedRecordingCount());
             DefaultRecordingSession finished = (DefaultRecordingSession) completed;
             fixture.coordinator.sessionUpdated(finished);
@@ -301,6 +313,8 @@ final class ReplayFinalizerTest {
 
             assertEquals(RecordingStatus.FAILED, completed.status());
             assertEquals(ReplayFailureCode.DATABASE_ERROR, completed.failureCode().orElseThrow());
+            assertEquals(ReplayFailureCode.DATABASE_ERROR,
+                    session.completion().toCompletableFuture().join().failureCode().orElseThrow());
             assertEquals(RecordingStatus.FAILED, fixture.repository.row().status());
             assertTrue(Files.isRegularFile(fixture.workspace.resolve("sealed.json")));
             assertTrue(fixture.cleanedWorkspaces.isEmpty());
@@ -699,7 +713,7 @@ final class ReplayFinalizerTest {
 
         private RecordingSession start(
                 dev.voldechse.replayframework.api.recording.ReplayBudget budget) {
-            RecordingSession session = coordinator.start(RecordingRequest.builder()
+            RecordingSession session = coordinator.start(RecordingRequest.builder(DEFAULTS)
                     .title("finalizer test")
                     .description("finalizer test")
                     .scope(RecordingScope.builder().build())
@@ -823,7 +837,7 @@ final class ReplayFinalizerTest {
             if (row == null || !row.replayId().equals(command.replayId())
                     || row.status() != command.expectedStatus()) {
                 return CompletableFuture.failedFuture(
-                        new StatusTransitionConflictException(command.replayId(), command.expectedStatus()));
+                        new ReplayStateException(command.replayId(), command.expectedStatus()));
             }
             if (command.nextStatus() == RecordingStatus.AVAILABLE
                     && availableFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
@@ -950,7 +964,7 @@ final class ReplayFinalizerTest {
             ReplayRow current = rows.get(command.replayId());
             if (current == null || current.status() != command.expectedStatus()) {
                 return CompletableFuture.failedFuture(
-                        new StatusTransitionConflictException(command.replayId(), command.expectedStatus()));
+                        new ReplayStateException(command.replayId(), command.expectedStatus()));
             }
             if (command.nextStatus() == RecordingStatus.FAILED) {
                 failureTransitions.add(command);

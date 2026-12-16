@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.metadata.edit;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
@@ -76,11 +77,11 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
         Objects.requireNonNull(listener, "listener");
         if (!available()) {
             return CompletableFuture.failedFuture(
-                    new IllegalStateException("metadata editing is not configured (editor and relay)"));
+                    new FeatureUnavailableException("metadata editing is not configured (editor and relay)"));
         }
         if (!free.tryAcquire()) {
             return CompletableFuture.failedFuture(
-                    new IllegalStateException("too many editors are open (" + MAX_OPEN + ")"));
+                    new FeatureUnavailableException("too many editors are open (" + MAX_OPEN + ")"));
         }
         MetadataDesk desk = new MetadataDesk(
                 replayId, metadata, repository, registry,

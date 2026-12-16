@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
@@ -12,11 +14,13 @@ import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecord
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Adapts one internal timeline to the public playback-session contract. */
 final class DefaultPlaybackSession implements PlaybackSession {
+    private final CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion;
     private final PlaybackSessionId id;
     private final ReplayId replayId;
     private final UUID viewerId;
@@ -48,7 +52,8 @@ final class DefaultPlaybackSession implements PlaybackSession {
             ViewerDimensions dimensions) {
         this(id, replayId, viewerId, timeline, coordinator, stateTracks, sceneTracks, dimensions,
                 new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
-                        System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE));
+                        System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE),
+                new CompletableFuture<>());
     }
 
     DefaultPlaybackSession(
@@ -60,7 +65,9 @@ final class DefaultPlaybackSession implements PlaybackSession {
             StateTracks stateTracks,
             SceneTracks sceneTracks,
             ViewerDimensions dimensions,
-            PlaybackMetricsRecorder metrics) {
+            PlaybackMetricsRecorder metrics,
+            CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion) {
+        this.completion = Objects.requireNonNull(completion, "completion");
         this.dimensions = dimensions;
         this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.sceneTracks = sceneTracks;
@@ -78,7 +85,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
         if (stateTracks == null) {
             return java.util.concurrent.CompletableFuture.completedFuture(java.util.Optional.empty());
         }
-        return stateTracks.state(subject, timeline.snapshot().position());
+        return translated(stateTracks.state(subject, timeline.snapshot().position()));
     }
 
     @Override
@@ -149,17 +156,17 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     @Override
     public CompletionStage<PlaybackSnapshot> restart() {
-        return timeline.restart();
+        return translated(timeline.restart());
     }
 
     @Override
     public CompletionStage<PlaybackSnapshot> seekTo(Duration position) {
-        return timeline.seekTo(Objects.requireNonNull(position, "position"));
+        return translated(timeline.seekTo(Objects.requireNonNull(position, "position")));
     }
 
     @Override
     public CompletionStage<PlaybackSnapshot> seekBy(Duration delta) {
-        return timeline.seekBy(Objects.requireNonNull(delta, "delta"));
+        return translated(timeline.seekBy(Objects.requireNonNull(delta, "delta")));
     }
 
     @Override
@@ -167,7 +174,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
         if (sceneTracks == null) {
             return java.util.concurrent.CompletableFuture.completedFuture(timeline.recordedPlayers());
         }
-        return sceneTracks.players(timeline.snapshot().position());
+        return translated(sceneTracks.players(timeline.snapshot().position()));
     }
 
     @Override
@@ -188,13 +195,22 @@ final class DefaultPlaybackSession implements PlaybackSession {
             return java.util.concurrent.CompletableFuture.failedFuture(new IllegalArgumentException(
                     "the replay has no recorded world " + world.asString()));
         }
-        return timeline.switchWorld(
+        return translated(timeline.switchWorld(
                 world.asString(),
                 () -> Objects.requireNonNull(move.moveViewer(target), "move result"),
                 () -> {
                     dimensions.requireFits(target);
                     sceneTracks.view(world.asString());
-                });
+                }));
+    }
+
+    @Override
+    public CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion() {
+        return completion.minimalCompletionStage();
+    }
+
+    private <T> CompletionStage<T> translated(CompletionStage<T> stage) {
+        return FailureTranslator.translated(replayId(), stage);
     }
 
     @Override

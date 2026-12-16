@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureException;
+
 /**
  * Signals that a replay, packet frame or adapter registry is incompatible
  * with the active adapter.
@@ -7,7 +10,7 @@ package dev.voldechse.replayframework.adapter;
  * <p>Messages must contain stable compatibility identifiers only. Packet
  * payloads, credentials and player state must never be included.</p>
  */
-public class IncompatibleAdapterException extends RuntimeException {
+public class IncompatibleAdapterException extends ReplayFailureException {
 
     /**
      * Creates an incompatibility failure.
@@ -15,7 +18,7 @@ public class IncompatibleAdapterException extends RuntimeException {
      * @param message safe diagnostic message without packet payloads
      */
     public IncompatibleAdapterException(String message) {
-        super(message);
+        super(ReplayFailureCode.INCOMPATIBLE_ADAPTER, message, null);
     }
 
     /**
@@ -25,6 +28,6 @@ public class IncompatibleAdapterException extends RuntimeException {
      * @param cause underlying compatibility failure
      */
     public IncompatibleAdapterException(String message, Throwable cause) {
-        super(message, cause);
+        super(ReplayFailureCode.INCOMPATIBLE_ADAPTER, message, cause);
     }
 }

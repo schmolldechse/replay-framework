@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 
@@ -93,7 +96,7 @@ public final class DefaultReplayService implements ReplayService {
         Objects.requireNonNull(replayId, "replayId");
         return repository.find(replayId).thenCompose(found -> {
             ReplayRepository.ReplayRow row = found.orElseThrow(
-                    () -> new ReplayRepository.ReplayNotFoundException(replayId));
+                    () -> new ReplayNotFoundException(replayId));
             // A replay still being recorded or already being deleted is refused by the transition.
             RecordingStatus expected = row.status() == RecordingStatus.FAILED
                     ? RecordingStatus.FAILED
@@ -107,7 +110,9 @@ public final class DefaultReplayService implements ReplayService {
                             Optional.empty(),
                             Optional.empty(),
                             Optional.empty()))
-                    .thenCompose(ignored -> storage.delete(replayId))
+                    .thenCompose(ignored -> storage.delete(replayId).exceptionallyCompose(failure ->
+                            CompletableFuture.failedFuture(ReplayStorageException.storage(
+                                    "the storage could not delete replay " + replayId, failure))))
                     .thenCompose(ignored -> repository.delete(replayId));
         });
     }

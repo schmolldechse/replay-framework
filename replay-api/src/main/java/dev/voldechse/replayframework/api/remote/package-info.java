@@ -4,4 +4,7 @@
  * what passes the relay is encrypted end to end with a key only the link
  * holds.
  */
+@NullMarked
 package dev.voldechse.replayframework.api.remote;
+
+import org.jspecify.annotations.NullMarked;

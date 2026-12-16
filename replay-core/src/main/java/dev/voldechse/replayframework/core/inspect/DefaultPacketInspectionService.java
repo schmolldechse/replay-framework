@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.inspect;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
@@ -96,15 +98,15 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
     public CompletionStage<PacketInspection> open(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
         if (!enabled) {
-            return CompletableFuture.failedFuture(new IllegalStateException(
+            return CompletableFuture.failedFuture(new FeatureUnavailableException(
                     "packet inspection is switched off (diagnostics.inspector.enabled)"));
         }
         if (closed) {
-            return CompletableFuture.failedFuture(new IllegalStateException("packet inspection is shut down"));
+            return CompletableFuture.failedFuture(new FeatureUnavailableException("packet inspection is shut down"));
         }
         if (openCount.incrementAndGet() > MAX_OPEN) {
             openCount.decrementAndGet();
-            return CompletableFuture.failedFuture(new IllegalStateException(
+            return CompletableFuture.failedFuture(new FeatureUnavailableException(
                     MAX_OPEN + " inspections are open already"));
         }
         CompletionStage<PacketInspection> opening;
@@ -117,7 +119,7 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
         } catch (RuntimeException failure) {
             opening = CompletableFuture.failedFuture(failure);
         }
-        return opening.whenComplete((inspection, failure) -> {
+        return FailureTranslator.translated(replayId, opening).whenComplete((inspection, failure) -> {
             if (failure != null) {
                 openCount.decrementAndGet();
             }

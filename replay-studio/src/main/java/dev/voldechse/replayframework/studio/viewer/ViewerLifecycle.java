@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.studio.viewer;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
@@ -49,7 +49,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  *   <li>the plugin is disabled: every viewer is restored synchronously in
  *       {@link #close()};</li>
  *   <li>the playback fails or someone else closes it: the framework's
- *       {@code PlaybackCompleted} starts the restore.</li>
+ *       the session's {@code completion()} starts the restore.</li>
  * </ul>
  */
 public final class ViewerLifecycle {
@@ -58,20 +58,20 @@ public final class ViewerLifecycle {
      * Immutable configuration for the Studio viewer environment.
      *
      * @param playbackGameMode game mode used while viewing
-     * @param bufferOptions session-local playback buffer options
+     * @param replayDefaults the server's defaults, from which playbacks are requested
      * @param allowedCommandRoots command roots that remain available
      * @param controlItemMatcher server-side control-item predicate
      */
     public record Configuration(
             GameMode playbackGameMode,
-            PlaybackBufferOptions bufferOptions,
+            ReplayDefaults replayDefaults,
             Set<String> allowedCommandRoots,
             ViewerProtectionListener.ControlItemMatcher controlItemMatcher) {
 
         /** Validates and defensively copies the mutable configuration values. */
         public Configuration {
             Objects.requireNonNull(playbackGameMode, "playbackGameMode");
-            Objects.requireNonNull(bufferOptions, "bufferOptions");
+            Objects.requireNonNull(replayDefaults, "replayDefaults");
             Objects.requireNonNull(allowedCommandRoots, "allowedCommandRoots");
             Set<String> normalizedRoots = new HashSet<>();
             for (String root : allowedCommandRoots) {
@@ -88,15 +88,6 @@ public final class ViewerLifecycle {
             allowedCommandRoots = Set.copyOf(normalizedRoots);
             controlItemMatcher = controlItemMatcher == null ? item -> false : controlItemMatcher;
         }
-
-        /** Creates the conservative default Studio configuration. */
-        public static Configuration defaults() {
-            return new Configuration(
-                    GameMode.ADVENTURE,
-                    PlaybackBufferOptions.builder().build(),
-                    Set.of("replay"),
-                    item -> false);
-        }
     }
 
     private final JavaPlugin plugin;
@@ -108,7 +99,6 @@ public final class ViewerLifecycle {
     private final ViewerWorlds worlds;
     private final ViewerSessionRegistry registry = new ViewerSessionRegistry();
     private final ViewerProtectionListener protectionListener;
-    private final ReplayEventPublisher.Subscription subscription;
     private final AtomicBoolean closing = new AtomicBoolean();
 
     /**
@@ -116,7 +106,6 @@ public final class ViewerLifecycle {
      *
      * @param plugin owning Studio plugin
      * @param playbackService public framework playback service
-     * @param events the framework's events, for playbacks that end on their own
      * @param resourcePackService Studio resource-pack handshake service
      * @param recovery saves and restores viewers through their snapshot file
      * @param configuration viewer preparation configuration
@@ -124,7 +113,6 @@ public final class ViewerLifecycle {
     public ViewerLifecycle(
             JavaPlugin plugin,
             PlaybackService playbackService,
-            ReplayEventPublisher events,
             StudioResourcePackService resourcePackService,
             ViewerRecovery recovery,
             Configuration configuration) {
@@ -141,11 +129,6 @@ public final class ViewerLifecycle {
                 configuration.controlItemMatcher(),
                 this::handleQuit);
         protectionListener.register(plugin.getServer().getPluginManager(), plugin);
-        this.subscription = Objects.requireNonNull(events, "events").subscribe(event -> {
-            if (event instanceof ReplayEventPublisher.PlaybackCompleted completed) {
-                onPlaybackCompleted(completed);
-            }
-        });
     }
 
     /**
@@ -292,7 +275,6 @@ public final class ViewerLifecycle {
         if (!closing.compareAndSet(false, true)) {
             return;
         }
-        subscription.close();
         for (ViewerSessionRegistry.ViewerSession entry : registry.snapshot()) {
             restoreNow(entry, new CancellationException("Viewer environment closed"));
         }
@@ -327,10 +309,9 @@ public final class ViewerLifecycle {
             throw new IllegalStateException("Viewer preparation state changed unexpectedly");
         }
 
-        PlaybackRequest request = PlaybackRequest.builder()
+        PlaybackRequest request = PlaybackRequest.builder(configuration.replayDefaults())
                 .replay(entry.replayId())
                 .viewer(player)
-                .buffer(configuration.bufferOptions())
                 // The playback names the recorded world it starts in; the viewer
                 // world is created in that dimension, not guessed before.
                 .observerPlacement(ObserverPlacement.automatic(
@@ -380,6 +361,8 @@ public final class ViewerLifecycle {
                         ViewerSessionRegistry.State.ACTIVE)) {
             try {
                 registry.attachPlayback(entry, session);
+                // Also reports a playback that ended on its own; see onPlaybackCompleted.
+                session.completion().thenAccept(this::onPlaybackCompleted);
                 session.play();
                 entry.openResult().complete(session);
             } catch (Throwable attachFailure) {

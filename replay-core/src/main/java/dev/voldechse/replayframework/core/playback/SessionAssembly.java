@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
+import dev.voldechse.replayframework.api.replay.CorruptReplayException;
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
@@ -60,6 +63,7 @@ final class SessionAssembly {
     private final UUID viewerId;
     private final PlaybackRequest request;
     private final PlaybackTimeline.Listener listener;
+    private final CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion;
     private final PlaybackMetricsRecorder metrics;
     /** The session's measurements and memory budget, shared by the buffers of all its tracks. */
     private final PlaybackBuffer.Shared shared;
@@ -76,7 +80,9 @@ final class SessionAssembly {
             PlaybackSessionId sessionId,
             UUID viewerId,
             PlaybackRequest request,
-            PlaybackTimeline.Listener listener) {
+            PlaybackTimeline.Listener listener,
+            CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion) {
+        this.completion = Objects.requireNonNull(completion, "completion");
         this.services = Objects.requireNonNull(services, "services");
         this.sessionId = Objects.requireNonNull(sessionId, "sessionId");
         this.viewerId = Objects.requireNonNull(viewerId, "viewerId");
@@ -271,7 +277,7 @@ final class SessionAssembly {
 
     private CompletionStage<Void> placeObserver(List<RawPacketFrame> initialFrames) {
         if (dimensions.all().isEmpty()) {
-            return CompletableFuture.failedFuture(new IllegalStateException("Replay contains no recorded world"));
+            return CompletableFuture.failedFuture(new CorruptReplayException("replay contains no recorded world", null));
         }
         ObserverPlacement placement = request.observerPlacement().orElseGet(
                 () -> ObserverPlacement.automatic(request.viewer().getWorld()));
@@ -294,7 +300,7 @@ final class SessionAssembly {
                 .findFirst()
                 .orElse(null);
         if (shown == null) {
-            return CompletableFuture.failedFuture(new ViewerDimensions.DimensionMismatchException(
+            return CompletableFuture.failedFuture(new ViewerPlacementException(
                     "no recorded world of the replay fits " + world.getName() + " (y " + world.getMinHeight()
                             + ".." + (world.getMaxHeight() - 1) + ")"));
         }
@@ -311,7 +317,7 @@ final class SessionAssembly {
             List<RawPacketFrame> initialFrames) {
         List<ObserverAnchor> anchors = bridge.observerAnchors(initialFrames);
         if (anchors.isEmpty()) {
-            return CompletableFuture.failedFuture(new IllegalStateException(
+            return CompletableFuture.failedFuture(new ViewerPlacementException(
                     "Replay contains no safe observer anchor"));
         }
         Optional<String> anchorWorld = anchors.get(0).world();
@@ -361,7 +367,8 @@ final class SessionAssembly {
                 states,
                 scene,
                 dimensions,
-                metrics);
+                metrics,
+                completion);
         services.coordinator().register(session);
         services.diagnostics().playbackStarted(session);
         return session;

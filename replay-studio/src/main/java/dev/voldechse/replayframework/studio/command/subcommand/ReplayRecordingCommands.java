@@ -18,7 +18,6 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
-import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -207,13 +206,10 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         if (profiles != null) {
             profiles.resolve(command.getSource()).forEach(profile -> participants.add(profile.getId()));
         }
-        return RecordingRequest.builder()
+        return RecordingRequest.builder(defaults)
                 .title(title)
                 .description(description)
                 .scope(scope.build())
-                .capturePolicy(CapturePolicy.builder().build())
-                .budget(defaults.recordingBudget())
-                .options(defaults.recordingOptions())
                 .participants(participants)
                 .build();
     }
