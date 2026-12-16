@@ -39,6 +39,36 @@ class MetadataMarkerWriterTest {
     }
 
     @Test
+    void writingTheSameMarkersAgainChangesNothing() {
+        ReplayId replayId = ReplayId.random();
+        Repository repository = new Repository(replayId, false);
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(
+                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+
+        writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
+        writer.write(replayId, List.of(marker(10), marker(10))).toCompletableFuture().join();
+
+        assertEquals(2, read(repository).size());
+    }
+
+    @Test
+    void aMarkerReadBackFromStoredJsonIsNotAddedAgain() {
+        ReplayId replayId = ReplayId.random();
+        Repository repository = new Repository(replayId, false);
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(
+                new DefaultReplayMetadataService(repository, new MetadataRegistry()));
+        Marker marker = new Marker(Duration.ofNanos(12_345_678_901L), KIND,
+                Document.builder().put("weapon", "bow").put("count", 3).put("distance", 1.5d).build(),
+                Optional.of("<red>"));
+
+        writer.write(replayId, List.of(marker)).toCompletableFuture().join();
+        repository.storeAsJson();
+        writer.write(replayId, List.of(marker)).toCompletableFuture().join();
+
+        assertEquals(1, read(repository).size());
+    }
+
+    @Test
     void doesNotWriteARevisionWithoutMarkers() {
         ReplayId replayId = ReplayId.random();
         Repository repository = new Repository(replayId, false);
@@ -78,6 +108,14 @@ class MetadataMarkerWriterTest {
         private Repository(ReplayId replayId, boolean conflictOnce) {
             this.current = new MetadataSnapshot(replayId, "Replay", "", 0L, Document.empty());
             this.conflictOnce = conflictOnce;
+        }
+
+        /** Replaces the values by what a database returns: parsed from JSON text. */
+        private void storeAsJson() {
+            var json = dev.voldechse.replayframework.api.document.format.json.JsonFormat.standard();
+            Document parsed = (Document) json.read(json.write(
+                    current.values(), dev.voldechse.replayframework.api.document.format.Style.COMPACT));
+            current = new MetadataSnapshot(current.replayId(), "Replay", "", current.revision(), parsed);
         }
 
         @Override

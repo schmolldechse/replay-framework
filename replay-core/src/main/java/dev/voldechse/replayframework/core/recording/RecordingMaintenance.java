@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.port.LeaseRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +34,7 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private final Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery;
     private final RecordingWorkspaces workspaces;
+    private final RecordingResumption resumption;
     private final Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup;
     private final Clock clock;
     private final ScheduledExecutorService scheduler;
@@ -50,6 +52,7 @@ public final class RecordingMaintenance implements AutoCloseable {
     public RecordingMaintenance(
             Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery,
             RecordingWorkspaces workspaces,
+            RecordingResumption resumption,
             Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup,
             Clock clock,
             ScheduledExecutorService scheduler,
@@ -60,6 +63,7 @@ public final class RecordingMaintenance implements AutoCloseable {
             Duration orphanGrace) {
         this.recovery = Objects.requireNonNull(recovery, "recovery");
         this.workspaces = Objects.requireNonNull(workspaces, "workspaces");
+        this.resumption = Objects.requireNonNull(resumption, "resumption");
         this.statusLookup = Objects.requireNonNull(statusLookup, "statusLookup");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
@@ -70,22 +74,68 @@ public final class RecordingMaintenance implements AutoCloseable {
         this.orphanGrace = requirePositive(orphanGrace, "orphanGrace");
     }
 
-    /** Runs one startup pass: lease recovery, then workspace cleanup. */
+    /** Runs one startup pass: publication resumption, lease recovery, then workspace cleanup. */
     public CompletionStage<RecordingRecoveryService.RecoveryReport> recoverNow() {
-        final CompletionStage<RecordingRecoveryService.RecoveryReport> recoveryStage;
-        try {
-            recoveryStage = Objects.requireNonNull(
-                    recovery.apply(clock.instant()), "recovery result");
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        return recoveryStage.thenCompose(report -> {
-            logRecovery(report);
-            return cleanup().thenApply(cleanup -> {
-                logCleanup(cleanup);
-                return report;
-            });
+        return resumeAndRecover().thenCompose(report -> cleanup().thenApply(cleanup -> {
+            logCleanup(cleanup);
+            return report;
+        }));
+    }
+
+    private CompletionStage<RecordingRecoveryService.RecoveryReport> resumeAndRecover() {
+        return resumePublications()
+                .thenCompose(ignored -> Objects.requireNonNull(
+                        recovery.apply(clock.instant()), "recovery result"))
+                .thenApply(report -> {
+                    logRecovery(report);
+                    return report;
+                });
+    }
+
+    /**
+     * Continues the publication of every sealed recording that nobody is
+     * publishing. It runs before every recovery pass: after a fast restart the
+     * lease of the previous process is still held, and a later pass takes it
+     * over once it has expired.
+     */
+    private CompletionStage<Void> resumePublications() {
+        return CompletableFuture.supplyAsync(workspaces::list, executor).thenCompose(ids -> {
+            CompletionStage<Void> chain = CompletableFuture.completedFuture(null);
+            for (ReplayId id : ids) {
+                chain = chain.thenCompose(ignored -> {
+                    try {
+                        return resumption.resume(id, workspaces.path(id))
+                                .handle((started, failure) -> {
+                                    if (failure != null && isLeaseHeld(failure)) {
+                                        LOGGER.log(System.Logger.Level.DEBUG,
+                                                "lease of " + id + " is still held, trying again later");
+                                    } else if (failure != null) {
+                                        LOGGER.log(System.Logger.Level.WARNING,
+                                                "could not continue the publication of " + id, failure);
+                                    } else if (Boolean.TRUE.equals(started)) {
+                                        LOGGER.log(System.Logger.Level.INFO,
+                                                "Continuing the publication of recording " + id);
+                                    }
+                                    return (Void) null;
+                                });
+                    } catch (Throwable failure) {
+                        LOGGER.log(System.Logger.Level.WARNING,
+                                "could not continue the publication of " + id, failure);
+                        return CompletableFuture.<Void>completedFuture(null);
+                    }
+                });
+            }
+            return chain;
         });
+    }
+
+    private static boolean isLeaseHeld(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LeaseRepository.LeaseAlreadyHeldException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Starts the periodic recovery and cleanup passes once. */
@@ -127,12 +177,10 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private void runRecovery() {
         try {
-            recovery.apply(clock.instant()).whenComplete((report, failure) -> {
+            resumeAndRecover().whenComplete((report, failure) -> {
                 if (failure != null) {
                     LOGGER.log(System.Logger.Level.WARNING,
                             "periodic recording recovery failed", failure);
-                } else {
-                    logRecovery(report);
                 }
             });
         } catch (Throwable failure) {

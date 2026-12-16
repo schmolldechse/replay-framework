@@ -313,7 +313,25 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 }
             });
         } catch (Throwable failure) {
+            packetFailed(failure);
+        }
+    }
+
+    /**
+     * A packet could not be captured. The recordings running now lack it and
+     * fail; the bridge stays installed, so the next recording starts from a
+     * clean state. Only a failure that shows the adapter does not fit the
+     * server ends the bridge.
+     */
+    private void packetFailed(Throwable failure) {
+        Objects.requireNonNull(failure, "failure");
+        if (failure instanceof IncompatibleAdapterException) {
             fail(failure);
+            return;
+        }
+        CaptureBridge.PacketSink current = sink;
+        if (state.get() == State.INSTALLED && current != null) {
+            current.abortActive(failure);
         }
     }
 
@@ -332,7 +350,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             onlineConnections.remove(connectionId);
             captureState.removeConnection(connectionId);
         } catch (Throwable failure) {
-            fail(failure);
+            packetFailed(failure);
         }
     }
 
@@ -449,7 +467,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             try {
                 publishSent(hooks.dimensionKey(dimension), packet);
             } catch (Throwable failure) {
-                fail(failure);
+                packetFailed(failure);
             }
         }
     }
@@ -460,7 +478,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 publishSent(hooks.levelKey(level),
                         hooks.blockDestruction((int) progress[0], progress[1], (int) progress[2]));
             } catch (Throwable failure) {
-                fail(failure);
+                packetFailed(failure);
             }
         }
     }

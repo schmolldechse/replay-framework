@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.port.LeaseRepository;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +89,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 now -> CompletableFuture.completedFuture(emptyReport()),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.failedFuture(new IllegalStateException("database")),
                 CLOCK,
                 scheduler,
@@ -114,6 +116,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 now -> CompletableFuture.failedFuture(new IllegalStateException("database")),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.completedFuture(Optional.empty()),
                 CLOCK,
                 scheduler,
@@ -147,6 +150,7 @@ class RecordingMaintenanceTest {
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 recovery,
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 ignored -> CompletableFuture.completedFuture(Optional.empty()),
                 CLOCK,
                 scheduler,
@@ -165,6 +169,44 @@ class RecordingMaintenanceTest {
         }
     }
 
+    @Test
+    void periodicPassContinuesAPublicationWhoseLeaseWasStillHeld(@TempDir Path temporaryDirectory)
+            throws InterruptedException {
+        RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
+        workspaces.create(ReplayId.random());
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        AtomicInteger attempts = new AtomicInteger();
+        CountDownLatch resumed = new CountDownLatch(1);
+        RecordingResumption resumption = (replay, directory) -> {
+            if (attempts.incrementAndGet() == 1) {
+                return CompletableFuture.failedFuture(
+                        new LeaseRepository.LeaseAlreadyHeldException(replay));
+            }
+            resumed.countDown();
+            return CompletableFuture.completedFuture(true);
+        };
+        RecordingMaintenance maintenance = new RecordingMaintenance(
+                now -> CompletableFuture.completedFuture(emptyReport()),
+                workspaces,
+                resumption,
+                ignored -> CompletableFuture.completedFuture(Optional.of(RecordingStatus.FINALIZING)),
+                CLOCK,
+                scheduler,
+                Runnable::run,
+                Duration.ofMillis(50),
+                Duration.ofMinutes(1),
+                Duration.ofDays(1),
+                Duration.ofHours(1));
+        try {
+            maintenance.recoverNow().toCompletableFuture().join();
+            maintenance.startPeriodic();
+            assertTrue(resumed.await(5, TimeUnit.SECONDS));
+        } finally {
+            maintenance.close();
+            scheduler.shutdownNow();
+        }
+    }
+
     private static RecordingMaintenance maintenance(
             RecordingWorkspaces workspaces,
             Map<ReplayId, RecordingStatus> statuses,
@@ -172,6 +214,7 @@ class RecordingMaintenanceTest {
         return new RecordingMaintenance(
                 now -> CompletableFuture.completedFuture(emptyReport()),
                 workspaces,
+                (replay, directory) -> CompletableFuture.completedFuture(false),
                 id -> CompletableFuture.completedFuture(Optional.ofNullable(statuses.get(id))),
                 CLOCK,
                 scheduler,

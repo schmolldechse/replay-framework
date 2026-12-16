@@ -30,7 +30,6 @@ public interface CaptureBridge {
     boolean installed();
 
     /** Receives one copied packet capture event. */
-    @FunctionalInterface
     interface PacketSink {
         /**
          * Accepts a packet without blocking the invoking connection thread.
@@ -47,6 +46,16 @@ public interface CaptureBridge {
         default boolean hasActiveSinks() {
             return true;
         }
+
+        /**
+         * Reports that a packet could not be captured. Every recording that
+         * is running now lacks it and fails; later recordings are not
+         * affected. This is not an adapter failure: see {@link FailureHandler}
+         * for failures that end the bridge.
+         *
+         * @param cause why the packet could not be captured
+         */
+        void abortActive(Throwable cause);
     }
 
     /** Receives the first fatal failure raised while delivering to a sink. */

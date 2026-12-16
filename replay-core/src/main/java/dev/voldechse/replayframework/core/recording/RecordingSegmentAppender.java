@@ -94,7 +94,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
         this.barriers = new CheckpointBarrierWriter(
                 Objects.requireNonNull(checkpointScheduler, "checkpointScheduler"),
                 tracks,
-                recordingStartCaptureTimeNanos);
+                recordingStartCaptureTimeNanos,
+                () -> queue.closing() || budgetTracker.stopRequested());
         this.budgetStop = Objects.requireNonNull(budgetStop, "budgetStop");
         this.failure = Objects.requireNonNull(failure, "failure");
         this.completion = Objects.requireNonNull(completion, "completion");
@@ -234,6 +235,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private void writeCheckpointUnchecked(CheckpointEncoder.CheckpointRequest request) {
         try {
             countCheckpointFrames(barriers.write(request, this::drainPacketsThrough));
+        } catch (CheckpointBarrierWriter.Abandoned abandoned) {
+            // The recording ends without this barrier; its packets stay in the queue.
+            barriers.abandon();
         } catch (IOException exception) {
             throw new StorageWriteException(exception);
         }

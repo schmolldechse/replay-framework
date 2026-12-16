@@ -279,6 +279,8 @@ public final class ReplayRuntimeConfiguration {
         private final Duration validationTimeout;
         private final Duration idleTimeout;
         private final Duration maxLifetime;
+        private final Duration socketTimeout;
+        private final Duration statementTimeout;
         private final int databaseParallelism;
         private final int databaseQueueCapacity;
 
@@ -292,6 +294,8 @@ public final class ReplayRuntimeConfiguration {
                 Duration validationTimeout,
                 Duration idleTimeout,
                 Duration maxLifetime,
+                Duration socketTimeout,
+                Duration statementTimeout,
                 int databaseParallelism,
                 int databaseQueueCapacity) {
             this.jdbcUrl = requireNonBlank(jdbcUrl, "jdbcUrl");
@@ -313,6 +317,8 @@ public final class ReplayRuntimeConfiguration {
             this.validationTimeout = requirePositive(validationTimeout, "validationTimeout");
             this.idleTimeout = requirePositive(idleTimeout, "idleTimeout");
             this.maxLifetime = requirePositive(maxLifetime, "maxLifetime");
+            this.socketTimeout = requirePositive(socketTimeout, "socketTimeout");
+            this.statementTimeout = requirePositive(statementTimeout, "statementTimeout");
             if (databaseParallelism <= 0) {
                 throw new IllegalArgumentException("databaseParallelism must be positive");
             }
@@ -353,6 +359,14 @@ public final class ReplayRuntimeConfiguration {
 
         public Duration idleTimeout() {
             return idleTimeout;
+        }
+
+        public Duration socketTimeout() {
+            return socketTimeout;
+        }
+
+        public Duration statementTimeout() {
+            return statementTimeout;
         }
 
         public Duration maxLifetime() {
@@ -564,6 +578,7 @@ public final class ReplayRuntimeConfiguration {
         private final Duration checkpointInterval;
         private final long maxQueueBytes;
         private final Duration keepFailedWork;
+        private final Duration publishRetryWindow;
 
         public RecordingSettings(
                 Path workspaceRoot,
@@ -571,13 +586,15 @@ public final class ReplayRuntimeConfiguration {
                 Duration maxSegmentDuration,
                 Duration checkpointInterval,
                 long maxQueueBytes,
-                Duration keepFailedWork) {
+                Duration keepFailedWork,
+                Duration publishRetryWindow) {
             this.workspaceRoot = absolute(workspaceRoot, "workspaceRoot");
             this.maxSegmentBytes = positive(maxSegmentBytes, "maxSegmentBytes");
             this.maxSegmentDuration = requirePositive(maxSegmentDuration, "maxSegmentDuration");
             this.checkpointInterval = requirePositive(checkpointInterval, "checkpointInterval");
             this.maxQueueBytes = positive(maxQueueBytes, "maxQueueBytes");
             this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
+            this.publishRetryWindow = requirePositive(publishRetryWindow, "publishRetryWindow");
         }
 
         public Path workspaceRoot() { return workspaceRoot; }
@@ -586,6 +603,7 @@ public final class ReplayRuntimeConfiguration {
         public Duration checkpointInterval() { return checkpointInterval; }
         public long maxQueueBytes() { return maxQueueBytes; }
         public Duration keepFailedWork() { return keepFailedWork; }
+        public Duration publishRetryWindow() { return publishRetryWindow; }
 
         @Override
         public String toString() {

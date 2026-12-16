@@ -65,6 +65,8 @@ class ReplayConfigurationLoaderTest {
                 "validationTimeout": "PT5S",
                 "idleTimeout": "PT5M",
                 "maxLifetime": "PT30M",
+                "socketTimeout": "PT30S",
+                "statementTimeout": "PT20S",
                 "databaseParallelism": 4,
                 "databaseQueueCapacity": 256
               },
@@ -111,7 +113,8 @@ class ReplayConfigurationLoaderTest {
                 "maxSegmentDuration": "PT30S",
                 "checkpointInterval": "PT30S",
                 "maxQueueBytes": 33554432,
-                "keepFailedWork": "PT168H"
+                "keepFailedWork": "PT168H",
+                "publishRetryWindow": "PT24H"
               },
               "playback": {
                 "workDirectory": "playback-work",
@@ -181,6 +184,7 @@ class ReplayConfigurationLoaderTest {
         ReplayRuntimeConfiguration configuration = newLoader().load(dataDirectory);
 
         assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
+        assertEquals(Duration.ofHours(24), configuration.recording().publishRetryWindow());
     }
 
     @Test

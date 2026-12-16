@@ -132,6 +132,11 @@ final class CheckpointScheduler {
         pendingPoint = null;
     }
 
+    /** Forgets a requested barrier that will not be written. */
+    void abandonPending() {
+        pendingPoint = null;
+    }
+
     int nextOrdinal() {
         return nextOrdinal;
     }

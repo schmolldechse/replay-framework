@@ -33,6 +33,8 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
             new AtomicReference<>(List.of());
     private final AtomicBoolean adapterFailureReported = new AtomicBoolean();
     private final Object registrationLock = new Object();
+    private volatile Consumer<Throwable> abortObserver = cause -> {
+    };
 
     /**
      * Creates an open router with required failure channels.
@@ -50,6 +52,11 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                 adapterFailureHandler, "adapterFailureHandler");
         this.sinkFailureHandler = Objects.requireNonNull(
                 sinkFailureHandler, "sinkFailureHandler");
+    }
+
+    /** Reports every packet error that fails the active recordings; set once while the runtime is assembled. */
+    public void observeAborts(Consumer<Throwable> observer) {
+        this.abortObserver = Objects.requireNonNull(observer, "observer");
     }
 
     /** Registers one unique session sink while the router is open. */
@@ -139,6 +146,16 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
     @Override
     public boolean hasActiveSinks() {
         return !closed() && !sinks.get().isEmpty();
+    }
+
+    @Override
+    public void abortActive(Throwable cause) {
+        Objects.requireNonNull(cause, "cause");
+        abortObserver.accept(cause);
+        for (CaptureSink sink : sinks.get()) {
+            removeSinkInstance(sink);
+            reportSinkFailure(sink, cause);
+        }
     }
 
     /**

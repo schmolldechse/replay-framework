@@ -17,6 +17,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 /**
  * Resolves expired recording leases during runtime startup.
@@ -33,6 +34,8 @@ public final class RecordingRecoveryService {
     private final ReplayArtifactReader artifactReader;
     private final Clock clock;
     private final Executor executor;
+    private final java.time.Duration finalizingGrace;
+    private final Predicate<ReplayId> sealedHere;
     private final AtomicReference<CompletableFuture<RecoveryReport>> running = new AtomicReference<>();
 
     public RecordingRecoveryService(
@@ -40,7 +43,11 @@ public final class RecordingRecoveryService {
             ReplayRepository replayRepository,
             ReplayArtifactReader artifactReader,
             Clock clock,
-            Executor executor) {
+            Executor executor,
+            java.time.Duration finalizingGrace,
+            Predicate<ReplayId> sealedHere) {
+        this.sealedHere = Objects.requireNonNull(sealedHere, "sealedHere");
+        this.finalizingGrace = Objects.requireNonNull(finalizingGrace, "finalizingGrace");
         this.leaseRepository = Objects.requireNonNull(leaseRepository, "leaseRepository");
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
@@ -79,7 +86,7 @@ public final class RecordingRecoveryService {
                 finish(created, null, new IllegalStateException("lease repository returned null"));
                 return;
             }
-            RecoveryCounters counters = new RecoveryCounters(rows.size());
+            RecoveryCounters counters = new RecoveryCounters(rows.size(), now);
             process(rows, 0, counters, created);
         }, executor);
         return created;
@@ -119,6 +126,19 @@ public final class RecordingRecoveryService {
                             || replay.status() == RecordingStatus.DELETING) {
                         counters.alreadyTerminal++;
                         return release(lease);
+                    }
+                    // A recording sealed in a workspace of this server is complete:
+                    // the publication owns it, whatever its lease and status say.
+                    if ((replay.status() == RecordingStatus.RECORDING
+                            || replay.status() == RecordingStatus.FINALIZING)
+                            && sealedHere.test(lease.replayId())) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    if (replay.status() == RecordingStatus.FINALIZING
+                            && lease.expiresAt().isAfter(counters.now.minus(finalizingGrace))) {
+                        // The sealed recording is published again by the server that owns
+                        // its workspace. Its lease row stays: it dates how long the publication has waited.
+                        return CompletableFuture.completedFuture(null);
                     }
                     return inspectManifest(lease.replayId(), counters)
                             .thenCompose(ignored -> failActiveRow(replay, counters))
@@ -226,13 +246,15 @@ public final class RecordingRecoveryService {
     }
 
     private static final class RecoveryCounters {
+        private final Instant now;
         private final int expiredLeases;
         private int failedRecordings;
         private int alreadyTerminal;
         private int publishedManifestDiagnostics;
         private final List<ReplayId> failed = new ArrayList<>();
 
-        private RecoveryCounters(int expiredLeases) {
+        private RecoveryCounters(int expiredLeases, Instant now) {
+            this.now = now;
             this.expiredLeases = expiredLeases;
         }
 

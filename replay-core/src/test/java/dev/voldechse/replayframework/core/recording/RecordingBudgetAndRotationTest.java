@@ -127,6 +127,45 @@ final class RecordingBudgetAndRotationTest {
     }
 
     @Test
+    void aRecordingThatEndsDoesNotWaitForeverForACheckpointTheServerCannotTake(@TempDir Path workspace)
+            throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(10L, 10, new byte[] {1}));
+        queue.closeForEnqueue();
+        // The capture needs the server thread; a server that is shutting down never answers.
+        CheckpointEncoder encoder = request -> new java.util.concurrent.CompletableFuture<>();
+        var scope = dev.voldechse.replayframework.api.recording.RecordingScope.builder().build();
+        CheckpointScheduler scheduler = new CheckpointScheduler(
+                Duration.ofNanos(10),
+                encoder,
+                scope,
+                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
+                        scope, elapsedNanos, serverTick, kind));
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace,
+                "test-adapter",
+                0L,
+                queue,
+                new ReplayCheckpoint(0, 0L, List.of()),
+                ReplayBudget.builder().maxSegmentBytes(1024).build(),
+                scheduler,
+                reason -> {
+                },
+                (code, cause) -> {
+                    throw new AssertionError("unexpected writer failure: " + code, cause);
+                },
+                artifacts -> {
+                },
+                TestWorldDimensions.ANY);
+
+        appender.runWriterLoop();
+        RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
+
+        assertEquals(1L, artifacts.checkpointCount(), "only the initial barrier");
+        assertEquals(1L, artifacts.packetCount(), "the queued packet is still written");
+    }
+
+    @Test
     void persistsPeriodicCheckpointWithCoreOwnedOrdinal(@TempDir Path workspace) throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 10, new byte[] {1}));

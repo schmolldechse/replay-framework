@@ -155,6 +155,8 @@ public final class ReplayConfigurationLoader {
                 postgres.require(Postgres.VALIDATION_TIMEOUT),
                 postgres.require(Postgres.IDLE_TIMEOUT),
                 postgres.require(Postgres.MAX_LIFETIME),
+                postgres.require(Postgres.SOCKET_TIMEOUT),
+                postgres.require(Postgres.STATEMENT_TIMEOUT),
                 postgres.require(Postgres.DATABASE_PARALLELISM),
                 postgres.require(Postgres.DATABASE_QUEUE_CAPACITY)));
     }
@@ -216,7 +218,8 @@ public final class ReplayConfigurationLoader {
                 recording.require(Recording.MAX_SEGMENT_DURATION),
                 recording.require(Recording.CHECKPOINT_INTERVAL),
                 recording.require(Recording.MAX_QUEUE_BYTES),
-                recording.require(Recording.KEEP_FAILED_WORK)));
+                recording.require(Recording.KEEP_FAILED_WORK),
+                recording.require(Recording.PUBLISH_RETRY_WINDOW)));
     }
 
     private static ReplayRuntimeConfiguration.PlaybackSettings readPlayback(Document playback, Path root) {

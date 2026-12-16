@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
@@ -14,6 +15,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -24,7 +26,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * {@code /replay debug}: the measurements of the viewer's own playback
  * session; {@code /replay debug dump} writes them to
- * {@code plugins/ReplayStudio/diagnostics/<session>.json}, and
+ * {@code plugins/ReplayStudio/diagnostics/<session>.json},
+ * {@code /replay debug recording} shows the retries and packet errors of
+ * recording, and
  * {@code /replay debug report} publishes them.
  */
 public final class ReplayDebugCommand {
@@ -47,6 +51,7 @@ public final class ReplayDebugCommand {
                 .requires(ReplayCommand.permission(ReplayCommand.DEBUG_PERMISSION))
                 .executes(this::executeShow)
                 .then(Commands.literal("dump").executes(this::executeDump))
+                .then(Commands.literal("recording").executes(this::executeRecording))
                 .then(reports.buildSession());
     }
 
@@ -72,6 +77,23 @@ public final class ReplayDebugCommand {
         } catch (IOException | RuntimeException failure) {
             ReplayCommand.reportFailure(plugin, sender, "replay-studio.debug.dump-failed.error", failure);
         }
+        return 1;
+    }
+
+    private int executeRecording(CommandContext<CommandSourceStack> command) throws CommandSyntaxException {
+        RecordingIncidents incidents = ReplayCommand.requireContext(contextSupplier)
+                .framework().diagnostics().recordingIncidents();
+        CommandSender sender = command.getSource().getSender();
+        sender.sendMessage(Component.translatable("replay-studio.debug.recording-incidents.message",
+                Argument.string("leases", String.valueOf(incidents.leaseRenewalRetries())),
+                Argument.string("markers", String.valueOf(incidents.markerWriteRetries())),
+                Argument.string("publications", String.valueOf(incidents.publicationRetries())),
+                Argument.string("packets", String.valueOf(incidents.captureFailures()))));
+        incidents.last().ifPresent(last -> sender.sendMessage(Component.translatable(
+                "replay-studio.debug.recording-last-incident.message",
+                Argument.string("at", String.valueOf(last.at().truncatedTo(ChronoUnit.SECONDS))),
+                Argument.string("kind", last.kind().name()),
+                Argument.string("detail", last.detail()))));
         return 1;
     }
 

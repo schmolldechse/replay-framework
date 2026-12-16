@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.core.report;
 
 import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
 import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionService;
@@ -18,6 +20,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     private final ReportPublisher publisher;
     private final DefaultPacketInspectionService inspection;
     private final RemoteInspectionService remote;
+    private final ReplayDiagnostics incidents;
 
     /**
      * Creates the service.
@@ -28,13 +31,16 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param inspection opens replays for packet inspection
      * @param remote opens inspections for browsers; its sessions are ended by
      *               whoever owns them, before this service is closed
+     * @param incidents counts the retries and packet errors of recording
      */
     public DefaultReplayDiagnosticsService(
             ReplayReportBuilder replays,
             SessionReportCodec sessions,
             ReportPublisher publisher,
             DefaultPacketInspectionService inspection,
-            RemoteInspectionService remote) {
+            RemoteInspectionService remote,
+            ReplayDiagnostics incidents) {
+        this.incidents = Objects.requireNonNull(incidents, "incidents");
         this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
@@ -62,6 +68,11 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     public CompletionStage<PublishedReport> publishSessionReport(PlaybackSession session) {
         byte[] report = sessions.encode(session);
         return publisher.publish(PublishedReport.Kind.SESSION, session.replayId(), report);
+    }
+
+    @Override
+    public RecordingIncidents recordingIncidents() {
+        return incidents.recordingIncidents();
     }
 
     @Override

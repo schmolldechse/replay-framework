@@ -187,6 +187,10 @@ Mission Control.
   `plugins/ReplayStudio/diagnostics/<session>.json` (permission
   `replay.command.debug`), and `/replay debug report` publishes them as a
   [report](#report-links).
+- `/replay debug recording` shows what recording handled silently since the
+  server started: repeated lease renewals, marker writes and publications, and
+  packet errors that failed the recordings running at that moment, with the
+  latest incident (`ReplayDiagnosticsService.recordingIncidents()`).
 - Crossed thresholds are logged as warnings when
   `playback.diagnostics.logAlerts` is enabled; the events are raised either way.
 - On session close, a one-line summary is logged when

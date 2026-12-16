@@ -168,8 +168,8 @@ class ReplayDiagnosticsTest {
         }
 
         @Override
-        public <T> boolean mark(MarkerKey<T> key, T value, String style) {
-            return false;
+        public <T> dev.voldechse.replayframework.api.recording.MarkResult mark(MarkerKey<T> key, T value, String style) {
+            return dev.voldechse.replayframework.api.recording.MarkResult.NOT_RECORDING;
         }
     }
 

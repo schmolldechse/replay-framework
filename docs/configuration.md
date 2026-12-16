@@ -46,11 +46,20 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
     "validationTimeout": "PT5S",
     "idleTimeout": "PT5M",
     "maxLifetime": "PT30M",
+    "socketTimeout": "PT30S",
+    "statementTimeout": "PT20S",
     "databaseParallelism": 4,
     "databaseQueueCapacity": 256
   }
 }
 ```
+
+`socketTimeout` ends a database call the server does not answer, and
+`statementTimeout` makes the database stop a statement that runs too long;
+both apply to every connection of the pool. A recording lease is renewed every
+ten seconds and is valid for thirty, so a renewal that fails or times out is
+repeated until the lease would have expired; only then the recording fails
+with `DATABASE_ERROR`. Keep `socketTimeout` below the lease term of 30 seconds.
 
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
 packaged migrations before Hibernate validates the schema. Protect
@@ -141,7 +150,8 @@ SFTP secrets into JSON.
     "maxSegmentDuration": "PT30S",
     "checkpointInterval": "PT30S",
     "maxQueueBytes": 33554432,
-    "keepFailedWork": "PT168H"
+    "keepFailedWork": "PT168H",
+    "publishRetryWindow": "PT24H"
   }
 }
 ```
@@ -157,9 +167,16 @@ the server operator's chosen limits.
 A published recording's workspace is deleted as soon as the replay reaches
 `AVAILABLE`. A failed recording keeps its workspace for `keepFailedWork`
 (default seven days) for inspection; after that, the maintenance pass removes
-it. Workspaces without a catalog row are removed after one hour. The startup
-maintenance also marks recordings whose leases expired during a crash as
-`FAILED` with `SERVER_CRASH` and releases their leases. See
+it. Workspaces without a catalog row are removed after one hour.
+
+A sealed recording whose storage or database is unreachable is published
+again until it succeeds, for at most `publishRetryWindow` (default 24 hours)
+from the first failed attempt. It stays `FINALIZING` meanwhile, and a server
+that restarts continues the publication from the workspace. Only when the
+window ends is the recording `FAILED`. The startup maintenance marks
+recordings whose leases expired during a crash as `FAILED` with `SERVER_CRASH`
+and releases their leases; a `FINALIZING` recording is left alone for the
+retry window, so its sealed workspace can still be published. See
 [workspaces and recovery](recording.md#workspaces-and-recovery).
 
 Observer behavior, such as the companion grace period and the eye budgets, is
@@ -283,8 +300,10 @@ Report files are never deleted by the framework.
 
 On server shutdown, the runtime stops admitting recordings, attempts clean
 finalization, closes playback sessions, and releases leases. If finalization
-outlives the timeout, outstanding recordings are failed rather than treated as
-available.
+outlives the timeout, recordings that are still being written are failed rather
+than treated as available. A recording that is sealed and still publishing is
+not failed: its workspace and catalog row stay, and the next start continues
+the publication.
 
 ## Operational guidance
 
