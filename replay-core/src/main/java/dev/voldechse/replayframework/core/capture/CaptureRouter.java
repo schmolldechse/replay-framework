@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.capture;
 
+import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -113,20 +114,23 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
         }
         Objects.requireNonNull(packet, "packet");
 
-        Optional<PacketDescriptor> descriptor = registry.find(
-                packet.phase(), CLIENTBOUND, packet.packetId());
-        if (descriptor.isEmpty()) {
-            reportAdapterFailure(new IllegalStateException(
-                    "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
-            return;
-        }
-        // Which packets are taken from network traffic is decided where they
-        // are taken. State an adapter reads itself is built from packet types
-        // no traffic source takes, so only what can never be replay data is
-        // refused here.
-        PacketDisposition disposition = descriptor.get().disposition();
-        if (disposition == PacketDisposition.CONTROL || disposition == PacketDisposition.UNSUPPORTED) {
-            return;
+        // A plugin's own data is no packet and has no descriptor.
+        if (packet.packetId() < RawPacketFrame.DATA_VALUE) {
+            Optional<PacketDescriptor> descriptor = registry.find(
+                    packet.phase(), CLIENTBOUND, packet.packetId());
+            if (descriptor.isEmpty()) {
+                reportAdapterFailure(new IllegalStateException(
+                        "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
+                return;
+            }
+            // Which packets are taken from network traffic is decided where they
+            // are taken. State an adapter reads itself is built from packet types
+            // no traffic source takes, so only what can never be replay data is
+            // refused here.
+            PacketDisposition disposition = descriptor.get().disposition();
+            if (disposition == PacketDisposition.CONTROL || disposition == PacketDisposition.UNSUPPORTED) {
+                return;
+            }
         }
 
         final CaptureBridge.CapturePacket captured;
