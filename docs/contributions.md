@@ -74,6 +74,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServiceRegisterEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 /**
  * The replay side of a BedWars arena plugin. Three things of a round exist
@@ -127,7 +128,7 @@ public final class ArenaReplay extends JavaPlugin implements Listener {
         contributions.register(this, SIDEBAR);
         contributions.register(this, BEDS);
         // Listeners are told what a replay holds, on every server with this plugin.
-        contributions.listen(this, BEDS, new BedDisplay());
+        contributions.listen(this, BEDS, new BedDisplay(this));
     }
 
     /**
@@ -264,20 +265,30 @@ public final class ArenaReplay extends JavaPlugin implements Listener {
         }
     }
 
-    /** Shows during a replay which beds are gone at the position the viewer is at. */
+    /**
+     * Shows during a replay which beds are gone at the position the viewer is
+     * at. An action bar fades after a few seconds, so it is sent again every
+     * second until the playback ends.
+     */
     private static final class BedDisplay implements DataListener<BedLost> {
+        private final JavaPlugin plugin;
         private final Map<UUID, List<BedLost>> lost = new java.util.HashMap<>();
+        private final Map<UUID, BukkitTask> refreshing = new java.util.HashMap<>();
+
+        private BedDisplay(JavaPlugin plugin) {
+            this.plugin = plugin;
+        }
 
         @Override
         public void state(DataPlayback playback, List<BedLost> state) {
             lost.put(playback.viewerId(), new ArrayList<>(state));
-            actionBar(playback);
+            refresh(playback.viewerId());
         }
 
         @Override
         public void value(DataPlayback playback, BedLost bed, boolean catchingUp) {
             lost.computeIfAbsent(playback.viewerId(), viewer -> new ArrayList<>()).add(bed);
-            actionBar(playback);
+            refresh(playback.viewerId());
             Player viewer = Bukkit.getPlayer(playback.viewerId());
             // A seek applies what happened in between without presenting each event.
             if (!catchingUp && viewer != null) {
@@ -290,14 +301,21 @@ public final class ArenaReplay extends JavaPlugin implements Listener {
         @Override
         public void end(DataPlayback playback) {
             lost.remove(playback.viewerId());
+            BukkitTask task = refreshing.remove(playback.viewerId());
+            if (task != null) {
+                task.cancel();
+            }
         }
 
-        private void actionBar(DataPlayback playback) {
-            Player viewer = Bukkit.getPlayer(playback.viewerId());
-            if (viewer != null) {
-                viewer.sendActionBar(Component.text("Beds lost: " + String.join(", ",
-                        lost.get(playback.viewerId()).stream().map(BedLost::team).toList())));
-            }
+        private void refresh(UUID viewerId) {
+            refreshing.computeIfAbsent(viewerId, id -> Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                Player viewer = Bukkit.getPlayer(id);
+                List<BedLost> beds = lost.get(id);
+                if (viewer != null && beds != null) {
+                    viewer.sendActionBar(Component.text("Beds lost: "
+                            + String.join(", ", beds.stream().map(BedLost::team).toList())));
+                }
+            }, 0L, 20L));
         }
     }
 }
@@ -327,7 +345,8 @@ listener is called on the server thread, in the order of the timeline:
 - `value` for each later bed. After a seek the beds between the checkpoint and
   the target come first with `catchingUp` set, so the listener applies them
   without a title for each;
-- `end` when the playback ends, however it ends.
+- `end` when the playback ends, however it ends. The example stops its
+  refreshing action bar there.
 
 Where the plugin is not installed, a replay plays on, and
 `PlaybackSession.contributions()` says that the beds were not played, and why.
