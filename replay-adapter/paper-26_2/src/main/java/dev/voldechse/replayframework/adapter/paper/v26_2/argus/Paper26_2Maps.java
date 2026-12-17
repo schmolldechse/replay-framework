@@ -1,5 +1,14 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
+import io.papermc.paper.adventure.PaperAdventure;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.saveddata.maps.MapDecoration;
+import org.bukkit.craftbukkit.map.CraftMapCursor;
+import org.bukkit.craftbukkit.map.RenderData;
+import org.bukkit.map.MapCursor;
 import dev.voldechse.replayframework.adapter.paper.argus.MapValue;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
@@ -32,8 +41,13 @@ import org.bukkit.inventory.InventoryHolder;
 /** The maps of a Paper 26.2 level. */
 public final class Paper26_2Maps extends MapValue {
 
+    /** One identity, so that renderers keep one canvas for it. */
+    private static final UUID VIEWER = UUID.nameUUIDFromBytes(
+            "replay-framework:map-viewer".getBytes(StandardCharsets.UTF_8));
+
     private final ServerLevel level;
     private final Supplier<RecordingScope> coverage;
+    private ServerPlayer viewer;
 
     public Paper26_2Maps(ServerLevel level, Supplier<RecordingScope> coverage, long interval) {
         super(interval);
@@ -70,11 +84,33 @@ public final class Paper26_2Maps extends MapValue {
             if (data == null) {
                 continue;
             }
-            List<Object> decorations = new ArrayList<>();
-            data.getDecorations().forEach(decorations::add);
-            maps.put(id, new State(data.scale, data.locked, decorations, data.colors.clone()));
+            maps.put(id, drawn(data));
         }
         return maps;
+    }
+
+    /**
+     * The map as the server draws it for a player, with what plugin renderers
+     * paint, which the map's own data does not hold.
+     */
+    private State drawn(MapItemSavedData data) {
+        if (viewer == null) {
+            viewer = Paper26_2ArgusEye.observer(level, VIEWER, new Paper26_2ArgusEye.ObserverConnection(packet -> {
+            }));
+        }
+        RenderData drawn = data.mapView.render(viewer.getBukkitEntity());
+        List<Object> decorations = new ArrayList<>();
+        for (MapCursor cursor : drawn.cursors) {
+            if (cursor.isVisible()) {
+                decorations.add(new MapDecoration(
+                        CraftMapCursor.CraftType.bukkitToMinecraftHolder(cursor.getType()),
+                        cursor.getX(),
+                        cursor.getY(),
+                        cursor.getDirection(),
+                        Optional.ofNullable(PaperAdventure.asVanilla(cursor.caption()))));
+            }
+        }
+        return new State(data.scale, data.locked, decorations, drawn.buffer.clone());
     }
 
     @Override

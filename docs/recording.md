@@ -122,7 +122,9 @@ reported in the server log. The options are described in detail under
 The contents of filled maps are part of the scene when the map is in an item
 frame, on an entity or in the inventory of a player, an entity or a block
 inside the recorded area. They are read at the observers' state sample
-interval. In playback a replay map has an ID of its own, so the viewer's own
+interval, drawn as the server draws them for a player, so pictures that a
+plugin's `MapRenderer` paints are recorded too. A renderer that draws per
+player draws for a neutral observer that sees what a new player would. In playback a replay map has an ID of its own, so the viewer's own
 maps are never changed.
 
 ## Configure packet capture
