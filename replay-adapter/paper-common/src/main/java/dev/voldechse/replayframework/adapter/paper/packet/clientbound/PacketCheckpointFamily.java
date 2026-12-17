@@ -12,6 +12,7 @@ public enum PacketCheckpointFamily {
     BLOCK_ENTITY,
     GLOBAL_STATE,
     SCOREBOARD,
+    MAPS,
     ENTITY_SPAWN,
     ENTITY_METADATA,
     EQUIPMENT,

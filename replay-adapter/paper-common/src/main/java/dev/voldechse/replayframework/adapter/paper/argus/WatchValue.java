@@ -39,6 +39,11 @@ public interface WatchValue<S> {
         return changed(sent, current) ? packets(current) : List.of();
     }
 
+    /** What to compare the next reading with when a reading needed no packet. */
+    default S kept(S sent, S current) {
+        return sent;
+    }
+
     /** The packets that remove the value from a client whose world leaves the watch. */
     default List<Object> leaving(S sent) {
         return List.of();

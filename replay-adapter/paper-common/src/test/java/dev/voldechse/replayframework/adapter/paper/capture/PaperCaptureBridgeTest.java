@@ -801,7 +801,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
             throw new UnsupportedOperationException();
         }
 

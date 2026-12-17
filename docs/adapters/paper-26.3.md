@@ -297,7 +297,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 49 | `minecraft:light_update` | world | stateful | replayed | no | eye, broadcast |  |
 | 50 | `minecraft:login` | connection | control | blocked | no | - |  |
 | 51 | `minecraft:low_disk_space_warning` | ui | ephemeral | viewer-local | no | - |  |
-| 52 | `minecraft:map_item_data` | world | stateful | viewer-local | no | - |  |
+| 52 | `minecraft:map_item_data` | world | stateful | replayed, IDs rewritten | yes | from Argus, copies dropped |  |
 | 53 | `minecraft:merchant_offers` | ui | stateful | viewer-local | no | - |  |
 | 54 | `minecraft:move_entity_pos` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast | a relative step; seeks replay it |
 | 55 | `minecraft:move_entity_pos_rot` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast | a relative step; seeks replay it |

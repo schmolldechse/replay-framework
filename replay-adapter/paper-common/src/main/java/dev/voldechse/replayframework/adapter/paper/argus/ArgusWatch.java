@@ -45,6 +45,7 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
     private final WatchValueSource serverValues;
+    private final long sampleTicks;
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -65,6 +66,7 @@ final class ArgusWatch implements SceneObservation.Watch {
         long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
         this.serverValues = new WatchValueSource(
                 services.platform().serverValues(this::coverage, request.scoreboard()));
+        this.sampleTicks = intervalTicks;
         this.subjects = new SubjectStates(services, request.observationId(), intervalTicks);
         this.blocks = new BlockStates(services, request.observationId(), intervalTicks);
     }
@@ -255,7 +257,8 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private WatchScene scene(String world) {
         return scenes.computeIfAbsent(
-                world, key -> new WatchScene(services, request.observationId(), key, this::coverage));
+                world, key -> new WatchScene(
+                        services, request.observationId(), key, this::coverage, sampleTicks));
     }
 
     private void refreshCoverage() {

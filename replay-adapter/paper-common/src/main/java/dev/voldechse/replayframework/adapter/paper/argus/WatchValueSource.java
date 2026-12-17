@@ -50,6 +50,8 @@ final class WatchValueSource {
             if (sent == null || !next.isEmpty()) {
                 sent = current;
                 packets.addAll(next);
+            } else {
+                sent = value.kept(sent, current);
             }
         }
 

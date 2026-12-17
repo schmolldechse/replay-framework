@@ -119,6 +119,12 @@ of the recording. Players beyond `maxCompanions` are not followed and are
 reported in the server log. The options are described in detail under
 [options and budgets](virtual-observer.md#options-and-budgets).
 
+The contents of filled maps are part of the scene when the map is in an item
+frame, on an entity or in the inventory of a player, an entity or a block
+inside the recorded area. They are read at the observers' state sample
+interval. In playback a replay map has an ID of its own, so the viewer's own
+maps are never changed.
+
 ## Configure packet capture
 
 `CapturePolicy` controls public, per-recording choices. Independently of the

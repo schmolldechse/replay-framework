@@ -689,7 +689,7 @@ class ArgusTest {
 
         @Override
         public List<WatchValue<?>> worldValues(
-                String world, java.util.function.Supplier<RecordingScope> coverage) {
+                String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
             return List.of(new WatchValue<List<Object>>() {
                 @Override
                 public String key() {

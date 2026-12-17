@@ -97,10 +97,11 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage) {
+    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage, long sampleTicks) {
         ServerLevel level = level(world);
         List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
         values.add(new Paper26_3BossBars(level, coverage, bossBars));
+        values.add(new Paper26_3Maps(level, coverage, sampleTicks));
         return values;
     }
 

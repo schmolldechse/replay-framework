@@ -71,6 +71,14 @@ public final class ReplayIdentityMap {
         }
     }
 
+    /**
+     * The map ID a replay uses for a recorded one. Live maps have IDs from
+     * zero up, so a replay map never replaces a map the viewer holds.
+     */
+    public static int replayMapId(int recordedId) {
+        return recordedId >= 0 ? -1 - recordedId : recordedId;
+    }
+
     public synchronized java.util.OptionalInt recordedEntityId(int replayId) {
         for (Map.Entry<Integer, Integer> entry : entityIds.entrySet()) {
             if (entry.getValue() == replayId) {

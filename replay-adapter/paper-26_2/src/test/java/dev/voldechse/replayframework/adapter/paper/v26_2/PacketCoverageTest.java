@@ -70,7 +70,7 @@ class PacketCoverageTest {
             stateful(0x30, "light_update", PacketDescriptor.PlaybackScope.SAFE),
             control(0x31, "login"),
             ephemeral(0x32, "low_disk_space_warning", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x33, "map_item_data", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            stateful(0x33, "map_item_data", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x34, "merchant_offers", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x35, "move_entity_pos", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x36, "move_entity_pos_rot", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),

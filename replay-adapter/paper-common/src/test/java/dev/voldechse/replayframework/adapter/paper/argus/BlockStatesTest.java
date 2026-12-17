@@ -151,7 +151,7 @@ class BlockStatesTest {
 
             @Override
             public List<WatchValue<?>> worldValues(
-                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage) {
+                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage, long sampleTicks) {
                 return List.of();
             }
 

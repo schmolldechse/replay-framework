@@ -184,7 +184,7 @@ final class Paper26_3SceneDecoder implements SceneDecoder {
                 Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> slots =
                         new EnumMap<>(org.bukkit.inventory.EquipmentSlot.class);
                 for (Pair<EquipmentSlot, ItemStack> slot : equipped.getSlots()) {
-                    slots.put(CraftEquipmentSlot.getSlot(slot.getFirst()), CraftItemStack.asBukkitCopy(slot.getSecond()));
+                    slots.put(CraftEquipmentSlot.getSlot(slot.getFirst()), CraftItemStack.asBukkitCopy(Paper26_3ReplayItems.replay(slot.getSecond())));
                 }
                 yield List.of(new SceneChange.Equipment(equipped.getEntity(), slots));
             }

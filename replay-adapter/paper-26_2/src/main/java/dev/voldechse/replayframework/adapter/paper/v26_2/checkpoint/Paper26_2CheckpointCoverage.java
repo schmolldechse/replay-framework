@@ -15,6 +15,7 @@ public final class Paper26_2CheckpointCoverage {
             "minecraft:game_event",
             "minecraft:initialize_border",
             "minecraft:level_chunk_with_light",
+            "minecraft:map_item_data",
             "minecraft:player_info_update",
             "minecraft:projectile_power",
             "minecraft:set_default_spawn_position",

@@ -27,11 +27,16 @@ final class WatchScene {
     private final WatchValueSource values;
     private final Map<UUID, OpenEye> eyes = new LinkedHashMap<>();
 
-    WatchScene(ArgusServices services, UUID observationId, String world, Supplier<RecordingScope> coverage) {
+    WatchScene(
+            ArgusServices services,
+            UUID observationId,
+            String world,
+            Supplier<RecordingScope> coverage,
+            long sampleTicks) {
         this.services = services;
         this.observationId = observationId;
         this.world = world;
-        this.values = new WatchValueSource(services.platform().worldValues(world, coverage));
+        this.values = new WatchValueSource(services.platform().worldValues(world, coverage, sampleTicks));
     }
 
     String world() {

@@ -47,8 +47,9 @@ public interface ArgusPlatform {
      * The values of a world that Argus samples because no eye receives them.
      *
      * @param coverage what the watch that follows them sees right now
+     * @param sampleTicks ticks between two looks at what is costly to read
      */
-    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage);
+    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage, long sampleTicks);
 
     /**
      * The values of the whole server, such as the player list and the

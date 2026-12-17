@@ -1,5 +1,11 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.world;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.playback.ReplayIdentityMap;
+import net.minecraft.network.protocol.game.ClientboundMapItemDataPacket;
+import net.minecraft.world.level.saveddata.maps.MapId;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -26,7 +32,28 @@ final class Id051MapItemDataPacketDefinition
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES));
     }
 
+    @Override
+    public java.util.Optional<PacketCheckpointFamily> checkpointFamily() {
+        return java.util.Optional.of(PacketCheckpointFamily.MAPS);
+    }
+
+    /** Argus reads the maps of the scene itself. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+
+    @Override
+    protected PacketRewriteResult rewriteIdentities(Object decodedPacket, Paper26_2ReplayPacketRewriter context) {
+        ClientboundMapItemDataPacket packet = ClientboundMapItemDataPacket.class.cast(decodedPacket);
+        return PacketRewriteResult.send(new ClientboundMapItemDataPacket(
+                new MapId(ReplayIdentityMap.replayMapId(packet.mapId().id())),
+                packet.scale(),
+                packet.locked(),
+                packet.decorations(),
+                packet.colorPatch()));
+    }
 }

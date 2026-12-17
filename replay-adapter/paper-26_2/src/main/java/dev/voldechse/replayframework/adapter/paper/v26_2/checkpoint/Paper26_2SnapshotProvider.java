@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
+import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2Maps;
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2Scoreboard;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
@@ -545,6 +546,7 @@ public final class Paper26_2SnapshotProvider
                 RecordingScope scope) {
             List<WatchValue<?>> values = new ArrayList<>(Paper26_2AmbientValues.of(level));
             values.add(new Paper26_2BossBars(level, () -> scope, bossBars));
+            values.add(new Paper26_2Maps(level, () -> scope, 1L));
             values.forEach(value -> addValue(packets, value, worldKey));
             // PlayerList owns one server-wide value; include it in every world's scoped state.
             packets.add(blueprint(

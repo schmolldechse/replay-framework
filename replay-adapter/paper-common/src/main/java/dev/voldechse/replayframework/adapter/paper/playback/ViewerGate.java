@@ -40,6 +40,7 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
     public static final String HANDLER_NAME = "replay-framework-playback-gate";
     private static final String CLIENTBOUND_TYPE_PREFIX = "play.clientbound.";
     private static final String RESPAWN = CLIENTBOUND_TYPE_PREFIX + "minecraft:respawn";
+    private static final String MAP_DATA = CLIENTBOUND_TYPE_PREFIX + "minecraft:map_item_data";
 
     private final PacketRegistry registry;
     private final Function<Object, Optional<PacketDescriptor>> classify;
@@ -147,6 +148,10 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         }
         // The viewer's own state, controls and status UI stay live.
         if (descriptor.playbackScope() == PacketDescriptor.PlaybackScope.VIEWER_LOCAL) {
+            return false;
+        }
+        // The viewer's own maps have other IDs than replay maps.
+        if (MAP_DATA.equals(descriptor.typeName())) {
             return false;
         }
         if (descriptor.typeName().startsWith(CLIENTBOUND_TYPE_PREFIX)
