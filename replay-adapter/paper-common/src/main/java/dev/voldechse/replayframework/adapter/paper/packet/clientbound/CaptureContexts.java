@@ -15,8 +15,7 @@ public final class CaptureContexts {
         return new CaptureContext(
                 base.disposition(),
                 Optional.of(Objects.requireNonNull(world, "world")),
-                base.normalizedChat(),
-                base.customPayloadChannel());
+                base.normalizedChat());
     }
 
     public static CaptureContext withChat(CaptureContext base, String text) {
@@ -24,16 +23,6 @@ public final class CaptureContexts {
         return new CaptureContext(
                 base.disposition(),
                 base.world(),
-                Optional.of(Objects.requireNonNull(text, "text")),
-                base.customPayloadChannel());
-    }
-
-    public static CaptureContext withCustomPayloadChannel(CaptureContext base, Key channel) {
-        Objects.requireNonNull(base, "base");
-        return new CaptureContext(
-                base.disposition(),
-                base.world(),
-                base.normalizedChat(),
-                Optional.of(Objects.requireNonNull(channel, "channel")));
+                Optional.of(Objects.requireNonNull(text, "text")));
     }
 }

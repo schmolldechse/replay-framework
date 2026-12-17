@@ -163,7 +163,8 @@ public final class CheckpointAssembler implements CheckpointEncoder {
                     encoded.phase(),
                     encoded.packetId(),
                     encoded.payload(),
-                    frameWorld(encoded)));
+                    blueprint.global() ? Optional.empty() : frameWorld(encoded),
+                    blueprint.source()));
         }
         return List.copyOf(frames);
     }

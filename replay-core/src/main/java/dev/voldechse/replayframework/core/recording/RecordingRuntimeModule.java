@@ -69,6 +69,12 @@ public final class RecordingRuntimeModule extends AbstractModule {
 
     @Provides
     @Singleton
+    DefaultContributionService provideContributionService(RecordingCoordinator coordinator) {
+        return coordinator.contributions();
+    }
+
+    @Provides
+    @Singleton
     RecordingCoordinator.RecordingTarget provideRecordingTarget() {
         return new RecordingCoordinator.RecordingTarget(
                 storageBackend,

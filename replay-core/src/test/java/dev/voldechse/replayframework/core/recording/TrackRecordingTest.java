@@ -163,7 +163,7 @@ class TrackRecordingTest {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 0, Optional.of(OVERWORLD), false));
         CaptureContext state = new CaptureContext(
-                Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty(), Optional.empty())
+                Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty())
                 .withSubject(new CaptureSubject(alex, "Alex"));
         queue.enqueue(new CaptureBridge.CapturePacket(20L, 1L, 1, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}), state));
         queue.enqueue(new CaptureBridge.CapturePacket(30L, 1L, 2, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {8}), state));
@@ -192,7 +192,7 @@ class TrackRecordingTest {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 0, Optional.of(OVERWORLD), false));
         CaptureContext chest = new CaptureContext(
-                Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty(), Optional.empty())
+                Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty())
                 .asBlockState();
         queue.enqueue(new CaptureBridge.CapturePacket(20L, 1L, 1, PacketPhase.PLAY, 6, PacketPayload.copyOf(new byte[] {9}), chest));
         queue.closeForEnqueue();
@@ -236,7 +236,7 @@ class TrackRecordingTest {
     private static CaptureBridge.CapturePacket packet(
             long time, int sequence, Optional<String> world, boolean worldWide) {
         CaptureContext context = new CaptureContext(
-                Optional.empty(), world.map(Key::key), Optional.empty(), Optional.empty());
+                Optional.empty(), world.map(Key::key), Optional.empty());
         if (worldWide) {
             context = context.asWorldWide();
         }

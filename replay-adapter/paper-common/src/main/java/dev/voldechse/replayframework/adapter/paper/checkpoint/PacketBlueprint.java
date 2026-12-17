@@ -18,7 +18,19 @@ public record PacketBlueprint(
         PacketCheckpointFamily family,
         String worldKey,
         String targetKey,
-        Object nativePacket) {
+        Object nativePacket,
+        int source,
+        boolean global) {
+
+    /** A packet of the framework in the track its definition names. */
+    public PacketBlueprint(
+            String descriptorTypeName,
+            PacketCheckpointFamily family,
+            String worldKey,
+            String targetKey,
+            Object nativePacket) {
+        this(descriptorTypeName, family, worldKey, targetKey, nativePacket, 0, false);
+    }
 
     public PacketBlueprint {
         descriptorTypeName = StableText.require(descriptorTypeName, "descriptorTypeName");

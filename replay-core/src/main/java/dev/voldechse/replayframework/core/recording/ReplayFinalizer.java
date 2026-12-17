@@ -278,7 +278,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         }
         try {
             SealedRecording.write(
-                    job.replayId, artifacts, reason, session.markers(), adapter.descriptor(),
+                    job.replayId, artifacts, reason, session.markers(), session.contributions(), adapter.descriptor(),
                     indexWriter, manifestCodec);
         } catch (Throwable failure) {
             terminal(job, ReplayFailureCode.STORAGE_ERROR, "recording seal", failure);
@@ -462,7 +462,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
                             .map(file -> new ReplayArtifactPublisher.FeatureFile(
                                     ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, file))
                             .stream()
-                            .toList());
+                            .toList(),
+                    job.seal.contributions());
         } catch (Throwable failure) {
             terminal(job, ReplayFailureCode.CORRUPT_DATA, "publisher request", failure);
             return;

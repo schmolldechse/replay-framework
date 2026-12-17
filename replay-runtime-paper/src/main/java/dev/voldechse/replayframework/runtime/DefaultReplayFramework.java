@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.runtime;
 
+import dev.voldechse.replayframework.api.contribution.ContributionService;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
@@ -21,6 +22,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
     private final ReplayService replays;
     private final ReplayMetadataService metadata;
     private final MarkerService markers;
+    private final ContributionService contributions;
     private final MetadataEditorService metadataEditor;
     private final ReplayEventPublisher events;
     private final ReplayDiagnosticsService diagnostics;
@@ -34,6 +36,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
             ReplayService replays,
             ReplayMetadataService metadata,
             MarkerService markers,
+            ContributionService contributions,
             MetadataEditorService metadataEditor,
             ReplayEventPublisher events,
             ReplayDiagnosticsService diagnostics,
@@ -44,6 +47,7 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
         this.replays = Objects.requireNonNull(replays, "replays");
         this.metadata = Objects.requireNonNull(metadata, "metadata");
         this.markers = Objects.requireNonNull(markers, "markers");
+        this.contributions = Objects.requireNonNull(contributions, "contributions");
         this.metadataEditor = Objects.requireNonNull(metadataEditor, "metadataEditor");
         this.events = Objects.requireNonNull(events, "events");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
@@ -78,6 +82,11 @@ public final class DefaultReplayFramework implements ReplayFramework, AutoClosea
     @Override
     public MarkerService markers() {
         return markers;
+    }
+
+    @Override
+    public ContributionService contributions() {
+        return contributions;
     }
 
     @Override

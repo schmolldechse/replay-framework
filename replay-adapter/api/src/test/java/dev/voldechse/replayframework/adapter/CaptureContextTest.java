@@ -51,6 +51,6 @@ class CaptureContextTest {
 
     private static CaptureContext context(Optional<Key> world) {
         return new CaptureContext(
-                PacketDisposition.STATEFUL, world, Optional.empty(), Optional.empty());
+                PacketDisposition.STATEFUL, world, Optional.empty());
     }
 }

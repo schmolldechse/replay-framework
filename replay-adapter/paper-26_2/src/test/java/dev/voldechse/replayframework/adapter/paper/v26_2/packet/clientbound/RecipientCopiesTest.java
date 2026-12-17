@@ -56,6 +56,7 @@ class RecipientCopiesTest {
         }
         expected.put("player_chat", "to all players, keyed by ClientboundPlayerChatPacket");
         expected.put("stop_sound", "private view");
+        expected.put("custom_payload", "private view");
         for (String scene : new String[] {
                 "map_item_data", "reset_score", "set_display_objective", "set_objective", "set_player_team", "set_score",
                 "boss_event", "game_event", "initialize_border", "player_info_remove", "player_info_update",

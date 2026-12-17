@@ -116,6 +116,16 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     }
 
                     @Override
+                    public void publishContribution(
+                            UUID observationId, int source, String world, Object packet) {
+                        PaperCaptureBridge.this.publishState(
+                                observationId,
+                                packet,
+                                context -> (world == null ? context.asWorldWide() : context).fromSource(source),
+                                Optional.ofNullable(world).map(Key::key));
+                    }
+
+                    @Override
                     public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
                         PaperCaptureBridge.this.publishState(
                                 observationId, packet, context -> context.withSubject(subject), Optional.empty());
@@ -363,7 +373,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
         CaptureContext context = route.apply(new CaptureContext(
-                descriptor.disposition(), world, Optional.empty(), Optional.empty())
+                descriptor.disposition(), world, Optional.empty())
                 .observedBy(observationId));
         captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
                 point.captureTimeNanos(), point.serverTick(), point.sequence(),
@@ -491,7 +501,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             return;
         }
         CaptureContext sent = CaptureContexts.inWorld(
-                new CaptureContext(descriptor.disposition(), Optional.empty(), Optional.empty(), Optional.empty()),
+                new CaptureContext(descriptor.disposition(), Optional.empty(), Optional.empty()),
                 Key.key(world));
         boolean wholeWorld = worldWide || definition.worldWide();
         CaptureContext context = wholeWorld ? sent.asWorldWide() : sent;

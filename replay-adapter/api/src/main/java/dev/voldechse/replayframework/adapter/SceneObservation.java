@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import java.util.Optional;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -21,6 +22,15 @@ import java.util.UUID;
  * each watch that covers it.</p>
  */
 public interface SceneObservation {
+
+    /**
+     * Why a packet of the running server may not be contributed to a track;
+     * empty when it may.
+     *
+     * @param packet a native packet
+     * @param global whether it goes to the global track instead of a world's
+     */
+    Optional<String> refusal(Object packet, boolean global);
 
     /**
      * Returns the scope a watch on this request would see if it opened now.
@@ -82,6 +92,12 @@ public interface SceneObservation {
          * thread.
          */
         RecordingScope coverage();
+
+        /** Starts recording a contribution. May be called from any thread. */
+        Contributions.Handle contribute(Contributions.Spec contribution);
+
+        /** What contributions add to a checkpoint. Called on the server thread. */
+        Contributions.State contributed();
 
         @Override
         void close();

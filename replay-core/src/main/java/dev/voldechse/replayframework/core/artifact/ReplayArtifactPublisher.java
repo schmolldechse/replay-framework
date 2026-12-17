@@ -275,7 +275,7 @@ public final class ReplayArtifactPublisher {
                     request.durationNanos(),
                     request.tracks().stream().map(TrackFiles::descriptor).toList(),
                     files,
-                    java.util.List.of());
+                    request.contributions());
             try {
                 manifestCodec.write(work.resolve(MANIFEST_PATH), manifest);
                 return new PublishedReplay(
@@ -431,6 +431,7 @@ public final class ReplayArtifactPublisher {
      * @param durationNanos recorded replay duration
      * @param tracks the replay's tracks with their files; at least one
      * @param featureFiles files of optional features, such as {@code diagnostics.json}
+     * @param contributions the plugin contributions the frames name
      */
     public record PublishRequest(
             ReplayId replayId,
@@ -440,7 +441,8 @@ public final class ReplayArtifactPublisher {
             int payloadVersion,
             long durationNanos,
             List<TrackFiles> tracks,
-            List<FeatureFile> featureFiles) {
+            List<FeatureFile> featureFiles,
+            List<ReplayManifest.Contribution> contributions) {
 
         /** Creates a request without feature files. */
         public PublishRequest(
@@ -452,7 +454,7 @@ public final class ReplayArtifactPublisher {
                 long durationNanos,
                 List<TrackFiles> tracks) {
             this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, tracks, List.of());
+                    durationNanos, tracks, List.of(), List.of());
         }
 
         /** Validates and snapshots publication input. */

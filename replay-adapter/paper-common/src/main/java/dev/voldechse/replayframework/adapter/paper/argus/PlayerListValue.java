@@ -64,6 +64,11 @@ public abstract class PlayerListValue<P> implements WatchValue<SortedMap<UUID, P
     }
 
     @Override
+    public final List<Object> leaving(SortedMap<UUID, Entry<P>> sent) {
+        return sent.isEmpty() ? List.of() : List.of(remove(List.copyOf(sent.keySet())));
+    }
+
+    @Override
     public final List<Object> changes(SortedMap<UUID, Entry<P>> sent, SortedMap<UUID, Entry<P>> current) {
         List<Object> packets = new ArrayList<>(2);
         List<UUID> gone = sent.keySet().stream().filter(id -> !current.containsKey(id)).toList();

@@ -43,7 +43,7 @@ class PacketCoverageTest {
             control(0x15, "cookie_request"),
             stateful(0x16, "cooldown", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x17, "custom_chat_completions", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            configurable(0x18, "custom_payload", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            configurable(0x18, "custom_payload", PacketDescriptor.PlaybackScope.SAFE),
             ephemeral(0x19, "damage_event", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             control(0x1A, "debug/block_value"),
             control(0x1B, "debug/chunk_value"),

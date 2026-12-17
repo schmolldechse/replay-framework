@@ -59,7 +59,8 @@ final class SealedRecording {
     record Seal(
             RecordingSegmentAppender.RecordingArtifacts artifacts,
             ReplayCompletionReason reason,
-            List<Marker> markers) {
+            List<Marker> markers,
+            List<ReplayManifest.Contribution> contributions) {
     }
 
     /** Writes the seal of a recording unless the workspace already has one. */
@@ -68,6 +69,7 @@ final class SealedRecording {
             RecordingSegmentAppender.RecordingArtifacts artifacts,
             ReplayCompletionReason reason,
             List<Marker> markers,
+            List<ReplayManifest.Contribution> contributions,
             AdapterDescriptor adapter,
             ReplayIndexWriter indexWriter,
             ReplayManifestCodec manifestCodec) throws IOException {
@@ -98,7 +100,7 @@ final class SealedRecording {
                 artifacts.durationNanos(),
                 artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::descriptor).toList(),
                 indexes,
-                java.util.List.of()));
+                contributions));
         Document.Builder seal = Document.builder()
                 .put("version", VERSION)
                 .put("reason", reason.name())
@@ -156,7 +158,7 @@ final class SealedRecording {
                 Optional.of(reason),
                 diagnostics);
         List<Marker> markers = ReplayMarkers.KEY.codec().decode(seal.require("markers", Codecs.NODE));
-        return new Seal(artifacts, reason, markers);
+        return new Seal(artifacts, reason, markers, tracksManifest.contributions());
     }
 
     private static List<Path> files(Path directory) throws IOException {

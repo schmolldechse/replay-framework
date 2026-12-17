@@ -56,6 +56,10 @@ class ArgusTest {
                 }
 
                 @Override
+                public void publishContribution(UUID observationId, int source, String world, Object packet) {
+                }
+
+                @Override
                 public void publishGlobal(UUID observationId, Object packet) {
                     published.add(packet);
                 }

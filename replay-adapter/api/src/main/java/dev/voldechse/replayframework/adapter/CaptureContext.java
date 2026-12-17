@@ -16,7 +16,6 @@ import net.kyori.adventure.key.Key;
  * @param disposition verified packet category, when known
  * @param world packet world, when the adapter can identify it
  * @param normalizedChat normalized chat text, when the packet is chat
- * @param customPayloadChannel exact custom-payload channel, when applicable
  * @param observation the scene observation whose watch delivered the packet;
  *                    empty until the adapter has assigned it
  * @param route the track the packet belongs to
@@ -27,7 +26,6 @@ public record CaptureContext(
         Optional<PacketDisposition> disposition,
         Optional<Key> world,
         Optional<String> normalizedChat,
-        Optional<Key> customPayloadChannel,
         Optional<UUID> observation,
         TrackRoute route,
         int source) {
@@ -39,9 +37,8 @@ public record CaptureContext(
     public CaptureContext(
             Optional<PacketDisposition> disposition,
             Optional<Key> world,
-            Optional<String> normalizedChat,
-            Optional<Key> customPayloadChannel) {
-        this(disposition, world, normalizedChat, customPayloadChannel, Optional.empty(), TrackRoute.SCENE, 0);
+            Optional<String> normalizedChat) {
+        this(disposition, world, normalizedChat, Optional.empty(), TrackRoute.SCENE, 0);
     }
 
     /**
@@ -51,9 +48,8 @@ public record CaptureContext(
     public CaptureContext(
             PacketDisposition disposition,
             Optional<Key> world,
-            Optional<String> normalizedChat,
-            Optional<Key> customPayloadChannel) {
-        this(Optional.ofNullable(disposition), world, normalizedChat, customPayloadChannel);
+            Optional<String> normalizedChat) {
+        this(Optional.ofNullable(disposition), world, normalizedChat);
     }
 
     /** Validates and freezes all optional semantic values. */
@@ -61,7 +57,6 @@ public record CaptureContext(
         disposition = requireOptional(disposition, "disposition");
         world = requireOptional(world, "world");
         normalizedChat = requireOptional(normalizedChat, "normalizedChat");
-        customPayloadChannel = requireOptional(customPayloadChannel, "customPayloadChannel");
         observation = requireOptional(observation, "observation");
         Objects.requireNonNull(route, "route");
         if (route instanceof TrackRoute.BlockState && world.isEmpty()) {
@@ -85,7 +80,7 @@ public record CaptureContext(
      */
     public CaptureContext observedBy(UUID observationId) {
         return new CaptureContext(
-                disposition, world, normalizedChat, customPayloadChannel,
+                disposition, world, normalizedChat,
                 Optional.of(Objects.requireNonNull(observationId, "observationId")),
                 route, source);
     }
@@ -110,13 +105,13 @@ public record CaptureContext(
     /** Returns this context for a packet of a contribution. */
     public CaptureContext fromSource(int contribution) {
         return new CaptureContext(
-                disposition, world, normalizedChat, customPayloadChannel, observation, route, contribution);
+                disposition, world, normalizedChat, observation, route, contribution);
     }
 
     /** Returns this context for another track; the route replaces the previous one. */
     public CaptureContext routedTo(TrackRoute nextRoute) {
         return new CaptureContext(
-                disposition, world, normalizedChat, customPayloadChannel,
+                disposition, world, normalizedChat,
                 observation, Objects.requireNonNull(nextRoute, "nextRoute"), source);
     }
 

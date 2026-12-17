@@ -125,12 +125,8 @@ final class ResolvedRecordingScope {
             return capturePolicy.includeChat()
                     && capturePolicy.chatFilter().test(context.normalizedChat().orElseThrow());
         }
-        if (context.customPayloadChannel().isPresent()) {
-            return capturePolicy.allowedCustomPayloadKeys()
-                    .contains(context.customPayloadChannel().orElseThrow());
-        }
         // Titles, action bars and other explicitly classified configurable
-        // packets are not chat or custom payloads and remain eligible unless
+        // packets are not chat and remain eligible unless
         // the whole CONFIGURABLE category was excluded above.
         return true;
     }

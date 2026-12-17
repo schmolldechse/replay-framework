@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
+import dev.voldechse.replayframework.adapter.Contributions;
+import dev.voldechse.replayframework.api.contribution.FrameworkValue;
+import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
+import java.util.Optional;
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2Maps;
 import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2Scoreboard;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
@@ -178,7 +182,7 @@ public final class Paper26_2SnapshotProvider
             }
             selectedChunks.sort(ScopedChunk.ORDER);
             return CompletableFuture.completedFuture(
-                    detachSnapshot(scope, request.scoreboard(), List.copyOf(deduplicate(selectedChunks))));
+                    detachSnapshot(scope, request.scoreboard(), request.contributed(), List.copyOf(deduplicate(selectedChunks))));
         }
 
         if (scope.regions().isEmpty()) {
@@ -221,19 +225,20 @@ public final class Paper26_2SnapshotProvider
 
         return allPreloads.thenCompose(ignored -> scheduler.submit(
                 () -> CompletableFuture.completedFuture(
-                        detachSnapshot(scope, request.scoreboard(), detachedChunks)))).thenCompose(stage -> stage);
+                        detachSnapshot(scope, request.scoreboard(), request.contributed(), detachedChunks)))).thenCompose(stage -> stage);
     }
 
     private CheckpointSnapshot detachSnapshot(
             RecordingScope scope,
             ScoreboardSource scoreboard,
+            Supplier<Contributions.State> contributed,
             List<ScopedChunk> chunks) {
         CheckpointEncoder.CapturePoint point = capturePointSource == null
                 ? null
                 : Objects.requireNonNull(
                         capturePointSource.get(), "capturePointSource returned null");
         CheckpointSnapshot snapshot = Objects.requireNonNull(
-                worldAccess.snapshot(scope, scoreboard, chunks), "worldAccess returned null snapshot");
+                worldAccess.snapshot(scope, scoreboard, contributed, chunks), "worldAccess returned null snapshot");
         snapshot = includeOnlinePlayerStates(snapshot, worldAccess.onlinePlayerStates(scope));
         return point == null
                 ? snapshot
@@ -349,6 +354,7 @@ public final class Paper26_2SnapshotProvider
         CheckpointSnapshot snapshot(
                 RecordingScope scope,
                 ScoreboardSource scoreboard,
+                Supplier<Contributions.State> contributed,
                 List<ScopedChunk> chunks);
     }
 
@@ -463,6 +469,7 @@ public final class Paper26_2SnapshotProvider
         public CheckpointSnapshot snapshot(
                 RecordingScope scope,
                 ScoreboardSource scoreboard,
+                Supplier<Contributions.State> contributed,
                 List<ScopedChunk> chunks) {
             Map<String, Set<ChunkCoordinate>> selectedByWorld = new HashMap<>();
             for (ScopedChunk chunk : chunks) {
@@ -470,6 +477,7 @@ public final class Paper26_2SnapshotProvider
                         .add(new ChunkCoordinate(chunk.x(), chunk.z()));
             }
 
+            Contributions.State added = contributed.get();
             List<PacketBlueprint> packets = new ArrayList<>();
             List<CheckpointSnapshot.Subject> subjects = new ArrayList<>();
             Map<String, List<Object>> blockStates = new HashMap<>();
@@ -482,7 +490,7 @@ public final class Paper26_2SnapshotProvider
                                 entity.chunkPosition().x(), entity.chunkPosition().z())))
                         .forEach(subject -> subjects.add(new CheckpointSnapshot.Subject(
                                 subject.subject(), List.<Object>copyOf(subject.packets()))));
-                addGlobalPackets(packets, level, worldKey, scope);
+                addGlobalPackets(packets, level, worldKey, scope, added.replaced());
                 for (ChunkCoordinate coordinate : entry.getValue()) {
                     LevelChunk chunk = level.getChunkIfLoaded(coordinate.x(), coordinate.z());
                     if (chunk == null) {
@@ -515,8 +523,13 @@ public final class Paper26_2SnapshotProvider
                 String listWorld = selectedByWorld.isEmpty()
                         ? server.getWorlds().getFirst().getKey().toString()
                         : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
-                addValue(packets, new Paper26_2PlayerList(), listWorld);
-                addValue(packets, new Paper26_2Scoreboard(() -> scope, scoreboard), listWorld);
+                if (!added.replaced().contains(FrameworkValue.PLAYER_LIST)) {
+                    addValue(packets, new Paper26_2PlayerList(), listWorld);
+                }
+                if (!added.replaced().contains(FrameworkValue.SCOREBOARD)) {
+                    addValue(packets, new Paper26_2Scoreboard(() -> scope, scoreboard), listWorld);
+                }
+                addContributions(packets, added.packets(), listWorld);
             }
             return new CheckpointSnapshot(
                     java.util.Optional.empty(), packets, subjects, blockStates);
@@ -543,9 +556,12 @@ public final class Paper26_2SnapshotProvider
                 List<PacketBlueprint> packets,
                 ServerLevel level,
                 String worldKey,
-                RecordingScope scope) {
+                RecordingScope scope,
+                Set<FrameworkValue> replaced) {
             List<WatchValue<?>> values = new ArrayList<>(Paper26_2AmbientValues.of(level));
-            values.add(new Paper26_2BossBars(level, () -> scope, bossBars));
+            if (!replaced.contains(FrameworkValue.BOSS_BARS)) {
+                values.add(new Paper26_2BossBars(level, () -> scope, bossBars));
+            }
             values.add(new Paper26_2Maps(level, () -> scope, 1L));
             values.forEach(value -> addValue(packets, value, worldKey));
             // PlayerList owns one server-wide value; include it in every world's scoped state.
@@ -555,6 +571,25 @@ public final class Paper26_2SnapshotProvider
                     PacketCheckpointFamily.GLOBAL_STATE,
                     worldKey,
                     "simulation-distance"));
+        }
+
+        /** The state of every contribution; events are not state and stay out. */
+        private static void addContributions(
+                List<PacketBlueprint> packets, List<Contributions.Packet> contributed, String listWorld) {
+            for (int index = 0; index < contributed.size(); index++) {
+                Contributions.Packet added = contributed.get(index);
+                PacketBlueprint plain = blueprint(
+                        (Packet<?>) added.packet(),
+                        PacketCheckpointFamily.GLOBAL_STATE,
+                        added.world().orElse(listWorld),
+                        "contribution:" + added.source() + ":" + String.format("%06d", index));
+                Optional<PacketCheckpointFamily> family = Paper26_2ClientboundPacketCatalog.catalog()
+                        .require(plain.descriptorTypeName())
+                        .checkpointFamily();
+                family.ifPresent(known -> packets.add(new PacketBlueprint(
+                        plain.descriptorTypeName(), known, plain.worldKey(), plain.targetKey(),
+                        plain.nativePacket(), added.source(), added.world().isEmpty())));
+            }
         }
 
         private static void addValue(List<PacketBlueprint> packets, WatchValue<?> value, String worldKey) {

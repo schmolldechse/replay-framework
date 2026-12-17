@@ -88,6 +88,11 @@ public abstract class ScoreboardValue implements WatchValue<SequencedMap<String,
         return packets;
     }
 
+    @Override
+    public final List<Object> leaving(SequencedMap<String, Item> sent) {
+        return changes(sent, nothing());
+    }
+
     /** An empty reading. */
     protected static SequencedMap<String, Item> nothing() {
         return new LinkedHashMap<>();

@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
@@ -59,6 +60,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
+    private final List<ReplayManifest.Contribution> contributions = new CopyOnWriteArrayList<>();
     private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
     DefaultRecordingSession(
@@ -229,6 +231,18 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     /** Recipient copies merged into one frame, for diagnostics. */
     private final java.util.concurrent.atomic.LongAdder outOfScope =
             new java.util.concurrent.atomic.LongAdder();
+
+    /** Lists a contribution in the replay and returns the source its frames carry. */
+    synchronized int contributed(String key, String plugin, ReplayManifest.Contribution.Kind kind,
+            int dataVersion, ReplayManifest.Contribution.Scope scope) {
+        int source = contributions.size() + 1;
+        contributions.add(new ReplayManifest.Contribution(source, key, plugin, kind, dataVersion, scope));
+        return source;
+    }
+
+    List<ReplayManifest.Contribution> contributions() {
+        return List.copyOf(contributions);
+    }
 
     /** Names the scene observation whose packets belong to this recording. */
     void observation(java.util.UUID observationId) {

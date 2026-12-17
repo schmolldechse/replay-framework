@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.Contributions;
+import java.util.Optional;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
@@ -18,6 +20,8 @@ final class SceneWatches {
     private final ReplayAdapter adapter;
     private final Map<RecordingSessionId, SceneObservation.Watch> watches = new ConcurrentHashMap<>();
 
+    private volatile DefaultContributionService contributions;
+
     SceneWatches(ReplayAdapter adapter) {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
     }
@@ -29,6 +33,7 @@ final class SceneWatches {
         SceneObservation.Request observationRequest = observationRequest(session.id(), request);
         session.observation(observationRequest.observationId());
         watches.put(session.id(), adapter.sceneObservation().watch(observationRequest));
+        contributions.opened(session);
     }
 
     /**
@@ -44,8 +49,24 @@ final class SceneWatches {
                 : adapter.sceneObservation().coverage(observationRequest(sessionId, request));
     }
 
+    void contributions(DefaultContributionService service) {
+        this.contributions = Objects.requireNonNull(service, "service");
+    }
+
+    /** Puts a contribution on the watch of a recording, if it still has one. */
+    Optional<Contributions.Handle> contribute(RecordingSessionId sessionId, Contributions.Spec contribution) {
+        return Optional.ofNullable(watches.get(sessionId)).map(watch -> watch.contribute(contribution));
+    }
+
+    /** What contributions add to a checkpoint of a recording. Called on the server thread. */
+    Contributions.State contributed(RecordingSessionId sessionId) {
+        SceneObservation.Watch watch = watches.get(sessionId);
+        return watch == null ? Contributions.NONE : watch.contributed();
+    }
+
     /** Closes the watch of a recording, if it has one. */
     void close(RecordingSessionId sessionId) {
+        contributions.closed(sessionId);
         SceneObservation.Watch watch = watches.remove(sessionId);
         if (watch != null) {
             watch.close();

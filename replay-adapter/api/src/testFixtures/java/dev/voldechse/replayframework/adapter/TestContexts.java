@@ -11,6 +11,6 @@ public final class TestContexts {
     /** A scene packet of a player connection with no known facts. */
     public static CaptureContext plain() {
         return new CaptureContext(
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
     }
 }

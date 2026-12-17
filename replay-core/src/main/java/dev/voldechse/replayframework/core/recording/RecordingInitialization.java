@@ -174,7 +174,9 @@ final class RecordingInitialization {
                             services.sceneWatches().checkpointScope(sessionId, request),
                             0L,
                             resolvedScope.initialServerTick(),
-                            CheckpointEncoder.CheckpointKind.INITIAL)),
+                            CheckpointEncoder.CheckpointKind.INITIAL,
+                            0L,
+                            request.options().scoreboard())),
                     "checkpointEncoder result");
         } catch (Throwable failure) {
             fail(ReplayFailureCode.ADAPTER_ERROR, "initial checkpoint", failure);
@@ -334,7 +336,9 @@ final class RecordingInitialization {
                         elapsedNanos,
                         serverTick,
                         kind,
-                        session.recordingStartCaptureTimeNanos()));
+                        session.recordingStartCaptureTimeNanos(),
+                        request.options().scoreboard(),
+                        () -> services.sceneWatches().contributed(session.id())));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),
