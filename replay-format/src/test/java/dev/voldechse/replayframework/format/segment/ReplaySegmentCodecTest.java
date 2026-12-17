@@ -121,8 +121,8 @@ class ReplaySegmentCodecTest {
     void aLargerWindowThanTheWriterUsesIsRejected() throws Exception {
         Path target = temporaryDirectory.resolve("window.segment");
         ByteArrayOutputStream segment = new ByteArrayOutputStream();
-        // header: version 6, adapter "a", no frames
-        segment.write(new byte[] {'R', 'F', 'S', '1', 6, 1, 'a', 0, 0, 0, 0});
+        // header: version 7, adapter "a", no frames
+        segment.write(new byte[] {'R', 'F', 'S', '1', 7, 1, 'a', 0, 0, 0, 0});
         // an empty Zstandard frame that declares a window of 4 MiB (2^22)
         segment.write(new byte[] {0x28, (byte) 0xB5, 0x2F, (byte) 0xFD, 0, (byte) ((22 - 10) << 3), 1, 0, 0});
         Files.write(target, segment.toByteArray());

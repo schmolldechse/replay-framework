@@ -97,7 +97,8 @@ final class SealedRecording {
                 adapter.payloadVersion(),
                 artifacts.durationNanos(),
                 artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::descriptor).toList(),
-                indexes));
+                indexes,
+                java.util.List.of()));
         Document.Builder seal = Document.builder()
                 .put("version", VERSION)
                 .put("reason", reason.name())

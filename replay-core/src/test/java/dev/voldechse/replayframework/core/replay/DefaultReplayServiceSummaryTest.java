@@ -43,7 +43,7 @@ class DefaultReplayServiceSummaryTest {
                 Optional.empty(),
                 "paper-26_2",
                 782,
-                1,
+                2,
                 1,
                 ReplayStorageBackend.LOCAL,
                 "replays/" + replayId,

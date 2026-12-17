@@ -20,6 +20,8 @@ import net.kyori.adventure.key.Key;
  * @param observation the scene observation whose watch delivered the packet;
  *                    empty until the adapter has assigned it
  * @param route the track the packet belongs to
+ * @param source the framework or a contribution of the recording, see
+ *               {@link dev.voldechse.replayframework.format.RawPacketFrame#source()}
  */
 public record CaptureContext(
         Optional<PacketDisposition> disposition,
@@ -27,7 +29,8 @@ public record CaptureContext(
         Optional<String> normalizedChat,
         Optional<Key> customPayloadChannel,
         Optional<UUID> observation,
-        TrackRoute route) {
+        TrackRoute route,
+        int source) {
 
     /**
      * Creates a context that belongs to no watch until {@link #observedBy}
@@ -38,7 +41,7 @@ public record CaptureContext(
             Optional<Key> world,
             Optional<String> normalizedChat,
             Optional<Key> customPayloadChannel) {
-        this(disposition, world, normalizedChat, customPayloadChannel, Optional.empty(), TrackRoute.SCENE);
+        this(disposition, world, normalizedChat, customPayloadChannel, Optional.empty(), TrackRoute.SCENE, 0);
     }
 
     /**
@@ -84,7 +87,7 @@ public record CaptureContext(
         return new CaptureContext(
                 disposition, world, normalizedChat, customPayloadChannel,
                 Optional.of(Objects.requireNonNull(observationId, "observationId")),
-                route);
+                route, source);
     }
 
     /** Returns this context for a packet that describes the state of a subject. */
@@ -104,11 +107,17 @@ public record CaptureContext(
         return routedTo(TrackRoute.BLOCK_STATE);
     }
 
+    /** Returns this context for a packet of a contribution. */
+    public CaptureContext fromSource(int contribution) {
+        return new CaptureContext(
+                disposition, world, normalizedChat, customPayloadChannel, observation, route, contribution);
+    }
+
     /** Returns this context for another track; the route replaces the previous one. */
     public CaptureContext routedTo(TrackRoute nextRoute) {
         return new CaptureContext(
                 disposition, world, normalizedChat, customPayloadChannel,
-                observation, Objects.requireNonNull(nextRoute, "nextRoute"));
+                observation, Objects.requireNonNull(nextRoute, "nextRoute"), source);
     }
 
     private static <T> Optional<T> requireOptional(Optional<T> value, String name) {

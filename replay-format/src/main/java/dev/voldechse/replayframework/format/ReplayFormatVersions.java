@@ -17,13 +17,13 @@ public final class ReplayFormatVersions {
     /** Artifact kinds that carry their own format version. */
     public enum Artifact {
         /** The replay manifest, {@code manifest.json}: the container version. */
-        MANIFEST("manifest", 1, 1),
+        MANIFEST("manifest", 2, 2),
         /** A packet segment, {@code RFS1}. */
-        SEGMENT("segment", 6, 6),
+        SEGMENT("segment", 7, 7),
         /** A track index, {@code RFI1}. */
         INDEX("index", 4, 4),
         /** A checkpoint, {@code RFC1}. */
-        CHECKPOINT("checkpoint", 6, 6);
+        CHECKPOINT("checkpoint", 7, 7);
 
         private final String label;
         private final int current;

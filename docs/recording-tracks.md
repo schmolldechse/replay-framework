@@ -201,7 +201,7 @@ checkpoint and its following frames never overlap.
 
 ## Frame format
 
-Frames are written in segment and checkpoint format version 6 (see
+Frames are written in segment and checkpoint format version 7 (see
 [format versioning](format-versioning.md)):
 
 | Field | Encoding |
@@ -210,12 +210,13 @@ Frames are written in segment and checkpoint format version 6 (see
 | time | unsigned VarLong, nanoseconds since the previous frame of the segment or checkpoint |
 | server tick | zigzag VarLong, ticks since the previous frame |
 | sequence within the tick | VarInt |
+| source | VarInt: `0` for the framework, else the ID of a contribution in the manifest |
 | packet ID | VarInt |
 | payload | the packet body |
 
 Phase and world are properties of the track; every frame is a PLAY frame.
 The first frame of a segment or checkpoint is relative to its start. A
-frame header takes 6 to 10 bytes, and segments are compressed on top of
+frame header takes 7 to 11 bytes, and segments are compressed on top of
 that.
 
 The sequence is unique within a server tick across all tracks, so frames of
@@ -239,7 +240,7 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "requiredFeatures": [],
   "optionalFeatures": [],
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
@@ -258,6 +259,10 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   "files": [
     { "type": "CHECKPOINT", "path": "tracks/0/checkpoints/00000000.checkpoint",
       "sizeBytes": 3618, "sha256": "e748627d..." }
+  ],
+  "contributions": [
+    { "id": 1, "key": "arena:sidebar", "plugin": "Arena", "kind": "PACKETS",
+      "dataVersion": 0, "scope": "RECORDING" }
   ]
 }
 ```

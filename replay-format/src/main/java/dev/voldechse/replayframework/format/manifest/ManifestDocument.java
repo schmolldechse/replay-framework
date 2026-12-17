@@ -36,7 +36,8 @@ record ManifestDocument(
         @DocumentNullable Integer payloadVersion,
         @DocumentNullable Long durationNanos,
         List<Track> tracks,
-        List<File> files) {
+        List<File> files,
+        List<Contribution> contributions) {
 
     private static final String WHAT = "manifest";
 
@@ -57,6 +58,32 @@ record ManifestDocument(
     }
 
     /** One track. Subject kind and ID are present together or not at all. */
+    record Contribution(@DocumentNullable Integer id, @DocumentNullable String key,
+            @DocumentNullable String plugin, @DocumentNullable String kind,
+            @DocumentNullable Integer dataVersion, @DocumentNullable String scope) {
+
+        static Contribution of(ReplayManifest.Contribution contribution) {
+            return new Contribution(
+                    contribution.id(), contribution.key(), contribution.plugin(), contribution.kind().name(),
+                    contribution.dataVersion(), contribution.scope().name());
+        }
+
+        ReplayManifest.Contribution toContribution() throws CorruptReplayArtifactException {
+            String what = WHAT + " contribution";
+            try {
+                return new ReplayManifest.Contribution(
+                        required(id, what, "id"),
+                        required(key, what, "key"),
+                        required(plugin, what, "plugin"),
+                        ReplayManifest.Contribution.Kind.valueOf(required(kind, what, "kind")),
+                        required(dataVersion, what, "dataVersion"),
+                        ReplayManifest.Contribution.Scope.valueOf(required(scope, what, "scope")));
+            } catch (IllegalArgumentException | NullPointerException exception) {
+                throw new CorruptReplayArtifactException(what + " values are invalid", exception);
+            }
+        }
+    }
+
     record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
             @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label,
             @DocumentNullable String type, @DocumentNullable Dimension dimension) {
@@ -132,7 +159,8 @@ record ManifestDocument(
                 manifest.payloadVersion(),
                 manifest.durationNanos(),
                 manifest.tracks().stream().map(Track::of).toList(),
-                manifest.files().stream().map(File::of).toList());
+                manifest.files().stream().map(File::of).toList(),
+                manifest.contributions().stream().map(Contribution::of).toList());
     }
 
     ReplayManifest toManifest() throws CorruptReplayArtifactException {
@@ -143,6 +171,10 @@ record ManifestDocument(
         List<ReplayManifest.ArtifactFile> artifactFiles = new ArrayList<>();
         for (File file : required(files, WHAT, "files")) {
             artifactFiles.add(required(file, WHAT, "file").toArtifactFile());
+        }
+        List<ReplayManifest.Contribution> contributed = new ArrayList<>();
+        for (Contribution contribution : required(contributions, WHAT, "contributions")) {
+            contributed.add(required(contribution, WHAT, "contribution").toContribution());
         }
         try {
             return new ReplayManifest(
@@ -156,7 +188,8 @@ record ManifestDocument(
                     required(payloadVersion, WHAT, "payloadVersion"),
                     required(durationNanos, WHAT, "durationNanos"),
                     trackDescriptors,
-                    artifactFiles);
+                    artifactFiles,
+                    contributed);
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw new CorruptReplayArtifactException(WHAT + " values are invalid", exception);
         }

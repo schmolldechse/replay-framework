@@ -87,9 +87,9 @@ class TrackFramesTest {
             long afterFirst = writer.uncompressedLength();
             writer.append(frame(firstTime + 1_000L, 72_000L, 1, Optional.of(OVERWORLD)));
             long secondRecord = writer.uncompressedLength() - afterFirst;
-            // length, time change, tick change, sequence, packet ID, payload length: one byte
+            // length, time change, tick change, sequence, source, packet ID, payload length: one byte
             // each except the two-byte time change, followed by three payload bytes.
-            assertEquals(10L, secondRecord);
+            assertEquals(11L, secondRecord);
             header = writer.finish();
         }
         assertEquals(2L, header.frameCount());

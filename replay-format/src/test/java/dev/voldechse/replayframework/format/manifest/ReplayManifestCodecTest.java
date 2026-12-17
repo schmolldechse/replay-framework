@@ -165,22 +165,22 @@ class ReplayManifestCodecTest {
                 codec.encode(codec.decode(bytes(VALID_JSON))), StandardCharsets.UTF_8));
         assertThrows(
                 CorruptReplayArtifactException.class,
-                () -> codec.decode(bytes("{\"format\":1,"
+                () -> codec.decode(bytes("{\"format\":2,"
                         + "\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\"}")));
         assertThrows(
                 CorruptReplayArtifactException.class,
-                () -> codec.decode(bytes(VALID_JSON.replace("\"format\":1,", ""))));
+                () -> codec.decode(bytes(VALID_JSON.replace("\"format\":2,", ""))));
     }
 
     @Test
     void newerFormatIsUnsupportedEvenWhenItsFieldsAreUnknown() {
         ReplayManifestCodec codec = new ReplayManifestCodec();
-        String newer = "{\"format\":2,\"tracks\":{\"layout\":\"changed\"},\"replayId\":42}";
+        String newer = "{\"format\":3,\"tracks\":{\"layout\":\"changed\"},\"replayId\":42}";
 
         UnsupportedReplayFormatException failure = assertThrows(
                 UnsupportedReplayFormatException.class, () -> codec.decode(bytes(newer)));
         assertEquals(ReplayFormatVersions.Artifact.MANIFEST, failure.artifact());
-        assertEquals(2, failure.version());
+        assertEquals(3, failure.version());
     }
 
     @Test
@@ -210,7 +210,7 @@ class ReplayManifestCodecTest {
                 1, java.util.Set.of(), java.util.Set.of(), base.replayId(), base.adapterId(),
                 base.protocolVersion(), base.registryFingerprint(), base.payloadVersion(),
                 base.durationNanos(), base.tracks(),
-                List.of(base.files().get(0), diagnostics)));
+                List.of(base.files().get(0), diagnostics), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> ReplayManifest.ArtifactFile.ofFeature(
                 ReplayFeatures.DIAGNOSTICS, "tracks/0/diagnostics.json", 12L, SHA));
     }
@@ -265,7 +265,7 @@ class ReplayManifestCodecTest {
     }
 
     private static final String VALID_JSON = "{"
-            + "\"format\":1,"
+            + "\"format\":2,"
             + "\"requiredFeatures\":[],"
             + "\"optionalFeatures\":[],"
             + "\"replayId\":\"123e4567-e89b-12d3-a456-426614174000\","
@@ -276,7 +276,8 @@ class ReplayManifestCodecTest {
             + "\"durationNanos\":0,"
             + "\"tracks\":[{\"id\":0,\"kind\":\"GLOBAL\",\"label\":\"\"}],"
             + "\"files\":[{\"type\":\"INDEX\",\"path\":\"tracks/0/index.bin\",\"sizeBytes\":1,"
-            + "\"sha256\":\"" + SHA + "\"}]"
+            + "\"sha256\":\"" + SHA + "\"}],"
+            + "\"contributions\":[]"
             + "}";
 
     /** What a later version could add: a track kind, a subject kind, a file type. */
@@ -291,6 +292,22 @@ class ReplayManifestCodecTest {
     }
 
     @Test
+    void contributionsRoundTrip() throws Exception {
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        String json = VALID_JSON.replace("\"contributions\":[]",
+                "\"contributions\":[{\"id\":1,\"key\":\"arena:sidebar\",\"plugin\":\"Arena\","
+                        + "\"kind\":\"PACKETS\",\"dataVersion\":0,\"scope\":\"RECORDING\"}]");
+
+        ReplayManifest manifest = codec.decode(bytes(json));
+
+        assertEquals(List.of(new ReplayManifest.Contribution(
+                        1, "arena:sidebar", "Arena", ReplayManifest.Contribution.Kind.PACKETS, 0,
+                        ReplayManifest.Contribution.Scope.RECORDING)),
+                manifest.contributions());
+        assertEquals(json, new String(codec.encode(manifest), StandardCharsets.UTF_8));
+    }
+
+    @Test
     void malformedUtf8FailsAsCorruptArtifact() {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         String json = "{"
@@ -298,7 +315,7 @@ class ReplayManifestCodecTest {
                 + "\"adapterId\":\"paper-26.2\","
                 + "\"protocolVersion\":775,"
                 + "\"registryFingerprint\":\"registry\","
-                + "\"format\":1,"
+                + "\"format\":2,"
                 + "\"durationNanos\":0,"
                 + "\"tracks\":[],"
                 + "\"files\":[]"

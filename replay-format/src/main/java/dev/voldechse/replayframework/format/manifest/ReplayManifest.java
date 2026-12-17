@@ -32,6 +32,8 @@ import java.util.UUID;
  * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
  * @param tracks the tracks of the replay, ordered by ID
+ * @param contributions the plugin contributions whose ID the frames of the
+ *                      replay name as their source
  * @param files published replay artifacts: the files of the tracks and of features
  */
 public record ReplayManifest(
@@ -45,7 +47,8 @@ public record ReplayManifest(
         int payloadVersion,
         long durationNanos,
         List<TrackDescriptor> tracks,
-        List<ArtifactFile> files) {
+        List<ArtifactFile> files,
+        List<Contribution> contributions) {
 
     /** Validates and canonicalizes the replay manifest. */
     public ReplayManifest {
@@ -105,6 +108,13 @@ public record ReplayManifest(
         files = files.stream()
                 .sorted(Comparator.comparing(ArtifactFile::path))
                 .toList();
+        contributions = List.copyOf(Objects.requireNonNull(contributions, "contributions"));
+        Set<Integer> contributionIds = new HashSet<>();
+        for (Contribution contribution : contributions) {
+            if (!contributionIds.add(contribution.id())) {
+                throw new IllegalArgumentException("duplicate contribution id: " + contribution.id());
+            }
+        }
     }
 
     /**
@@ -132,7 +142,52 @@ public record ReplayManifest(
         return new ReplayManifest(
                 ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), Set.of(),
                 replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                durationNanos, tracks, files);
+                durationNanos, tracks, files, List.of());
+    }
+
+    /**
+     * What one plugin added to a replay.
+     *
+     * @param id the source its frames name; from one up
+     * @param key the plugin's key for it
+     * @param plugin the name of the plugin
+     * @param kind whether its frames are packets or data of the plugin's own
+     * @param dataVersion the version of the plugin's data; zero for packets
+     * @param scope how it was bound to the recording
+     */
+    public record Contribution(int id, String key, String plugin, Kind kind, int dataVersion, Scope scope) {
+
+        /** What the frames of a contribution hold. */
+        public enum Kind {
+            /** Minecraft packets, played back like the framework's own. */
+            PACKETS,
+            /** Bytes of the plugin's own, which only the plugin reads. */
+            DATA
+        }
+
+        /** How a contribution was bound to the recording. */
+        public enum Scope {
+            /** To the recording, in its global track. */
+            RECORDING,
+            /** To one world of the recording. */
+            WORLD,
+            /** To a position, in every recording that covered it. */
+            SCENE
+        }
+
+        /** Validates the values. */
+        public Contribution {
+            if (id < 1) {
+                throw new IllegalArgumentException("contribution id must be positive");
+            }
+            key = requireNonEmpty(key, "key");
+            plugin = requireNonEmpty(plugin, "plugin");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(scope, "scope");
+            if (dataVersion < 0) {
+                throw new IllegalArgumentException("dataVersion must not be negative");
+            }
+        }
     }
 
     /** Returns a copy with an additional optional feature and its files. */
@@ -144,7 +199,7 @@ public record ReplayManifest(
         all.addAll(Objects.requireNonNull(featureFiles, "featureFiles"));
         return new ReplayManifest(
                 format, requiredFeatures, optional, replayId, adapterId, protocolVersion,
-                registryFingerprint, payloadVersion, durationNanos, tracks, all);
+                registryFingerprint, payloadVersion, durationNanos, tracks, all, contributions);
     }
 
     /** Returns the files of one feature, ordered by path. */

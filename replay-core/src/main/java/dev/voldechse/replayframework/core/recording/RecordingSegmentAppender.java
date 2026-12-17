@@ -308,7 +308,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 captured.phase(),
                 captured.packetId(),
                 captured.payload(),
-                TrackKeys.frameWorld(captured.context()));
+                TrackKeys.frameWorld(captured.context()),
+                captured.context().source());
     }
 
     private void validateOrder(RawPacketFrame frame) {

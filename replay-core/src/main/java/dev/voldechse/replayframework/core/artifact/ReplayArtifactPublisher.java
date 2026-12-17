@@ -274,7 +274,8 @@ public final class ReplayArtifactPublisher {
                     request.payloadVersion(),
                     request.durationNanos(),
                     request.tracks().stream().map(TrackFiles::descriptor).toList(),
-                    files);
+                    files,
+                    java.util.List.of());
             try {
                 manifestCodec.write(work.resolve(MANIFEST_PATH), manifest);
                 return new PublishedReplay(

@@ -19,6 +19,7 @@ import java.util.Objects;
  *     <li>elapsed time since the previous frame of the body (VarLong),</li>
  *     <li>server tick change since the previous frame (zigzag VarLong),</li>
  *     <li>sequence within the server tick (VarInt),</li>
+ *     <li>source (VarInt): the framework or a contribution of the manifest,</li>
  *     <li>packet ID (VarInt),</li>
  *     <li>payload length (VarInt) and payload.</li>
  * </ol>
@@ -83,6 +84,7 @@ public final class FrameCodec {
             Wire.writeVarLong(output, frame.elapsedNanos() - previousElapsedNanos);
             Wire.writeVarLong(output, Wire.zigzag(frame.serverTick() - previousServerTick));
             Wire.writeVarInt(output, frame.sequence());
+            Wire.writeVarInt(output, frame.source());
             Wire.writeVarInt(output, frame.packetId());
             Wire.writeVarInt(output, payload.length());
             payload.writeTo(output);
@@ -113,6 +115,7 @@ public final class FrameCodec {
             long length = Wire.sizeOfVarLong(frame.elapsedNanos() - previousElapsedNanos)
                     + (long) Wire.sizeOfVarLong(Wire.zigzag(frame.serverTick() - previousServerTick))
                     + Wire.sizeOfVarInt(frame.sequence())
+                    + Wire.sizeOfVarInt(frame.source())
                     + Wire.sizeOfVarInt(frame.packetId())
                     + Wire.sizeOfVarInt(payloadLength)
                     + payloadLength;
@@ -146,6 +149,7 @@ public final class FrameCodec {
             long elapsedDelta = Wire.readVarLong(record, "frame elapsed time");
             long tickDelta = Wire.unzigzag(Wire.readVarLong(record, "frame server tick"));
             int sequence = Wire.readVarInt(record, "frame sequence");
+            int source = Wire.readVarInt(record, "frame source");
             int packetId = Wire.readVarInt(record, "frame packet id");
             int payloadLength = Wire.readVarInt(record, "frame payload length");
             if (payloadLength > MAX_PAYLOAD_LENGTH) {
@@ -171,7 +175,7 @@ public final class FrameCodec {
             try {
                 frame = new RawPacketFrame(
                         elapsedNanos, serverTick, sequence, PacketPhase.PLAY,
-                        packetId, payload, track.frameWorld());
+                        packetId, payload, track.frameWorld(), source);
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw Wire.corrupt("decoded frame values are invalid", exception);
             }

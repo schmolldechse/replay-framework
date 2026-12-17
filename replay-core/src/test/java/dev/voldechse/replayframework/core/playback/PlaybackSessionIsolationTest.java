@@ -657,9 +657,9 @@ final class PlaybackSessionIsolationTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
         files.add(artifact(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
-        ReplayManifest manifest = new ReplayManifest(1, requiredFeatures, java.util.Set.of(),
+        ReplayManifest manifest = new ReplayManifest(2, requiredFeatures, java.util.Set.of(),
                 replayId.value().toString(), adapterId, protocol,
-                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files);
+                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files, java.util.List.of());
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
         StagingReplay staging = storage.stage(replayId).toCompletableFuture().get();
