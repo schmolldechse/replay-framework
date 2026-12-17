@@ -70,6 +70,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServiceRegisterEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -77,7 +80,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * only inside the plugin: the shopkeeper, which is a villager made of packets,
  * the sidebar, which a packet library draws, and which beds are gone.
  */
-public final class ArenaReplay extends JavaPlugin {
+public final class ArenaReplay extends JavaPlugin implements Listener {
 
     private static final PacketKey SHOPKEEPER = PacketKey.of(Key.key("arena:shopkeeper"));
     private static final PacketKey SIDEBAR = PacketKey.of(Key.key("arena:sidebar"));
@@ -103,7 +106,23 @@ public final class ArenaReplay extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        contributions = getServer().getServicesManager().load(ReplayFramework.class).contributions();
+        // The framework starts asynchronously: listen first, then look.
+        getServer().getPluginManager().registerEvents(this, this);
+        ReplayFramework framework = getServer().getServicesManager().load(ReplayFramework.class);
+        if (framework != null) {
+            setUp(framework);
+        }
+    }
+
+    @EventHandler
+    public void onServiceRegistered(ServiceRegisterEvent event) {
+        if (event.getProvider().getProvider() instanceof ReplayFramework framework) {
+            setUp(framework);
+        }
+    }
+
+    private void setUp(ReplayFramework framework) {
+        contributions = framework.contributions();
         contributions.register(this, SHOPKEEPER);
         contributions.register(this, SIDEBAR);
         contributions.register(this, BEDS);
