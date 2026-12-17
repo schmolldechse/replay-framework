@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.playback.PlaybackContribution;
+import java.util.List;
+import java.util.function.Supplier;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
@@ -31,6 +34,17 @@ final class DefaultPlaybackSession implements PlaybackSession {
     private final PlaybackMetricsRecorder metrics;
     private final ViewerDimensions dimensions;
     private final AtomicBoolean released = new AtomicBoolean();
+
+    private volatile Supplier<List<PlaybackContribution>> contributions = List::of;
+
+    void describeContributions(Supplier<List<PlaybackContribution>> description) {
+        this.contributions = Objects.requireNonNull(description, "description");
+    }
+
+    @Override
+    public List<PlaybackContribution> contributions() {
+        return contributions.get();
+    }
 
     DefaultPlaybackSession(
             PlaybackSessionId id,

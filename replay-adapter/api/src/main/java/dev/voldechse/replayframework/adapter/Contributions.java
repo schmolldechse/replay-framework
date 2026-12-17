@@ -51,6 +51,18 @@ public final class Contributions {
         }
     }
 
+    /**
+     * Bytes of a plugin's own data in place of a packet.
+     *
+     * @param state whether they hold the whole state rather than one value
+     * @param bytes the bytes
+     */
+    public record Data(boolean state, byte[] bytes) {
+        public Data {
+            Objects.requireNonNull(bytes, "bytes");
+        }
+    }
+
     /** One contribution on one watch. Both methods may be called from any thread. */
     public interface Handle {
 

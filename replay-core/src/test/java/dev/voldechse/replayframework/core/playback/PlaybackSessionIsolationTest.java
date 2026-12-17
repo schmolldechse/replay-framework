@@ -501,6 +501,11 @@ final class PlaybackSessionIsolationTest {
                 Duration.ZERO);
         return new PlaybackSession() {
             @Override
+            public java.util.List<dev.voldechse.replayframework.api.playback.PlaybackContribution> contributions() {
+                return java.util.List.of();
+            }
+
+            @Override
             public CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion() {
                 return new CompletableFuture<>();
             }

@@ -578,6 +578,11 @@ public final class Paper26_3SnapshotProvider
                 List<PacketBlueprint> packets, List<Contributions.Packet> contributed, String listWorld) {
             for (int index = 0; index < contributed.size(); index++) {
                 Contributions.Packet added = contributed.get(index);
+                if (added.packet() instanceof Contributions.Data data) {
+                    packets.add(new PacketBlueprint("contribution:data", PacketCheckpointFamily.GLOBAL_STATE,
+                            listWorld, "contribution:" + added.source(), data, added.source(), true));
+                    continue;
+                }
                 PacketBlueprint plain = blueprint(
                         (Packet<?>) added.packet(),
                         PacketCheckpointFamily.GLOBAL_STATE,

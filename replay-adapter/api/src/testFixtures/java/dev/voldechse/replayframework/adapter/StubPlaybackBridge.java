@@ -19,6 +19,16 @@ import java.util.function.Consumer;
  * state and sends nothing. Tests override what they observe.
  */
 public class StubPlaybackBridge implements PlaybackBridge {
+        @Override
+        public void sendContributed(Object packet) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.UUID clientId(java.util.UUID recorded) {
+            return recorded;
+        }
+
 
     @Override
     public void setIdentityContext(PlaybackIdentityContext context) {

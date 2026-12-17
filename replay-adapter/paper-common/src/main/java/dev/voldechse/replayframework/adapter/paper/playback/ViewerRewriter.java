@@ -27,4 +27,7 @@ public interface ViewerRewriter {
 
     /** Forgets everything when the playback closes. */
     void clear();
+
+    /** The identity a recorded UUID has on the viewer's client. */
+    java.util.UUID clientId(java.util.UUID recorded);
 }

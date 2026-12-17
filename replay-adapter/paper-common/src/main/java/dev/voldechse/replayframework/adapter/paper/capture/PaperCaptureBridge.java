@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
+import dev.voldechse.replayframework.adapter.Contributions;
+import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
@@ -370,14 +373,24 @@ public final class PaperCaptureBridge implements CaptureBridge {
         if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
             return;
         }
-        PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
-        PacketDescriptor descriptor = descriptor(encoded.packetId());
-        CaptureContext context = route.apply(new CaptureContext(
-                descriptor.disposition(), world, Optional.empty())
+        int packetId;
+        PacketPayload payload;
+        PacketDisposition disposition;
+        if (packet instanceof Contributions.Data data) {
+            packetId = data.state() ? RawPacketFrame.DATA_STATE : RawPacketFrame.DATA_VALUE;
+            payload = PacketPayload.copyOf(data.bytes());
+            disposition = PacketDisposition.STATEFUL;
+        } else {
+            PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
+            packetId = encoded.packetId();
+            payload = encoded.payload();
+            disposition = descriptor(packetId).disposition();
+        }
+        CaptureContext context = route.apply(new CaptureContext(disposition, world, Optional.empty())
                 .observedBy(observationId));
         captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
                 point.captureTimeNanos(), point.serverTick(), point.sequence(),
-                PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
+                PacketPhase.PLAY, packetId, payload, context)));
     }
 
     private void listenToServerSends() {

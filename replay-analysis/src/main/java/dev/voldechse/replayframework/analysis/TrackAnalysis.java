@@ -143,7 +143,9 @@ final class TrackAnalysis {
             int length = frame.payload().length();
             ticks.add(frame.serverTick());
             trackTicks.add(frame.serverTick());
-            checkCaptureEligibility(frame.packetId(), ref.file().path());
+            if (!frame.data()) {
+                checkCaptureEligibility(frame.packetId(), ref.file().path());
+            }
             bytes += length;
             long[] counts = packets.computeIfAbsent(frame.packetId(), id -> new long[2]);
             counts[0]++;

@@ -31,6 +31,17 @@ public record RawPacketFrame(
         Optional<String> world,
         int source) {
 
+    /** The packet ID of a frame with one value of a contribution's own data. */
+    public static final int DATA_VALUE = Integer.MAX_VALUE - 1;
+
+    /** The packet ID of a frame with the whole state of a contribution's own data. */
+    public static final int DATA_STATE = Integer.MAX_VALUE;
+
+    /** Whether the frame holds a plugin's own data instead of a packet. */
+    public boolean data() {
+        return packetId >= DATA_VALUE;
+    }
+
     /** The source of a packet the framework captured itself. */
     public static final int FRAMEWORK = 0;
 

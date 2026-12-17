@@ -261,6 +261,11 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     state.injector().getInstance(ReplayEventPublisher.class),
                     state.injector().getInstance(ReplayDiagnosticsService.class),
                     () -> state.startShutdown());
+            state.injector().getInstance(DefaultContributionService.class).serverThread(task -> {
+                if (isEnabled()) {
+                    getServer().getScheduler().runTask(this, task);
+                }
+            });
             state.installFramework(framework);
             // Before the service is published, so no registration goes unseen.
             PluginOwnershipListener ownership = new PluginOwnershipListener(this, List.of(

@@ -68,6 +68,11 @@ public final class Paper26_3ReplayPacketRewriter
         return identities.mapUuid(recordedId);
     }
 
+    @Override
+    public UUID clientId(UUID recorded) {
+        return identities.mapUuid(recorded);
+    }
+
     /** The name a replay team or objective has on the viewer's client. */
     public String mapScoreboardName(String recordedName) {
         return identities.mapScoreboardName(recordedName);
