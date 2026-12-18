@@ -249,7 +249,6 @@ final class Paper26_2SnapshotProviderTest {
         public CheckpointSnapshot snapshot(
                 RecordingScope scope,
                 dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard,
-                java.util.function.Supplier<dev.voldechse.replayframework.adapter.Contributions.State> contributed,
                 List<Paper26_2SnapshotProvider.ScopedChunk> chunks) {
             accessThread.set(Thread.currentThread());
             snapshotChunks.set(new ArrayList<>(chunks));

@@ -161,30 +161,10 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         List<Runnable> operations = new ArrayList<>(frames.size());
         for (RawPacketFrame frame : List.copyOf(frames)) {
             if (shouldReplay(frame, mode, registry)) {
-                operations.add(() -> processFrame(frame, true));
+                operations.add(() -> processFrame(frame));
             }
         }
         queue.enqueue(operations);
-    }
-
-    @Override
-    public void sendContributed(Object packet) {
-        requireUsable("sendContributed");
-        PacketCodec.EncodedPacket encoded = codec.encode(Objects.requireNonNull(packet, "packet"));
-        RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, encoded.phase(), encoded.packetId(), encoded.payload());
-        if (shouldReplay(frame, PlaybackEmissionMode.LIVE, registry)) {
-            queue.enqueue(List.of(() -> processFrame(frame, false)));
-        }
-    }
-
-    @Override
-    public java.util.UUID clientId(java.util.UUID recorded) {
-        ViewerRewriter current = rewriter.get();
-        if (current == null) {
-            throw incompatible("playback identity context is not bound");
-        }
-        return current.clientId(recorded);
     }
 
     @Override
@@ -357,8 +337,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 && registry.replayAllowed(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId());
     }
 
-    /** @param recorded whether the frame is part of the replay, whose players the scene follows */
-    private void processFrame(RawPacketFrame frame, boolean recorded) {
+    private void processFrame(RawPacketFrame frame) {
         if (isTerminal()) {
             return;
         }
@@ -366,9 +345,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                         frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElseThrow(() -> incompatible("replay packet descriptor disappeared from the verified registry"));
         // Players are followed in every world, before the world filter.
-        if (recorded) {
-            scene.observe(frame, descriptor.typeName());
-        }
+        scene.observe(frame, descriptor.typeName());
         // A client can only apply packets of the world it is in; a chunk of
         // another dimension has a different height and breaks the connection.
         String world = viewedWorld.get();

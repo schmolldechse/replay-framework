@@ -336,9 +336,7 @@ final class RecordingInitialization {
                         elapsedNanos,
                         serverTick,
                         kind,
-                        session.recordingStartCaptureTimeNanos(),
-                        request.options().scoreboard(),
-                        () -> services.sceneWatches().contributed(session.id())));
+                        session.recordingStartCaptureTimeNanos()));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),

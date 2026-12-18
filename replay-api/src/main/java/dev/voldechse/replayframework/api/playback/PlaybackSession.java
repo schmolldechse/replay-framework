@@ -98,12 +98,6 @@ public interface PlaybackSession {
     CompletionStage<java.util.List<RecordedPlayer>> recordedPlayers();
 
     /**
-     * @return what plugins added to the replay
-     * @since 1.0
-     */
-    java.util.List<PlaybackContribution> contributions();
-
-    /**
      * Returns the recorded world the viewer watches. A replay can span several
      * worlds; the viewer's client shows one of them at a time.
      */

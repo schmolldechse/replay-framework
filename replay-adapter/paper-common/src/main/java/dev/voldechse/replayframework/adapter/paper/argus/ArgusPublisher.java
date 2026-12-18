@@ -28,16 +28,6 @@ public interface ArgusPublisher {
     void publishGlobal(UUID observationId, Object packet);
 
     /**
-     * Publishes one packet a plugin contributed, on the server thread.
-     *
-     * @param observationId identity of the watch
-     * @param source the contribution
-     * @param world namespaced world key; {@code null} for the global track
-     * @param packet native packet object
-     */
-    void publishContribution(UUID observationId, int source, String world, Object packet);
-
-    /**
      * Publishes one native packet of a subject's state on the server thread.
      *
      * @param observationId identity of the watch the subject belongs to

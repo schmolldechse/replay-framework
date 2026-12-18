@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import java.util.Set;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.function.Supplier;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -42,11 +41,6 @@ final class WatchScene {
 
     String world() {
         return world;
-    }
-
-    /** Leaves out the framework's values with these keys from now on. */
-    void mute(Set<String> keys) {
-        values.mute(keys).forEach(this::publish);
     }
 
     boolean isEmpty() {

@@ -1,7 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.adapter.Contributions;
-import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -147,11 +145,6 @@ public final class CheckpointAssembler implements CheckpointEncoder {
 
     private List<RawPacketFrame> encodeFrames(CheckpointSnapshot snapshot, long elapsedNanos, long serverTick) {
         List<PacketBlueprint> blueprints = new ArrayList<>(snapshot.packets());
-        // A plugin's own data is no packet: it is written as it is, last.
-        List<PacketBlueprint> data = blueprints.stream()
-                .filter(blueprint -> blueprint.nativePacket() instanceof Contributions.Data)
-                .toList();
-        blueprints.removeAll(data);
         // A snapshot may expose state that has no safe replay identity contract
         // yet. Such packets remain in the delta stream but cannot enter a
         // reconstructed checkpoint.
@@ -170,19 +163,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
                     encoded.phase(),
                     encoded.packetId(),
                     encoded.payload(),
-                    blueprint.global() ? Optional.empty() : frameWorld(encoded),
-                    blueprint.source()));
-        }
-        for (PacketBlueprint blueprint : data) {
-            frames.add(new RawPacketFrame(
-                    elapsedNanos,
-                    serverTick,
-                    frames.size(),
-                    PLAY,
-                    RawPacketFrame.DATA_STATE,
-                    PacketPayload.copyOf(((Contributions.Data) blueprint.nativePacket()).bytes()),
-                    Optional.empty(),
-                    blueprint.source()));
+                    frameWorld(encoded)));
         }
         return List.copyOf(frames);
     }

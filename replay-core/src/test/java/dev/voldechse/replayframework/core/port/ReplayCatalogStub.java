@@ -33,7 +33,7 @@ public final class ReplayCatalogStub implements ReplayRepository {
         return new ReplayCatalogStub(new ReplayRow(
                 replayId, "replay", "", RecordingStatus.AVAILABLE,
                 Optional.empty(), Optional.empty(), Optional.empty(),
-                "paper-26.2", 0, 2, 1,
+                "paper-26.2", 0, 1, 1,
                 ReplayStorageBackend.LOCAL, replayId.toString(),
                 0L, 0L, 0L, 0L, 0L, Optional.of(manifestSha256),
                 Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),

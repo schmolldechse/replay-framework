@@ -31,10 +31,4 @@ public interface PlaybackBridge extends ViewerStream, ViewerWorld, SceneQueries,
 
     /** Closes the bridge and removes bridge-owned handlers. Repeated calls are safe. */
     void close();
-
-    /** Sends the viewer a packet of the running server as if it were part of the replay. */
-    void sendContributed(Object packet);
-
-    /** The identity a recorded UUID has on the viewer's client. */
-    java.util.UUID clientId(java.util.UUID recorded);
 }

@@ -27,18 +27,6 @@ class WatchValueSourceTest {
         assertEquals(List.of(), source.sample());
     }
 
-    @Test
-    void aTakenOverValueIsNotFollowedUntilItIsReleased() {
-        source.sample();
-        source.mute(java.util.Set.of("weather"));
-        weather.current = "rain";
-        assertEquals(List.of(), source.sample());
-
-        source.mute(java.util.Set.of());
-
-        assertEquals(List.of("weather=rain"), source.sample());
-    }
-
     private static final class Value implements WatchValue<String> {
 
         private final String name;

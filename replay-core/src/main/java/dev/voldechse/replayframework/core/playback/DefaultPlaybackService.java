@@ -69,7 +69,7 @@ final class DefaultPlaybackService implements PlaybackService {
             ObserverPlacementService observerPlacementService) {
         this(replayRepository, artifactReader, adapter, sharedSegmentCache, indexReader, checkpointReader,
                 segmentReader, ioExecutor, commandExecutor, coordinator, eventDispatcher, diagnostics,
-                observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS, PlaybackContributions.NONE);
+                observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS);
     }
 
     DefaultPlaybackService(
@@ -86,8 +86,7 @@ final class DefaultPlaybackService implements PlaybackService {
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService,
-            PlaybackDiagnosticsSettings diagnosticsSettings,
-            PlaybackContributions contributions) {
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
@@ -104,8 +103,7 @@ final class DefaultPlaybackService implements PlaybackService {
                 eventDispatcher,
                 diagnostics,
                 observerPlacementService,
-                diagnosticsSettings,
-                contributions);
+                diagnosticsSettings);
     }
 
     @Override

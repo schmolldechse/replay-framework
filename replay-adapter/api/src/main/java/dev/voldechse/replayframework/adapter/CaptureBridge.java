@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter;
 
-import java.util.Optional;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -136,9 +135,7 @@ public interface CaptureBridge {
                     sequence,
                     phase,
                     packetId,
-                    payload,
-                    Optional.empty(),
-                    context.source());
+                    payload);
         }
     }
 }

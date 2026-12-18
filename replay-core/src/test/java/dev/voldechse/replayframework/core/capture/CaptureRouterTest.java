@@ -66,18 +66,6 @@ final class CaptureRouterTest {
     }
 
     @Test
-    void aPluginsOwnDataPassesWithoutADescriptor() {
-        List<CaptureBridge.CapturePacket> accepted = new ArrayList<>();
-        router.register(sink(RecordingSessionId.random(), true, accepted, null));
-
-        router.accept(packet(dev.voldechse.replayframework.format.RawPacketFrame.DATA_STATE, new byte[] {1}));
-        router.accept(packet(dev.voldechse.replayframework.format.RawPacketFrame.DATA_VALUE, new byte[] {2}));
-
-        assertEquals(2, accepted.size());
-        assertTrue(adapterFailures.isEmpty());
-    }
-
-    @Test
     void fansOutOneImmutablePacketOnlyToAcceptingSinks() {
         List<CaptureBridge.CapturePacket> accepted = new ArrayList<>();
         List<CaptureBridge.CapturePacket> rejected = new ArrayList<>();

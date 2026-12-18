@@ -69,19 +69,6 @@ public final class RecordingRuntimeModule extends AbstractModule {
 
     @Provides
     @Singleton
-    DefaultContributionService provideContributionService(RecordingCoordinator coordinator) {
-        return coordinator.contributions();
-    }
-
-    @Provides
-    @Singleton
-    dev.voldechse.replayframework.core.playback.PlaybackContributions providePlaybackContributions(
-            DefaultContributionService service) {
-        return service;
-    }
-
-    @Provides
-    @Singleton
     RecordingCoordinator.RecordingTarget provideRecordingTarget() {
         return new RecordingCoordinator.RecordingTarget(
                 storageBackend,

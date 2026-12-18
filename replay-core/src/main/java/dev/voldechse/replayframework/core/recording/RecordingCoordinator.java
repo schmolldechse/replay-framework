@@ -52,7 +52,6 @@ public final class RecordingCoordinator {
     private final Consumer<ReplayEventPublisher.ReplayEvent> eventSink;
     private final ReplayDiagnostics diagnostics;
     private final SceneWatches sceneWatches;
-    private final DefaultContributionService contributions;
     private final RecordingFailures failures;
     private final RecordingInitialization.Services initializationServices;
     private final Map<RecordingSessionId, DefaultRecordingSession> sessions =
@@ -96,8 +95,6 @@ public final class RecordingCoordinator {
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.sceneWatches = new SceneWatches(adapter);
-        this.contributions = new DefaultContributionService(adapter::sceneObservation, sceneWatches);
-        sceneWatches.contributions(contributions);
         this.failures = new RecordingFailures(
                 replayRepository, leaseManager, initializationExecutor, this::publishEvent);
         this.initializationServices = new RecordingInitialization.Services(
@@ -328,11 +325,6 @@ public final class RecordingCoordinator {
 
     boolean isAdapterFailed() {
         return adapterFailed.get();
-    }
-
-    /** What plugins contribute to the recordings. */
-    DefaultContributionService contributions() {
-        return contributions;
     }
 
     /**

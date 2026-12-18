@@ -150,6 +150,7 @@ watch's coverage, or without an anchor yet, is not recorded.
 ```java
 CapturePolicy policy = CapturePolicy.builder()
         .includeChat(false)
+        .allowCustomPayload(Key.key("my_plugin:replay_marker"))
         .excludePacketCategory(CapturePolicy.PacketCategory.CONFIGURABLE)
         .build();
 ```
@@ -157,8 +158,9 @@ CapturePolicy policy = CapturePolicy.builder()
 Available packet categories are `STATEFUL`, `EPHEMERAL`, and `CONFIGURABLE`.
 Chat is included by default and may be filtered with `chatFilter(...)`. The
 predicate is called on normalized chat text, so it must be non-blocking and
-must not perform database, network, or Bukkit operations. Plugin channel messages are not taken from player connections; a plugin
-[contributes](contributions.md) those that belong to the scene.
+must not perform database, network, or Bukkit operations. Plugin channel
+messages (`custom_payload`) are never recorded: they belong to a plugin and
+its client.
 
 Only public chat is recorded: a message counts as public when every online
 player received it, such as a message to all players, a death, join, quit or

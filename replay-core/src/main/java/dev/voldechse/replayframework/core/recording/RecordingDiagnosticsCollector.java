@@ -337,10 +337,6 @@ final class RecordingDiagnosticsCollector {
             frames++;
             bytes += payloadBytes;
             ticks.frame(frame.serverTick());
-            if (frame.data()) {
-                // A plugin's own data has no packet ID to count under.
-                return;
-            }
             int id = frame.packetId();
             if (id >= framesById.length) {
                 int length = Math.max(id + 1, framesById.length * 2);

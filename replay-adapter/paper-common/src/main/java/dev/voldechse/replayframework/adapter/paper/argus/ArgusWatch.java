@@ -1,9 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.Contributions;
-import dev.voldechse.replayframework.api.contribution.FrameworkValue;
-import java.util.EnumSet;
-import java.util.concurrent.CopyOnWriteArrayList;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -45,14 +41,11 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final SceneObservation.Request request;
     private final List<EyeSpec> fixedEyes;
     private final Consumer<ArgusWatch> onClose;
-    private final Consumer<Runnable> onServerThread;
     private final Map<String, WatchScene> scenes = new LinkedHashMap<>();
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
     private final WatchValueSource serverValues;
     private final long sampleTicks;
-    /** Contributions, in the order they were added; read on the server thread. */
-    private final List<ContributionFeed> feeds = new CopyOnWriteArrayList<>();
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -64,14 +57,12 @@ final class ArgusWatch implements SceneObservation.Watch {
             SceneObservation.Request request,
             List<EyeSpec> fixedEyes,
             RecordingScope initialCoverage,
-            Consumer<ArgusWatch> onClose,
-            Consumer<Runnable> onServerThread) {
+            Consumer<ArgusWatch> onClose) {
         this.services = services;
         this.request = request;
         this.fixedEyes = List.copyOf(fixedEyes);
         this.coverage = initialCoverage;
         this.onClose = onClose;
-        this.onServerThread = onServerThread;
         long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
         this.serverValues = new WatchValueSource(
                 services.platform().serverValues(this::coverage, request.scoreboard()));
@@ -83,67 +74,6 @@ final class ArgusWatch implements SceneObservation.Watch {
     @Override
     public RecordingScope coverage() {
         return coverage;
-    }
-
-    @Override
-    public Contributions.Handle contribute(Contributions.Spec contribution) {
-        ContributionFeed feed = new ContributionFeed(contribution);
-        feeds.add(feed);
-        return new Contributions.Handle() {
-            private volatile boolean closed;
-
-            @Override
-            public void send(Object packet) {
-                if (!closed) {
-                    feed.send(packet);
-                }
-            }
-
-            @Override
-            public void close() {
-                if (!closed) {
-                    closed = true;
-                    onServerThread.accept(() -> {
-                        feed.leave(packet -> publish(feed, packet));
-                        feeds.remove(feed);
-                    });
-                }
-            }
-        };
-    }
-
-    @Override
-    public Contributions.State contributed() {
-        List<Contributions.Packet> packets = new ArrayList<>();
-        feeds.forEach(feed -> packets.addAll(feed.state()));
-        return new Contributions.State(packets, replaced());
-    }
-
-    private Set<FrameworkValue> replaced() {
-        Set<FrameworkValue> replaced = EnumSet.noneOf(FrameworkValue.class);
-        feeds.forEach(feed -> replaced.addAll(feed.spec().replaces()));
-        return replaced;
-    }
-
-    private void publish(ContributionFeed feed, Object packet) {
-        services.publisher().publishContribution(
-                request.observationId(),
-                feed.spec().source(),
-                feed.spec().world().map(Key::asString).orElse(null),
-                packet);
-    }
-
-    /** The keys of the framework's values that contributions took over. */
-    private Set<String> mutedKeys() {
-        Set<String> keys = new HashSet<>();
-        for (FrameworkValue value : replaced()) {
-            keys.add(switch (value) {
-                case SCOREBOARD -> "scoreboard";
-                case BOSS_BARS -> "bossbar";
-                case PLAYER_LIST -> "players";
-            });
-        }
-        return keys;
     }
 
     UUID observationId() {
@@ -240,15 +170,10 @@ final class ArgusWatch implements SceneObservation.Watch {
     /** Follows the online players, drives every eye, samples world state and the subjects' state. */
     void tick(List<PlayerAnchor> online, long serverTick) {
         follow(online, serverTick);
-        Set<String> muted = mutedKeys();
-        serverValues.mute(muted).forEach(
-                packet -> services.publisher().publishGlobal(request.observationId(), packet));
-        scenes.values().forEach(scene -> scene.mute(muted));
         new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
         refreshCoverage();
         serverValues.sample().forEach(
                 packet -> services.publisher().publishGlobal(request.observationId(), packet));
-        feeds.forEach(feed -> feed.tick(this::covers, packet -> publish(feed, packet)));
         if (!scenes.isEmpty()) {
             subjects.tick(coverage);
             blocks.tick(coverage);

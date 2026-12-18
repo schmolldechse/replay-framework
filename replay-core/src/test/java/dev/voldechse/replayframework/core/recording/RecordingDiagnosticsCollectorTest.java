@@ -30,23 +30,6 @@ class RecordingDiagnosticsCollectorTest {
     private static final TrackDescriptor WORLD = TrackDescriptor.world(1, "minecraft:overworld", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
 
     @Test
-    void aPluginsDataCountsAsFramesButUnderNoPacketType(@TempDir Path workspace) throws Exception {
-        RecordingDiagnosticsCollector collector = collector(ServerProbe.NONE);
-
-        collector.frame(GLOBAL, frame(0L, 1, RawPacketFrame.DATA_STATE, 30), true);
-        collector.frame(GLOBAL, frame(1L, 1, 10, 5), false);
-
-        RecordingDiagnostics diagnostics = collector.build(List.of(
-                artifacts(GLOBAL, List.of(Files.write(workspace.resolve("g.segment"), new byte[3]))),
-                artifacts(WORLD, List.of())));
-
-        RecordingDiagnostics.TrackStatistics global = diagnostics.tracks().getFirst();
-        assertEquals(2L, global.frames());
-        assertEquals(35L, global.payloadBytes());
-        assertEquals(List.of(new RecordingDiagnostics.PacketCount(10, 1L, 5L)), global.topPackets());
-    }
-
-    @Test
     void countsFramesPerTrackSegmentTickAndPacketType(@TempDir Path workspace) throws Exception {
         RecordingDiagnosticsCollector collector = collector(ServerProbe.NONE);
 

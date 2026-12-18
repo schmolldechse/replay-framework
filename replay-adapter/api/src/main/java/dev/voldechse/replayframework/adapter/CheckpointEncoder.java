@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter;
 
-import java.util.function.Supplier;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -60,20 +59,7 @@ public interface CheckpointEncoder {
             long serverTick,
             CheckpointKind kind,
             long recordingStartCaptureTimeNanos,
-            ScoreboardSource scoreboard,
-            Supplier<Contributions.State> contributed) {
-
-        /** Creates a request for a recording without contributions. */
-        public CheckpointRequest(
-                RecordingScope scope,
-                long elapsedNanos,
-                long serverTick,
-                CheckpointKind kind,
-                long recordingStartCaptureTimeNanos,
-                ScoreboardSource scoreboard) {
-            this(scope, elapsedNanos, serverTick, kind, recordingStartCaptureTimeNanos, scoreboard,
-                    () -> Contributions.NONE);
-        }
+            ScoreboardSource scoreboard) {
 
         /** Creates a request for a recording of the main scoreboard. */
         public CheckpointRequest(
@@ -108,7 +94,6 @@ public interface CheckpointEncoder {
             }
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(scoreboard, "scoreboard");
-            Objects.requireNonNull(contributed, "contributed");
         }
 
         /** Returns the requested point on the monotonic process clock. */

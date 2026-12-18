@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import java.util.Set;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -22,16 +21,6 @@ final class WatchValueSource {
                 .toList();
     }
 
-    /**
-     * Stops following the values with these keys and follows the others again.
-     * Returns the packets that remove what was recorded of the stopped ones.
-     */
-    List<Object> mute(Set<String> keys) {
-        List<Object> packets = new ArrayList<>();
-        values.forEach(value -> value.mute(keys.contains(value.value.key()), packets));
-        return packets;
-    }
-
     /** Returns the packets to record. Called once per server tick. */
     List<Object> sample() {
         List<Object> packets = new ArrayList<>();
@@ -50,23 +39,12 @@ final class WatchValueSource {
 
         private final WatchValue<S> value;
         private S sent;
-        private boolean muted;
 
         private Followed(WatchValue<S> value) {
             this.value = Objects.requireNonNull(value, "value");
         }
 
-        private void mute(boolean mute, List<Object> packets) {
-            if (mute && !muted) {
-                leave(packets);
-            }
-            muted = mute;
-        }
-
         private void sample(List<Object> packets) {
-            if (muted) {
-                return;
-            }
             S current = value.read();
             List<Object> next = sent == null ? value.packets(current) : value.changes(sent, current);
             if (sent == null || !next.isEmpty()) {

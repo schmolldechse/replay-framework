@@ -79,13 +79,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
         return Optional.ofNullable(onlineByPlayer.get(playerId));
     }
 
-    @Override
-    public Optional<String> refusal(Object packet, boolean global) {
-        return services.platform().definition(packet)
-                .map(definition -> ContributionAdmission.refusal(definition.typeName(), global))
-                .orElseGet(() -> Optional.of("not a packet of this server: " + packet.getClass().getName()));
-    }
-
     /**
      * The observations whose watch covers a packet that no eye received, such
      * as one the server sends around a position. A watch is the only boundary
@@ -115,8 +108,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
                 closing -> {
                     routed.remove(closing);
                     commands.add(() -> close(closing));
-                },
-                commands::add);
+                });
         routed.add(watch);
         commands.add(() -> open(watch));
         return watch;

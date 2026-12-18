@@ -18,8 +18,6 @@ import java.util.Optional;
  *              A recording can span several worlds, and a client can only
  *              apply the packets of the world it is in. The world is not
  *              stored per frame: it is the world of the frame's track.
- * @param source who the packet comes from: {@link #FRAMEWORK}, or the ID of a
- *               contribution the manifest lists
  */
 public record RawPacketFrame(
         long elapsedNanos,
@@ -28,22 +26,7 @@ public record RawPacketFrame(
         PacketPhase phase,
         int packetId,
         PacketPayload payload,
-        Optional<String> world,
-        int source) {
-
-    /** The packet ID of a frame with one value of a contribution's own data. */
-    public static final int DATA_VALUE = Integer.MAX_VALUE - 1;
-
-    /** The packet ID of a frame with the whole state of a contribution's own data. */
-    public static final int DATA_STATE = Integer.MAX_VALUE;
-
-    /** Whether the frame holds a plugin's own data instead of a packet. */
-    public boolean data() {
-        return packetId >= DATA_VALUE;
-    }
-
-    /** The source of a packet the framework captured itself. */
-    public static final int FRAMEWORK = 0;
+        Optional<String> world) {
 
     /** Longest world key in UTF-8 bytes. */
     public static final int MAX_WORLD_LENGTH = 256;
@@ -56,19 +39,7 @@ public record RawPacketFrame(
             PacketPhase phase,
             int packetId,
             PacketPayload payload) {
-        this(elapsedNanos, serverTick, sequence, phase, packetId, payload, Optional.empty(), FRAMEWORK);
-    }
-
-    /** Creates a frame of the framework. */
-    public RawPacketFrame(
-            long elapsedNanos,
-            long serverTick,
-            int sequence,
-            PacketPhase phase,
-            int packetId,
-            PacketPayload payload,
-            Optional<String> world) {
-        this(elapsedNanos, serverTick, sequence, phase, packetId, payload, world, FRAMEWORK);
+        this(elapsedNanos, serverTick, sequence, phase, packetId, payload, Optional.empty());
     }
 
     public RawPacketFrame {
@@ -86,9 +57,6 @@ public record RawPacketFrame(
             throw new IllegalArgumentException("packetId must not be negative");
         }
         Objects.requireNonNull(payload, "payload");
-        if (source < 0) {
-            throw new IllegalArgumentException("source must not be negative");
-        }
         Objects.requireNonNull(world, "world");
         world.ifPresent(RawPacketFrame::requireWorldKey);
     }
@@ -130,14 +98,13 @@ public record RawPacketFrame(
                 && sequence == that.sequence
                 && phase == that.phase
                 && packetId == that.packetId
-                && source == that.source
                 && world.equals(that.world)
                 && payload.equals(that.payload);
     }
 
     @Override
     public int hashCode() {
-        int result = Objects.hash(elapsedNanos, serverTick, sequence, phase, packetId, world, source);
+        int result = Objects.hash(elapsedNanos, serverTick, sequence, phase, packetId, world);
         return 31 * result + payload.hashCode();
     }
 
@@ -149,7 +116,6 @@ public record RawPacketFrame(
                 + ", phase=" + phase
                 + ", packetId=" + packetId
                 + ", world=" + world.orElse("-")
-                + ", source=" + source
                 + ", payloadLength=" + payload.length()
                 + "]";
     }

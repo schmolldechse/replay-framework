@@ -70,7 +70,6 @@ final class SessionAssembly {
 
     private volatile List<PlaybackBuffer> buffers = List.of();
     private volatile PlaybackBridge bridge;
-    private volatile ContributionPlaybackBridge contributed;
     private volatile SceneTracks scene;
     private volatile PlaybackTimeline timeline;
     private volatile StateTracks states;
@@ -147,7 +146,7 @@ final class SessionAssembly {
         return prepareScene(verified)
                 .thenCompose(prepared -> {
                     SceneParts parts = openScene(prepared);
-                    openBridge(manifest);
+                    openBridge();
                     dimensions = new ViewerDimensions(
                             ViewerDimensions.recordedWorlds(manifest), () -> request.viewer().getWorld());
                     scene = new SceneTracks(
@@ -215,14 +214,11 @@ final class SessionAssembly {
     }
 
     /** Opens the adapter's bridge for the viewer, bound to this session's identities. */
-    private void openBridge(ReplayManifest manifest) {
+    private void openBridge() {
         bridge = Objects.requireNonNull(
                 services.adapter().openPlayback(
                         request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
                 "adapter.openPlayback result");
-        contributed = new ContributionPlaybackBridge(
-                bridge, manifest.contributions(), services.contributions(), sessionId, viewerId);
-        bridge = contributed;
         PlaybackBridge opened = bridge;
         metrics.outbound(opened::outboundQueueDepth);
     }
@@ -373,7 +369,6 @@ final class SessionAssembly {
                 dimensions,
                 metrics,
                 completion);
-        session.describeContributions(contributed::described);
         services.coordinator().register(session);
         services.diagnostics().playbackStarted(session);
         return session;
@@ -418,8 +413,7 @@ final class SessionAssembly {
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacement,
-            PlaybackDiagnosticsSettings diagnosticsSettings,
-            PlaybackContributions contributions) {
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         Services {
             Objects.requireNonNull(diagnosticsSettings, "diagnosticsSettings");
             Objects.requireNonNull(adapter, "adapter");

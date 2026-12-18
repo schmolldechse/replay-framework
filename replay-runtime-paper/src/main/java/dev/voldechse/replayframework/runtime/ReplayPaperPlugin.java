@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.runtime;
 
-import dev.voldechse.replayframework.core.recording.DefaultContributionService;
 import java.util.List;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.marker.MarkerRegistry;
@@ -256,22 +255,15 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     state.injector().getInstance(ReplayService.class),
                     state.injector().getInstance(ReplayMetadataService.class),
                     state.injector().getInstance(MarkerRegistry.class),
-                    state.injector().getInstance(DefaultContributionService.class),
                     state.injector().getInstance(MetadataEditorService.class),
                     state.injector().getInstance(ReplayEventPublisher.class),
                     state.injector().getInstance(ReplayDiagnosticsService.class),
                     () -> state.startShutdown());
-            state.injector().getInstance(DefaultContributionService.class).serverThread(task -> {
-                if (isEnabled()) {
-                    getServer().getScheduler().runTask(this, task);
-                }
-            });
             state.installFramework(framework);
             // Before the service is published, so no registration goes unseen.
             PluginOwnershipListener ownership = new PluginOwnershipListener(this, List.of(
                     state.injector().getInstance(MetadataRegistry.class),
                     state.injector().getInstance(MarkerRegistry.class),
-                    state.injector().getInstance(DefaultContributionService.class),
                     state.injector().getInstance(ReplayEventDispatcher.class)));
             getServer().getPluginManager().registerEvents(ownership, this);
             ownershipListener = ownership;

@@ -69,7 +69,6 @@ Using the framework:
 |---|---|
 | [Getting started](docs/getting-started.md) | install the runtime, connect a plugin and build a first integration |
 | [Recording](docs/recording.md) | scopes, participants, observers, budgets and the recording lifecycle |
-| [Plugin contributions](docs/contributions.md) | how plugins add packet NPCs, holograms, sidebars and other content to recordings |
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |

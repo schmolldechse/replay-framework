@@ -48,8 +48,7 @@ public final class PlaybackRuntimeModule extends AbstractModule {
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService,
-            PlaybackDiagnosticsSettings diagnosticsSettings,
-            PlaybackContributions contributions) {
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         return new DefaultPlaybackService(
                 repository,
                 artifactReader,
@@ -64,8 +63,7 @@ public final class PlaybackRuntimeModule extends AbstractModule {
                 eventDispatcher,
                 diagnostics,
                 observerPlacementService,
-                diagnosticsSettings,
-                contributions);
+                diagnosticsSettings);
     }
 
     @Provides

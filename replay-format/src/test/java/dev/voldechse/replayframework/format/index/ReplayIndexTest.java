@@ -131,19 +131,19 @@ class ReplayIndexTest {
     void invalidDecodedContentFailsAsCorruptArtifact() throws Exception {
         // One point whose checkpoint flag is 2.
         Path flag = temporaryDirectory.resolve("index-flag.bin");
-        Files.write(flag, new byte[]{'R', 'F', 'I', '1', 0x04, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00});
+        Files.write(flag, new byte[]{'R', 'F', 'I', '1', 0x01, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00});
         assertThrows(CorruptReplayArtifactException.class, () -> new ReplayIndexReader().read(flag));
 
         // A point count that cannot fit the remaining bytes.
         Path count = temporaryDirectory.resolve("index-count.bin");
-        Files.write(count, new byte[]{'R', 'F', 'I', '1', 0x04, 0x7f});
+        Files.write(count, new byte[]{'R', 'F', 'I', '1', 0x01, 0x7f});
         assertThrows(CorruptReplayArtifactException.class, () -> new ReplayIndexReader().read(count));
     }
 
     @Test
     void nonCanonicalPointCountEncodingFailsAsCorruptArtifact() throws Exception {
         Path target = temporaryDirectory.resolve("index-noncanonical.bin");
-        Files.write(target, new byte[]{'R', 'F', 'I', '1', 0x04, (byte) 0x81, 0x00});
+        Files.write(target, new byte[]{'R', 'F', 'I', '1', 0x01, (byte) 0x81, 0x00});
 
         assertThrows(CorruptReplayArtifactException.class, () -> new ReplayIndexReader().read(target));
     }
@@ -151,7 +151,7 @@ class ReplayIndexTest {
     @Test
     void overflowingTenByteVarLongFailsAsCorruptArtifact() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        bytes.writeBytes(new byte[]{'R', 'F', 'I', '1', 0x04, 0x01});
+        bytes.writeBytes(new byte[]{'R', 'F', 'I', '1', 0x01, 0x01});
         for (int index = 0; index < 9; index++) {
             bytes.write(0x80);
         }

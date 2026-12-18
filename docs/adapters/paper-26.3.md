@@ -269,7 +269,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 21 | `minecraft:cookie_request` | connection | control | blocked | no | - |  |
 | 22 | `minecraft:cooldown` | ui | stateful | viewer-local | no | - |  |
 | 23 | `minecraft:custom_chat_completions` | chat | stateful | viewer-local | no | - |  |
-| 24 | `minecraft:custom_payload` | connection | configurable | viewer-local | no | - |  |
+| 24 | `minecraft:custom_payload` | connection | configurable | replayed | no | not recorded, private view | plugin channel messages belong to the plugin and its client |
 | 25 | `minecraft:damage_event` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
 | 26 | `minecraft:debug/block_value` | diagnostic | control | blocked | no | - |  |
 | 27 | `minecraft:debug/chunk_value` | diagnostic | control | blocked | no | - |  |

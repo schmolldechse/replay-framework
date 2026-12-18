@@ -501,11 +501,6 @@ final class PlaybackSessionIsolationTest {
                 Duration.ZERO);
         return new PlaybackSession() {
             @Override
-            public java.util.List<dev.voldechse.replayframework.api.playback.PlaybackContribution> contributions() {
-                return java.util.List.of();
-            }
-
-            @Override
             public CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion() {
                 return new CompletableFuture<>();
             }
@@ -662,9 +657,9 @@ final class PlaybackSessionIsolationTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
         files.add(artifact(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
-        ReplayManifest manifest = new ReplayManifest(2, requiredFeatures, java.util.Set.of(),
+        ReplayManifest manifest = new ReplayManifest(1, requiredFeatures, java.util.Set.of(),
                 replayId.value().toString(), adapterId, protocol,
-                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files, java.util.List.of());
+                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
         StagingReplay staging = storage.stage(replayId).toCompletableFuture().get();

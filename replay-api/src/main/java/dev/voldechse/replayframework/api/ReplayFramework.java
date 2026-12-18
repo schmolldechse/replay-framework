@@ -53,12 +53,6 @@ public interface ReplayFramework {
     ReplayMetadataService metadata();
 
     /**
-     * @return the service through which plugins add content to recordings
-     * @since 1.0
-     */
-    dev.voldechse.replayframework.api.contribution.ContributionService contributions();
-
-    /**
      * Returns the marker kinds.
      *
      * @return marker service
