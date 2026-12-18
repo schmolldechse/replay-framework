@@ -342,7 +342,7 @@ final class PlaybackTimelineFixtureTest {
                 data,
                 new RecordingBridge(),
                 new NoopSchedulerListener(),
-                Duration.ofSeconds(30L),
+                PlaybackBufferOptions.builder().build(),
                 new dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver() {
                     @Override
                     public void framesQueried(long nanos, int frames) {
@@ -383,6 +383,54 @@ final class PlaybackTimelineFixtureTest {
         scheduler.runOnce(1_000_000_000L);
 
         assertEquals(1, ready.get(), "the buffer reports enough ahead, so playing resumes");
+    }
+
+    @Test
+    void aViewerBehindTheTimelineBuffersAndResumesOnlyOnceItCaughtUp() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        clock.play(nowNanos.get());
+        RawPacketFrame due = frame(500_000_000L, 1, 1);
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(due),
+                CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
+                        Duration.ZERO, Duration.ofSeconds(3L), true)));
+        java.util.concurrent.atomic.AtomicReference<dev.voldechse.replayframework.adapter.playback.OutboundBacklog>
+                backlog = new java.util.concurrent.atomic.AtomicReference<>(
+                        new dev.voldechse.replayframework.adapter.playback.OutboundBacklog(40, Duration.ofMillis(1_200L)));
+        RecordingBridge bridge = new RecordingBridge() {
+            @Override
+            public dev.voldechse.replayframework.adapter.playback.OutboundBacklog outboundBacklog() {
+                return backlog.get();
+            }
+        };
+        List<String> events = new ArrayList<>();
+        PacketScheduler scheduler = new PacketScheduler(clock, data, bridge, new NoopSchedulerListener() {
+            @Override
+            public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
+                events.add("buffering " + cause);
+                clock.pause(nowNanos.get());
+            }
+
+            @Override
+            public void onBufferReady() {
+                events.add("ready");
+            }
+        }, PlaybackBufferOptions.builder().maximumOutboundDelay(Duration.ofSeconds(1L)).build(),
+                dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.NONE);
+
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER"), events, "the viewer's oldest packet waited 1.2 s");
+        assertEquals(List.of(), bridge.frames(), "nothing more is sent to a viewer that is behind");
+
+        backlog.set(new dev.voldechse.replayframework.adapter.playback.OutboundBacklog(3, Duration.ofMillis(100L)));
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER"), events, "the data is there, but the viewer still has a backlog");
+
+        backlog.set(dev.voldechse.replayframework.adapter.playback.OutboundBacklog.EMPTY);
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER", "ready"), events);
     }
 
     @Test
@@ -554,7 +602,7 @@ final class PlaybackTimelineFixtureTest {
                 PacketPayload.copyOf(new byte[] {(byte) sequence}));
     }
 
-    private static final class RecordingBridge extends StubPlaybackBridge {
+    private static class RecordingBridge extends StubPlaybackBridge {
         private final List<Object> calls = new ArrayList<>();
         private final List<PlaybackEmissionMode> batchModes = new ArrayList<>();
         private final List<Integer> batchSizes = new ArrayList<>();
@@ -631,7 +679,7 @@ final class PlaybackTimelineFixtureTest {
 
     private static class NoopSchedulerListener implements PacketScheduler.Listener {
         @Override
-        public void onBuffering() {
+        public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
         }
 
         @Override

@@ -26,6 +26,23 @@ public interface PlaybackObserver {
     }
 
     /**
+     * Why the playback is about to wait; reported right before the status
+     * change to {@link PlaybackStatus#BUFFERING} that it causes.
+     *
+     * @param cause what the playback waits for
+     */
+    default void bufferingCause(BufferingCause cause) {
+    }
+
+    /** What a playing session waits for when it buffers. */
+    enum BufferingCause {
+        /** Replay data that is not in memory yet. */
+        DATA,
+        /** The viewer's connection, which has not accepted what was sent. */
+        VIEWER
+    }
+
+    /**
      * A segment reached memory.
      *
      * @param load what it cost

@@ -19,7 +19,7 @@ class PlaybackMetricsRecorderTest {
     private long now = 1_000 * MS;
     private final List<PlaybackDiagnostic.Kind> alerts = new ArrayList<>();
     private final PlaybackMetricsRecorder recorder = new PlaybackMetricsRecorder(
-            "session", PlaybackDiagnosticsSettings.DEFAULTS, () -> now, (kind, duration, detail) -> alerts.add(kind));
+            "session", PlaybackDiagnosticsSettings.DEFAULTS, () -> now, (kind, duration) -> alerts.add(kind));
 
     @Test
     void countsBufferingEpisodesAndTellsStallsFromSeeks() {
@@ -40,6 +40,22 @@ class PlaybackMetricsRecorderTest {
         assertEquals(Duration.ofMillis(1_500), buffering.longest());
         assertEquals(Optional.of(Duration.ofMillis(200)), buffering.current());
         assertEquals(List.of(PlaybackDiagnostic.Kind.STALL), alerts, "only the stall above 1 s is reported");
+    }
+
+    @Test
+    void aStallForTheViewersConnectionIsItsOwnKind() {
+        recorder.outbound(() -> 42);
+        recorder.bufferingCause(PlaybackObserver.BufferingCause.VIEWER);
+        recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
+        now += 1_500 * MS;
+        recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
+        // The cause belonged to that change only: the next stall waits for data.
+        recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
+        now += 1_500 * MS;
+        recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
+
+        assertEquals(List.of(PlaybackDiagnostic.Kind.VIEWER_STALL, PlaybackDiagnostic.Kind.STALL), alerts);
+        assertEquals(2, recorder.metrics().buffering().stalls());
     }
 
     @Test

@@ -109,6 +109,7 @@ final class PlaybackTimeline implements AutoCloseable {
     private final Executor commandExecutor;
     private final LongSupplier nowNanos;
     private final Listener listener;
+    private final PlaybackObserver observer;
     private final Object stateLock = new Object();
     private final PlaybackClock clock;
     private final SeekEngine seekEngine;
@@ -178,6 +179,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 Objects.requireNonNull(commandExecutor, "commandExecutor"));
         this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
         this.listener = Objects.requireNonNull(listener, "listener");
+        this.observer = Objects.requireNonNull(observer, "observer");
         this.clock = new PlaybackClock(durationNanos, PlaybackSpeed.NORMAL, nowNanos);
         this.seekEngine = new SeekEngine(
                 Objects.requireNonNull(index, "index"),
@@ -190,7 +192,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 data,
                 bridge,
                 new SchedulerListener(),
-                options.preloadAhead(),
+                options,
                 observer);
     }
 
@@ -1061,7 +1063,7 @@ final class PlaybackTimeline implements AutoCloseable {
 
     private final class SchedulerListener implements PacketScheduler.Listener {
         @Override
-        public void onBuffering() {
+        public void onBuffering(PlaybackObserver.BufferingCause cause) {
             commandExecutor.execute(() -> {
                 StatusTransition transition = null;
                 synchronized (stateLock) {
@@ -1069,6 +1071,9 @@ final class PlaybackTimeline implements AutoCloseable {
                         clock.pause(nowNanos.getAsLong());
                         transition = setStatusLocked(PlaybackStatus.BUFFERING);
                     }
+                }
+                if (transition != null) {
+                    observer.bufferingCause(cause);
                 }
                 notifyStatus(transition);
             });

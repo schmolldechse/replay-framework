@@ -2,9 +2,11 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.playback.ViewerStream;
 
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 
 import java.time.Duration;
@@ -16,7 +18,15 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 
-/** Schedules due replay frames on one virtual worker. */
+/**
+ * Schedules due replay frames on one virtual worker.
+ *
+ * <p>Playing waits for two things: replay data that is not in memory yet,
+ * and the viewer's connection. When the oldest operation queued for the
+ * viewer waited longer than {@link PlaybackBufferOptions#maximumOutboundDelay()},
+ * the playback buffers until the viewer received what was sent, so the
+ * scene the viewer sees never falls further behind the timeline.</p>
+ */
 final class PacketScheduler {
 
     /** Last segment frame accepted by the observer bridge. */
@@ -52,7 +62,7 @@ final class PacketScheduler {
     }
 
     interface Listener {
-        void onBuffering();
+        void onBuffering(BufferingCause cause);
 
         void onBufferReady();
 
@@ -76,6 +86,7 @@ final class PacketScheduler {
     private final Listener listener;
     private final PlaybackObserver observer;
     private final long prefetchRefreshNanos;
+    private final long maximumOutboundDelayNanos;
     private final AtomicBoolean availabilityPending = new AtomicBoolean();
     private final AtomicBoolean framesPending = new AtomicBoolean();
     private final AtomicBoolean bufferReadyPending = new AtomicBoolean();
@@ -98,7 +109,7 @@ final class PacketScheduler {
             PlaybackTimeline.PlaybackData data,
             ViewerStream bridge,
             Listener listener) {
-        this(clock, data, bridge, listener, Duration.ofSeconds(30));
+        this(clock, data, bridge, listener, PlaybackBufferOptions.builder().build(), PlaybackObserver.NONE);
     }
 
     PacketScheduler(
@@ -106,27 +117,16 @@ final class PacketScheduler {
             PlaybackTimeline.PlaybackData data,
             ViewerStream bridge,
             Listener listener,
-            Duration preloadAhead) {
-        this(clock, data, bridge, listener, preloadAhead, PlaybackObserver.NONE);
-    }
-
-    PacketScheduler(
-            PlaybackClock clock,
-            PlaybackTimeline.PlaybackData data,
-            ViewerStream bridge,
-            Listener listener,
-            Duration preloadAhead,
+            PlaybackBufferOptions options,
             PlaybackObserver observer) {
         this.observer = Objects.requireNonNull(observer, "observer");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.data = Objects.requireNonNull(data, "data");
         this.bridge = Objects.requireNonNull(bridge, "bridge");
         this.listener = Objects.requireNonNull(listener, "listener");
-        long preloadNanos = Objects.requireNonNull(preloadAhead, "preloadAhead").toNanos();
-        if (preloadNanos <= 0L) {
-            throw new IllegalArgumentException("preloadAhead must be positive");
-        }
-        this.prefetchRefreshNanos = Math.max(1L, preloadNanos / 2L);
+        Objects.requireNonNull(options, "options");
+        this.prefetchRefreshNanos = Math.max(1L, options.preloadAhead().toNanos() / 2L);
+        this.maximumOutboundDelayNanos = options.maximumOutboundDelay().toNanos();
     }
 
     void start() {
@@ -219,6 +219,11 @@ final class PacketScheduler {
         }
         if (clock.playing()) {
             bufferReadyPending.set(false);
+            if (viewerBehind()) {
+                // The clock stops; the frames due wait until the viewer caught up.
+                listener.onBuffering(BufferingCause.VIEWER);
+                return;
+            }
         }
         if (!clock.playing()) {
             if (!shouldContinueBuffering()) {
@@ -263,7 +268,7 @@ final class PacketScheduler {
             // PlaybackBuffer completes an in-memory frame range immediately.
             // A pending stage therefore denotes an actual segment load rather
             // than executor scheduling latency.
-            onBuffering();
+            listener.onBuffering(BufferingCause.DATA);
         } else {
             List<RawPacketFrame> answered = frames.toCompletableFuture().getNow(null);
             observer.framesQueried(System.nanoTime() - queryStart, answered == null ? 0 : answered.size());
@@ -361,13 +366,20 @@ final class PacketScheduler {
         });
     }
 
-    private void onBuffering() {
-        listener.onBuffering();
+    /** Whether the oldest operation queued for the viewer waited longer than allowed. */
+    private boolean viewerBehind() {
+        return bridge.outboundBacklog().oldestWait().toNanos() > maximumOutboundDelayNanos;
+    }
+
+    /** Whether the viewer's connection accepted everything sent so far. */
+    private boolean viewerCaughtUp() {
+        return bridge.outboundBacklog().operations() == 0;
     }
 
     private void signalBufferReady() {
         if (!clock.playing()
                 && shouldContinueBuffering()
+                && viewerCaughtUp()
                 && bufferReadyPending.compareAndSet(false, true)) {
             listener.onBufferReady();
         }

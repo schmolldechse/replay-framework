@@ -236,6 +236,7 @@ public final class ReplayConfigurationLoader {
                 playback.require(Playback.PRELOAD_AHEAD),
                 playback.require(Playback.RETAIN_BEHIND),
                 playback.require(Playback.MINIMUM_RESUME_BUFFER),
+                playback.require(Playback.MAXIMUM_OUTBOUND_DELAY),
                 playback.require(Playback.MEMORY_BUDGET_BYTES),
                 playback.require(Playback.DISK_BUDGET_BYTES),
                 playback.require(Playback.MAX_PARALLEL_FETCHES),

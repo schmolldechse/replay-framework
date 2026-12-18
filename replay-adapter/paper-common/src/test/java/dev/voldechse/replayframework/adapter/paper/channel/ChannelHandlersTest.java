@@ -27,6 +27,18 @@ class ChannelHandlersTest {
     private final List<String> passed = new ArrayList<>();
     private final List<Object> tapped = new ArrayList<>();
     private final List<Throwable> failures = new ArrayList<>();
+    private final List<String> reported = new ArrayList<>();
+    private final ReplayChannelWriter.ConnectionListener connection = new ReplayChannelWriter.ConnectionListener() {
+        @Override
+        public void writabilityChanged() {
+            reported.add("writability");
+        }
+
+        @Override
+        public void closed() {
+            reported.add("closed");
+        }
+    };
 
     @Test
     void theTapSeesEveryPacketObjectAndPassesItOn() {
@@ -73,7 +85,7 @@ class ChannelHandlersTest {
     void replayBytesSkipTheEncoderAndEverythingBehindIt() {
         EmbeddedChannel channel = connection(true);
         ClientboundTap.install(channel.pipeline(), tap());
-        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
@@ -93,7 +105,7 @@ class ChannelHandlersTest {
     @Test
     void withoutCompressionTheAnchorFollowsTheLengthPrepender() {
         EmbeddedChannel channel = connection(false);
-        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
@@ -105,6 +117,29 @@ class ChannelHandlersTest {
         assertTrue(!names.contains(PipelineNames.WRITE_ANCHOR));
         assertEquals(List.of("prepender"), passed);
         ((ByteBuf) channel.readOutbound()).release();
+    }
+
+    @Test
+    void theAnchorReportsWritabilityAndTheClose() {
+        EmbeddedChannel channel = connection(false);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
+        writer.install();
+        assertTrue(writer.writable());
+
+        channel.unsafe().outboundBuffer().setUserDefinedWritability(1, false);
+        channel.runPendingTasks();
+        assertEquals(List.of("writability"), reported);
+        assertTrue(!writer.writable());
+
+        channel.unsafe().outboundBuffer().setUserDefinedWritability(1, true);
+        channel.runPendingTasks();
+        assertEquals(List.of("writability", "writability"), reported);
+        assertTrue(writer.writable());
+
+        channel.close();
+        channel.runPendingTasks();
+        assertEquals(List.of("writability", "writability", "closed"), reported);
+        assertTrue(failures.isEmpty());
     }
 
     private ClientboundTap tap() {

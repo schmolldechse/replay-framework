@@ -280,13 +280,14 @@ final class ConfigurationSchema {
         static final Field<Duration> PRELOAD_AHEAD = POSITIVE_DURATION.field("preloadAhead");
         static final Field<Duration> RETAIN_BEHIND = POSITIVE_DURATION.field("retainBehind");
         static final Field<Duration> MINIMUM_RESUME_BUFFER = POSITIVE_DURATION.field("minimumResumeBuffer");
+        static final Field<Duration> MAXIMUM_OUTBOUND_DELAY = POSITIVE_DURATION.field("maximumOutboundDelay");
         static final Field<Long> MEMORY_BUDGET_BYTES = Codecs.LONG.field("memoryBudgetBytes");
         static final Field<Long> DISK_BUDGET_BYTES = Codecs.LONG.field("diskBudgetBytes");
         static final Field<Integer> MAX_PARALLEL_FETCHES = Codecs.INT.field("maxParallelFetches");
 
         static final Schema SCHEMA = Schema.builder().strict()
                 .fields(List.of(WORK_DIRECTORY, CACHE_ROOT, CACHE_MAX_BYTES, PRELOAD_AHEAD, RETAIN_BEHIND,
-                        MINIMUM_RESUME_BUFFER, MEMORY_BUDGET_BYTES, DISK_BUDGET_BYTES, MAX_PARALLEL_FETCHES))
+                        MINIMUM_RESUME_BUFFER, MAXIMUM_OUTBOUND_DELAY, MEMORY_BUDGET_BYTES, DISK_BUDGET_BYTES, MAX_PARALLEL_FETCHES))
                 .section("diagnostics", PlaybackDiagnostics.SCHEMA)
                 .build();
 
@@ -297,6 +298,7 @@ final class ConfigurationSchema {
                 .put(PRELOAD_AHEAD, Duration.ofSeconds(30))
                 .put(RETAIN_BEHIND, Duration.ofSeconds(30))
                 .put(MINIMUM_RESUME_BUFFER, Duration.ofSeconds(3))
+                .put(MAXIMUM_OUTBOUND_DELAY, Duration.ofSeconds(1))
                 .put(MEMORY_BUDGET_BYTES, 536_870_912L)
                 .put(DISK_BUDGET_BYTES, 2_147_483_648L)
                 .put(MAX_PARALLEL_FETCHES, 4)

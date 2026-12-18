@@ -301,6 +301,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                         .preloadAhead(playback.preloadAhead())
                         .retainBehind(playback.retainBehind())
                         .minimumResumeBuffer(playback.minimumResumeBuffer())
+                        .maximumOutboundDelay(playback.maximumOutboundDelay())
                         .memoryBudgetBytes(playback.memoryBudgetBytes())
                         .diskBudgetBytes(playback.diskBudgetBytes())
                         .maxParallelFetches(playback.maxParallelFetches())

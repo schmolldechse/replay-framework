@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.channel.ReplayChannelWriter;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
@@ -42,7 +43,8 @@ import org.bukkit.inventory.EquipmentSlot;
  * worlds the viewer does not watch, the rewriter moves it into the session's
  * identity space, and the {@link ReplayChannelWriter} writes it past the
  * server's encoder. A {@link ViewerOutboundQueue} runs all of this on the
- * connection's event loop, and a {@link ViewerGate} keeps conflicting live
+ * connection's event loop while the connection is writable, so the viewer's
+ * connection sets the pace, and a {@link ViewerGate} keeps conflicting live
  * scene packets from the viewer.</p>
  *
  * <p>A playback ends once, by {@link #close()} or by a failure. Both run the
@@ -100,8 +102,19 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         this.scene = parts.scene();
         this.resetter = parts.resetter();
         this.codec = parts.codec();
-        this.writer = new ReplayChannelWriter(channel, this::fail);
-        this.queue = new ViewerOutboundQueue(channel, writer::flush, this::isTerminal, this::fail);
+        this.writer = new ReplayChannelWriter(channel, this::fail, new ReplayChannelWriter.ConnectionListener() {
+            @Override
+            public void writabilityChanged() {
+                queue().connectionChanged();
+            }
+
+            @Override
+            public void closed() {
+                queue().connectionClosed();
+            }
+        });
+        this.queue = new ViewerOutboundQueue(
+                channel, writer::writable, writer::flush, this::isTerminal, this::fail, System::nanoTime);
         this.gate = new ViewerGate(registry, parts::classify, this::fail);
         try {
             channel.eventLoop().execute(this::install);
@@ -189,8 +202,8 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public int outboundQueueDepth() {
-        return queue.size();
+    public OutboundBacklog outboundBacklog() {
+        return queue.backlog();
     }
 
     @Override
@@ -410,6 +423,11 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         } catch (Throwable failure) {
             fail(failure);
         }
+    }
+
+    /** The queue; the writer's callbacks reach it only after the constructor installed the anchor. */
+    private ViewerOutboundQueue queue() {
+        return queue;
     }
 
     private void requireUsable(String operation) {

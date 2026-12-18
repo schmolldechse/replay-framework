@@ -123,6 +123,7 @@ class ReplayConfigurationLoaderTest {
                 "preloadAhead": "PT30S",
                 "retainBehind": "PT30S",
                 "minimumResumeBuffer": "PT3S",
+                "maximumOutboundDelay": "PT1S",
                 "memoryBudgetBytes": 536870912,
                 "diskBudgetBytes": 2147483648,
                 "maxParallelFetches": 4,
@@ -168,6 +169,7 @@ class ReplayConfigurationLoaderTest {
         assertEquals(ReplayRuntimeConfiguration.StorageType.LOCAL, configuration.storage().backend());
         assertEquals(dataDirectory.toAbsolutePath().resolve("replay-storage").normalize(),
                 configuration.storage().localRoot());
+        assertEquals(Duration.ofSeconds(1), configuration.playback().maximumOutboundDelay());
         assertEquals(Duration.ofMillis(250), configuration.playback().diagnostics().slowLoadThreshold());
         assertEquals(256, configuration.postgresql().databaseQueueCapacity());
         assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());

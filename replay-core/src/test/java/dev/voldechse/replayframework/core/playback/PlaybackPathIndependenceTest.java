@@ -187,7 +187,7 @@ final class PlaybackPathIndependenceTest {
 
     private static final class NoopSchedulerListener implements PacketScheduler.Listener {
         @Override
-        public void onBuffering() {
+        public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
         }
 
         @Override

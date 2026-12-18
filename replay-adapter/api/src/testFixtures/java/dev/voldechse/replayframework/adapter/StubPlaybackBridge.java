@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter;
 
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
@@ -54,6 +55,11 @@ public class StubPlaybackBridge implements PlaybackBridge {
 
     @Override
     public void discardQueuedReplayPackets() {
+    }
+
+    @Override
+    public OutboundBacklog outboundBacklog() {
+        return OutboundBacklog.EMPTY;
     }
 
     @Override

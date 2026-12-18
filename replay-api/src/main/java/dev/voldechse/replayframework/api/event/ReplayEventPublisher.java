@@ -226,17 +226,19 @@ public interface ReplayEventPublisher {
     }
 
     /**
-     * A playback session crossed a diagnostic threshold: a stall, a slow
-     * segment load or a segment loaded again shortly after it was evicted.
+     * A playback session crossed a diagnostic threshold: a stall for replay
+     * data, a stall for the viewer's connection, a slow segment load or a
+     * segment loaded again shortly after it was evicted.
      * Raised once per occurrence, for monitoring and for finding the cause
-     * of slow playback.
+     * of slow playback. The kind says what happened; the session's
+     * {@link dev.voldechse.replayframework.api.playback.PlaybackSession#metrics()}
+     * give the measurements around it.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier
      * @param viewerId viewer UUID
      * @param kind what happened
      * @param duration how long it took
-     * @param detail what the session was doing, for people
      * @param occurredAt event timestamp
      */
     record PlaybackDiagnostic(
@@ -245,7 +247,6 @@ public interface ReplayEventPublisher {
             UUID viewerId,
             Kind kind,
             Duration duration,
-            String detail,
             Instant occurredAt) implements ReplayEvent {
         /** Validates the event. */
         public PlaybackDiagnostic {
@@ -254,14 +255,22 @@ public interface ReplayEventPublisher {
             Objects.requireNonNull(viewerId, "viewerId");
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(duration, "duration");
-            Objects.requireNonNull(detail, "detail");
             Objects.requireNonNull(occurredAt, "occurredAt");
         }
 
         /** What crossed a threshold. */
         public enum Kind {
-            /** Playing waited for data longer than the stall threshold. */
+            /** Playing waited for replay data longer than the stall threshold. */
             STALL,
+            /**
+             * Playing waited for the viewer's connection longer than the stall
+             * threshold: the connection did not accept what was sent for longer
+             * than the session's maximum outbound delay, so the playback paused
+             * until the viewer received it.
+             *
+             * @since 1.0
+             */
+            VIEWER_STALL,
             /** A segment took longer than the slow-load threshold to reach memory. */
             SLOW_SEGMENT_LOAD,
             /** A segment was loaded again less than five seconds after it was evicted. */

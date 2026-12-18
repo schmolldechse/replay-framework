@@ -148,9 +148,8 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
             ReplayId replayId,
             UUID viewerId,
             PlaybackDiagnostic.Kind kind,
-            Duration duration,
-            String detail) {
-        publish(new PlaybackDiagnostic(sessionId, replayId, viewerId, kind, duration, detail, Instant.now()));
+            Duration duration) {
+        publish(new PlaybackDiagnostic(sessionId, replayId, viewerId, kind, duration, Instant.now()));
     }
 
     public void playbackOpened(

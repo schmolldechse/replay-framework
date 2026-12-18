@@ -225,6 +225,14 @@ the virtual clock rather than advancing the timeline without packets. The
 bridge applies the version-specific rewrite and outbound gating required to
 keep replay packets confined to the intended viewer.
 
+The viewer's connection paces the bridge. Its outbound queue writes only while
+the connection is writable, so what the viewer has not received yet waits in
+the queue, where a seek can still discard it, and not in the connection's
+write buffer. When the oldest queued packet waited longer than
+`maximumOutboundDelay`, the scheduler pauses the clock as for a buffer miss
+and resumes once the queue is empty and the data is there. The status is
+`BUFFERING` in both cases; the stall monitor tells them apart.
+
 Decoded segments are atomic memory-residency units. If any frame from a segment
 is registered as loaded, the complete segment remains available until the
 retention window or memory budget evicts that segment as a whole. This prevents
@@ -446,10 +454,12 @@ historical sounds, particles, animations, chat-style presentation, and other
 transient frames are not replayed as a burst. Normal timeline playback still
 emits allowed transient packets at their recorded time. Paper bridges process
 at most their existing bounded number of outbound operations per event-loop
-turn and flush once per turn.
+turn, flush once per turn, and stop while the viewer's connection is not
+writable.
 
 The timeline updates its clock and scheduler cursor only after the bridge
-reports its replay output idle. A newer seek discards an older operation's
+reports its replay output idle: everything was accepted by the connection and
+the connection is writable again. A newer seek discards an older operation's
 queued output, marks the partially reconstructed scene invalid, and forces the
 new operation through a full rebuild. Integrations must therefore handle a
 superseded seek stage without treating it as replay corruption.
@@ -491,6 +501,7 @@ PlaybackBufferOptions buffer = PlaybackBufferOptions.builder()
         .preloadAhead(Duration.ofSeconds(45))
         .retainBehind(Duration.ofSeconds(20))
         .minimumResumeBuffer(Duration.ofSeconds(3))
+        .maximumOutboundDelay(Duration.ofSeconds(1))
         .memoryBudgetBytes(512L * 1024 * 1024)
         .diskBudgetBytes(2L * 1024 * 1024 * 1024)
         .maxParallelFetches(4)
@@ -511,7 +522,7 @@ keep concurrent viewers predictable.
 |---|---|
 | `PlaybackOpened` | once per session, when `open` completes; the session is paused at the start |
 | `PlaybackStatusChanged`, `PlaybackSpeedChanged`, `PlaybackSeeked`, `PlaybackBufferChanged` | while the session runs |
-| `PlaybackDiagnostic` | a session stalls or loads slowly |
+| `PlaybackDiagnostic` | a session stalls for data or for the viewer's connection, or loads slowly |
 | `PlaybackCompleted` | once per session, when it ended, with its `PlaybackEndReason` |
 
 `PlaybackSession.metrics()` returns the session's measurements: buffering,

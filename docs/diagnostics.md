@@ -150,7 +150,7 @@ max.
 | Segments | loads, of them fetched from storage, evictions, **reloads after eviction**; load, decode and insert time *window* |
 | Buffer | resident segments, resident frames, accounted bytes and budget, over every buffer of the session |
 | Scheduler | frames sent, frames per second over 10 s, **query time of the frames due** *window*, lag of the last frame sent behind the position |
-| Outbound | queue depth and peak, from `ViewerStream.outboundQueueDepth()` (default `0`; the Paper bridge reports its `ViewerOutboundQueue`) |
+| Outbound | operations waiting for the viewer's connection now and at most, from `ViewerStream.outboundBacklog()` (the Paper bridge reports its `ViewerOutboundQueue`) |
 | GC | collections and collection time of the server while the session was open |
 
 Timing is measured per segment and per query, never per frame. A window
@@ -160,15 +160,22 @@ computed only when `metrics()` is called.
 ### Stall monitor
 
 The stall monitor reports single events above a threshold, once per event, as the framework event `PlaybackDiagnostic`
-(`STALL`, `SLOW_SEGMENT_LOAD`, `RELOAD_AFTER_EVICTION`). It writes a warning to
+(`STALL`, `VIEWER_STALL`, `SLOW_SEGMENT_LOAD`, `RELOAD_AFTER_EVICTION`). It writes a warning to
 the log only when `playback.diagnostics.logAlerts` is on:
 
-- a stall longer than `stallThreshold` (default 1 s), with the buffer
-  state: resident segments and frames, bytes, loads and evictions so far;
-- a segment load slower than `slowLoadThreshold` (default 250 ms), with
-  frames, bytes, and the time to find or fetch, decode and insert it;
-- a reload of a segment evicted less than `reloadWindow` (default 5 s)
-  earlier.
+- `STALL`: playing waited for replay data longer than `stallThreshold`
+  (default 1 s);
+- `VIEWER_STALL`: playing waited longer than `stallThreshold` for the
+  viewer's connection, which fell more than `maximumOutboundDelay` behind;
+- `SLOW_SEGMENT_LOAD`: a segment load took longer than `slowLoadThreshold`
+  (default 250 ms);
+- `RELOAD_AFTER_EVICTION`: a segment was loaded again less than
+  `reloadWindow` (default 5 s) after it was evicted.
+
+An event carries its kind and duration and no text. The kind alone says what
+happened; the measurements around it are in `PlaybackSession.metrics()` and
+in the flight recorder events below, which hold the segment, its sizes and
+its load times.
 
 The thresholds are set in `config.json` under `playback.diagnostics`
 (see [configuration](configuration.md#playback-resources)).
@@ -177,7 +184,7 @@ The thresholds are set in `config.json` under `playback.diagnostics`
 
 Every load, eviction and buffering episode is also a JDK Flight Recorder
 event in the category *Replay Framework*: `dev.voldechse.replay.SegmentLoad`
-(with cache, decode and insert time), `…Buffering`, `…Eviction`, and
+(with cache, decode and insert time), `…Buffering` (with its cause, `DATA` or `VIEWER`), `…Eviction`, and
 `…FrameQuery` for queries of 5 ms or more. They cost nothing while no
 recording runs and can be inspected next to GC and thread data in JDK
 Mission Control.

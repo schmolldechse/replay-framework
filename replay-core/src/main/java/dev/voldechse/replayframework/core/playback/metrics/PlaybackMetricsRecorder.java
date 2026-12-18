@@ -33,7 +33,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     @FunctionalInterface
     public interface Alerts {
         /** Ignores every alert. */
-        Alerts NONE = (kind, duration, detail) -> {
+        Alerts NONE = (kind, duration) -> {
         };
 
         /**
@@ -41,9 +41,8 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
          *
          * @param kind what
          * @param duration how long it took
-         * @param detail what the session was doing, for people
          */
-        void raise(PlaybackDiagnostic.Kind kind, Duration duration, String detail);
+        void raise(PlaybackDiagnostic.Kind kind, Duration duration);
     }
 
     private final String session;
@@ -53,7 +52,10 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private final long openedAt;
     private final GcTotals gcAtOpen = GcTotals.now();
     private final List<ResidencySource> buffers = new CopyOnWriteArrayList<>();
+    /** Nothing is queued for the viewer before its bridge opened. */
     private volatile IntSupplier outboundDepth = () -> 0;
+    /** The cause the playback reported for the status change that follows. */
+    private volatile BufferingCause pendingCause = BufferingCause.DATA;
 
     private final Object bufferingLock = new Object();
     private long episodes;
@@ -62,6 +64,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private long longestEpisodeNanos;
     private long episodeStart = -1L;
     private boolean episodeIsStall;
+    private BufferingCause episodeCause = BufferingCause.DATA;
 
     private final LongAdder loads = new LongAdder();
     private final LongAdder fetched = new LongAdder();
@@ -95,23 +98,34 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     }
 
     /**
-     * Sets where the depth of the viewer's outbound queue is read.
+     * Sets where the depth of the viewer's outbound queue is read, once the
+     * viewer's bridge opened.
      *
-     * @param depth reads the depth; {@code 0} when the adapter does not report it
+     * @param depth reads the operations waiting for the viewer's connection
      */
     public void outbound(IntSupplier depth) {
         this.outboundDepth = Objects.requireNonNull(depth, "depth");
     }
 
     @Override
+    public void bufferingCause(BufferingCause cause) {
+        pendingCause = Objects.requireNonNull(cause, "cause");
+    }
+
+    @Override
     public void statusChanged(PlaybackStatus previous, PlaybackStatus current) {
         long now = clock.getAsLong();
+        // The cause belongs to this change only; any other change starts from data.
+        BufferingCause cause = pendingCause;
+        pendingCause = BufferingCause.DATA;
         long ended = -1L;
         boolean endedStall = false;
+        BufferingCause endedCause;
         synchronized (bufferingLock) {
             if (current == PlaybackStatus.BUFFERING && episodeStart < 0L) {
                 episodeStart = now;
                 episodeIsStall = previous == PlaybackStatus.PLAYING;
+                episodeCause = cause;
                 episodes++;
                 if (episodeIsStall) {
                     stalls++;
@@ -123,6 +137,7 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
                 longestEpisodeNanos = Math.max(longestEpisodeNanos, ended);
                 episodeStart = -1L;
             }
+            endedCause = episodeCause;
         }
         if (ended < 0L) {
             return;
@@ -131,11 +146,14 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
         if (event.isEnabled()) {
             event.session = session;
             event.stall = endedStall;
+            event.cause = endedCause.name();
             event.lengthNanos = ended;
             event.commit();
         }
         if (endedStall && ended > settings.stallThreshold().toNanos()) {
-            alerts.raise(PlaybackDiagnostic.Kind.STALL, Duration.ofNanos(ended), describeBuffer());
+            alerts.raise(endedCause == BufferingCause.VIEWER
+                    ? PlaybackDiagnostic.Kind.VIEWER_STALL
+                    : PlaybackDiagnostic.Kind.STALL, Duration.ofNanos(ended));
         }
     }
 
@@ -170,16 +188,10 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
             event.commit();
         }
         if (reload) {
-            alerts.raise(PlaybackDiagnostic.Kind.RELOAD_AFTER_EVICTION, Duration.ofNanos(now - evicted),
-                    "track " + load.track() + " segment " + load.ordinal() + " was evicted "
-                            + millis(now - evicted) + " before it was needed again");
+            alerts.raise(PlaybackDiagnostic.Kind.RELOAD_AFTER_EVICTION, Duration.ofNanos(now - evicted));
         }
         if (load.totalNanos() > settings.slowLoadThreshold().toNanos()) {
-            alerts.raise(PlaybackDiagnostic.Kind.SLOW_SEGMENT_LOAD, Duration.ofNanos(load.totalNanos()),
-                    "track " + load.track() + " segment " + load.ordinal() + ": " + load.frames() + " frames, "
-                            + load.storedBytes() + " bytes, " + (load.fetched() ? "fetched " : "cached ")
-                            + millis(load.cacheNanos()) + ", decode " + millis(load.decodeNanos())
-                            + ", insert " + millis(load.insertNanos()));
+            alerts.raise(PlaybackDiagnostic.Kind.SLOW_SEGMENT_LOAD, Duration.ofNanos(load.totalNanos()));
         }
     }
 
@@ -295,13 +307,6 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
             budget = Math.max(budget, residency.budgetBytes());
         }
         return new Residency(segments, frames, accounted, budget);
-    }
-
-    private String describeBuffer() {
-        Residency residency = residency();
-        return residency.segments() + " segments with " + residency.frames() + " frames in memory ("
-                + residency.accountedBytes() + " of " + residency.budgetBytes() + " bytes), "
-                + loads.sum() + " loads, " + evictions.sum() + " evictions so far";
     }
 
     private int readOutbound() {

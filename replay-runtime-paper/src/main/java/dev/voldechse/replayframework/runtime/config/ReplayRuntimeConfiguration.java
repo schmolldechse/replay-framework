@@ -619,6 +619,7 @@ public final class ReplayRuntimeConfiguration {
         private final Duration preloadAhead;
         private final Duration retainBehind;
         private final Duration minimumResumeBuffer;
+        private final Duration maximumOutboundDelay;
         private final long memoryBudgetBytes;
         private final long diskBudgetBytes;
         private final int maxParallelFetches;
@@ -631,20 +632,7 @@ public final class ReplayRuntimeConfiguration {
                 Duration preloadAhead,
                 Duration retainBehind,
                 Duration minimumResumeBuffer,
-                long memoryBudgetBytes,
-                long diskBudgetBytes,
-                int maxParallelFetches) {
-            this(workDirectory, cacheRoot, cacheMaxBytes, preloadAhead, retainBehind, minimumResumeBuffer,
-                    memoryBudgetBytes, diskBudgetBytes, maxParallelFetches, PlaybackDiagnosticsSettings.DEFAULTS);
-        }
-
-        public PlaybackSettings(
-                Path workDirectory,
-                Path cacheRoot,
-                long cacheMaxBytes,
-                Duration preloadAhead,
-                Duration retainBehind,
-                Duration minimumResumeBuffer,
+                Duration maximumOutboundDelay,
                 long memoryBudgetBytes,
                 long diskBudgetBytes,
                 int maxParallelFetches,
@@ -657,6 +645,7 @@ public final class ReplayRuntimeConfiguration {
             this.retainBehind = requirePositive(retainBehind, "retainBehind");
             this.minimumResumeBuffer = requirePositive(
                     minimumResumeBuffer, "minimumResumeBuffer");
+            this.maximumOutboundDelay = requirePositive(maximumOutboundDelay, "maximumOutboundDelay");
             this.memoryBudgetBytes = positive(memoryBudgetBytes, "memoryBudgetBytes");
             this.diskBudgetBytes = positive(diskBudgetBytes, "diskBudgetBytes");
             if (maxParallelFetches <= 0) {
@@ -671,6 +660,7 @@ public final class ReplayRuntimeConfiguration {
         public Duration preloadAhead() { return preloadAhead; }
         public Duration retainBehind() { return retainBehind; }
         public Duration minimumResumeBuffer() { return minimumResumeBuffer; }
+        public Duration maximumOutboundDelay() { return maximumOutboundDelay; }
         public long memoryBudgetBytes() { return memoryBudgetBytes; }
         public long diskBudgetBytes() { return diskBudgetBytes; }
         public int maxParallelFetches() { return maxParallelFetches; }

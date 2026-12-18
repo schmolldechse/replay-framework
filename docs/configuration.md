@@ -195,6 +195,7 @@ not part of `config.json`. It is set per recording through
     "preloadAhead": "PT30S",
     "retainBehind": "PT30S",
     "minimumResumeBuffer": "PT3S",
+    "maximumOutboundDelay": "PT1S",
     "memoryBudgetBytes": 536870912,
     "diskBudgetBytes": 2147483648,
     "maxParallelFetches": 4,
@@ -218,9 +219,18 @@ takes about 100 MiB, and smooth playback through a burst holds the current and
 the next segment. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
 
+`maximumOutboundDelay` bounds how far a viewer's connection may fall behind
+the timeline. Replay packets wait in the viewer's outbound queue while the
+connection does not accept more; when the oldest of them waited longer than
+this, the playback buffers until the viewer received everything and then
+resumes. A smaller value keeps a slow viewer closer to the timeline but
+buffers more often; a larger one rides out short network hiccups without
+pausing.
+
 `diagnostics` is optional; every value has the default shown. It sets the
-thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall,
-a segment load or a reload after eviction beyond its threshold is raised as
+thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall for
+data or for the viewer's connection, a segment load or a reload after
+eviction beyond its threshold is raised as
 a `PlaybackDiagnostic` event. Nothing is logged unless you ask for it: with
 `logAlerts` every such event is also logged as a warning, which on a slow
 disk can be several lines a second, and with `logOnClose` a one-line summary

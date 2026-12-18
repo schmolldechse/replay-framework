@@ -60,7 +60,7 @@ final class PlaybackEvents {
     @Name("dev.voldechse.replay.Buffering")
     @Label("Buffering")
     @Category({CATEGORY, "Playback"})
-    @Description("A playback session waited for data")
+    @Description("A playback session waited for replay data or for the viewer's connection")
     @StackTrace(false)
     static final class Buffering extends Event {
         @Label("Session")
@@ -68,6 +68,9 @@ final class PlaybackEvents {
         @Label("Stall")
         @Description("The episode interrupted playing, rather than following a seek or the start")
         boolean stall;
+        @Label("Cause")
+        @Description("What playing waited for: DATA or VIEWER")
+        String cause;
         @Label("Length")
         @Timespan(Timespan.NANOSECONDS)
         long lengthNanos;

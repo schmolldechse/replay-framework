@@ -94,12 +94,12 @@ final class SessionAssembly {
     }
 
     /** Reports what crossed a threshold as a framework event, and to the log when {@code logAlerts} is on. */
-    private void alert(PlaybackDiagnostic.Kind kind, Duration duration, String detail) {
+    private void alert(PlaybackDiagnostic.Kind kind, Duration duration) {
         if (services.diagnosticsSettings().logAlerts()) {
-            LOGGER.log(System.Logger.Level.WARNING, "playback {0} of replay {1}: {2} after {3} ms; {4}",
-                    sessionId.value(), request.replayId().value(), kind, duration.toMillis(), detail);
+            LOGGER.log(System.Logger.Level.WARNING, "playback {0} of replay {1}: {2} after {3} ms",
+                    sessionId.value(), request.replayId().value(), kind, duration.toMillis());
         }
-        services.eventDispatcher().diagnostic(sessionId, request.replayId(), viewerId, kind, duration, detail);
+        services.eventDispatcher().diagnostic(sessionId, request.replayId(), viewerId, kind, duration);
     }
 
     /** Lets the measurements see every status change, and logs the summary on close. */
@@ -220,7 +220,7 @@ final class SessionAssembly {
                         request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
                 "adapter.openPlayback result");
         PlaybackBridge opened = bridge;
-        metrics.outbound(opened::outboundQueueDepth);
+        metrics.outbound(() -> opened.outboundBacklog().operations());
     }
 
     private void buildTimeline(ReplayManifest manifest, ReplayIndex reference) {
