@@ -662,10 +662,6 @@
           "type": "number",
           "minimum": 0
         },
-        "recipientCopiesMerged": {
-          "type": "number",
-          "minimum": 0
-        },
         "queueLimitBytes": {
           "type": "number",
           "minimum": 0
@@ -673,8 +669,7 @@
       },
       "required": [
         "queuePeakBytes",
-        "outOfScope",
-        "recipientCopiesMerged"
+        "outOfScope"
       ]
     },
     "TimelineWindow": {

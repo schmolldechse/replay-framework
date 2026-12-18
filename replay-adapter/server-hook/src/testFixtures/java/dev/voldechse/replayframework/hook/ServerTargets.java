@@ -2,6 +2,8 @@ package dev.voldechse.replayframework.hook;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassHierarchyResolver;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,8 +18,19 @@ public final class ServerTargets {
         List<String> missing = new ArrayList<>();
         for (HookTransformer.Target target : HookTransformer.SERVER) {
             try (InputStream bytes = server.getResourceAsStream(target.owner() + ".class")) {
-                if (bytes == null || HookTransformer.transform(target, bytes.readAllBytes(), server) == null) {
+                byte[] changed = bytes == null
+                        ? null
+                        : HookTransformer.transform(target, bytes.readAllBytes(), server);
+                if (changed == null) {
                     missing.add(target.method());
+                    continue;
+                }
+                List<VerifyError> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
+                                ClassHierarchyResolver.ofResourceParsing(server)
+                                        .orElse(ClassHierarchyResolver.defaultResolver())))
+                        .verify(changed);
+                if (!errors.isEmpty()) {
+                    missing.add(target.method() + ": " + errors.getFirst().getMessage());
                 }
             }
         }

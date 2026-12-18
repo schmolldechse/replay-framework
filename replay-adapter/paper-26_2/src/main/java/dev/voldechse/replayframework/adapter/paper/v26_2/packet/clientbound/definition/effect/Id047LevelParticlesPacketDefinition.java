@@ -167,26 +167,9 @@ final class Id047LevelParticlesPacketDefinition extends RebuildingPacketDefiniti
         }
     }
 
-    /** Places the effect in the world so that a region recording can accept it. */
-    @Override
-    public dev.voldechse.replayframework.adapter.CaptureContext captureContext(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        var base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        var packet = net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket.class.cast(decodedPacket);
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atBlockPosition(
-                base,
-                new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        (int) Math.floor(packet.getX()), (int) Math.floor(packet.getY()), (int) Math.floor(packet.getZ())));
-    }
-
     /** One packet object, or equal bytes, for every recipient in range. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.sentByServer();
     }
 }

@@ -107,8 +107,7 @@
 		return [
 			...entries,
 			{ term: "Queue peak", value: `${bytes(seen.queuePeakBytes ?? 0)} of ${bytes(seen.queueLimitBytes ?? 0)}` },
-			{ term: "Out of scope", value: count(seen.outOfScope ?? 0) },
-			{ term: "Copies merged", value: count(seen.recipientCopiesMerged ?? 0) }
+			{ term: "Out of scope", value: count(seen.outOfScope ?? 0) }
 		];
 	});
 </script>

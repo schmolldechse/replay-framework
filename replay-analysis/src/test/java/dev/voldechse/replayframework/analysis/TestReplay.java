@@ -111,7 +111,7 @@ final class TestReplay {
                 RecordingDiagnostics.SCHEMA,
                 new RecordingDiagnostics.Environment("test", ADAPTER, 777, "f".repeat(64), 1, null, null, null, null),
                 new RecordingDiagnostics.Limits(1L, null, null, null, null, null, null, 1L),
-                packets, statistics, new RecordingDiagnostics.Health(0L, null, 0L, 0L), List.of()));
+                packets, statistics, new RecordingDiagnostics.Health(0L, null, 0L), List.of()));
         byte[] bytes = Files.readAllBytes(root.resolve(RecordingDiagnostics.PATH));
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = codec.read(root.resolve("manifest.json"));

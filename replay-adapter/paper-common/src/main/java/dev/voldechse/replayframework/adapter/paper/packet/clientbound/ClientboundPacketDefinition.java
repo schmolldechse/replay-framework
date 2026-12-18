@@ -193,26 +193,6 @@ public abstract class ClientboundPacketDefinition<C> {
         return false;
     }
 
-    /**
-     * Suppresses a packet a virtual observer saw when it does not change the
-     * neutral scene state, such as a per-recipient boss-bar removal while
-     * another recipient still has the bar.
-     *
-     * @param world the world of the observed scene; may be {@code null}
-     */
-    public boolean suppressesObserved(
-            Object decodedPacket,
-            PacketCaptureState state,
-            long serverTick,
-            String world) {
-        Objects.requireNonNull(decodedPacket, "decodedPacket");
-        Objects.requireNonNull(state, "state");
-        if (serverTick < 0L) {
-            throw new IllegalArgumentException("serverTick must not be negative");
-        }
-        return false;
-    }
-
     /** Applies policy, decodes only when permitted, then reads/rewrites/rebuilds the packet. */
     public final PacketRewriteResult handlePlayback(
             RawPacketFrame frame,

@@ -54,7 +54,12 @@ class AbstractReplayAdapterTest {
 
     private ReplayAdapter adapter(String fingerprint, Function<Player, PlaybackBridge> factory) {
         return new AbstractReplayAdapter(new AdapterDescriptor("fixture", 1, 3, fingerprint),
-                registry, capture, checkpoints, factory) {};
+                registry, capture, checkpoints, factory) {
+            @Override
+            public SceneObservation sceneObservation() {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     private static Player viewer() {

@@ -53,7 +53,7 @@ the replay analysis needs nothing else.
   ],
   "health": {
     "queuePeakBytes": 0, "queueLimitBytes": 67108864,
-    "outOfScope": 0, "recipientCopiesMerged": 0
+    "outOfScope": 0
   },
   "timeline": [
     { "startNanos": 0, "endNanos": 10000000000, "frames": 0, "payloadBytes": 0,

@@ -99,14 +99,14 @@ final class RecordingCoordinatorTest {
 
         CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
         assertFalse(start.toCompletableFuture().isDone());
-        router.accept(packet());
+        router.accept(packet(RecordingSessionId.random()));
 
         pendingTransition.complete(null);
 
         RecordingSession session = start.toCompletableFuture().join();
         assertEquals(RecordingStatus.RECORDING, session.status());
         assertEquals(0L, session.metrics().packetCount());
-        router.accept(packet());
+        router.accept(packet(session.id()));
         assertEquals(1L, session.metrics().packetCount());
         assertEquals(List.of("create", "scope", "checkpoint", "transition"), repository.events);
     }
@@ -133,7 +133,7 @@ final class RecordingCoordinatorTest {
                 () -> coordinator.start(request(1024L)).toCompletableFuture().join());
         assertEquals(ReplayFailureCode.ADAPTER_ERROR, repository.failureCode.get());
 
-        router.accept(packet());
+        router.accept(packet(RecordingSessionId.random()));
         assertTrue(coordinator.active(RecordingSessionId.random()).isEmpty());
     }
 
@@ -157,7 +157,8 @@ final class RecordingCoordinatorTest {
         RecordingSession small = coordinator.start(request(1L)).toCompletableFuture().join();
         RecordingSession large = coordinator.start(request(1024L)).toCompletableFuture().join();
 
-        router.accept(packet(new byte[] {1, 2}));
+        router.accept(packet(small.id(), new byte[] {1, 2}));
+        router.accept(packet(large.id(), new byte[] {1, 2}));
 
         assertEquals(RecordingStatus.FAILED, small.status());
         assertEquals(ReplayFailureCode.QUEUE_OVERFLOW, small.failureCode().orElseThrow());
@@ -235,8 +236,7 @@ final class RecordingCoordinatorTest {
                 Set.of(),
                 List.of(),
                 policy,
-                Set.of(),
-                packet -> true);
+                Set.of());
         CaptureBridge.CapturePacket chat = new CaptureBridge.CapturePacket(
                 10L,
                 1L,
@@ -247,9 +247,7 @@ final class RecordingCoordinatorTest {
                 new CaptureContext(
                         Optional.of(PacketDisposition.CONFIGURABLE),
                         Optional.empty(),
-                        Optional.empty(),
-                        Optional.of("hello"),
-                        Optional.empty()));
+                        Optional.of("hello")));
 
         assertFalse(scope.accepts(chat));
     }
@@ -348,15 +346,14 @@ final class RecordingCoordinatorTest {
                 Set.of(),
                 List.of(),
                 request.capturePolicy(),
-                request.participants(),
-                packet -> true);
+                request.participants());
     }
 
-    private static CaptureBridge.CapturePacket packet() {
-        return packet(new byte[] {1});
+    private static CaptureBridge.CapturePacket packet(RecordingSessionId session) {
+        return packet(session, new byte[] {1});
     }
 
-    private static CaptureBridge.CapturePacket packet(byte[] payload) {
+    private static CaptureBridge.CapturePacket packet(RecordingSessionId session, byte[] payload) {
         return new CaptureBridge.CapturePacket(
                 10L,
                 1L,
@@ -367,9 +364,7 @@ final class RecordingCoordinatorTest {
                 new CaptureContext(
                         Optional.of(PacketDisposition.STATEFUL),
                         Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty()));
+                        Optional.empty()).observedBy(session.value()));
     }
 
     private static PacketRegistry registry() {
@@ -403,6 +398,11 @@ final class RecordingCoordinatorTest {
             }
         };
         return new ReplayAdapter() {
+            @Override
+            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+            }
+
             @Override
             public AdapterDescriptor descriptor() {
                 return descriptor;

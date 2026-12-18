@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.entity;
 
+import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayItems;
 import com.mojang.datafixers.util.Pair;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
@@ -57,7 +58,10 @@ final class Id102SetEquipmentPacketDefinition extends RebuildingPacketDefinition
             Value value,
             Paper26_2ReplayPacketRewriter context) {
         return ValueRewriteResult.send(new Value(
-                context.mapEntityId(value.entityId()), value.entries()));
+                context.mapEntityId(value.entityId()),
+                value.entries().stream()
+                        .map(entry -> new EquipmentEntry(entry.slot(), Paper26_2ReplayItems.replay(entry.itemStack())))
+                        .toList()));
     }
 
     @Override

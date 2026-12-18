@@ -105,7 +105,7 @@ class NeutralViewerMockBukkitTest {
     }
 
     @Test
-    void restoresInventoryVitalsPositionEffectsAndScoreboardAfterLeavingTheViewerEnvironment() {
+    void restoresInventoryVitalsPositionAndEffectsAfterLeavingTheViewerEnvironment() {
         assertDoesNotThrow(() -> {
             var original = new Location(observer.getWorld(), 10, 80, -5, 35, 15);
             observer.teleport(original);
@@ -118,8 +118,6 @@ class NeutralViewerMockBukkitTest {
             observer.getInventory().setItem(0, new ItemStack(Material.DIAMOND, 5));
             observer.getInventory().setItemInOffHand(new ItemStack(Material.SHIELD));
             observer.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 200, 1));
-            var scoreboard = server.getScoreboardManager().getNewScoreboard();
-            observer.setScoreboard(scoreboard);
             var snapshots = dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots
                     .standard(TestItemCodec.INSTANCE);
             var stored = snapshots.capture(observer);
@@ -132,7 +130,6 @@ class NeutralViewerMockBukkitTest {
             observer.setExp(0);
             observer.getInventory().clear();
             observer.removePotionEffect(PotionEffectType.SPEED);
-            observer.setScoreboard(server.getScoreboardManager().getNewScoreboard());
             assertEquals(java.util.List.of(), snapshots.restore(observer, stored));
             assertEquals(original, observer.getLocation());
             assertEquals(GameMode.SURVIVAL, observer.getGameMode());
@@ -144,7 +141,6 @@ class NeutralViewerMockBukkitTest {
             assertEquals(new ItemStack(Material.DIAMOND, 5), observer.getInventory().getItem(0));
             assertEquals(Material.SHIELD, observer.getInventory().getItemInOffHand().getType());
             assertEquals(1, observer.getPotionEffect(PotionEffectType.SPEED).getAmplifier());
-            assertSame(scoreboard, observer.getScoreboard());
         });
     }
 }

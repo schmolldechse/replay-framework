@@ -106,6 +106,10 @@ class SubjectStatesTest {
             }
 
             @Override
+            public void publishGlobal(UUID observationId, Object packet) {
+            }
+
+            @Override
             public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
                 assertEquals(OBSERVATION, observationId);
                 published.add((String) packet);
@@ -151,18 +155,21 @@ class SubjectStatesTest {
             }
 
             @Override
-            public List<AmbientValue<?>> ambient(String world) {
+            public List<WatchValue<?>> serverValues(
+                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+                return List.of();
+            }
+
+            @Override
+            public List<WatchValue<?>> worldValues(
+                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage, long sampleTicks) {
                 return List.of();
             }
 
             @Override
             public List<PlayerAnchor> players() {
                 return List.of();
-            }
-
-            @Override
-            public Object removePlayerInfo(List<UUID> players) {
-                throw new UnsupportedOperationException();
             }
 
             @Override

@@ -66,44 +66,6 @@ final class Id112SetScorePacketDefinitionTest {
     }
 
     @Test
-    void classifiesScoreUpdatesAsDiscardedViewerLocalState() {
-        var definition = new Id112SetScorePacketDefinition();
-
-        assertEquals(PACKET_ID, definition.packetId());
-        assertEquals(0x70, Id112SetScorePacketDefinition.PACKET_ID);
-        assertEquals("minecraft:set_score", Id112SetScorePacketDefinition.IDENTIFIER);
-        assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
-        assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                definition.classification().playbackScope());
-
-        var domainMatches = ScoreboardPacketDefinitions.definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        var catalogMatches = Paper26_3ClientboundPacketCatalog.catalog().definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        assertEquals(1, domainMatches.size());
-        assertInstanceOf(Id112SetScorePacketDefinition.class, domainMatches.getFirst());
-        assertEquals(1, catalogMatches.size());
-        assertInstanceOf(Id112SetScorePacketDefinition.class, catalogMatches.getFirst());
-
-        var descriptor = Paper26_3PacketRegistry.discover()
-                .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
-                .orElseThrow();
-        assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertFalse(descriptor.capturedFromTraffic());
-        assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
-    }
-
-    @Test
     void nativeCodecRoundTripsEveryOptionalDisplayAndNumberFormatCombination() {
         ProtocolInfo<?> protocol = protocol();
         List<Optional<Component>> displays = List.of(
@@ -271,78 +233,6 @@ final class Id112SetScorePacketDefinitionTest {
         } finally {
             wire.release();
         }
-    }
-
-    @Test
-    void playbackDropsValidAndMalformedScoreUpdatesBeforeCodecAccess() {
-        ProtocolInfo<?> protocol = protocol();
-        List<byte[]> payloads = new ArrayList<>();
-        payloads.add(body(protocol, packet("Alice", "kills", 10,
-                Optional.empty(), Optional.empty())));
-        payloads.add(body(protocol, packet("fake/owner", "objective", Integer.MIN_VALUE,
-                Optional.of(Component.literal("visible")),
-                Optional.of(new FixedFormat(Component.literal("fixed"))))));
-        payloads.add(body(protocol, packet("holder", "objective", 2,
-                Optional.empty(), Optional.of(BlankFormat.INSTANCE))));
-        payloads.add(new byte[0]);
-        payloads.add(new byte[] {(byte) 0x80});
-        payloads.add(new byte[] {1, 0, (byte) 0x80});
-        payloads.add(new byte[] {1, 1, 1, 2});
-
-        var definition = new Id112SetScorePacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        for (byte[] payload : payloads) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingTheDecodedPacket() {
-        PacketRewriteResult result = new Id112SetScorePacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
-
-    @Test
-    void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
-        var definition = new Id112SetScorePacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        List<PacketDescriptor> mismatches = List.of(
-                descriptor("play.clientbound.minecraft:other", PACKET_ID,
-                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID + 1, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.SAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.SERVERBOUND,
-                        false, PacketDescriptor.PlaybackScope.UNSAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.CONFIGURATION,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
-
-        for (PacketDescriptor mismatch : mismatches) {
-            assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                    frame(new byte[0]), mismatch, codec, rewriter()));
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
     }
 
     private static void assertNativeRoundTrip(

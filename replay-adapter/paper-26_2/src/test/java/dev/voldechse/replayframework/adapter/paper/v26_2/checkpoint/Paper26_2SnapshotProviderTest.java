@@ -231,17 +231,6 @@ final class Paper26_2SnapshotProviderTest {
         }
 
         @Override
-        public java.util.Optional<net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket> playerProfiles() {
-            return java.util.Optional.empty();
-        }
-
-        @Override
-        public List<dev.voldechse.replayframework.adapter.paper.capture.BossBarSnapshot> activeBossBars(
-                String worldKey) {
-            return List.of();
-        }
-
-        @Override
         public List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope) {
             return onlinePlayerStates.get();
         }
@@ -259,6 +248,7 @@ final class Paper26_2SnapshotProviderTest {
         @Override
         public CheckpointSnapshot snapshot(
                 RecordingScope scope,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard,
                 List<Paper26_2SnapshotProvider.ScopedChunk> chunks) {
             accessThread.set(Thread.currentThread());
             snapshotChunks.set(new ArrayList<>(chunks));

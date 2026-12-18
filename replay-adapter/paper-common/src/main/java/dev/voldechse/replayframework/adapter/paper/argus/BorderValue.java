@@ -9,7 +9,7 @@ import java.util.List;
  *
  * @param <P> the version's packet that sets a client's whole border
  */
-public abstract class BorderValue<P> implements AmbientValue<BorderValue.Reading<P>> {
+public abstract class BorderValue<P> implements WatchValue<BorderValue.Reading<P>> {
 
     /**
      * @param gameTime the game time of the reading

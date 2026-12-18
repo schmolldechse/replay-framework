@@ -26,7 +26,7 @@ public interface CaptureHooks {
     ClientboundPacketDefinitionCatalog<?> definitions();
 
     /** The eyes, sampled state and platform queries of this version. */
-    ArgusPlatform argus();
+    ArgusPlatform argus(dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry bossBars);
 
     /** The current server tick. */
     long serverTick();
@@ -77,13 +77,29 @@ public interface CaptureHooks {
      * The sound a packet to an entity's trackers plays on that entity; empty
      * for any other packet.
      */
-    Optional<SentSound> trackedSound(Object entity, Object packet);
-
-    /** The native remove packet of a boss bar. */
-    Object bossBarRemove(UUID barId);
+    Optional<Sent> trackedSound(Object entity, Object packet);
 
     /**
-     * A sound the server sends from a place.
+     * The particles the level sends to these players, placed where they
+     * appear; empty when only selected players get them, which is their view.
+     */
+    Optional<Sent> particles(Object level, Object receivers, Object packet);
+
+    /**
+     * The packet of an explosion at its center, without any player's
+     * knockback; empty when the explosion was cancelled.
+     */
+    Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+            Object largeParticles, Object blockParticles, Object sound, Object source);
+
+    /**
+     * An event the level announces to every player; empty when the game rule
+     * keeps it local, where the server broadcasts it around its position.
+     */
+    Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data);
+
+    /**
+     * A packet the server sends from a place.
      *
      * @param world the dimension key
      * @param x the x coordinate of the place
@@ -91,7 +107,7 @@ public interface CaptureHooks {
      * @param z the z coordinate of the place
      * @param packet the native packet
      */
-    record SentSound(String world, double x, double y, double z, Object packet) {
+    record Sent(String world, double x, double y, double z, Object packet) {
     }
 
     /**
@@ -103,3 +119,4 @@ public interface CaptureHooks {
     record ConnectionPlayer(UUID id, String name) {
     }
 }
+

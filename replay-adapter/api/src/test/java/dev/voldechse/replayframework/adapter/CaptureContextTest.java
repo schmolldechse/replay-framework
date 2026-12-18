@@ -35,8 +35,7 @@ class CaptureContextTest {
     @Test
     void otherChangesKeepTheRoute() {
         CaptureContext context = context(Optional.of(OVERWORLD)).asBlockState()
-                .observedBy(UUID.randomUUID())
-                .asRecipientCopy(new RecipientCopy(UUID.randomUUID(), "event"));
+                .observedBy(UUID.randomUUID());
 
         assertEquals(TrackRoute.BLOCK_STATE, context.route());
         assertTrue(context.asWorldWide().worldWide());
@@ -52,6 +51,6 @@ class CaptureContextTest {
 
     private static CaptureContext context(Optional<Key> world) {
         return new CaptureContext(
-                PacketDisposition.STATEFUL, world, Optional.empty(), Optional.empty(), Optional.empty());
+                PacketDisposition.STATEFUL, world, Optional.empty());
     }
 }

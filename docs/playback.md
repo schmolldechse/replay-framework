@@ -141,7 +141,6 @@ A player's state that a playback environment typically changes:
 | movement: allow flight, flying, fly and walk speed, gravity, fall distance | `getAllowFlight()`, `isFlying()`, `getFlySpeed()`, … |
 | flags: invulnerable, invisible, glowing, collidable | `isInvulnerable()`, … |
 | fire and freeze ticks, potion effects | `getFireTicks()`, `getActivePotionEffects()` |
-| scoreboard | `getScoreboard()` |
 
 Save only what your environment changes. Write the saved state to disk
 before the first change: after a crash the player joins again in their
@@ -249,9 +248,16 @@ and message indexes belong to the recorded connection. Whispers and team
 messages are never recorded, and of the system messages only those every
 online player received are, such as death, join, quit and advancement
 messages; see the
-[capture source policy](capture-source-policy.md). The action bar, titles,
-scoreboards and other HUD state of recorded players stay out of the viewer's
-client.
+[capture source policy](capture-source-policy.md). The action bar, titles
+and other HUD state of recorded players stay out of the viewer's client.
+
+A replay shows the recorded sidebar, the objectives of the player list and
+below the names, and the teams. While it
+plays, the viewer's live teams and objectives are taken away from its client
+and live scoreboard packets are held back; replay teams and objectives carry
+names of their own session, so a live team with the same name is never
+touched. When the playback ends, however it ends, the viewer gets its live
+scoreboard in full again. Nothing has to be saved or restored for it.
 
 ## Control the timeline
 
@@ -472,10 +478,8 @@ incompatible adapter prevents reliable playback and results in failure rather
 than a best-effort partial view.
 
 A checkpoint reconstructs the tab list from all online player profiles at its
-barrier and the boss bars active for at least one recipient in the viewed
-world. The bridge drops boss-bar updates and removals for IDs the viewer does
-not know; a per-recipient removal therefore cannot delete a bar that another
-recipient still has. Block destruction progress is a transient visual: a seek
+barrier and the boss bars of the viewed world's scene. The bridge drops
+boss-bar updates and removals for IDs the viewer does not know. Block destruction progress is a transient visual: a seek
 removes existing cracks and does not restore their progress at the barrier.
 
 ## Tune buffering per session

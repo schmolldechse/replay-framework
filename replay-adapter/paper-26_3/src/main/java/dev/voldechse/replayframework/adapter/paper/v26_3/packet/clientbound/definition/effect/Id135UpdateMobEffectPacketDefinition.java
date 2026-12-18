@@ -155,11 +155,10 @@ final class Id135UpdateMobEffectPacketDefinition
         }
     }
 
+    /** A player's own effects are sampled; an eye gets the others' when it is paired with them. */
     @Override
-    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies recipientCopies() {
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.keyedBy(
-                ClientboundUpdateMobEffectPacket.class,
-                packet -> new EffectKey(packet.getEntityId(), packet.getEffect()));
+    public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
     }
 
     private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {

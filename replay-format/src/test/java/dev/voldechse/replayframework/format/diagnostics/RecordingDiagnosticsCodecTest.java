@@ -56,7 +56,7 @@ class RecordingDiagnosticsCodecTest {
                         List.of(new RecordingDiagnostics.SegmentStatistics(0, 0, 50_000_000_000L, 1200, 98_304,
                                 20_480, 1000, 7)),
                         List.of(new RecordingDiagnostics.PacketCount(1, 600, 49_152)))),
-                new RecordingDiagnostics.Health(1_048_576, 67_108_864L, 3, 0),
+                new RecordingDiagnostics.Health(1_048_576, 67_108_864L, 3),
                 List.of(
                         new RecordingDiagnostics.Window(0, 1_000_000_000L, 20, 1024, 20,
                                 0.05, 12.5, 49.999999, 1.0E-5, 12, 400, 3),

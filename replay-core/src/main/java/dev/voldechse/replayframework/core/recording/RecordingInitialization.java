@@ -174,7 +174,9 @@ final class RecordingInitialization {
                             services.sceneWatches().checkpointScope(sessionId, request),
                             0L,
                             resolvedScope.initialServerTick(),
-                            CheckpointEncoder.CheckpointKind.INITIAL)),
+                            CheckpointEncoder.CheckpointKind.INITIAL,
+                            0L,
+                            request.options().scoreboard())),
                     "checkpointEncoder result");
         } catch (Throwable failure) {
             fail(ReplayFailureCode.ADAPTER_ERROR, "initial checkpoint", failure);
@@ -316,8 +318,7 @@ final class RecordingInitialization {
                 () -> new RecordingDiagnostics.Health(
                         queue.peakBytes(),
                         queue.maxBytes(),
-                        session.outOfScope(),
-                        session.recipientCopiesMerged()));
+                        session.outOfScope()));
     }
 
     /** Attaches and starts the session's writer, with its checkpoint schedule. */

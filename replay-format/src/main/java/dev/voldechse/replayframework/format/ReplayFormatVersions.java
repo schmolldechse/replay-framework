@@ -19,11 +19,11 @@ public final class ReplayFormatVersions {
         /** The replay manifest, {@code manifest.json}: the container version. */
         MANIFEST("manifest", 1, 1),
         /** A packet segment, {@code RFS1}. */
-        SEGMENT("segment", 6, 6),
+        SEGMENT("segment", 1, 1),
         /** A track index, {@code RFI1}. */
-        INDEX("index", 4, 4),
+        INDEX("index", 1, 1),
         /** A checkpoint, {@code RFC1}. */
-        CHECKPOINT("checkpoint", 6, 6);
+        CHECKPOINT("checkpoint", 1, 1);
 
         private final String label;
         private final int current;

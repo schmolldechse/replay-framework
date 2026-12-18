@@ -56,9 +56,10 @@ class ReplayCheckpointCodecTest {
     }
 
     @Test
-    void anEarlierCheckpointVersionIsUnsupported() throws Exception {
-        Path target = temporaryDirectory.resolve("earlier.checkpoint");
-        Files.write(target, new byte[] {'R', 'F', 'C', '1', 5});
+    void aLaterCheckpointVersionIsUnsupported() throws Exception {
+        Path target = temporaryDirectory.resolve("later.checkpoint");
+        Files.write(target, new byte[] {
+                'R', 'F', 'C', '1', (byte) (dev.voldechse.replayframework.format.ReplayFormatVersions.Artifact.CHECKPOINT.current() + 1)});
 
         assertThrows(
                 dev.voldechse.replayframework.format.UnsupportedReplayFormatException.class,

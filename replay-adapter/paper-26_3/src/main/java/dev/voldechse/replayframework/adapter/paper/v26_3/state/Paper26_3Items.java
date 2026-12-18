@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.state;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayItems;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -41,7 +42,7 @@ final class Paper26_3Items {
     static List<org.bukkit.inventory.ItemStack> bukkit(ItemStack[] items) {
         List<org.bukkit.inventory.ItemStack> converted = new ArrayList<>(items.length);
         for (ItemStack item : items) {
-            converted.add(CraftItemStack.asBukkitCopy(item));
+            converted.add(CraftItemStack.asBukkitCopy(Paper26_3ReplayItems.replay(item)));
         }
         return Collections.unmodifiableList(converted);
     }
@@ -52,7 +53,7 @@ final class Paper26_3Items {
                 new EnumMap<>(org.bukkit.inventory.EquipmentSlot.class);
         equipment.forEach((slot, item) -> {
             if (!item.isEmpty()) {
-                converted.put(CraftEquipmentSlot.getSlot(slot), CraftItemStack.asBukkitCopy(item));
+                converted.put(CraftEquipmentSlot.getSlot(slot), CraftItemStack.asBukkitCopy(Paper26_3ReplayItems.replay(item)));
             }
         });
         return converted;

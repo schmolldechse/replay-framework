@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import org.junit.jupiter.api.Test;
@@ -94,14 +95,15 @@ class ReplaySegmentCodecTest {
     }
 
     @Test
-    void anEarlierSegmentVersionIsUnsupported() throws Exception {
-        Path target = temporaryDirectory.resolve("earlier.segment");
-        Files.write(target, new byte[] {'R', 'F', 'S', '1', 5});
+    void aLaterSegmentVersionIsUnsupported() throws Exception {
+        Path target = temporaryDirectory.resolve("later.segment");
+        int later = ReplayFormatVersions.Artifact.SEGMENT.current() + 1;
+        Files.write(target, new byte[] {'R', 'F', 'S', '1', (byte) later});
 
         UnsupportedReplayFormatException failure = assertThrows(
                 UnsupportedReplayFormatException.class,
                 () -> new ReplaySegmentReader().read(target, TRACK));
-        assertEquals(5, failure.version());
+        assertEquals(later, failure.version());
     }
 
     @Test
@@ -121,8 +123,9 @@ class ReplaySegmentCodecTest {
     void aLargerWindowThanTheWriterUsesIsRejected() throws Exception {
         Path target = temporaryDirectory.resolve("window.segment");
         ByteArrayOutputStream segment = new ByteArrayOutputStream();
-        // header: version 6, adapter "a", no frames
-        segment.write(new byte[] {'R', 'F', 'S', '1', 6, 1, 'a', 0, 0, 0, 0});
+        // header: the current version, adapter "a", no frames
+        segment.write(new byte[] {
+                'R', 'F', 'S', '1', (byte) ReplayFormatVersions.Artifact.SEGMENT.current(), 1, 'a', 0, 0, 0, 0});
         // an empty Zstandard frame that declares a window of 4 MiB (2^22)
         segment.write(new byte[] {0x28, (byte) 0xB5, 0x2F, (byte) 0xFD, 0, (byte) ((22 - 10) << 3), 1, 0, 0});
         Files.write(target, segment.toByteArray());

@@ -85,7 +85,7 @@ class CaptureDecisionTest {
 
             @Override
             public RecipientCopies recipientCopies() {
-                return RecipientCopies.unique();
+                return RecipientCopies.deliveredByScene();
             }
         };
     }

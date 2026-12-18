@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.api.recording.RecordingScope;
+import java.util.function.Supplier;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership;
 import java.util.ArrayList;
@@ -11,7 +13,7 @@ import java.util.UUID;
 
 /**
  * The merged scene of one watch in one world: its eyes, their reference
- * counts and the world's sampled ambient values.
+ * counts and the world's sampled values.
  *
  * <p>Not thread-safe; used on the server thread only.</p>
  */
@@ -22,14 +24,19 @@ final class WatchScene {
     private final String world;
     private final UUID sceneId = UUID.randomUUID();
     private final ArgusScene scene = new ArgusScene();
-    private final AmbientSource ambient;
+    private final WatchValueSource values;
     private final Map<UUID, OpenEye> eyes = new LinkedHashMap<>();
 
-    WatchScene(ArgusServices services, UUID observationId, String world) {
+    WatchScene(
+            ArgusServices services,
+            UUID observationId,
+            String world,
+            Supplier<RecordingScope> coverage,
+            long sampleTicks) {
         this.services = services;
         this.observationId = observationId;
         this.world = world;
-        this.ambient = new AmbientSource(services.platform().ambient(world));
+        this.values = new WatchValueSource(services.platform().worldValues(world, coverage, sampleTicks));
     }
 
     String world() {
@@ -83,6 +90,7 @@ final class WatchScene {
             publish(services.platform().removeEntities(released.entityIds()));
         }
         if (eyes.isEmpty()) {
+            values.leave().forEach(this::publish);
             services.publisher().sceneClosed(sceneId);
         }
     }
@@ -106,7 +114,7 @@ final class WatchScene {
 
     void tick() {
         eyes.values().forEach(open -> open.eye().tick());
-        ambient.sample().forEach(this::publish);
+        values.sample().forEach(this::publish);
     }
 
     void publish(Object packet) {

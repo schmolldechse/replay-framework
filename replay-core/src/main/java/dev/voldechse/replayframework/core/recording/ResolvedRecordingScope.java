@@ -10,16 +10,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
 
 /**
- * Immutable recording-scope configuration plus an atomically replaceable
- * membership snapshot.
+ * Immutable recording-scope configuration.
  *
  * <p>Paper and chunk resolution happen before this object is handed to a
- * capture sink. The sink only reads the already-resolved predicate and policy
+ * capture sink. The sink only reads the already-resolved policy
  * values, so it never performs world access, chunk loading or I/O on a Netty
  * event loop.</p>
  */
@@ -30,7 +28,6 @@ final class ResolvedRecordingScope {
     private final List<CuboidRegion> regions;
     private final CapturePolicy capturePolicy;
     private final Set<UUID> participants;
-    private final AtomicReference<Membership> membership;
 
     ResolvedRecordingScope(
             RecordingScope requested,
@@ -38,8 +35,7 @@ final class ResolvedRecordingScope {
             Set<Key> worlds,
             List<CuboidRegion> regions,
             CapturePolicy capturePolicy,
-            Set<UUID> participants,
-            Membership membership) {
+            Set<UUID> participants) {
         this.requested = Objects.requireNonNull(requested, "requested");
         if (initialServerTick < 0L) {
             throw new IllegalArgumentException("initialServerTick must not be negative");
@@ -49,7 +45,6 @@ final class ResolvedRecordingScope {
         this.regions = List.copyOf(Objects.requireNonNull(regions, "regions"));
         this.capturePolicy = Objects.requireNonNull(capturePolicy, "capturePolicy");
         this.participants = Set.copyOf(Objects.requireNonNull(participants, "participants"));
-        this.membership = new AtomicReference<>(Objects.requireNonNull(membership, "membership"));
     }
 
     RecordingScope requested() {
@@ -77,15 +72,6 @@ final class ResolvedRecordingScope {
         return participants;
     }
 
-    /**
-     * Replaces the membership snapshot atomically for future packet events.
-     * Runtime integration uses this for chunk loads and player movement; an
-     * in-flight event observes either the old or the new complete snapshot.
-     */
-    void replaceMembership(Membership nextMembership) {
-        membership.set(Objects.requireNonNull(nextMembership, "nextMembership"));
-    }
-
     /** Returns the same resolved boundary with the request-specific policy applied. */
     ResolvedRecordingScope withCapturePolicy(CapturePolicy nextPolicy) {
         return new ResolvedRecordingScope(
@@ -94,12 +80,12 @@ final class ResolvedRecordingScope {
                 worlds,
                 regions,
                 Objects.requireNonNull(nextPolicy, "nextPolicy"),
-                participants,
-                membership.get());
+                participants);
     }
 
     /**
-     * Applies scope and policy without any external calls. Connection-control
+     * Applies the capture policy without any external calls. What belongs to
+     * the scope was decided by the watch that delivered the packet. Connection-control
      * and unsupported packets never become recording data; replayable packets
      * are filtered by the configured category policy.
      */
@@ -116,7 +102,7 @@ final class ResolvedRecordingScope {
         if (!acceptsConfigurable(context, disposition)) {
             return false;
         }
-        return membership.get().matches(packet);
+        return true;
     }
 
     private boolean isExcluded(PacketDisposition disposition) {
@@ -139,19 +125,9 @@ final class ResolvedRecordingScope {
             return capturePolicy.includeChat()
                     && capturePolicy.chatFilter().test(context.normalizedChat().orElseThrow());
         }
-        if (context.customPayloadChannel().isPresent()) {
-            return capturePolicy.allowedCustomPayloadKeys()
-                    .contains(context.customPayloadChannel().orElseThrow());
-        }
         // Titles, action bars and other explicitly classified configurable
-        // packets are not chat or custom payloads and remain eligible unless
+        // packets are not chat and remain eligible unless
         // the whole CONFIGURABLE category was excluded above.
         return true;
-    }
-
-    /** Adapter/runtime-owned, already resolved membership predicate. */
-    @FunctionalInterface
-    interface Membership {
-        boolean matches(CaptureBridge.CapturePacket packet);
     }
 }

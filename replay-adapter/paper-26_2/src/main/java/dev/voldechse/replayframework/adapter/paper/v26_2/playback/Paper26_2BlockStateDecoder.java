@@ -133,7 +133,7 @@ final class Paper26_2BlockStateDecoder {
             entity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, registries, data));
             List<org.bukkit.inventory.ItemStack> items = new ArrayList<>(container.getContainerSize());
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
-                items.add(CraftItemStack.asBukkitCopy(container.getItem(slot)));
+                items.add(CraftItemStack.asBukkitCopy(Paper26_2ReplayItems.replay(container.getItem(slot))));
             }
             return items;
         }

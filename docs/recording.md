@@ -97,6 +97,19 @@ companion stays after its player logged out, the largest view distance of a
 fixed eye, budgets for eyes and companions, and how often entity inventories
 are read. All budgets are unlimited by default.
 
+A recording takes the sidebar, the objective of the player list, the
+objective below the names and the teams from the main scoreboard.
+`RecordingOptions.scoreboard(ScoreboardSource.ofPlayer(uuid))` takes them
+from the board that player sees instead, for servers that give every player
+a board of their own. Of the sidebar the fifteen lines a client shows are
+recorded, of the player list the scores of every player, below the names the
+scores of the players in the scene. Teams are recorded with their members
+that are in the scene or a line of the sidebar, so a sidebar keeps the text
+its lines take from teams. Sidebars of a team colour are not recorded: the
+viewer is in no team of the replay. A sidebar that a plugin sends as packets
+of its own, without a scoreboard, belongs to the players it is sent to and
+is not recorded.
+
 ```java
 RecordingOptions options = RecordingOptions.builder()
         .checkpointInterval(Duration.ofSeconds(30))
@@ -111,6 +124,14 @@ A region that needs more fixed eyes than `maxEyesPerRegion` fails the start
 of the recording. Players beyond `maxCompanions` are not followed and are
 reported in the server log. The options are described in detail under
 [options and budgets](virtual-observer.md#options-and-budgets).
+
+The contents of filled maps are part of the scene when the map is in an item
+frame, on an entity or in the inventory of a player, an entity or a block
+inside the recorded area. They are read at the observers' state sample
+interval, drawn as the server draws them for a player, so pictures that a
+plugin's `MapRenderer` paints are recorded too. A renderer that draws per
+player draws for a neutral observer that sees what a new player would. In playback a replay map has an ID of its own, so the viewer's own
+maps are never changed.
 
 ## Configure packet capture
 
@@ -128,9 +149,9 @@ and non-recipient-state packets before a recording sees them, regardless of
 the policy.
 
 `RECIPIENT_STATE` packets have no position of their own. In a region scope,
-capture filters them by the recipient's latest player anchor, sampled by Argus
+capture places them at the recipient's latest player anchor, sampled by Argus
 each server tick. The anchor is at most one tick old; a recipient outside the
-scope is not recorded.
+watch's coverage, or without an anchor yet, is not recorded.
 
 ```java
 CapturePolicy policy = CapturePolicy.builder()
@@ -143,8 +164,9 @@ CapturePolicy policy = CapturePolicy.builder()
 Available packet categories are `STATEFUL`, `EPHEMERAL`, and `CONFIGURABLE`.
 Chat is included by default and may be filtered with `chatFilter(...)`. The
 predicate is called on normalized chat text, so it must be non-blocking and
-must not perform database, network, or Bukkit operations. Custom payload
-capture is closed by default; explicitly allow every accepted channel.
+must not perform database, network, or Bukkit operations. Plugin channel
+messages (`custom_payload`) are never recorded: they belong to a plugin and
+its client.
 
 Only public chat is recorded: a message counts as public when every online
 player received it, such as a message to all players, a death, join, quit or
@@ -335,9 +357,9 @@ The scene does not depend on which players are connected. Chunks, blocks and
 every entity, including the recorded players themselves, arrive through the
 recording's eyes, which the server serves like neutral players. Eyes of the
 same recording are merged by object identity and reference counts, so an
-entity seen by three eyes is recorded once. Packets that only real players
-receive, such as sounds and chat, come from their connections and are merged
-per event. [Virtual observers](virtual-observer.md) and the
+entity seen by three eyes is recorded once. What the server sends to listed
+players only, such as sounds and particles, is taken where the server sends
+it; only public chat comes from player connections. [Virtual observers](virtual-observer.md) and the
 [capture source policy](capture-source-policy.md) describe both paths.
 
 A single virtual writer thread owns the session's artifact state. It drains the

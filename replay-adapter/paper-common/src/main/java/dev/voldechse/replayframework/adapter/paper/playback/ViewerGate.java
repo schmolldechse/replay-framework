@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.NeutralObserverPolicy;
@@ -37,6 +40,7 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
     public static final String HANDLER_NAME = "replay-framework-playback-gate";
     private static final String CLIENTBOUND_TYPE_PREFIX = "play.clientbound.";
     private static final String RESPAWN = CLIENTBOUND_TYPE_PREFIX + "minecraft:respawn";
+    private static final String MAP_DATA = CLIENTBOUND_TYPE_PREFIX + "minecraft:map_item_data";
 
     private final PacketRegistry registry;
     private final Function<Object, Optional<PacketDescriptor>> classify;
@@ -129,14 +133,25 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         context = null;
     }
 
+    /** Scoreboards belong to no world: the live one stays away until the playback ends. */
+    private static final Set<String> SCOREBOARD = Stream.of(
+                    "set_player_team", "set_objective", "set_display_objective", "set_score", "reset_score")
+            .map(name -> CLIENTBOUND_TYPE_PREFIX + "minecraft:" + name)
+            .collect(Collectors.toUnmodifiableSet());
+
     private boolean shouldSuppress(PacketDescriptor descriptor) {
-        if (!isolationActive.get()
+        boolean liveScoreboard = isolationRequested.get() && SCOREBOARD.contains(descriptor.typeName());
+        if (!(isolationActive.get() || liveScoreboard)
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             return false;
         }
         // The viewer's own state, controls and status UI stay live.
         if (descriptor.playbackScope() == PacketDescriptor.PlaybackScope.VIEWER_LOCAL) {
+            return false;
+        }
+        // The viewer's own maps have other IDs than replay maps.
+        if (MAP_DATA.equals(descriptor.typeName())) {
             return false;
         }
         if (descriptor.typeName().startsWith(CLIENTBOUND_TYPE_PREFIX)

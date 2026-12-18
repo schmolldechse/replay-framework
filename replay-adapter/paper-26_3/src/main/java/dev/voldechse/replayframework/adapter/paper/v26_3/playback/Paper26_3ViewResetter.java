@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.playback;
 
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -113,6 +117,25 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
             });
         }
 
+        if (packet instanceof ClientboundSetPlayerTeamPacket team) {
+            // A client fails on a second team of a name and on an unknown one.
+            if (team.getTeamAction() == ClientboundSetPlayerTeamPacket.Action.ADD) {
+                accept[0] = state.teams.add(team.getName());
+            } else if (team.getTeamAction() == ClientboundSetPlayerTeamPacket.Action.REMOVE) {
+                accept[0] = state.teams.remove(team.getName());
+            } else {
+                accept[0] = state.teams.contains(team.getName());
+            }
+        } else if (packet instanceof ClientboundSetObjectivePacket objective) {
+            if (objective.getMethod() == 0) {
+                accept[0] = state.objectives.add(objective.getObjectiveName());
+            } else if (objective.getMethod() == 1) {
+                accept[0] = state.objectives.remove(objective.getObjectiveName());
+            } else {
+                accept[0] = state.objectives.contains(objective.getObjectiveName());
+            }
+        }
+
         if (packet instanceof ClientboundPlayerInfoUpdatePacket update) {
             state.tabListProfileIds.addAll(update.entries().stream()
                     .map(ClientboundPlayerInfoUpdatePacket.Entry::profileId)
@@ -137,6 +160,7 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         }
         addBossBarRemovals(packets);
         addTabListRemoval(packets);
+        addScoreboardRemovals(packets);
 
         write(packets);
     }
@@ -159,6 +183,7 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         addEntityRemoval(packets);
         addBossBarRemovals(packets);
         addTabListRemoval(packets);
+        addScoreboardRemovals(packets);
         // The replay left the viewer's clocks standing and may have set its
         // simulation distance; the live server only sends either again when
         // it changes, and a world change does not.
@@ -199,6 +224,21 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         }
     }
 
+    private void addScoreboardRemovals(List<Object> packets) {
+        Scoreboard board = new Scoreboard();
+        state.teams.forEach(name -> packets.add(
+                ClientboundSetPlayerTeamPacket.createRemovePacket(board.addPlayerTeam(name))));
+        state.objectives.forEach(name -> packets.add(new ClientboundSetObjectivePacket(
+                board.addObjective(
+                        name,
+                        ObjectiveCriteria.DUMMY,
+                        net.minecraft.network.chat.Component.empty(),
+                        ObjectiveCriteria.RenderType.INTEGER,
+                        false,
+                        null),
+                1)));
+    }
+
     private void observeEntityIdByConvention(Object packet) {
         String simpleName = packet.getClass().getSimpleName();
         if (!simpleName.contains("Entity")) {
@@ -229,12 +269,16 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         private final Set<ChunkKey> chunkPositions = new LinkedHashSet<>();
         private final Set<UUID> bossBarIds = new LinkedHashSet<>();
         private final Set<UUID> tabListProfileIds = new LinkedHashSet<>();
+        private final Set<String> teams = new LinkedHashSet<>();
+        private final Set<String> objectives = new LinkedHashSet<>();
 
         private void clear() {
             entityIds.clear();
             chunkPositions.clear();
             bossBarIds.clear();
             tabListProfileIds.clear();
+            teams.clear();
+            objectives.clear();
         }
     }
 

@@ -59,15 +59,15 @@ final class Id069PlayerInfoRemovePacketDefinition extends RebuildingPacketDefini
         }
     }
 
-    /** The tab list is not a place: every recording of the world needs it to show players. */
+    /** The tab list is not a place: stream and checkpoint keep it in the global track. */
     @Override
     public boolean worldWide() {
         return true;
     }
 
-    /** One packet object for every player. */
+    /** Argus reads the player list; what a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

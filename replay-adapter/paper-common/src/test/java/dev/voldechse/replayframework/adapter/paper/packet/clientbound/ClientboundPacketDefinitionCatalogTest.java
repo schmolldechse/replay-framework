@@ -135,48 +135,29 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     @Test
-    void recipientCopiesNameTheEventTheirCopiesShare() {
-        assertTrue(RecipientCopies.unique().identity("packet", PacketPayload.copyOf(new byte[] {1})).isEmpty());
-        assertEquals(
-                RecipientCopies.identicalPayload().identity("a", PacketPayload.copyOf(new byte[] {1, 2})),
-                RecipientCopies.identicalPayload().identity("b", PacketPayload.copyOf(new byte[] {1, 2})));
-        assertNotEquals(
-                RecipientCopies.identicalPayload().identity("a", PacketPayload.copyOf(new byte[] {1, 2})),
-                RecipientCopies.identicalPayload().identity("a", PacketPayload.copyOf(new byte[] {1, 3})));
-
-        RecipientCopies byLength = RecipientCopies.keyedBy(String.class, String::length);
-        assertEquals(byLength.identity("abc", PacketPayload.copyOf(new byte[] {1})), byLength.identity("xyz", PacketPayload.copyOf(new byte[] {2})));
-        assertThrows(IncompatibleAdapterException.class, () -> byLength.identity(7, PacketPayload.copyOf(new byte[0])));
-
-        assertTrue(RecipientCopies.deliveredByScene().fromSceneOnly());
-        assertTrue(RecipientCopies.deliveredByScene().declared());
+    void onlyCopiesOfChatNameAnEvent() {
+        PacketPayload payload = PacketPayload.copyOf(new byte[] {1, 2});
+        for (RecipientCopies dropped : new RecipientCopies[] {
+                RecipientCopies.sentByServer(), RecipientCopies.deliveredByScene(), RecipientCopies.privateView()}) {
+            assertTrue(dropped.identity("packet", payload).isEmpty());
+            assertTrue(dropped.declared());
+        }
+        assertTrue(RecipientCopies.sentByServer().fromServer());
+        assertFalse(RecipientCopies.deliveredByScene().fromServer());
         assertFalse(RecipientCopies.undeclared().declared());
-    }
 
-    @Test
-    void recipientCopiesNameWhereTheSceneEventComesFrom() {
-        assertTrue(RecipientCopies.sentByServer().sentByServer("packet"));
-        assertTrue(RecipientCopies.sentByServer().declared());
-        assertTrue(RecipientCopies.sentByServer().identity("packet", PacketPayload.copyOf(new byte[] {1})).isEmpty());
-        assertFalse(RecipientCopies.identicalPayload().sentByServer("packet"));
-        assertFalse(RecipientCopies.identicalPayload().needsAllPlayers());
-
-        RecipientCopies unlessGlobal = RecipientCopies.sentByServerUnless(
-                String.class, text -> text.startsWith("global"), String::length);
-        assertTrue(unlessGlobal.sentByServer("local"));
-        assertFalse(unlessGlobal.sentByServer("global event"));
         assertEquals(
-                unlessGlobal.identity("global a", PacketPayload.copyOf(new byte[] {1})),
-                unlessGlobal.identity("global b", PacketPayload.copyOf(new byte[] {2})));
-        assertThrows(IncompatibleAdapterException.class, () -> unlessGlobal.sentByServer(7));
-
-        assertTrue(RecipientCopies.deliveredToAllPlayers().needsAllPlayers());
-        assertEquals(
-                RecipientCopies.deliveredToAllPlayers().identity("a", PacketPayload.copyOf(new byte[] {1, 2})),
+                RecipientCopies.deliveredToAllPlayers().identity("a", payload),
                 RecipientCopies.deliveredToAllPlayers().identity("b", PacketPayload.copyOf(new byte[] {1, 2})));
-        RecipientCopies toAllByLength = RecipientCopies.deliveredToAllPlayers(String.class, String::length);
-        assertTrue(toAllByLength.needsAllPlayers());
-        assertEquals(toAllByLength.identity("abc", PacketPayload.copyOf(new byte[] {1})), toAllByLength.identity("xyz", PacketPayload.copyOf(new byte[] {2})));
+        assertNotEquals(
+                RecipientCopies.deliveredToAllPlayers().identity("a", payload),
+                RecipientCopies.deliveredToAllPlayers().identity("a", PacketPayload.copyOf(new byte[] {1, 3})));
+
+        RecipientCopies byLength = RecipientCopies.deliveredToAllPlayers(String.class, String::length);
+        assertEquals(
+                byLength.identity("abc", payload),
+                byLength.identity("xyz", PacketPayload.copyOf(new byte[] {2})));
+        assertThrows(IncompatibleAdapterException.class, () -> byLength.identity(7, payload));
     }
 
     private static ClientboundPacketDefinition<Object> declared(
@@ -184,7 +165,7 @@ class ClientboundPacketDefinitionCatalogTest {
         return new ClientboundPacketDefinition<>(packetId, identifier, classification) {
             @Override
             public RecipientCopies recipientCopies() {
-                return RecipientCopies.unique();
+                return RecipientCopies.deliveredByScene();
             }
         };
     }

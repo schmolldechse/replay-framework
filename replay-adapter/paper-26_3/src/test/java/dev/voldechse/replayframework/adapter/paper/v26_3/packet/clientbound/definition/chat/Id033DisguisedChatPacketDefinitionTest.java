@@ -143,7 +143,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
                 PacketRewriteResult.Decision.SEND,
                 definition.rewrite(whisper, descriptor(), rewriter()).decision());
         assertFalse(definition.suppressesRecipientState(chat, state, 0L, null));
-        assertTrue(definition.recipientCopies().needsAllPlayers());
+        assertEquals("identical payload to all players", definition.recipientCopies().toString());
         assertNotEquals(
                 definition.recipientCopies().identity(whisper, PacketPayload.copyOf(new byte[] {1})),
                 definition.recipientCopies().identity(chat, PacketPayload.copyOf(new byte[] {2})));

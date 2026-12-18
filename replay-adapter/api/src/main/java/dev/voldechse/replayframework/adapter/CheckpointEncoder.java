@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -57,7 +58,18 @@ public interface CheckpointEncoder {
             long elapsedNanos,
             long serverTick,
             CheckpointKind kind,
-            long recordingStartCaptureTimeNanos) {
+            long recordingStartCaptureTimeNanos,
+            ScoreboardSource scoreboard) {
+
+        /** Creates a request for a recording of the main scoreboard. */
+        public CheckpointRequest(
+                RecordingScope scope,
+                long elapsedNanos,
+                long serverTick,
+                CheckpointKind kind,
+                long recordingStartCaptureTimeNanos) {
+            this(scope, elapsedNanos, serverTick, kind, recordingStartCaptureTimeNanos, ScoreboardSource.mainBoard());
+        }
 
         /**
          * Creates a request before the recording has a start time, as for the
@@ -81,6 +93,7 @@ public interface CheckpointEncoder {
                 throw new IllegalArgumentException("serverTick must not be negative");
             }
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(scoreboard, "scoreboard");
         }
 
         /** Returns the requested point on the monotonic process clock. */

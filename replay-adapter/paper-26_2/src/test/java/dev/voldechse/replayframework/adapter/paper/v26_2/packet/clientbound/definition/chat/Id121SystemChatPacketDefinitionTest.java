@@ -123,7 +123,7 @@ final class Id121SystemChatPacketDefinitionTest {
     void isChatOnlyWhenEveryPlayerReceivedIt() {
         var definition = new Id121SystemChatPacketDefinition();
 
-        assertTrue(definition.recipientCopies().needsAllPlayers());
+        assertEquals("identical payload to all players", definition.recipientCopies().toString());
         assertTrue(definition.worldWide());
     }
 

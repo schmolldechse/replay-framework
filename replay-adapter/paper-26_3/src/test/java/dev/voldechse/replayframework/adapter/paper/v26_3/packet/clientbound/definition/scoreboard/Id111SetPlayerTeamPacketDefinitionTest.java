@@ -84,41 +84,46 @@ final class Id111SetPlayerTeamPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTeamMutationsAsDiscardedViewerLocalState() {
-        var definition = new Id111SetPlayerTeamPacketDefinition();
+    void aReplayTeamCarriesAReplayNameAndReplayEntityMembers() {
+        UUID entity = UUID.fromString("00000000-0000-0000-0000-000000000193");
+        var rewriter = new dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter(
+                new dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
+                java.util.Set.of(),
+                java.util.Set.of());
+        var scene = new net.minecraft.world.scores.Scoreboard();
+        PlayerTeam recorded = scene.addPlayerTeam("red");
+        scene.addPlayerToTeam("Alex", recorded);
+        scene.addPlayerToTeam(entity.toString(), recorded);
 
-        assertEquals(PACKET_ID, definition.packetId());
-        assertEquals(0x6F, Id111SetPlayerTeamPacketDefinition.PACKET_ID);
-        assertEquals("minecraft:set_player_team", Id111SetPlayerTeamPacketDefinition.IDENTIFIER);
-        assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
-        assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
+        var result = new Id111SetPlayerTeamPacketDefinition().rewriteIdentities(
+                ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(recorded, true), rewriter);
+
+        var sent = (ClientboundSetPlayerTeamPacket) result.packet().orElseThrow();
+        assertEquals("replay:192:red", sent.getName());
         assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                definition.classification().playbackScope());
+                java.util.Set.of("Alex", rewriter.mapUuid(entity).toString()),
+                java.util.Set.copyOf(sent.getPlayers()));
+    }
 
-        var domainMatches = ScoreboardPacketDefinitions.definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        var catalogMatches = Paper26_3ClientboundPacketCatalog.catalog().definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        assertEquals(1, domainMatches.size());
-        assertInstanceOf(Id111SetPlayerTeamPacketDefinition.class, domainMatches.getFirst());
-        assertEquals(1, catalogMatches.size());
-        assertInstanceOf(Id111SetPlayerTeamPacketDefinition.class, catalogMatches.getFirst());
+    @Test
+    void aChangeOfATeamKeepsItsPresentationAndTakesNoMembers() {
+        var rewriter = new dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter(
+                new dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
+                java.util.Set.of(),
+                java.util.Set.of());
+        var scene = new net.minecraft.world.scores.Scoreboard();
+        PlayerTeam recorded = scene.addPlayerTeam("red");
+        recorded.setPlayerPrefix(net.minecraft.network.chat.Component.literal("Rot: Bett X"));
 
-        var descriptor = Paper26_3PacketRegistry.discover()
-                .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
-                .orElseThrow();
-        assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertFalse(descriptor.capturedFromTraffic());
-        assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
+        var result = new Id111SetPlayerTeamPacketDefinition().rewriteIdentities(
+                ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(recorded, false), rewriter);
+
+        var sent = (ClientboundSetPlayerTeamPacket) result.packet().orElseThrow();
+        assertEquals("replay:192:red", sent.getName());
+        assertEquals(null, sent.getTeamAction());
+        assertEquals(null, sent.getPlayerAction());
+        assertEquals("Rot: Bett X", sent.getParameters().orElseThrow().playerPrefix().getString());
+        assertEquals(java.util.List.of(), java.util.List.copyOf(sent.getPlayers()));
     }
 
     @Test
@@ -313,80 +318,6 @@ final class Id111SetPlayerTeamPacketDefinitionTest {
         } finally {
             wire.release();
         }
-    }
-
-    @Test
-    void playbackDropsAllTeamMethodsAndMalformedPayloadsBeforeCodecAccess() {
-        ProtocolInfo<?> protocol = protocol();
-        PlayerTeam team = team("drop_team");
-        team.getPlayers().add("member");
-        List<byte[]> payloads = new ArrayList<>();
-        payloads.add(body(protocol, ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true)));
-        payloads.add(body(protocol, ClientboundSetPlayerTeamPacket.createRemovePacket(team)));
-        payloads.add(body(protocol, ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, false)));
-        payloads.add(body(protocol, ClientboundSetPlayerTeamPacket.createPlayerPacket(
-                team, "member", ClientboundSetPlayerTeamPacket.Action.ADD)));
-        payloads.add(body(protocol, ClientboundSetPlayerTeamPacket.createPlayerPacket(
-                team, "member", ClientboundSetPlayerTeamPacket.Action.REMOVE)));
-        payloads.add(new byte[0]);
-        payloads.add(new byte[] {(byte) 0x80});
-        payloads.add(new byte[] {1, 0, (byte) 0x80});
-        payloads.add(new byte[] {1, 3, (byte) 0x80});
-
-        var definition = new Id111SetPlayerTeamPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        for (byte[] payload : payloads) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingTheDecodedPacket() {
-        PacketRewriteResult result = new Id111SetPlayerTeamPacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
-
-    @Test
-    void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
-        var definition = new Id111SetPlayerTeamPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        List<PacketDescriptor> mismatches = List.of(
-                descriptor("play.clientbound.minecraft:other", PACKET_ID,
-                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID + 1, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.SAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.SERVERBOUND,
-                        false, PacketDescriptor.PlaybackScope.UNSAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.CONFIGURATION,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
-
-        for (PacketDescriptor mismatch : mismatches) {
-            assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                    frame(new byte[0]), mismatch, codec, rewriter()));
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
     }
 
     private static void assertNativeRoundTrip(

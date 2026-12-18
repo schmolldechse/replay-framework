@@ -1,12 +1,17 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
+import java.util.Set;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ObserverOptions;
+import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.TrackRoute;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.AmbientValue;
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
@@ -106,12 +111,11 @@ class PaperCaptureBridgeTest {
         assertEquals(1, sink.packets.size());
         CaptureBridge.CapturePacket captured = sink.packets.getFirst();
         assertEquals("minecraft:overworld", captured.context().world().orElseThrow().asString());
-        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), captured.context().position());
         assertTrue(captured.context().route() instanceof TrackRoute.Subject);
     }
 
     @Test
-    void leavesRecipientStateWithoutAPositionWhenNoAnchorIsKnown() throws Exception {
+    void recordsNoRecipientStateWithoutAnAnchor() throws Exception {
         RecipientStateHooks hooks = new RecipientStateHooks();
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
@@ -121,8 +125,7 @@ class PaperCaptureBridgeTest {
 
         capture(bridge);
 
-        assertEquals(1, sink.packets.size());
-        assertTrue(sink.packets.getFirst().context().position().isEmpty());
+        assertEquals(List.of(), sink.packets);
     }
 
     @Test
@@ -142,9 +145,6 @@ class PaperCaptureBridgeTest {
         assertEquals(
                 "minecraft:overworld",
                 sink.packets.getFirst().context().world().orElseThrow().asString());
-        assertEquals(
-                Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position(),
-                "the position the server sends the sound around");
     }
 
     @Test
@@ -161,7 +161,6 @@ class PaperCaptureBridgeTest {
         invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.SOUND);
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(1, sink.packets.size());
-        assertEquals(Optional.of(new BlockPosition(10, 64, -4)), sink.packets.getFirst().context().position());
     }
 
     /** Calls one of the bridge's methods behind the server hook. */
@@ -238,6 +237,11 @@ class PaperCaptureBridgeTest {
         Field sinkField = PaperCaptureBridge.class.getDeclaredField("sink");
         sinkField.setAccessible(true);
         sinkField.set(bridge, sink);
+
+        argus(bridge).watch(new SceneObservation.Request(
+                UUID.randomUUID(), RecordingScope.builder().build(),
+                // Follows nobody, so the watch needs no eyes of the test platform.
+                Set.of(UUID.randomUUID()), ObserverOptions.defaults()));
     }
 
     private static CaptureStateIndex captureState(PaperCaptureBridge bridge) throws Exception {
@@ -266,9 +270,9 @@ class PaperCaptureBridgeTest {
 
     private static void publishSent(PaperCaptureBridge bridge, String world, Object packet) throws Exception {
         Method publish = PaperCaptureBridge.class.getDeclaredMethod(
-                "publishSent", String.class, double.class, double.class, double.class, Object.class);
+                "publishSent", String.class, double.class, double.class, double.class, Object.class, boolean.class);
         publish.setAccessible(true);
-        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet);
+        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet, false);
     }
 
     @SuppressWarnings("unchecked")
@@ -349,7 +353,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return argus;
         }
 
@@ -428,15 +432,26 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
-            return SOUND.equals(packet)
-                    ? Optional.of(new SentSound("minecraft:overworld", 10.5, 64.0, -3.25, packet))
-                    : Optional.empty();
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
         }
 
         @Override
-        public Object bossBarRemove(UUID barId) {
-            throw new UnsupportedOperationException();
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
+            return SOUND.equals(packet)
+                    ? Optional.of(new Sent("minecraft:overworld", 10.5, 64.0, -3.25, packet))
+                    : Optional.empty();
         }
     }
 
@@ -508,7 +523,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return new TestArgusPlatform();
         }
 
@@ -584,12 +599,23 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
-            throw new UnsupportedOperationException();
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
         }
 
         @Override
-        public Object bossBarRemove(UUID barId) {
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
     }
@@ -642,7 +668,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public ArgusPlatform argus() {
+        public ArgusPlatform argus(BossBarRegistry bossBars) {
             return argus;
         }
 
@@ -716,12 +742,23 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public Optional<SentSound> trackedSound(Object entity, Object packet) {
-            throw new UnsupportedOperationException();
+        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
+            return Optional.empty();
         }
 
         @Override
-        public Object bossBarRemove(UUID barId) {
+        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+                Object largeParticles, Object blockParticles, Object sound, Object source) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Sent> trackedSound(Object entity, Object packet) {
             throw new UnsupportedOperationException();
         }
     }
@@ -764,18 +801,20 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<AmbientValue<?>> ambient(String world) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<WatchValue<?>> serverValues(
+                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+            return List.of();
         }
 
         @Override
         public List<PlayerAnchor> players() {
             return players;
-        }
-
-        @Override
-        public Object removePlayerInfo(List<UUID> players) {
-            throw new UnsupportedOperationException();
         }
 
         @Override

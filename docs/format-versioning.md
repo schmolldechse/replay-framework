@@ -43,9 +43,9 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 | **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
-The container version starts at `1` with this document. Everything the
-format contains today is the baseline of version 1, so the current feature
-lists are empty.
+Every version starts at `1` with v1. Everything the format contains today is
+the baseline of version 1, so the current feature lists are empty. Nothing has
+been released yet, so the framework reads only the current versions.
 
 ## Manifest
 
@@ -222,7 +222,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 6 | 4 | 6 | baseline. Replays of the earlier single `formatRevision` (5) are not migrated; the project starts over with an empty catalog. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`) from the baseline on; the container version stays 1 because no replay was published before it. The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier (index version 4). Segment and checkpoint headers hold no compression code; the version fixes it (version 6) |
+| 1 | 1 | 1 | 1 | baseline of v1. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`). The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier. Segment and checkpoint headers hold no compression code; the version fixes it |
 
 ## Limits
 

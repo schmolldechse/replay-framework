@@ -82,20 +82,9 @@ public final class Paper26_3ArgusEye implements ArgusEye {
         if (viewDistance < 2 || viewDistance > 32) {
             throw new IllegalArgumentException("viewDistance must be between 2 and 32");
         }
-        MinecraftServer server = level.getServer();
-        GameProfile profile = new GameProfile(UUID.randomUUID(), "argus-eye");
-        ServerPlayer player = new ServerPlayer(
-                server, level, profile, ClientInformation.createDefault());
-        invoke(SET_GAME_MODE, player.gameMode, GameType.SPECTATOR, null);
-        player.snapTo(x, y, z, 0.0F, 0.0F);
-
-        // The listener constructor assigns itself to player.connection.
         ObserverConnection connection = new ObserverConnection(sink);
-        new ServerGamePacketListenerImpl(
-                server,
-                connection,
-                player,
-                CommonListenerCookie.createInitial(profile, false));
+        ServerPlayer player = observer(level, UUID.randomUUID(), connection);
+        player.snapTo(x, y, z, 0.0F, 0.0F);
 
         player.moonrise$setRealPlayer(true);
         player.moonrise$getViewDistanceHolder().updateViewDistance(distances -> distances
@@ -107,6 +96,25 @@ public final class Paper26_3ArgusEye implements ArgusEye {
         chunkSystem.moonrise$getNearbyPlayers().addPlayer(player);
         chunkSystem.moonrise$getPlayerChunkLoader().addPlayer(player);
         return new Paper26_3ArgusEye(level, player, connection);
+    }
+
+    /**
+     * A spectator that is in no level and no player list. Its connection takes
+     * what the server sends it.
+     */
+    static ServerPlayer observer(ServerLevel level, UUID id, ObserverConnection connection) {
+        MinecraftServer server = level.getServer();
+        GameProfile profile = new GameProfile(id, "argus-eye");
+        ServerPlayer player = new ServerPlayer(
+                server, level, profile, ClientInformation.createDefault());
+        invoke(SET_GAME_MODE, player.gameMode, GameType.SPECTATOR, null);
+        // The listener constructor assigns itself to player.connection.
+        new ServerGamePacketListenerImpl(
+                server,
+                connection,
+                player,
+                CommonListenerCookie.createInitial(profile, false));
+        return player;
     }
 
     /**
@@ -194,12 +202,12 @@ public final class Paper26_3ArgusEye implements ArgusEye {
     }
 
     /** A connection without a socket that hands outbound packets to the capture sink. */
-    private static final class ObserverConnection extends Connection {
+    static final class ObserverConnection extends Connection {
 
         private final Consumer<? super Packet<?>> sink;
         private boolean muted;
 
-        private ObserverConnection(Consumer<? super Packet<?>> sink) {
+        ObserverConnection(Consumer<? super Packet<?>> sink) {
             super(PacketFlow.SERVERBOUND);
             this.sink = sink;
             // Server code treats a connection without an open channel as
