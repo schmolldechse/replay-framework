@@ -28,7 +28,12 @@ public final class PlaybackMarkers {
     }
 
     private final ReplayMetadataService metadata;
-    private final Map<UUID, List<Tick>> byViewer = new ConcurrentHashMap<>();
+    /** One loading of a viewer's replay; the answer belongs to it alone. */
+    private static final class Loading {
+        private volatile List<Tick> ticks = List.of();
+    }
+
+    private final Map<UUID, Loading> byViewer = new ConcurrentHashMap<>();
 
     public PlaybackMarkers(ReplayMetadataService metadata) {
         this.metadata = Objects.requireNonNull(metadata, "metadata");
@@ -45,7 +50,8 @@ public final class PlaybackMarkers {
     public void load(UUID viewerId, ReplayId replayId, Consumer<List<Tick>> loaded) {
         Objects.requireNonNull(viewerId, "viewerId");
         Objects.requireNonNull(replayId, "replayId");
-        byViewer.remove(viewerId);
+        Loading loading = new Loading();
+        byViewer.put(viewerId, loading);
         metadata.get(replayId).whenComplete((current, failure) -> {
             if (failure != null) {
                 LOGGER.log(Level.FINE, "Markers of replay " + replayId + " could not be read", failure);
@@ -55,14 +61,17 @@ public final class PlaybackMarkers {
                     .sorted(Comparator.comparing(Marker::at))
                     .map(marker -> new Tick(marker, MarkerStyle.color(marker.style())))
                     .toList();
-            byViewer.put(viewerId, ticks);
+            // A late answer fills its own loading, which the viewer no longer reads once it was
+            // cleared or replaced by the loading of another replay.
+            loading.ticks = ticks;
             loaded.accept(ticks);
         });
     }
 
     /** @return the markers of the viewer's replay in order of time, empty when there are none */
     public List<Tick> get(UUID viewerId) {
-        return byViewer.getOrDefault(viewerId, List.of());
+        Loading loading = byViewer.get(viewerId);
+        return loading == null ? List.of() : loading.ticks;
     }
 
     /** Forgets the markers of a viewer who left. */

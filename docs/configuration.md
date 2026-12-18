@@ -219,6 +219,12 @@ takes about 100 MiB, and smooth playback through a burst holds the current and
 the next segment. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
 
+`cacheMaxBytes` is the budget of the segment cache on the disk. The cache takes
+its contents from `cacheRoot` when the server starts: it removes download
+leftovers and files that are not segments, and evicts the least recently used
+segments until the budget holds. The folder belongs to one server; do not share
+it between servers or put other files in it.
+
 `maximumOutboundDelay` bounds how far a viewer's connection may fall behind
 the timeline. Replay packets wait in the viewer's outbound queue while the
 connection does not accept more; when the oldest of them waited longer than

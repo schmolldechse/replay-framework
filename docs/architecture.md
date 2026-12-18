@@ -216,7 +216,16 @@ session-local disk budget. `DiskSegmentCache` serves only complete,
 integrity-checked immutable segments: a cache miss fetches to an inflight path,
 verifies the digest, then atomically promotes a cacheable result. Each playback
 session receives leases for the segments it uses, preventing an active segment
-from being evicted.
+from being evicted. The disk is the cache's only source: when the cache is
+created it indexes `segments/` by modification time, removes leftovers and
+foreign files and evicts down to the budget; a hit refreshes the file's time, so
+the eviction order survives a restart.
+
+The runtime runs its continuations (storage I/O, finalization, events, relay
+callbacks, the cache) on one virtual thread per task. The resources that need a
+bound bring their own: the database executor, the SFTP connection permits and
+the S3 client. Nothing is rejected while the runtime is open, so a slow backend
+cannot keep an unrelated continuation, such as a finalization step, from running.
 
 Frame emission is driven by a virtual scheduler. It obtains decoded ranges from
 the session-local buffer, orders frames by elapsed time, server tick, and

@@ -12,8 +12,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -21,9 +25,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 /** Shared, integrity-checked disk cache for complete immutable replay segments. */
 public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
+
+    private static final String SEGMENT_SUFFIX = ".segment";
+    private static final Pattern SEGMENT_FILE = Pattern.compile("[0-9a-f]{64}\\.segment");
 
     private final Path cacheRoot;
     private final Path segmentsRoot;
@@ -87,6 +95,49 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         } catch (IOException exception) {
             throw new UncheckedIOException("could not create replay cache directories", exception);
         }
+        adoptDisk();
+    }
+
+    /**
+     * Makes the disk the single source of the cache's contents: no download can be running when
+     * the cache is created, so every inflight file is a leftover; the complete segments enter the
+     * index oldest first and the budget is enforced before the first lookup.
+     */
+    private void adoptDisk() {
+        try (var leftovers = Files.newDirectoryStream(inflightRoot)) {
+            for (Path leftover : leftovers) {
+                deleteIfSafe(leftover, inflightRoot);
+            }
+            List<Stored> stored = new ArrayList<>();
+            try (var files = Files.newDirectoryStream(segmentsRoot)) {
+                for (Path file : files) {
+                    String name = file.getFileName().toString();
+                    if (!isRegularNonSymlink(file) || !SEGMENT_FILE.matcher(name).matches()) {
+                        deleteIfSafe(file, segmentsRoot);
+                        continue;
+                    }
+                    stored.add(new Stored(
+                            name.substring(0, name.length() - SEGMENT_SUFFIX.length()),
+                            file,
+                            Files.size(file),
+                            Files.getLastModifiedTime(file).toMillis()));
+                }
+            }
+            stored.sort(Comparator.comparingLong(Stored::modifiedMillis));
+            synchronized (lock) {
+                for (Stored segment : stored) {
+                    entries.put(segment.digest(), new CacheEntry(
+                            segment.digest(), segment.path(), segment.sizeBytes(), true));
+                    currentBytes = addExact(currentBytes, segment.sizeBytes());
+                }
+                evictForLocked(0L);
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("could not index the replay cache", exception);
+        }
+    }
+
+    private record Stored(String digest, Path path, long sizeBytes, long modifiedMillis) {
     }
 
     /** Ensures one verified segment is available and returns a lease for it. */
@@ -119,48 +170,56 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             ReplayArtifactReader.VerifiedReplay replay,
             SegmentRef segment) {
         String digest = segment.artifact().sha256();
-        Path path = persistentPath(digest);
-        if (!isRegularNonSymlink(path)) {
-            removeUnleasedEntry(digest, path);
-            return null;
-        }
-
-        try {
-            integrityVerifier.verify(path, segment.artifact());
-        } catch (IOException exception) {
-            removeUnleasedEntry(digest, path);
-            return null;
-        }
-
+        CacheEntry entry;
         synchronized (lock) {
             if (closed.get()) {
                 throw new IllegalStateException("replay segment cache is closed");
             }
-            CacheEntry current = entries.get(digest);
-            if (current != null && current.path.equals(path)) {
-                current.leases++;
-                diagnostics.cacheHit();
-                return current.lease(() -> release(current), false);
-            }
-            if (segment.artifact().sizeBytes() > maxBytes) {
-                deleteIfSafe(path, segmentsRoot);
+            entry = entries.get(digest);
+            if (entry == null) {
                 return null;
             }
-            evictForLocked(segment.artifact().sizeBytes());
-            if (!canFitLocked(segment.artifact().sizeBytes())) {
-                deleteIfSafe(path, segmentsRoot);
-                return null;
+            // Held while the file is verified, so it cannot be evicted underneath.
+            entry.leases++;
+        }
+
+        boolean valid = isRegularNonSymlink(entry.path);
+        if (valid) {
+            try {
+                integrityVerifier.verify(entry.path, segment.artifact());
+            } catch (IOException exception) {
+                valid = false;
             }
-            CacheEntry created = new CacheEntry(
-                    digest,
-                    path,
-                    segment.artifact().sizeBytes(),
-                    true);
-            entries.put(digest, created);
-            currentBytes = addExact(currentBytes, created.sizeBytes);
-            created.leases++;
-            diagnostics.cacheHit();
-            return created.lease(() -> release(created), false);
+        }
+        if (!valid) {
+            discard(entry);
+            return null;
+        }
+        touch(entry.path);
+        diagnostics.cacheHit();
+        return entry.lease(() -> release(entry), false);
+    }
+
+    /** Drops an entry whose file is gone or no longer matches its digest. */
+    private void discard(CacheEntry entry) {
+        synchronized (lock) {
+            entry.leases--;
+            if (entries.get(entry.sha256) == entry) {
+                entries.remove(entry.sha256);
+                currentBytes = subtractExact(currentBytes, entry.sizeBytes);
+            }
+            if (entry.leases == 0) {
+                deleteIfSafe(entry.path, segmentsRoot);
+            }
+        }
+    }
+
+    /** Keeps the recency of a hit on the file, so the eviction order survives a restart. */
+    private static void touch(Path path) {
+        try {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
+        } catch (IOException ignored) {
+            // Only the eviction order after a restart depends on it.
         }
     }
 
@@ -268,19 +327,6 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             }
             if (!entry.persistent && entry.leases == 0) {
                 deleteIfSafe(entry.path, inflightRoot);
-            }
-        }
-    }
-
-    private void removeUnleasedEntry(String digest, Path path) {
-        synchronized (lock) {
-            CacheEntry entry = entries.get(digest);
-            if (entry != null && entry.leases == 0) {
-                entries.remove(digest);
-                currentBytes = subtractExact(currentBytes, entry.sizeBytes);
-                deleteIfSafe(entry.path, segmentsRoot);
-            } else if (entry == null) {
-                deleteIfSafe(path, segmentsRoot);
             }
         }
     }

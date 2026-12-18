@@ -64,13 +64,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -361,7 +358,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         return new ReplaySegmentReader();
     }
 
-    /** Stops the bounded runtime executor; backend-specific resources are closed by the plugin. */
+    /** Stops the runtime executor; backend-specific resources are closed by the plugin. */
     @Override
     public void close() {
         // Browsers hear of the shutdown before what they read closes under them.
@@ -392,16 +389,14 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 settings.databaseQueueCapacity());
     }
 
+    /**
+     * One virtual thread per task. The resources that need a bound bring their own (the database
+     * executor, the SFTP connection permits, the S3 client), so a slow backend cannot keep an
+     * unrelated continuation from running and no task is rejected while the runtime is open.
+     */
     private static ExecutorService newRuntimeExecutor() {
-        ThreadFactory factory = Thread.ofPlatform().name("replay-runtime-", 0).factory();
-        return new ThreadPoolExecutor(
-                4,
-                8,
-                30L,
-                TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(512),
-                factory,
-                new ThreadPoolExecutor.AbortPolicy());
+        ThreadFactory factory = Thread.ofVirtual().name("replay-runtime-", 0).factory();
+        return java.util.concurrent.Executors.newThreadPerTaskExecutor(factory);
     }
 
     private static ScheduledExecutorService newShutdownScheduler() {
