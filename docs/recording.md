@@ -97,12 +97,18 @@ companion stays after its player logged out, the largest view distance of a
 fixed eye, budgets for eyes and companions, and how often entity inventories
 are read. All budgets are unlimited by default.
 
-A recording takes teams and the objective below the names from the main
-scoreboard. `RecordingOptions.scoreboard(ScoreboardSource.ofPlayer(uuid))`
-takes them from the board that player sees instead, for servers that give
-every player a board of their own. Only teams with a member in the recorded
-scene are recorded, with those members; the sidebar and the tab-list slot are
-not.
+A recording takes the sidebar, the objective of the player list, the
+objective below the names and the teams from the main scoreboard.
+`RecordingOptions.scoreboard(ScoreboardSource.ofPlayer(uuid))` takes them
+from the board that player sees instead, for servers that give every player
+a board of their own. Of the sidebar the fifteen lines a client shows are
+recorded, of the player list the scores of every player, below the names the
+scores of the players in the scene. Teams are recorded with their members
+that are in the scene or a line of the sidebar, so a sidebar keeps the text
+its lines take from teams. Sidebars of a team colour are not recorded: the
+viewer is in no team of the replay. A sidebar that a plugin sends as packets
+of its own, without a scoreboard, belongs to the players it is sent to and
+is not recorded.
 
 ```java
 RecordingOptions options = RecordingOptions.builder()

@@ -47,7 +47,7 @@ final class ScoreboardRewrites {
     static ClientboundSetDisplayObjectivePacket display(
             ClientboundSetDisplayObjectivePacket packet, Paper26_2ReplayPacketRewriter context) {
         String name = packet.getObjectiveName();
-        Objective objective = name == null ? null : new Scoreboard().addObjective(
+        Objective objective = name == null || name.isEmpty() ? null : new Scoreboard().addObjective(
                 context.mapScoreboardName(name),
                 ObjectiveCriteria.DUMMY,
                 Component.empty(),

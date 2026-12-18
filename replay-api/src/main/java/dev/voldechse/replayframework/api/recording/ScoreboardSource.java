@@ -4,9 +4,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The scoreboard a recording takes its teams and the objective below the names
- * from. Only teams with a member in the recorded scene are recorded, with
- * those members.
+ * The scoreboard a recording takes its sidebar, the objectives of the player
+ * list and below the names, and its teams from. Teams are recorded with their
+ * members in the recorded scene and the lines of the sidebar.
  *
  * @since 1.0
  */

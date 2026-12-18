@@ -40,7 +40,7 @@ public final class RecordingOptions {
     }
 
     /**
-     * The scoreboard whose teams and below-name objective belong to the scene.
+     * The scoreboard whose sidebar, display objectives and teams belong to the scene.
      *
      * @return the source
      * @since 1.0

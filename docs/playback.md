@@ -248,11 +248,11 @@ and message indexes belong to the recorded connection. Whispers and team
 messages are never recorded, and of the system messages only those every
 online player received are, such as death, join, quit and advancement
 messages; see the
-[capture source policy](capture-source-policy.md). The action bar, titles,
-the sidebar and other HUD state of recorded players stay out of the viewer's
-client.
+[capture source policy](capture-source-policy.md). The action bar, titles
+and other HUD state of recorded players stay out of the viewer's client.
 
-A replay shows the recorded teams and the objective below the names. While it
+A replay shows the recorded sidebar, the objectives of the player list and
+below the names, and the teams. While it
 plays, the viewer's live teams and objectives are taken away from its client
 and live scoreboard packets are held back; replay teams and objectives carry
 names of their own session, so a live team with the same name is never

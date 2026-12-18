@@ -118,7 +118,7 @@ without a declaration. Which kind a packet has is listed in the
 | Kind | Meaning | Examples |
 |---|---|---|
 | `sentByServer` | the hook watches the method that sends it; copies at connections are dropped | sounds, particles, explosions, level events, block events, block-breaking progress |
-| `deliveredByScene` | Argus reads the value; copies are dropped | time and weather, boss bars, the tab list, teams, the below-name objective and maps, sampled by Argus |
+| `deliveredByScene` | Argus reads the value; copies are dropped | time and weather, boss bars, the tab list, teams, the sidebar, the list and below-name objectives and maps, sampled by Argus |
 | `deliveredToAllPlayers` | chat is public only when every online player received it; then it is one event | player chat, disguised chat, system chat |
 | `privateView` | the server only sends it to selected players; it is not recorded | `stop_sound` |
 

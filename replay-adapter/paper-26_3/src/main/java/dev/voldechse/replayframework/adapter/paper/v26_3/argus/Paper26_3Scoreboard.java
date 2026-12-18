@@ -4,7 +4,15 @@ import dev.voldechse.replayframework.adapter.paper.argus.ScoreboardValue;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
-import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.numbers.NumberFormat;
+import net.minecraft.world.scores.PlayerScoreEntry;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -24,15 +32,23 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
-import net.minecraft.world.scores.ReadOnlyScoreInfo;
-import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Scoreboard;
 import org.bukkit.Bukkit;
 import org.bukkit.craftbukkit.scoreboard.CraftScoreboard;
 import org.bukkit.entity.Player;
 
-/** The teams and the objective below the names of a Paper 26.3 scoreboard. */
+/**
+ * The scene's part of a Paper 26.3 scoreboard: the objectives of the sidebar,
+ * the player list and below the names with the scores they show, and the
+ * teams of scene subjects and sidebar lines. The sidebars of team colours
+ * are left out: a viewer is in no team of the replay and never sees them.
+ */
 public final class Paper26_3Scoreboard extends ScoreboardValue {
+
+    private static final List<DisplaySlot> SLOTS =
+            List.of(DisplaySlot.LIST, DisplaySlot.SIDEBAR, DisplaySlot.BELOW_NAME);
+    /** The lines a client shows of a sidebar. */
+    private static final int SIDEBAR_LINES = 15;
 
     private final Supplier<RecordingScope> coverage;
     private final ScoreboardSource source;
@@ -60,14 +76,54 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
         if (board == null) {
             return items;
         }
+        // Each shown objective with the scores its slots show, an objective in two slots once.
+        Map<Objective, Map<String, PlayerScoreEntry>> shown = new LinkedHashMap<>();
+        for (DisplaySlot slot : SLOTS) {
+            Objective objective = board.getDisplayObjective(slot);
+            if (objective != null) {
+                Map<String, PlayerScoreEntry> scores = shown.computeIfAbsent(objective, key -> new TreeMap<>());
+                scores(board, slot, objective).forEach(score -> scores.put(score.owner(), score));
+            }
+        }
+        Set<String> sidebarLines = Optional.ofNullable(board.getDisplayObjective(DisplaySlot.SIDEBAR))
+                .map(sidebar -> shown.get(sidebar).keySet())
+                .orElse(Set.of());
         board.getPlayerTeams().stream()
                 .sorted(Comparator.comparing(PlayerTeam::getName))
-                .forEach(team -> team(team, items));
-        Objective below = board.getDisplayObjective(DisplaySlot.BELOW_NAME);
-        if (below != null) {
-            objective(board, below, items);
+                .forEach(team -> team(team, sidebarLines, items));
+        shown.keySet().forEach(objective -> objective(objective, items));
+        for (DisplaySlot slot : SLOTS) {
+            Objective objective = board.getDisplayObjective(slot);
+            if (objective != null) {
+                display(slot, objective, items);
+            }
         }
+        shown.forEach((objective, scores) -> scores.values().forEach(score -> score(objective, score, items)));
         return items;
+    }
+
+    /**
+     * The scores a slot shows: of the sidebar its first fifteen lines in the
+     * client's order, of the player list those of every player, below the
+     * names those of the players in the scene.
+     */
+    private List<PlayerScoreEntry> scores(Scoreboard board, DisplaySlot slot, Objective objective) {
+        Collection<PlayerScoreEntry> all = board.listPlayerScores(objective);
+        if (slot == DisplaySlot.SIDEBAR) {
+            return all.stream()
+                    .filter(score -> !score.isHidden())
+                    .sorted(Comparator.comparingInt(PlayerScoreEntry::value).reversed()
+                            .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER))
+                    .limit(SIDEBAR_LINES)
+                    .toList();
+        }
+        Set<String> players = new HashSet<>();
+        for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
+            if (slot == DisplaySlot.LIST || covered(player)) {
+                players.add(player.getScoreboardName());
+            }
+        }
+        return all.stream().filter(score -> players.contains(score.owner())).toList();
     }
 
     private Scoreboard board() {
@@ -78,8 +134,12 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
         return MinecraftServer.getServer().getScoreboard();
     }
 
-    private void team(PlayerTeam team, SequencedMap<String, Item> items) {
-        List<String> members = team.getPlayers().stream().filter(this::inScene).sorted().toList();
+    private void team(PlayerTeam team, Set<String> sidebarLines, SequencedMap<String, Item> items) {
+        // The lines of a sidebar take their text from the team they are in.
+        List<String> members = team.getPlayers().stream()
+                .filter(entry -> sidebarLines.contains(entry) || inScene(entry))
+                .sorted()
+                .toList();
         if (members.isEmpty()) {
             return;
         }
@@ -101,7 +161,7 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
                 () -> List.of(ClientboundSetPlayerTeamPacket.createRemovePacket(shown.get()))));
     }
 
-    private void objective(Scoreboard board, Objective objective, SequencedMap<String, Item> items) {
+    private static void objective(Objective objective, SequencedMap<String, Item> items) {
         String name = objective.getName();
         items.put("objective:" + name, new Item(
                 name,
@@ -109,31 +169,35 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
                         objective.getDisplayName(),
                         objective.getRenderType(),
                         Optional.ofNullable(objective.numberFormat())),
-                () -> List.of(
-                        new ClientboundSetObjectivePacket(objective, 0),
-                        new ClientboundSetDisplayObjectivePacket(DisplaySlot.BELOW_NAME, objective)),
+                () -> List.of(new ClientboundSetObjectivePacket(objective, 0)),
                 () -> List.of(new ClientboundSetObjectivePacket(objective, 2)),
                 () -> List.of(new ClientboundSetObjectivePacket(objective, 1))));
-        // Only players show the value below their name.
-        List<ServerPlayer> players = new ArrayList<>(MinecraftServer.getServer().getPlayerList().getPlayers());
-        players.sort(Comparator.comparing(ServerPlayer::getScoreboardName));
-        for (ServerPlayer player : players) {
-            String owner = player.getScoreboardName();
-            ReadOnlyScoreInfo score = board.getPlayerScoreInfo(ScoreHolder.forNameOnly(owner), objective);
-            if (score == null || !covered(player)) {
-                continue;
-            }
-            int value = score.value();
-            var format = Optional.ofNullable(score.numberFormat());
-            Supplier<List<Object>> set = () -> List.of(
-                    new ClientboundSetScorePacket(owner, name, value, Optional.empty(), format));
-            items.put("score:" + owner, new Item(
-                    name,
-                    List.of(value, format),
-                    set,
-                    set,
-                    () -> List.of(new ClientboundResetScorePacket(owner, name))));
-        }
+    }
+
+    private static void display(DisplaySlot slot, Objective objective, SequencedMap<String, Item> items) {
+        Supplier<List<Object>> show = () -> List.of(new ClientboundSetDisplayObjectivePacket(slot, objective));
+        items.put("display:" + slot.getSerializedName(), new Item(
+                objective.getName(),
+                objective.getName(),
+                show,
+                show,
+                () -> List.of(new ClientboundSetDisplayObjectivePacket(slot, null))));
+    }
+
+    private static void score(Objective objective, PlayerScoreEntry score, SequencedMap<String, Item> items) {
+        String name = objective.getName();
+        String owner = score.owner();
+        int value = score.value();
+        Optional<Component> display = Optional.ofNullable(score.display());
+        Optional<NumberFormat> format = Optional.ofNullable(score.numberFormatOverride());
+        Supplier<List<Object>> set = () -> List.of(new ClientboundSetScorePacket(owner, name, value, display, format));
+        // The length keeps the key unique whatever characters the names hold.
+        items.put("score:" + name.length() + ':' + name + ':' + owner, new Item(
+                owner,
+                List.of(value, display, format),
+                set,
+                set,
+                () -> List.of(new ClientboundResetScorePacket(owner, name))));
     }
 
     private boolean inScene(String entry) {

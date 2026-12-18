@@ -11,8 +11,9 @@ import java.util.SequencedMap;
 import java.util.function.Supplier;
 
 /**
- * The part of a scoreboard that belongs to the scene: teams, the objective
- * below the names and its scores. It goes to the global track.
+ * The part of a scoreboard that belongs to the scene: the objectives of the
+ * display slots with the scores they show, and teams. It goes to the global
+ * track.
  *
  * <p>Used on the server thread only.</p>
  */
@@ -45,7 +46,7 @@ public abstract class ScoreboardValue implements WatchValue<SequencedMap<String,
 
     /**
      * The items of the scene by a unique key, each before what depends on it:
-     * an objective before its scores.
+     * teams, then objectives, then their display slots and scores.
      */
     @Override
     public abstract SequencedMap<String, Item> read();

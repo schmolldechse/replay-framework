@@ -10,13 +10,13 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local contract for {@code minecraft:set_display_objective}.
+ * Contract for {@code minecraft:set_display_objective}.
  *
- * <p>The packet selects or clears one of the receiving client's scoreboard
- * display slots: the player list, sidebar, below-name display, or a
- * team-colored sidebar. Sending recorded choices could replace the replay
- * observer's own scoreboard presentation, so playback drops the packet before
- * decoding it. The empty objective name is the protocol's clear-slot value.</p>
+ * <p>The packet selects or clears one of the client's scoreboard display
+ * slots: the player list, sidebar, below-name display, or a team-colored
+ * sidebar. Argus reads the slots of the recorded scoreboard; playback gives
+ * the objective the session's name. The empty objective name is the
+ * protocol's clear-slot value.</p>
  */
 final class Id098SetDisplayObjectivePacketDefinition
         extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {
