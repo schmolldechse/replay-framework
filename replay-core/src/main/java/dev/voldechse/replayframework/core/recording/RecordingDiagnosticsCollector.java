@@ -45,7 +45,7 @@ final class RecordingDiagnosticsCollector {
 
     private final Fixed fixed;
     private final ServerProbe probe;
-    private final long recordingStartNanoTime;
+    private final LongSupplier recordingStartNanoTime;
     private final Supplier<RecordingDiagnostics.Health> health;
     private final LongSupplier nanoClock;
     private final List<TrackState> tracks = new ArrayList<>();
@@ -60,13 +60,13 @@ final class RecordingDiagnosticsCollector {
      *
      * @param fixed what does not change during the recording
      * @param probe the server probe
-     * @param recordingStartNanoTime {@link System#nanoTime()} at recording time zero
+     * @param recordingStartNanoTime reads {@link System#nanoTime()} at recording time zero, which the first checkpoint decides
      * @param health reads the health counters when the recording is sealed
      */
     RecordingDiagnosticsCollector(
             Fixed fixed,
             ServerProbe probe,
-            long recordingStartNanoTime,
+            LongSupplier recordingStartNanoTime,
             Supplier<RecordingDiagnostics.Health> health) {
         this(fixed, probe, recordingStartNanoTime, health, System::nanoTime);
     }
@@ -80,13 +80,13 @@ final class RecordingDiagnosticsCollector {
     RecordingDiagnosticsCollector(
             Fixed fixed,
             ServerProbe probe,
-            long recordingStartNanoTime,
+            LongSupplier recordingStartNanoTime,
             Supplier<RecordingDiagnostics.Health> health,
             LongSupplier nanoClock) {
         this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
         this.fixed = Objects.requireNonNull(fixed, "fixed");
         this.probe = Objects.requireNonNull(probe, "probe");
-        this.recordingStartNanoTime = recordingStartNanoTime;
+        this.recordingStartNanoTime = Objects.requireNonNull(recordingStartNanoTime, "recordingStartNanoTime");
         this.health = Objects.requireNonNull(health, "health");
     }
 
@@ -114,7 +114,7 @@ final class RecordingDiagnosticsCollector {
         try {
             // The timeline covers the whole recording, also the quiet time
             // after the last frame: the server load matters most there.
-            long end = Math.max(lastElapsedNanos + 1, nanoClock.getAsLong() - recordingStartNanoTime);
+            long end = Math.max(lastElapsedNanos + 1, nanoClock.getAsLong() - recordingStartNanoTime.getAsLong());
             while (end > windowStart + WINDOW_NANOS) {
                 closeWindow(windowStart + WINDOW_NANOS);
             }
@@ -162,7 +162,7 @@ final class RecordingDiagnosticsCollector {
 
     private void closeWindow(long end) {
         ServerProbe.LoadSample load = probe.load(
-                recordingStartNanoTime + windowStart, recordingStartNanoTime + end);
+                recordingStartNanoTime.getAsLong() + windowStart, recordingStartNanoTime.getAsLong() + end);
         long[] ticks = load.tickNanos();
         Arrays.sort(ticks);
         windows.add(new RecordingDiagnostics.Window(

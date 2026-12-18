@@ -23,7 +23,6 @@ import net.kyori.adventure.key.Key;
  */
 final class ResolvedRecordingScope {
     private final RecordingScope requested;
-    private final long initialServerTick;
     private final Set<Key> worlds;
     private final List<CuboidRegion> regions;
     private final CapturePolicy capturePolicy;
@@ -31,16 +30,11 @@ final class ResolvedRecordingScope {
 
     ResolvedRecordingScope(
             RecordingScope requested,
-            long initialServerTick,
             Set<Key> worlds,
             List<CuboidRegion> regions,
             CapturePolicy capturePolicy,
             Set<UUID> participants) {
         this.requested = Objects.requireNonNull(requested, "requested");
-        if (initialServerTick < 0L) {
-            throw new IllegalArgumentException("initialServerTick must not be negative");
-        }
-        this.initialServerTick = initialServerTick;
         this.worlds = Set.copyOf(Objects.requireNonNull(worlds, "worlds"));
         this.regions = List.copyOf(Objects.requireNonNull(regions, "regions"));
         this.capturePolicy = Objects.requireNonNull(capturePolicy, "capturePolicy");
@@ -49,10 +43,6 @@ final class ResolvedRecordingScope {
 
     RecordingScope requested() {
         return requested;
-    }
-
-    long initialServerTick() {
-        return initialServerTick;
     }
 
     Set<Key> worlds() {
@@ -76,7 +66,6 @@ final class ResolvedRecordingScope {
     ResolvedRecordingScope withCapturePolicy(CapturePolicy nextPolicy) {
         return new ResolvedRecordingScope(
                 requested,
-                initialServerTick,
                 worlds,
                 regions,
                 Objects.requireNonNull(nextPolicy, "nextPolicy"),

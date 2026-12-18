@@ -134,20 +134,16 @@ final class RecordingBudgetAndRotationTest {
         queue.enqueue(packet(10L, 10, new byte[] {1}));
         queue.closeForEnqueue();
         // The capture needs the server thread; a server that is shutting down never answers.
-        CheckpointEncoder encoder = request -> new java.util.concurrent.CompletableFuture<>();
-        var scope = dev.voldechse.replayframework.api.recording.RecordingScope.builder().build();
-        CheckpointScheduler scheduler = new CheckpointScheduler(
-                Duration.ofNanos(10),
-                encoder,
-                scope,
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        scope, elapsedNanos, serverTick, kind));
+        java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+        CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
+                ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())
+                : new java.util.concurrent.CompletableFuture<>();
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(Duration.ofNanos(10), encoder);
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 ReplayBudget.builder().maxSegmentBytes(1024).build(),
                 scheduler,
                 reason -> {
@@ -157,7 +153,9 @@ final class RecordingBudgetAndRotationTest {
                 },
                 artifacts -> {
                 },
-                TestWorldDimensions.ANY);
+                TestWorldDimensions.ANY,
+                start -> {
+                });
 
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
@@ -172,28 +170,19 @@ final class RecordingBudgetAndRotationTest {
         queue.enqueue(packet(10L, 10, new byte[] {1}));
         queue.closeForEnqueue();
 
-        CheckpointEncoder encoder = request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ReplayCheckpoint(
-                        1,
-                        request.elapsedNanos(),
-                        List.of(new RawPacketFrame(
-                                request.elapsedNanos(), request.serverTick(), 0,
-                                PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9})))));
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofNanos(10),
-                encoder,
-                dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                        elapsedNanos, serverTick, kind));
+                CheckpointCaptures.encoder(
+                        CheckpointCaptures.first(),
+                        CheckpointCaptures.at(10L, 10L, List.of(new RawPacketFrame(
+                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 ReplayBudget.builder().maxSegmentBytes(1).build(),
-                scheduler,
+                scheduler,
                 reason -> {
                 },
                 (code, cause) -> {
@@ -201,7 +190,9 @@ final class RecordingBudgetAndRotationTest {
                 },
                 artifacts -> {
                 },
-                TestWorldDimensions.ANY);
+                TestWorldDimensions.ANY,
+                start -> {
+                });
 
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
@@ -229,40 +220,19 @@ final class RecordingBudgetAndRotationTest {
                 18L, 18L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {3}), TestContexts.plain()));
         queue.closeForEnqueue();
 
-        CheckpointEncoder encoder = new CheckpointEncoder() {
-            @Override
-            public java.util.concurrent.CompletionStage<ReplayCheckpoint> encode(
-                    CheckpointRequest request) {
-                return java.util.concurrent.CompletableFuture.completedFuture(
-                        new ReplayCheckpoint(1, request.elapsedNanos(), List.of()));
-            }
-
-            @Override
-            public java.util.concurrent.CompletionStage<CheckpointCapture> capture(
-                    CheckpointRequest request) {
-                return java.util.concurrent.CompletableFuture.completedFuture(
-                        new CheckpointCapture(
-                                new CapturePoint(15L, 15L, 0),
-                                List.of(new RawPacketFrame(
-                                        15L, 15L, 0, PacketPhase.PLAY, 2,
-                                        PacketPayload.copyOf(new byte[] {9})))));
-            }
-        };
-        var scope = dev.voldechse.replayframework.api.recording.RecordingScope.builder().build();
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofNanos(10),
-                encoder,
-                scope,
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        scope, elapsedNanos, serverTick, kind, 0L));
+                CheckpointCaptures.encoder(
+                        CheckpointCaptures.first(),
+                        CheckpointCaptures.at(15L, 15L, List.of(new RawPacketFrame(
+                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 ReplayBudget.builder().maxSegmentBytes(1024).build(),
-                scheduler,
+                scheduler,
                 reason -> {
                 },
                 (code, cause) -> {
@@ -270,7 +240,9 @@ final class RecordingBudgetAndRotationTest {
                 },
                 artifacts -> {
                 },
-                TestWorldDimensions.ANY);
+                TestWorldDimensions.ANY,
+                start -> {
+                });
 
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
@@ -342,30 +314,23 @@ final class RecordingBudgetAndRotationTest {
             ReplayBudget budget,
             java.util.function.Consumer<ReplayCompletionReason> budgetStop,
             java.util.function.BiConsumer<ReplayFailureCode, Throwable> failure) {
-        CheckpointEncoder encoder = request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1),
-                encoder,
-                dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                        elapsedNanos,
-                        serverTick,
-                        kind));
+                CheckpointCaptures.encoder(CheckpointCaptures.at(-1L, 0L, List.of())));
         return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 budget,
-                scheduler,
+                scheduler,
                 budgetStop,
                 failure,
                 artifacts -> {
                 },
-                TestWorldDimensions.ANY);
+                TestWorldDimensions.ANY,
+                start -> {
+                });
     }
 
     private static CaptureBridge.CapturePacket packet(long captureTimeNanos, int sequence, byte[] payload) {

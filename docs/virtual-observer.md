@@ -198,9 +198,10 @@ Fixed eyes therefore keep their regions running for the whole recording,
 also while nobody is there. Companions load only what their players load.
 
 The scope's `ChunkLoadingPolicy` applies to checkpoints: with
-`PRELOAD_SCOPE` the checkpoint loads every chunk of the coverage before it
-takes the snapshot; with `LOADED_ONLY` it contains only chunks that are
-already loaded.
+`PRELOAD_SCOPE` the checkpoint loads, and generates where they are missing,
+every chunk of the coverage; with `LOADED_ONLY` it contains only chunks that
+are already loaded. A checkpoint reads its chunks over several ticks (see
+[checkpoints](recording.md#checkpoints)).
 
 ### Options and budgets
 
@@ -279,9 +280,9 @@ the other untouched.
 
 A watch reports its coverage: one rectangle per open eye, over the full
 height of its world, refreshed every tick. Every checkpoint asks for it at
-the moment it is taken; the initial checkpoint uses the planned fixed eyes
-and the positions of the followed players. While a watch has no eye, its
-coverage is the requested scope.
+the moment it is taken; the first checkpoint is taken once the watch is
+open, so it asks like every other. While a watch has no eye, its coverage is
+the requested scope.
 
 A checkpoint and the stream that follows it must describe the same area,
 otherwise a seek would restore a scene the following packets do not fit.

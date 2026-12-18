@@ -63,13 +63,15 @@ fingerprinted allowlist may remain.
 ```mermaid
 flowchart TD
     request["RecordingRequest"] --> catalog["Create catalog row<br/>INITIALIZING"]
-    catalog --> setup{"Lease, adapter, scope, and<br/>initial checkpoint succeed?"}
+    catalog --> setup{"Lease, adapter, and<br/>scope succeed?"}
     setup -->|no| failed["Transition catalog to FAILED"]
     setup -->|yes| register["Register session CaptureSink<br/>(still rejects packets)"]
     register --> recording["Transition catalog to RECORDING<br/>Activate session and writer"]
 
     recording --> watch["Open the Argus watch<br/>eyes on the next server tick"]
-    watch --> capture["Eyes, sampled state, player connections"]
+    watch --> first{"First checkpoint<br/>succeeds?"}
+    first -->|no| failed
+    first -->|yes| capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
     queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, barrier anchors per track"]
@@ -126,8 +128,10 @@ In the core, the `RecordingCoordinator` owns the registry of active
 recordings, shutdown, finalization and the failures that end a recording. A
 start runs as a `RecordingInitialization`, one step per asynchronous port:
 create the catalog row, take the lease, verify the adapter and resolve the
-scope, encode the initial checkpoint, register the session, move the catalog
-to RECORDING, activate the session and start its writer. `SceneWatches` keeps
+scope, register the session, move the catalog to RECORDING, activate the
+session and start its writer. The writer's first act is the first checkpoint, which
+starts the recording and completes the start; a checkpoint that fails fails
+the start. `SceneWatches` keeps
 the virtual observers of each recording and the scope its checkpoints cover;
 `RecordingFailures` publishes failure events, releases the lease and moves
 the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps its

@@ -43,7 +43,7 @@ class CheckpointAssemblerTest {
 
     @Test
     void ordersChecksAndNumbersTheScene() {
-        CheckpointSnapshot snapshot = new CheckpointSnapshot(List.of(
+        CheckpointSnapshot snapshot = snapshot(List.of(
                 blueprint(SPAWN, "entity:10"),
                 blueprint(SOUND, "sound:1"),
                 blueprint(SPAWN, "entity:9"),
@@ -61,13 +61,17 @@ class CheckpointAssemblerTest {
         // The tab list applies in every world, the rest in its own.
         assertEquals(Optional.of(WORLD), frames.get(0).world());
         assertEquals(Optional.empty(), frames.get(1).world());
+        assertEquals(POINT, capture.opening());
+        assertEquals(POINT, capture.closing());
+        assertEquals(7L, frames.get(0).serverTick(), "frames carry the closing tick");
     }
 
     @Test
     void encodesSubjectsAndBlockStatesNumberedOnTheirOwn() {
         CaptureSubject subject = new CaptureSubject(TrackSubject.entity(UUID.randomUUID()), "minecraft:llama");
         CheckpointSnapshot snapshot = new CheckpointSnapshot(
-                Optional.empty(),
+                POINT,
+                POINT,
                 List.of(),
                 List.of(new CheckpointSnapshot.Subject(subject, List.of("a", "b"))),
                 Map.of("minecraft:z", List.of("z"), "minecraft:a", List.of("a")));
@@ -97,7 +101,7 @@ class CheckpointAssemblerTest {
 
     @Test
     void refusesACodecThatChangesTheTarget() {
-        CheckpointSnapshot snapshot = new CheckpointSnapshot(List.of(blueprint(SPAWN, "entity:9")));
+        CheckpointSnapshot snapshot = snapshot(List.of(blueprint(SPAWN, "entity:9")));
         CheckpointAssembler assembler = assembler(snapshot, blueprint -> new EncodedPacket(
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
                 SPAWN.packetId(), blueprint.family(), blueprint.worldKey(), "entity:10", PacketPayload.copyOf(new byte[0])));
@@ -117,7 +121,7 @@ class CheckpointAssemblerTest {
         assertThrows(IncompatibleAdapterException.class, () -> new CheckpointAssembler(
                 registry,
                 new ClientboundPacketDefinitionCatalog<>(List.of(orphan)),
-                source(new CheckpointSnapshot(List.of()), coverage(orphan)),
+                source(snapshot(List.of()), coverage(orphan)),
                 CheckpointAssemblerTest::encode,
                 Runnable::run));
     }
@@ -131,7 +135,7 @@ class CheckpointAssemblerTest {
         assertThrows(IncompatibleAdapterException.class, () -> new CheckpointAssembler(
                 registry,
                 new ClientboundPacketDefinitionCatalog<>(List.of(missing)),
-                source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
+                source(snapshot(List.of()), CheckpointCoverage.of()),
                 CheckpointAssemblerTest::encode,
                 Runnable::run));
     }
@@ -145,7 +149,7 @@ class CheckpointAssemblerTest {
         CheckpointAssembler assembler = new CheckpointAssembler(
                 registry,
                 new ClientboundPacketDefinitionCatalog<>(List.of(deltaOnly)),
-                source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
+                source(snapshot(List.of()), CheckpointCoverage.of()),
                 CheckpointAssemblerTest::encode,
                 Runnable::run);
 
@@ -210,10 +214,15 @@ class CheckpointAssemblerTest {
                 new Object());
     }
 
+    private static final CheckpointEncoder.CapturePoint POINT = new CheckpointEncoder.CapturePoint(1L, 7L, 0);
+
+    private static CheckpointSnapshot snapshot(List<PacketBlueprint> packets) {
+        return new CheckpointSnapshot(POINT, POINT, packets, List.of(), Map.of());
+    }
+
     private static CheckpointEncoder.CheckpointRequest request() {
         return new CheckpointEncoder.CheckpointRequest(
-                RecordingScope.builder().addWorld(net.kyori.adventure.key.Key.key(WORLD)).build(),
-                0L, 0L, CheckpointEncoder.CheckpointKind.INITIAL);
+                RecordingScope.builder().addWorld(net.kyori.adventure.key.Key.key(WORLD)).build());
     }
 
     /** A definition with nothing but its checkpoint family and placement. */

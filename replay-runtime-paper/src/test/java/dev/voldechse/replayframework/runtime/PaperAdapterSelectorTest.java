@@ -84,7 +84,8 @@ class PaperAdapterSelectorTest {
             }
 
             @Override
-            public PaperAdapterHandle open(JavaPlugin plugin, Consumer<Throwable> failures) {
+            public PaperAdapterHandle open(
+                    JavaPlugin plugin, java.time.Duration checkpointTickBudget, Consumer<Throwable> failures) {
                 throw new AssertionError("selection must not initialize NMS or allocate resources");
             }
         };
@@ -104,7 +105,8 @@ class PaperAdapterSelectorTest {
             }
 
             @Override
-            public PaperAdapterHandle open(JavaPlugin plugin, Consumer<Throwable> failures) {
+            public PaperAdapterHandle open(
+                    JavaPlugin plugin, java.time.Duration checkpointTickBudget, Consumer<Throwable> failures) {
                 throw new AssertionError("selection must not initialize NMS or allocate resources");
             }
         };

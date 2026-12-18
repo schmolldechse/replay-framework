@@ -162,7 +162,10 @@ block.
 ## Checkpoints across tracks
 
 At every checkpoint barrier, every track writes a checkpoint: the packets a
-client needs to start that track at that moment.
+client needs to start that track at that moment. The
+checkpoint is read over a window of ticks and describes where the window
+closes: the frames the stream wrote meanwhile are folded into it (see
+[checkpoints](recording.md#checkpoints)).
 
 | Track | Checkpoint contents |
 |---|---|
@@ -194,10 +197,12 @@ covers. A seek finds its barrier by binary search over the anchors, and the
 windows decide which segments a time range needs. The size of the index
 follows the number of barriers and segments, not the number of frames.
 
-A barrier is allocated on the server thread through the same ordering as
-captured packets. Every packet ordered before the barrier belongs to the
-time before the checkpoint, every later packet to the frames after it, so a
-checkpoint and its following frames never overlap.
+A barrier lies where its checkpoint's window closes, a point allocated on the
+server thread through the same ordering as captured packets. Every packet
+ordered up to it belongs to the time before the barrier, every later packet to
+the frames after it, so a checkpoint and its following frames never overlap;
+the frames of the window are in both the stream and the checkpoint (see
+[checkpoints](recording.md#checkpoints)).
 
 ## Frame format
 

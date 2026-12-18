@@ -9,7 +9,6 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +50,7 @@ class TrackSetBarrierCostTest {
                         : List.of();
                 states.add(new CheckpointEncoder.SubjectState(subjects.get(index), frames));
             }
-            tracks.writeBarrier(new ReplayCheckpoint(ordinal, ordinal * 1_000L, List.of()), states, List.of());
+            tracks.writeBarrier(ordinal, ordinal * 1_000L, ordinal, List.of(), states, List.of(), List.of());
         }
         tracks.finishAll();
 

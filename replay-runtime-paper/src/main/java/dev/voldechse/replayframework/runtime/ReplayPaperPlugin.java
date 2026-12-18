@@ -67,10 +67,13 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             return;
         }
         final ReplayAdapter adapter;
+        final ReplayRuntimeConfiguration configuration;
         try {
+            configuration = new ReplayConfigurationLoader().load(getDataFolder().toPath());
             // Paper-bound protocol and world ports are created before the
             // bootstrap worker starts so no NMS factory runs off-thread.
-            adapterHandle = PaperAdapterSelector.open(this, failure -> getLogger().warning(
+            adapterHandle = PaperAdapterSelector.open(
+                    this, configuration.recording().checkpointTickBudget(), failure -> getLogger().warning(
                     "Paper playback bridge failed: " + failure.getClass().getSimpleName()));
             adapter = adapterHandle.adapter();
             getLogger().info("Selected replay adapter " + adapter.descriptor().adapterId());
@@ -88,7 +91,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         bootstrapExecutor = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("replay-bootstrap-", 0).factory());
         bootstrapFuture = CompletableFuture.supplyAsync(
-                () -> createRuntimeState(adapter),
+                () -> createRuntimeState(adapter, configuration),
                 bootstrapExecutor);
         bootstrapFuture.whenComplete((state, failure) -> getServer().getScheduler().runTask(
                 this,
@@ -168,9 +171,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         }
     }
 
-    private RuntimeState createRuntimeState(ReplayAdapter adapter) {
-        ReplayRuntimeConfiguration configuration = new ReplayConfigurationLoader()
-                .load(getDataFolder().toPath());
+    private RuntimeState createRuntimeState(ReplayAdapter adapter, ReplayRuntimeConfiguration configuration) {
         ReplayRuntimeModule module = new ReplayRuntimeModule(
                 this,
                 configuration,

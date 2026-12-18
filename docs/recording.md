@@ -57,9 +57,10 @@ RecordingScope survival = RecordingScope.builder()
   exceed `max` on any axis.
 - World keys limit the recording to those worlds.
 - An empty scope records every world.
-- `PRELOAD_SCOPE` requires at least one region. It makes every checkpoint load
-  the chunks it covers before the snapshot; `LOADED_ONLY` checkpoints contain
-  only chunks that are already loaded.
+- `PRELOAD_SCOPE` requires at least one region. It makes every checkpoint load,
+  and generate where they are missing, the chunks it covers;
+  `LOADED_ONLY` checkpoints contain only chunks that are already loaded. See
+  [checkpoints](#checkpoints).
 
 The scope decides where the recording's [eyes](virtual-observer.md) stand:
 
@@ -292,7 +293,7 @@ The recording state machine is owned by the runtime:
 
 ```mermaid
 flowchart LR
-    initializing["INITIALIZING"] -->|"catalog, lease, scope, initial checkpoint,<br/>sink registration, and activation succeed"| recording["RECORDING"]
+    initializing["INITIALIZING"] -->|"catalog, lease, scope, sink registration,<br/>and activation succeed"| recording["RECORDING"]
     initializing -->|"initialization or shutdown failure"| failed["FAILED"]
 
     recording -->|"manual stop, clean budget limit,<br/>or normal server shutdown"| finalizing["FINALIZING"]
@@ -332,16 +333,18 @@ keeps its workspace and its `FINALIZING` row, and the next start publishes it.
 `start(...)` is an asynchronous activation sequence rather than a direct
 capture toggle. The coordinator first inserts the catalog row as
 `INITIALIZING`, acquires the recording lease, verifies the selected adapter and
-packet registry, resolves the platform scope, and asks the adapter to encode an
-initial checkpoint at replay time zero. The initial checkpoint establishes the
-state from which playback and later seeks can reconstruct the world.
+packet registry and resolves the platform scope.
 
 The coordinator next constructs the session and registers its capture sink
 *before* persisting the `RECORDING` transition. While the session remains
 `INITIALIZING`, its sink rejects packets. This ordering closes the gap between
 the catalog transition and capture registration without accepting packets that
 the catalog does not yet describe as recorded. Once the transition succeeds,
-the session activates its writer and periodic checkpoint scheduler.
+the session activates, the observers open and the writer starts. The writer's
+first act is the [first checkpoint](#checkpoints), which establishes the state
+from which playback and later seeks reconstruct the world and starts the
+recording at replay time zero; only then does `start(...)` complete. The
+periodic checkpoint scheduler takes over from there.
 
 Capture callbacks enter the central router on Netty's event loop. The router
 uses the immutable sink snapshot to evaluate each session's resolved scope and
@@ -371,15 +374,53 @@ Checkpoint frames and normal packet frames remain separate artifact inputs so
 the playback engine can reset to a stable snapshot and then apply only the
 required delta range.
 
-Periodic checkpoints use an adapter capture barrier rather than
-the earlier scheduler trigger as their artifact timestamp. Paper allocates that
-barrier on the main thread after any requested chunk preloading and through the
-same serialized tick/sequence allocator that publishes captured packets. The
-writer then drains every packet ordered at or before the barrier, writes the
-checkpoint with its actual monotonic time and Paper tick, and leaves only later
-packets as post-checkpoint deltas. Snapshot scheduling latency therefore cannot
-backdate world state or cause the same relative delta to straddle both sides of
-the checkpoint.
+### Checkpoints
+
+A checkpoint is the state a seek starts from: the scene, the state of every
+subject and the contents of the recorded blocks, per [track](recording-tracks.md).
+Reading a large scope takes time on the server thread, so a checkpoint is
+taken over a window of ticks and not in one:
+
+1. At the **opening point** the adapter detaches what cannot be spread: the
+   entities, the subjects, the values that belong to a world and the players
+   who are online.
+2. The chunks follow over the next ticks, as many per tick as
+   `recording.checkpointTickBudget` lets through. The budget is shared by all
+   recordings of the server, which are served in the order they asked; two
+   recordings take twice as long, not twice as much of a tick.
+3. At the **closing point** the last chunk has been read. This is where the
+   barrier lies and the checkpoint's time.
+
+The writer keeps writing the stream during the window, and every frame it
+writes in the window is also folded into the checkpoint, after the state it
+was read over. A checkpoint therefore describes its closing point, as if it
+had been read in an instant: a block that changed after its chunk was read is
+in the checkpoint through its own frame, and an entity that moved after the
+opening point has its movement applied. A chunk that unloads in the window is
+left out; the stream tells playback that it went.
+
+Both points are allocated on the server thread through the same serialized
+tick and sequence ordering that publishes captured packets, so every packet
+ordered up to the closing point is in the queue once the point is known. The
+writer writes the packets up to the opening point to the stream, then those up
+to the closing point to the stream and the checkpoint, and leaves only later
+packets as deltas after the barrier. Snapshot scheduling latency cannot
+backdate world state or let a relative delta straddle both sides of a
+checkpoint.
+
+The first checkpoint is taken the same way when the recording starts, once
+its watch is open. Its window is not part of the recording: the frames of
+the window are folded into the checkpoint and not written to the stream, and
+the recording starts, at replay time zero, where the window closes.
+`start()` completes then, so a recording that is
+returned is seekable from its first frame. A first checkpoint that fails, or
+that the server cannot take, fails the start.
+
+A scope with `PRELOAD_SCOPE` holds the chunks of its regions loaded for the
+window and loads, and **generates**, those that are missing; a world that has
+never been visited is generated by recording it. Without regions, or with
+`LOADED_ONLY`, a checkpoint contains the chunks that are loaded when it
+opens.
 
 Each barrier anchor records the ordinal of its segment and the exact
 uncompressed segment-body offset at the state boundary. Segment decoding keeps
@@ -408,6 +449,7 @@ publication attempts.
 A capture checkpoint needs the server thread. A recording that has been told to
 stop does not wait for one that is still pending after two seconds: it seals
 without that barrier, so a server that shuts down cannot stall the recording.
+A checkpoint that takes longer than two minutes fails the recording.
 
 ## Workspaces and recovery
 

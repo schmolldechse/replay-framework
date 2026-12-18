@@ -23,17 +23,6 @@ import java.util.UUID;
 public interface SceneObservation {
 
     /**
-     * Returns the scope a watch on this request would see if it opened now.
-     * The initial checkpoint of an observed recording covers it. May be
-     * called from any thread.
-     *
-     * @throws IllegalArgumentException when the scope exceeds a budget
-     */
-    default RecordingScope coverage(Request request) {
-        return Objects.requireNonNull(request, "request").scope();
-    }
-
-    /**
      * Starts observing a scope. May be called from any thread.
      *
      * @throws IllegalArgumentException when the scope exceeds a budget

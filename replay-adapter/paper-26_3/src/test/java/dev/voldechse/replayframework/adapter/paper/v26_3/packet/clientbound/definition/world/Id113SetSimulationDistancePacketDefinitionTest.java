@@ -20,7 +20,6 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
@@ -37,7 +36,6 @@ import io.netty.buffer.Unpooled;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.ProtocolInfo;
@@ -118,7 +116,7 @@ final class Id113SetSimulationDistancePacketDefinitionTest {
         var encoder = new CheckpointAssembler(
                 Paper26_3PacketRegistry.discover(),
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                Paper26_3TestSnapshotSource.of(new CheckpointSnapshot(List.of(blueprint))),
+                Paper26_3TestSnapshotSource.of(Paper26_3TestSnapshotSource.snapshot(List.of(blueprint))),
                 candidate -> new EncodedPacket(
                         candidate.descriptorTypeName(),
                         PacketPhase.PLAY,
@@ -131,11 +129,7 @@ final class Id113SetSimulationDistancePacketDefinitionTest {
                                 candidate.nativePacket()))),
                 Runnable::run);
 
-        var checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
-                        RecordingScope.builder().build(),
-                        0L,
-                        0L,
-                        CheckpointEncoder.CheckpointKind.INITIAL))
+        var checkpoint = encoder.capture(new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
                 .toCompletableFuture()
                 .join();
 

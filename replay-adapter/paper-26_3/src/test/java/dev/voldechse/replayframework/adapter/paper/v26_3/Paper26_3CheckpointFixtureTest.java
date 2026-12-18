@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
@@ -98,7 +99,7 @@ final class Paper26_3CheckpointFixtureTest {
         CheckpointAssembler encoder = new CheckpointAssembler(
                 registry,
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                source(new CheckpointSnapshot(packets), coverage(
+                source(Paper26_3TestSnapshotSource.snapshot(packets), coverage(
                         "minecraft:set_entity_data", "minecraft:update_attributes")),
                 blueprint -> {
                     encodedTargets.add(blueprint.targetKey());
@@ -115,11 +116,9 @@ final class Paper26_3CheckpointFixtureTest {
                 },
                 directExecutor());
 
-        ReplayCheckpoint checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
-                RecordingScope.builder().build(),
-                0L,
-                0L,
-                CheckpointEncoder.CheckpointKind.INITIAL)).toCompletableFuture().join();
+        CheckpointEncoder.CheckpointCapture checkpoint = encoder.capture(
+                new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
+                .toCompletableFuture().join();
 
         List<String> expectedTargets = new ArrayList<>();
         for (int entityId = 1; entityId <= 48; entityId++) {
@@ -137,7 +136,7 @@ final class Paper26_3CheckpointFixtureTest {
         DescriptorSpec spawn = descriptor("minecraft:add_entity", 3);
         PacketRegistry registry = PacketRegistry.of(List.of(
                 profile.descriptor(), bossBar.descriptor(), spawn.descriptor()));
-        CheckpointSnapshot snapshot = new CheckpointSnapshot(List.of(
+        CheckpointSnapshot snapshot = Paper26_3TestSnapshotSource.snapshot(List.of(
                 blueprint("minecraft:add_entity", PacketCheckpointFamily.ENTITY_SPAWN,
                         "minecraft:world", "entity:9"),
                 blueprint("minecraft:boss_event", PacketCheckpointFamily.GLOBAL_STATE,
@@ -167,11 +166,7 @@ final class Paper26_3CheckpointFixtureTest {
                 directExecutor());
 
         CheckpointEncoder.CheckpointCapture capture = encoder.capture(
-                new CheckpointEncoder.CheckpointRequest(
-                        RecordingScope.builder().build(),
-                        0L,
-                        0L,
-                        CheckpointEncoder.CheckpointKind.INITIAL))
+                new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
                 .toCompletableFuture()
                 .join();
 
@@ -210,7 +205,7 @@ final class Paper26_3CheckpointFixtureTest {
         }
 
         CheckpointSnapshot snapshot =
-                new CheckpointSnapshot(
+                Paper26_3TestSnapshotSource.snapshot(
                         new CheckpointEncoder.CapturePoint(150L, 8L, 4),
                         List.of(
                         blueprint("minecraft:update_mob_effect", PacketCheckpointFamily.RUNNING_EFFECT, "minecraft:world", "entity:9"),
@@ -247,14 +242,12 @@ final class Paper26_3CheckpointFixtureTest {
                         PacketPayload.copyOf(new byte[]{(byte) packetIds.get(blueprint.descriptorTypeName()).intValue()})),
                 directExecutor());
 
-        ReplayCheckpoint checkpoint = encoder.encode(new CheckpointEncoder.CheckpointRequest(
-                RecordingScope.builder().build(),
-                42L,
-                7L,
-                CheckpointEncoder.CheckpointKind.INITIAL)).toCompletableFuture().join();
+        CheckpointEncoder.CheckpointCapture captured = encoder.capture(
+                new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
+                .toCompletableFuture().join();
+        ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, 0L, captured.initializationFrames());
 
-        assertEquals(0, checkpoint.ordinal());
-        assertEquals(42L, checkpoint.elapsedNanos());
+        assertEquals(new CheckpointEncoder.CapturePoint(150L, 8L, 4), captured.closing());
         assertIterableEquals(
                 List.of(1, 2, 3, 4, 5, 6, 7, 8, 9),
                 checkpoint.initializationFrames().stream()
@@ -266,25 +259,14 @@ final class Paper26_3CheckpointFixtureTest {
                         .map(RawPacketFrame::sequence)
                         .toList());
         assertEquals(
-                List.of(42L, 42L, 42L, 42L, 42L, 42L, 42L, 42L, 42L),
+                List.of(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
                 checkpoint.initializationFrames().stream()
                         .map(RawPacketFrame::elapsedNanos)
                         .toList());
         byte[] firstPayload = checkpoint.initializationFrames().get(0).payload().toByteArray();
         assertNotSame(firstPayload, checkpoint.initializationFrames().get(0).payload());
 
-        CheckpointEncoder.CheckpointCapture capture = encoder.capture(
-                new CheckpointEncoder.CheckpointRequest(
-                        RecordingScope.builder().build(),
-                        42L,
-                        7L,
-                        CheckpointEncoder.CheckpointKind.PERIODIC,
-                        100L))
-                .toCompletableFuture()
-                .join();
-        assertEquals(new CheckpointEncoder.CapturePoint(150L, 8L, 4), capture.point());
-        assertTrue(capture.initializationFrames().stream()
-                .allMatch(frame -> frame.elapsedNanos() == 50L && frame.serverTick() == 8L));
+        assertTrue(captured.initializationFrames().stream().allMatch(frame -> frame.serverTick() == 8L));
 
         dev.voldechse.replayframework.format.track.TrackDescriptor track = checkpoint.initializationFrames()
                 .getFirst().world()
@@ -315,7 +297,7 @@ final class Paper26_3CheckpointFixtureTest {
                 () -> new CheckpointAssembler(
                         registry,
                         Paper26_3ClientboundPacketCatalog.catalog(),
-                        source(new CheckpointSnapshot(List.of()), CheckpointCoverage.of()),
+                        source(Paper26_3TestSnapshotSource.snapshot(List.of()), CheckpointCoverage.of()),
                         ignored -> null,
                         directExecutor()));
     }

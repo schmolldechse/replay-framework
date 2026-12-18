@@ -59,9 +59,8 @@ public final class Argus implements SceneObservation, AutoCloseable {
                 () -> closed);
     }
 
-    @Override
-    public RecordingScope coverage(Request request) {
-        Objects.requireNonNull(request, "request");
+    /** The scope a watch on this request sees when it opens. */
+    private RecordingScope coverage(Request request) {
         List<EyeSpec> eyes = new ArrayList<>(fixedEyes(request));
         ArgusWatch.followed(request, online).forEach(player -> eyes.add(player.eye()));
         return ArgusWatch.coverage(request.scope(), eyes);

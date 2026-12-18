@@ -576,6 +576,7 @@ public final class ReplayRuntimeConfiguration {
         private final long maxSegmentBytes;
         private final Duration maxSegmentDuration;
         private final Duration checkpointInterval;
+        private final Duration checkpointTickBudget;
         private final long maxQueueBytes;
         private final Duration keepFailedWork;
         private final Duration publishRetryWindow;
@@ -585,6 +586,7 @@ public final class ReplayRuntimeConfiguration {
                 long maxSegmentBytes,
                 Duration maxSegmentDuration,
                 Duration checkpointInterval,
+                Duration checkpointTickBudget,
                 long maxQueueBytes,
                 Duration keepFailedWork,
                 Duration publishRetryWindow) {
@@ -592,6 +594,7 @@ public final class ReplayRuntimeConfiguration {
             this.maxSegmentBytes = positive(maxSegmentBytes, "maxSegmentBytes");
             this.maxSegmentDuration = requirePositive(maxSegmentDuration, "maxSegmentDuration");
             this.checkpointInterval = requirePositive(checkpointInterval, "checkpointInterval");
+            this.checkpointTickBudget = requirePositive(checkpointTickBudget, "checkpointTickBudget");
             this.maxQueueBytes = positive(maxQueueBytes, "maxQueueBytes");
             this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
             this.publishRetryWindow = requirePositive(publishRetryWindow, "publishRetryWindow");
@@ -601,6 +604,7 @@ public final class ReplayRuntimeConfiguration {
         public long maxSegmentBytes() { return maxSegmentBytes; }
         public Duration maxSegmentDuration() { return maxSegmentDuration; }
         public Duration checkpointInterval() { return checkpointInterval; }
+        public Duration checkpointTickBudget() { return checkpointTickBudget; }
         public long maxQueueBytes() { return maxQueueBytes; }
         public Duration keepFailedWork() { return keepFailedWork; }
         public Duration publishRetryWindow() { return publishRetryWindow; }

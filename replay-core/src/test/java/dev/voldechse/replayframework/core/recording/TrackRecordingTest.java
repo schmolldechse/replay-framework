@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -24,7 +22,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,7 +73,7 @@ class TrackRecordingTest {
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
-        assertEquals(List.of(1), checkpointSequences(tracks.get(0)));
+        assertEquals(List.of(0), checkpointSequences(tracks.get(0)));
         assertEquals(List.of(0), checkpointSequences(tracks.get(1)));
         // The nether track has nothing at the first barrier: an anchor, but no file.
         assertEquals(List.of(), List.copyOf(tracks.get(2).checkpointFiles().keySet()));
@@ -256,20 +253,15 @@ class TrackRecordingTest {
     private static RecordingSegmentAppender appender(
             Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial, long recordingStart,
             long maxSegmentBytes) {
-        CheckpointEncoder encoder = request -> CompletableFuture.completedFuture(
-                new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1),
-                encoder,
-                RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        RecordingScope.builder().build(), elapsedNanos, serverTick, kind));
+                CheckpointCaptures.encoder(CheckpointCaptures.at(
+                        recordingStart, 0L, initial.initializationFrames())));
         return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 recordingStart,
                 queue,
-                initial,
                 ReplayBudget.builder().maxSegmentBytes(maxSegmentBytes).build(),
                 scheduler,
                 reason -> {
@@ -279,6 +271,8 @@ class TrackRecordingTest {
                 },
                 artifacts -> {
                 },
-                TestWorldDimensions.ANY);
+                TestWorldDimensions.ANY,
+                start -> {
+                });
     }
 }

@@ -1,0 +1,162 @@
+package dev.voldechse.replayframework.core.recording;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
+import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointCapture;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.format.PacketPayload;
+import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackKind;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+import net.kyori.adventure.key.Key;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * A checkpoint is taken over a window: the frames the recording captured
+ * meanwhile are part of the stream and of the checkpoint, so the checkpoint
+ * describes the state where its window closes.
+ */
+class CheckpointWindowTest {
+
+    private static final String OVERWORLD = "minecraft:overworld";
+
+    @Test
+    void aBarrierFoldsTheFramesOfItsWindowIntoTheCheckpointAndKeepsThemInTheStream(
+            @TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(5L, 1));
+        queue.enqueue(packet(12L, 2)); // due: the barrier is requested after this one
+        queue.enqueue(packet(14L, 3)); // after the opening point: in the window
+        queue.enqueue(packet(16L, 4)); // in the window
+        queue.enqueue(packet(30L, 5)); // after the closing point
+        queue.closeForEnqueue();
+        CheckpointCapture periodic = new CheckpointCapture(
+                new CapturePoint(13L, 1L, 0),
+                new CapturePoint(20L, 7L, 0),
+                List.of(snapshot(9)),
+                List.of(),
+                List.of());
+
+        TrackWriter.TrackArtifacts track = overworld(record(
+                workspace, queue, 0L, CheckpointCaptures.first(), periodic, new AtomicLong()));
+
+        assertEquals(List.of(1, 2, 3, 4, 5), streamSequences(track));
+        List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
+                .read(track.checkpointFiles().get(1), track.descriptor()).initializationFrames();
+        assertEquals(List.of(9, 3, 4), payloads(checkpoint), "the snapshot, then what the window captured");
+        assertEquals(List.of(0, 1, 2), checkpoint.stream().map(RawPacketFrame::sequence).toList());
+        for (RawPacketFrame frame : checkpoint) {
+            assertEquals(20L, frame.elapsedNanos(), "stamped with the barrier");
+            assertEquals(7L, frame.serverTick());
+        }
+        var anchor = track.index().points().get(1);
+        assertEquals(20L, anchor.elapsedNanos());
+        assertTrue(anchor.checkpointStored());
+    }
+
+    @Test
+    void theFirstBarrierStartsTheRecordingWhereItsWindowCloses(@TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(40L, 1)); // before the window opened: not part of the recording
+        queue.enqueue(packet(80L, 2)); // in the window: part of the checkpoint only
+        queue.enqueue(packet(150L, 3)); // after the window: the stream starts here
+        queue.closeForEnqueue();
+        CheckpointCapture first = new CheckpointCapture(
+                new CapturePoint(50L, 1L, 0),
+                new CapturePoint(100L, 5L, 0),
+                List.of(snapshot(9)),
+                List.of(),
+                List.of());
+        AtomicLong started = new AtomicLong(Long.MIN_VALUE);
+
+        TrackWriter.TrackArtifacts track = overworld(record(
+                workspace, queue, 0L, first, CheckpointCaptures.at(200L, 6L, List.of()), started));
+
+        assertEquals(100L, started.get(), "replay time zero is where the window closed");
+        assertEquals(List.of(3), streamSequences(track));
+        List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
+                .read(track.checkpointFiles().get(0), track.descriptor()).initializationFrames();
+        assertEquals(List.of(9, 2), payloads(checkpoint));
+        assertEquals(0L, track.index().points().getFirst().elapsedNanos());
+        assertEquals(50L, streamFrames(track).getFirst().elapsedNanos(), "later frames count from the start");
+        assertEquals(100L, track.index().points().get(1).elapsedNanos(),
+                "a later barrier is timed from the start the first checkpoint decided");
+    }
+
+    private static RecordingSegmentAppender.RecordingArtifacts record(
+            Path workspace,
+            SessionPacketQueue queue,
+            long recordingStart,
+            CheckpointCapture first,
+            CheckpointCapture periodic,
+            AtomicLong started) {
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace,
+                "test-adapter",
+                recordingStart,
+                queue,
+                ReplayBudget.builder().maxSegmentBytes(1024).build(),
+                CheckpointCaptures.scheduler(Duration.ofNanos(10), CheckpointCaptures.encoder(first, periodic, CheckpointCaptures.at(1_000L, 99L, List.of()))),
+                reason -> {
+                },
+                (code, cause) -> failure.set(new AssertionError("unexpected writer failure: " + code, cause)),
+                artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                started::set);
+        appender.runWriterLoop();
+        if (failure.get() != null) {
+            throw new AssertionError(failure.get());
+        }
+        return appender.finishForFinalization();
+    }
+
+    private static TrackWriter.TrackArtifacts overworld(RecordingSegmentAppender.RecordingArtifacts artifacts) {
+        return artifacts.tracks().stream()
+                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static List<RawPacketFrame> streamFrames(TrackWriter.TrackArtifacts track) throws Exception {
+        List<RawPacketFrame> frames = new ArrayList<>();
+        for (Path segment : track.segmentFiles()) {
+            frames.addAll(new ReplaySegmentReader().read(segment, track.descriptor()).frames());
+        }
+        return frames;
+    }
+
+    private static List<Integer> streamSequences(TrackWriter.TrackArtifacts track) throws Exception {
+        return streamFrames(track).stream().map(RawPacketFrame::sequence).toList();
+    }
+
+    private static List<Integer> payloads(List<RawPacketFrame> frames) {
+        return frames.stream().map(frame -> (int) frame.payload().toByteArray()[0]).toList();
+    }
+
+    private static RawPacketFrame snapshot(int payload) {
+        return new RawPacketFrame(
+                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {(byte) payload}),
+                Optional.of(OVERWORLD));
+    }
+
+    private static CaptureBridge.CapturePacket packet(long time, int sequence) {
+        CaptureContext context = new CaptureContext(Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty());
+        return new CaptureBridge.CapturePacket(
+                time, 1L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {(byte) sequence}), context);
+    }
+}

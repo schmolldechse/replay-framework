@@ -16,7 +16,6 @@ import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -162,42 +161,11 @@ final class RecordingInitialization {
                         "scope resolution", new IllegalStateException("scope resolver returned null"));
                 return;
             }
-            encodeInitialCheckpoint(resolvedScope.withCapturePolicy(request.capturePolicy()));
+            register(resolvedScope.withCapturePolicy(request.capturePolicy()));
         }, services.executor());
     }
 
-    private void encodeInitialCheckpoint(ResolvedRecordingScope resolvedScope) {
-        final CompletionStage<ReplayCheckpoint> checkpointStage;
-        try {
-            checkpointStage = Objects.requireNonNull(
-                    services.adapter().checkpointEncoder().encode(new CheckpointEncoder.CheckpointRequest(
-                            services.sceneWatches().checkpointScope(sessionId, request),
-                            0L,
-                            resolvedScope.initialServerTick(),
-                            CheckpointEncoder.CheckpointKind.INITIAL,
-                            0L,
-                            request.options().scoreboard())),
-                    "checkpointEncoder result");
-        } catch (Throwable failure) {
-            fail(ReplayFailureCode.ADAPTER_ERROR, "initial checkpoint", failure);
-            return;
-        }
-
-        checkpointStage.whenCompleteAsync((checkpoint, checkpointFailure) -> {
-            if (checkpointFailure != null) {
-                fail(ReplayFailureCode.ADAPTER_ERROR, "initial checkpoint", unwrap(checkpointFailure));
-                return;
-            }
-            if (checkpoint == null) {
-                fail(ReplayFailureCode.ADAPTER_ERROR,
-                        "initial checkpoint", new IllegalStateException("checkpoint encoder returned null"));
-                return;
-            }
-            register(resolvedScope, checkpoint);
-        }, services.executor());
-    }
-
-    private void register(ResolvedRecordingScope resolvedScope, ReplayCheckpoint checkpoint) {
+    private void register(ResolvedRecordingScope resolvedScope) {
         if (coordinator.isClosed()) {
             fail(ReplayFailureCode.SERVER_CRASH,
                     "server shutdown", new FeatureUnavailableException("recording is shutting down"));
@@ -217,7 +185,6 @@ final class RecordingInitialization {
                     replayId,
                     request,
                     resolvedScope,
-                    checkpoint,
                     new SessionPacketQueue(queueBytes),
                     coordinator);
             coordinator.register(session);
@@ -291,7 +258,6 @@ final class RecordingInitialization {
                     RecordingStatus.RECORDING,
                     Instant.now()));
             startWriter(session);
-            result.complete(session);
         } catch (Throwable activationFailure) {
             services.sceneWatches().close(sessionId);
             session.markFailed(ReplayFailureCode.INTERNAL_ERROR,
@@ -314,7 +280,7 @@ final class RecordingInitialization {
         return new RecordingDiagnosticsCollector(
                 fixed,
                 services.serverProbe(),
-                session.recordingStartCaptureTimeNanos(),
+                session::recordingStartCaptureTimeNanos,
                 () -> new RecordingDiagnostics.Health(
                         queue.peakBytes(),
                         queue.maxBytes(),
@@ -330,25 +296,28 @@ final class RecordingInitialization {
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 request.options().checkpointInterval(),
                 adapter.checkpointEncoder(),
-                request.scope(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        services.sceneWatches().checkpointScope(session.id(), request),
-                        elapsedNanos,
-                        serverTick,
-                        kind,
-                        session.recordingStartCaptureTimeNanos()));
+                () -> new CheckpointEncoder.CheckpointRequest(
+                        services.sceneWatches().checkpointScope(session.id()),
+                        request.options().scoreboard()));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),
                 session.recordingStartCaptureTimeNanos(),
                 session.queue(),
-                session.initialCheckpoint(),
                 request.budget(),
                 scheduler,
                 session::requestBudgetStop,
-                (code, cause) -> coordinator.onAppenderFailure(session, code, cause),
+                (code, cause) -> {
+                    coordinator.onAppenderFailure(session, code, cause);
+                    // A recording that fails before its first checkpoint never started.
+                    failStart(code, "first checkpoint", cause);
+                },
                 artifacts -> coordinator.onAppenderSealed(session, artifacts),
                 services.worldDimensions(),
+                recordingStartNanos -> {
+                    session.start(recordingStartNanos);
+                    result.complete(session);
+                },
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();

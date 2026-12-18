@@ -60,7 +60,6 @@ public final class RecordingRuntimeModule extends AbstractModule {
         return request -> java.util.concurrent.CompletableFuture.completedFuture(
                 new ResolvedRecordingScope(
                         request.scope(),
-                        0L,
                         request.scope().worlds(),
                         request.scope().regions(),
                         CapturePolicy.builder().build(),

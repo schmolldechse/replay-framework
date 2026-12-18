@@ -33,7 +33,6 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
@@ -93,7 +92,6 @@ final class ReplayFinalizerTest {
             fixture.coordinator.sessionUpdated(finished);
             assertEquals(0, fixture.diagnostics.retainedRecordingCount());
             assertTrue(finished.sealedArtifacts().isEmpty());
-            assertThrows(IllegalStateException.class, finished::initialCheckpoint);
             assertEquals(
                     RecordingStatus.AVAILABLE,
                     completed.status(),
@@ -645,7 +643,6 @@ final class ReplayFinalizerTest {
                     recordingRequest -> CompletableFuture.completedFuture(
                             new ResolvedRecordingScope(
                                     recordingRequest.scope(),
-                                    1L,
                                     Set.of(),
                                     List.of(),
                                     CapturePolicy.builder().build(),
@@ -770,8 +767,7 @@ final class ReplayFinalizerTest {
 
             @Override
             public CheckpointEncoder checkpointEncoder() {
-                return request -> CompletableFuture.completedFuture(
-                        new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
+                return CheckpointCaptures.emptyEncoder();
             }
 
             @Override

@@ -158,7 +158,7 @@ class RecordingDiagnosticsCollectorTest {
                 registry,
                 dev.voldechse.replayframework.api.recording.ReplayBudget.builder().maxSegmentBytes(1024).build(),
                 java.time.Duration.ofSeconds(30));
-        return new RecordingDiagnosticsCollector(fixed, probe, START,
+        return new RecordingDiagnosticsCollector(fixed, probe, () -> START,
                 () -> new RecordingDiagnostics.Health(0L, null, 0L),
                 () -> START + sealedAfterNanos);
     }

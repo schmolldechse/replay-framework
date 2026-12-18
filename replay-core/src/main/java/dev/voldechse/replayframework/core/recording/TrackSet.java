@@ -80,48 +80,77 @@ final class TrackSet {
     }
 
     /**
-     * Writes one checkpoint barrier: each world track gets the scene frames
+     * Writes one checkpoint barrier. Each world track gets the scene frames
      * of its world, each state track the state of its subject, each block
      * state track the state of its world's blocks, and every other track a seek
-     * point without a checkpoint.
+     * point without a checkpoint. The frames the stream held in the barrier's
+     * window follow the state they were captured over, so a checkpoint
+     * describes its barrier and not the moment its state was read.
+     *
+     * <p>Every frame is stamped with the barrier's time and tick and numbered
+     * within its track.</p>
+     *
+     * @return every frame that was written to a checkpoint
      */
-    void writeBarrier(
-            ReplayCheckpoint checkpoint,
+    List<RawPacketFrame> writeBarrier(
+            int ordinal,
+            long elapsedNanos,
+            long serverTick,
+            List<RawPacketFrame> scene,
             List<CheckpointEncoder.SubjectState> subjects,
-            List<CheckpointEncoder.BlockStates> blockStates)
+            List<CheckpointEncoder.BlockStates> blockStates,
+            List<Folded> folded)
             throws IOException {
         Map<TrackKey, List<RawPacketFrame>> byTrack = new LinkedHashMap<>();
-        for (RawPacketFrame frame : checkpoint.initializationFrames()) {
-            TrackKeys.Track scene = TrackKeys.scene(frame.world());
-            if (!byTrack.containsKey(scene.key())) {
-                track(scene);
-            }
-            byTrack.computeIfAbsent(scene.key(), ignored -> new ArrayList<>()).add(frame);
+        for (RawPacketFrame frame : scene) {
+            TrackKeys.Track track = TrackKeys.scene(frame.world());
+            track(track);
+            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).add(frame);
         }
         for (CheckpointEncoder.SubjectState state : subjects) {
-            TrackKeys.Track subject = TrackKeys.subject(state.subject());
-            track(subject);
-            byTrack.put(subject.key(), state.frames());
+            TrackKeys.Track track = TrackKeys.subject(state.subject());
+            track(track);
+            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).addAll(state.frames());
         }
         for (CheckpointEncoder.BlockStates blocks : blockStates) {
             if (blocks.frames().isEmpty()) {
                 continue;
             }
-            TrackKeys.Track blockState = TrackKeys.blockState(blocks.world());
-            track(blockState);
-            byTrack.put(blockState.key(), blocks.frames());
+            TrackKeys.Track track = TrackKeys.blockState(blocks.world());
+            track(track);
+            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).addAll(blocks.frames());
         }
+        for (Folded window : folded) {
+            track(window.track());
+            byTrack.computeIfAbsent(window.track().key(), ignored -> new ArrayList<>()).addAll(window.frames());
+        }
+        List<RawPacketFrame> written = new ArrayList<>();
         try {
             for (Map.Entry<TrackKey, TrackWriter> entry : tracks.entrySet()) {
-                entry.getValue().writeBarrier(new ReplayCheckpoint(
-                        checkpoint.ordinal(),
-                        checkpoint.elapsedNanos(),
-                        byTrack.getOrDefault(entry.getKey(), List.of())));
+                List<RawPacketFrame> frames = byTrack.getOrDefault(entry.getKey(), List.of());
+                List<RawPacketFrame> stamped = new ArrayList<>(frames.size());
+                for (RawPacketFrame frame : frames) {
+                    stamped.add(new RawPacketFrame(
+                            elapsedNanos, serverTick, stamped.size(),
+                            frame.phase(), frame.packetId(), frame.payload(), frame.world()));
+                }
+                entry.getValue().writeBarrier(new ReplayCheckpoint(ordinal, elapsedNanos, stamped));
+                written.addAll(stamped);
             }
         } catch (IllegalArgumentException formatFailure) {
             throw new CorruptWriterException(formatFailure);
         }
-        barrierTimes.add(checkpoint.elapsedNanos());
+        barrierTimes.add(elapsedNanos);
+        return written;
+    }
+
+    /**
+     * The frames a track's stream held in a barrier's window.
+     *
+     * @param track the track
+     * @param frames the frames, in capture order
+     */
+    record Folded(TrackKeys.Track track, List<RawPacketFrame> frames) {
     }
 
     /** The checkpoint barriers written so far. */

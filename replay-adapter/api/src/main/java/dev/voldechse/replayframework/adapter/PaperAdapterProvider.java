@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import java.time.Duration;
 import java.util.function.Consumer;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -29,6 +30,11 @@ public interface PaperAdapterProvider {
         return UNKNOWN_PROTOCOL;
     }
 
-    /** Opens the adapter on the server thread and transfers all owned resources to the handle. */
-    PaperAdapterHandle open(JavaPlugin plugin, Consumer<Throwable> playbackFailureHandler);
+    /**
+     * Opens the adapter on the server thread and transfers all owned resources to the handle.
+     *
+     * @param checkpointTickBudget the time per server tick that checkpoints may take from the server thread
+     */
+    PaperAdapterHandle open(
+            JavaPlugin plugin, Duration checkpointTickBudget, Consumer<Throwable> playbackFailureHandler);
 }

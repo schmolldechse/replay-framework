@@ -107,7 +107,7 @@ class ArgusTest {
     @Test
     void coversWhatItsEyesSeeBeyondTheRegion() {
         // One eye at (8, 8) with view distance 2 receives three chunks each way.
-        RecordingScope coverage = argus.coverage(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+        RecordingScope coverage = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION)).coverage();
 
         CuboidRegion covered = coverage.regions().get(0);
         assertEquals(new BlockPosition(-40, -2048, -40), covered.min());
@@ -450,8 +450,8 @@ class ArgusTest {
         platform.online(alex(OVERWORLD, 0.0, 64.0, 0.0, true));
         // Argus learns who is online on its tick; the initial coverage uses that.
         step();
-        assertEquals(new BlockPosition(-176, -2048, -176), argus.coverage(
-                request(WORLD_SCOPE, OBSERVATION)).regions().get(0).min());
+        assertEquals(new BlockPosition(-176, -2048, -176), argus.watch(
+                request(WORLD_SCOPE, OBSERVATION)).coverage().regions().get(0).min());
         SceneObservation.Watch watch = argus.watch(request(WORLD_SCOPE, OBSERVATION));
         step();
 

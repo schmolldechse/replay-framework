@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
 
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
@@ -20,7 +19,6 @@ import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.world.Difficulty;
 import org.junit.jupiter.api.Test;
-import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeAll;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -159,7 +157,7 @@ final class Paper26_3NativePacketCodecTest {
         new CheckpointAssembler(
                 registry,
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                Paper26_3TestSnapshotSource.of(new CheckpointSnapshot(java.util.List.of())),
+                Paper26_3TestSnapshotSource.of(Paper26_3TestSnapshotSource.snapshot(java.util.List.of())),
                 ignored -> null,
                 Runnable::run);
     }

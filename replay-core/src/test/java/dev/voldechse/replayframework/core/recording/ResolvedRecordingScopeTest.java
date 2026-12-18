@@ -25,7 +25,6 @@ class ResolvedRecordingScopeTest {
     void controlAndUnsupportedPacketsNeverEnterARecording() {
         ResolvedRecordingScope scope = new ResolvedRecordingScope(
                 RecordingScope.builder().build(),
-                0L,
                 Set.of(),
                 List.of(),
                 CapturePolicy.builder().build(),

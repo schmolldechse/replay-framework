@@ -7,13 +7,16 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.Paper26_2CaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.PaperConnectionAccessor;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.BukkitSnapshotServer;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshotter;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2SnapshotProvider;
 import dev.voldechse.replayframework.adapter.paper.v26_2.inspect.Paper26_2PacketInspector;
 import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2PlaybackHooks;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -40,12 +43,14 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
     }
 
     @Override
-    public PaperAdapterHandle open(JavaPlugin plugin, Consumer<Throwable> playbackFailureHandler) {
+    public PaperAdapterHandle open(
+            JavaPlugin plugin, Duration checkpointTickBudget, Consumer<Throwable> playbackFailureHandler) {
+        Objects.requireNonNull(checkpointTickBudget, "checkpointTickBudget");
         Objects.requireNonNull(plugin, "plugin");
         Objects.requireNonNull(playbackFailureHandler, "playbackFailureHandler");
         PaperConnectionAccessor accessor = new PaperConnectionAccessor();
         PaperPacketRegistry registry = Paper26_2PacketRegistry.discover();
-        Paper26_2SnapshotProvider snapshotProvider = null;
+        CheckpointSnapshotter snapshotter = null;
         Paper26_2NativePacketCodec nativePacketCodec = null;
         Paper26_2NativePacketCodec inspectionCodec = null;
         ExecutorService checkpointExecutor = null;
@@ -54,16 +59,17 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
             inspectionCodec = Paper26_2NativePacketCodec.create(registry);
             PaperCaptureBridge captureBridge = new PaperCaptureBridge(
                     plugin, new Paper26_2CaptureHooks(accessor, registry, nativePacketCodec));
-            snapshotProvider = new Paper26_2SnapshotProvider(
-                    plugin,
+            snapshotter = new CheckpointSnapshotter(
+                    new Paper26_2SnapshotProvider(plugin.getServer(), captureBridge.bossBars()),
+                    new BukkitSnapshotServer(plugin),
                     captureBridge::checkpointCapturePoint,
-                    captureBridge.bossBars());
+                    checkpointTickBudget);
             checkpointExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                     new ArrayBlockingQueue<>(128),
                     Thread.ofPlatform().name("replay-checkpoint-", 0).factory(),
                     new ThreadPoolExecutor.AbortPolicy());
             CheckpointAssembler checkpointEncoder = new CheckpointAssembler(
-                    registry, Paper26_2ClientboundPacketCatalog.catalog(), snapshotProvider, nativePacketCodec,
+                    registry, Paper26_2ClientboundPacketCatalog.catalog(), snapshotter, nativePacketCodec,
                     checkpointExecutor);
             AtomicReference<Paper26_2ReplayAdapter> adapterReference = new AtomicReference<>();
             Paper26_2ReplayAdapter adapter = new Paper26_2ReplayAdapter(
@@ -81,10 +87,10 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
                     },
                     new Paper26_2PacketInspector(inspectionCodec));
             adapterReference.set(adapter);
-            return new Handle(adapter, snapshotProvider, nativePacketCodec, inspectionCodec, checkpointExecutor);
+            return new Handle(adapter, snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
         } catch (Throwable failure) {
             try {
-                closeResources(snapshotProvider, nativePacketCodec, inspectionCodec, checkpointExecutor);
+                closeResources(snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
             } catch (Throwable closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
@@ -93,13 +99,13 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
     }
 
     private static void closeResources(
-            Paper26_2SnapshotProvider snapshotProvider,
+            CheckpointSnapshotter snapshotter,
             Paper26_2NativePacketCodec nativePacketCodec,
             Paper26_2NativePacketCodec inspectionCodec,
             ExecutorService checkpointExecutor) {
         try {
-            if (snapshotProvider != null) {
-                snapshotProvider.close();
+            if (snapshotter != null) {
+                snapshotter.close();
             }
         } finally {
             try {
@@ -119,17 +125,17 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
 
     private static final class Handle implements PaperAdapterHandle {
         private final ReplayAdapter adapter;
-        private final Paper26_2SnapshotProvider snapshotProvider;
+        private final CheckpointSnapshotter snapshotter;
         private final Paper26_2NativePacketCodec nativePacketCodec;
         private final Paper26_2NativePacketCodec inspectionCodec;
         private final ExecutorService checkpointExecutor;
         private final AtomicBoolean closed = new AtomicBoolean();
 
-        private Handle(ReplayAdapter adapter, Paper26_2SnapshotProvider snapshotProvider,
+        private Handle(ReplayAdapter adapter, CheckpointSnapshotter snapshotter,
                 Paper26_2NativePacketCodec nativePacketCodec, Paper26_2NativePacketCodec inspectionCodec,
                 ExecutorService checkpointExecutor) {
             this.adapter = adapter;
-            this.snapshotProvider = snapshotProvider;
+            this.snapshotter = snapshotter;
             this.nativePacketCodec = nativePacketCodec;
             this.inspectionCodec = inspectionCodec;
             this.checkpointExecutor = checkpointExecutor;
@@ -143,7 +149,7 @@ public final class Paper26_2AdapterProvider implements PaperAdapterProvider {
         @Override
         public void close() {
             if (closed.compareAndSet(false, true)) {
-                closeResources(snapshotProvider, nativePacketCodec, inspectionCodec, checkpointExecutor);
+                closeResources(snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
             }
         }
     }

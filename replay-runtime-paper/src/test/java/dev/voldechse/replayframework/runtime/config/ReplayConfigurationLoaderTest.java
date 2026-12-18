@@ -112,6 +112,7 @@ class ReplayConfigurationLoaderTest {
                 "maxSegmentBytes": 67108864,
                 "maxSegmentDuration": "PT30S",
                 "checkpointInterval": "PT30S",
+                "checkpointTickBudget": "PT0.002S",
                 "maxQueueBytes": 33554432,
                 "keepFailedWork": "PT168H",
                 "publishRetryWindow": "PT24H"

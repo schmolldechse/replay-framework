@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.runtime;
 
 import dev.voldechse.replayframework.adapter.PaperAdapterHandle;
 import dev.voldechse.replayframework.adapter.PaperAdapterProvider;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -24,14 +25,16 @@ final class PaperAdapterSelector {
 
     private PaperAdapterSelector() {}
 
-    static PaperAdapterHandle open(JavaPlugin plugin, Consumer<Throwable> playbackFailureHandler) {
+    static PaperAdapterHandle open(
+            JavaPlugin plugin, Duration checkpointTickBudget, Consumer<Throwable> playbackFailureHandler) {
         Objects.requireNonNull(plugin, "plugin");
+        Objects.requireNonNull(checkpointTickBudget, "checkpointTickBudget");
         Objects.requireNonNull(playbackFailureHandler, "playbackFailureHandler");
         int protocolVersion = serverProtocolVersion();
         PaperAdapterProvider selected = select(Bukkit.getMinecraftVersion(), protocolVersion, ServiceLoader.load(
                 PaperAdapterProvider.class, plugin.getClass().getClassLoader()));
         PaperAdapterHandle handle = Objects.requireNonNull(
-                selected.open(plugin, playbackFailureHandler), "adapter provider returned null");
+                selected.open(plugin, checkpointTickBudget, playbackFailureHandler), "adapter provider returned null");
         try {
             Objects.requireNonNull(handle.adapter(), "adapter handle returned null adapter")
                     .verifyDescriptorAndRegistry();

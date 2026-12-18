@@ -35,13 +35,14 @@ final class SceneWatches {
      * The scope a checkpoint must cover. A checkpoint must hold what the
      * stream after it refers to, which is everything the observers see at
      * that moment; observers that follow players move, so it is asked each
-     * time.
+     * time. The watch is open before the first checkpoint, so it always exists.
      */
-    RecordingScope checkpointScope(RecordingSessionId sessionId, RecordingRequest request) {
+    RecordingScope checkpointScope(RecordingSessionId sessionId) {
         SceneObservation.Watch watch = watches.get(sessionId);
-        return watch != null
-                ? watch.coverage()
-                : adapter.sceneObservation().coverage(observationRequest(sessionId, request));
+        if (watch == null) {
+            throw new IllegalStateException("recording has no watch: " + sessionId);
+        }
+        return watch.coverage();
     }
 
     /** Closes the watch of a recording, if it has one. */

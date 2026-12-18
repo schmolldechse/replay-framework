@@ -43,9 +43,9 @@ Studio (`replay-studio`) is the complete example.
 
 ## Place the observer
 
-Observer placement completes before the initial checkpoint is applied. The
+Observer placement completes before the first checkpoint is applied. The
 default, used when no placement is supplied, derives a position from a player
-or entity in the initial replay checkpoint and uses the viewer's current
+or entity in the first replay checkpoint and uses the viewer's current
 world. Integrations that create a dedicated replay world should select it
 explicitly:
 

@@ -6,16 +6,12 @@ import dev.voldechse.replayframework.adapter.TestContexts;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Duration;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CheckpointSchedulerTest {
@@ -23,49 +19,55 @@ final class CheckpointSchedulerTest {
     @Test
     void requestsOnePeriodicCheckpointAtTheFirstReachedInterval() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
+        scheduler.first();
+        scheduler.markWritten(0, 0L, 1L);
 
         assertTrue(scheduler.dueForFrame(packet(9L, 2L)).isEmpty());
-        CheckpointEncoder.CheckpointRequest request = scheduler
-                .dueForFrame(packet(10L, 2L))
-                .orElseThrow();
-
-        assertEquals(10L, request.elapsedNanos());
-        assertEquals(CheckpointEncoder.CheckpointKind.PERIODIC, request.kind());
+        assertTrue(scheduler.dueForFrame(packet(10L, 2L)).isPresent());
+        assertTrue(scheduler.dueForFrame(packet(10L, 2L)).isEmpty(), "the barrier is pending");
     }
 
     @Test
-    void assignsStrictlyIncreasingOrdinalsAfterInitialCheckpoint() {
+    void numbersTheFirstCheckpointZeroAndThenCountsUp() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
-        scheduler.registerInitial(new ReplayCheckpoint(0, 0L, List.of()));
+        assertEquals(0, scheduler.nextOrdinal());
 
-        ReplayCheckpoint first = new ReplayCheckpoint(1, 10L, List.of());
-        scheduler.markWritten(first, 2L);
+        scheduler.markWritten(0, 0L, 1L);
+        assertEquals(1, scheduler.nextOrdinal());
+
+        scheduler.markWritten(1, 10L, 2L);
         assertEquals(2, scheduler.nextOrdinal());
+        assertThrows(IllegalArgumentException.class, () -> scheduler.markWritten(5, 20L, 3L));
     }
 
     @Test
     void acceptsAnActualCapturePointAfterThePendingTrigger() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
-        scheduler.registerInitial(new ReplayCheckpoint(0, 0L, List.of()));
+        scheduler.markWritten(0, 0L, 1L);
         assertTrue(scheduler.dueForElapsed(10L, 2L).isPresent());
 
-        scheduler.markWritten(new ReplayCheckpoint(1, 15L, List.of()), 3L);
+        scheduler.markWritten(1, 15L, 3L);
 
         assertEquals(2, scheduler.nextOrdinal());
         assertTrue(scheduler.dueForElapsed(19L, 3L).isEmpty());
         assertTrue(scheduler.dueForElapsed(20L, 4L).isPresent());
     }
 
-    private static CheckpointScheduler scheduler(Duration interval) {
-        CheckpointEncoder encoder = request -> CompletableFuture.completedFuture(
-                new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
-        Executor executor = Runnable::run;
+    @Test
+    void refusesABarrierThatPrecedesItsTrigger() {
+        CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
+        scheduler.markWritten(0, 0L, 1L);
+        assertTrue(scheduler.dueForElapsed(10L, 2L).isPresent());
+
+        assertThrows(IllegalArgumentException.class, () -> scheduler.markWritten(1, 9L, 2L));
+    }
+
+    static CheckpointScheduler scheduler(Duration interval) {
+        CheckpointEncoder encoder = request -> CompletableFuture.completedFuture(null);
         return new CheckpointScheduler(
                 interval,
                 encoder,
-                RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        RecordingScope.builder().build(), elapsedNanos, serverTick, kind));
+                () -> new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()));
     }
 
     private static CaptureBridge.CapturePacket packet(long captureTimeNanos, long serverTick) {

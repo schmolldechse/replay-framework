@@ -149,6 +149,7 @@ SFTP secrets into JSON.
     "maxSegmentBytes": 67108864,
     "maxSegmentDuration": "PT30S",
     "checkpointInterval": "PT30S",
+    "checkpointTickBudget": "PT0.002S",
     "maxQueueBytes": 33554432,
     "keepFailedWork": "PT168H",
     "publishRetryWindow": "PT24H"
@@ -158,7 +159,9 @@ SFTP secrets into JSON.
 
 The workspace holds transient recording and publication work. `maxSegmentBytes`
 is the required structural segment limit. `maxSegmentDuration` rotates long
-segments; `checkpointInterval` controls default seek checkpoints; and
+segments; `checkpointInterval` controls default seek checkpoints;
+`checkpointTickBudget` is how long checkpoints of all recordings together may
+use of one server tick (see [checkpoints](recording.md#checkpoints)); and
 `maxQueueBytes` protects the capture pipeline. Segment limits apply to each
 [track](recording-tracks.md) of a recording separately. The runtime exposes
 these values through `framework.defaults()` so plugin requests can begin from

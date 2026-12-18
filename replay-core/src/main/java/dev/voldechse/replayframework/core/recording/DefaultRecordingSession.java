@@ -14,7 +14,6 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.List;
@@ -36,7 +35,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final ReplayId replayId;
     private final RecordingRequest request;
     private final ResolvedRecordingScope resolvedScope;
-    private final AtomicReference<ReplayCheckpoint> initialCheckpoint;
     private final SessionPacketQueue queue;
     private final RecordingCoordinator coordinator;
     private final AtomicReference<RecordingStatus> status =
@@ -55,7 +53,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final AtomicLong totalBytes = new AtomicLong();
     private final AtomicLong packetCount = new AtomicLong();
     private final AtomicLong segmentCount = new AtomicLong();
-    private final AtomicLong checkpointCount = new AtomicLong(1L);
+    private final AtomicLong checkpointCount = new AtomicLong();
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
@@ -66,15 +64,12 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             ReplayId replayId,
             RecordingRequest request,
             ResolvedRecordingScope resolvedScope,
-            ReplayCheckpoint initialCheckpoint,
             SessionPacketQueue queue,
             RecordingCoordinator coordinator) {
         this.id = Objects.requireNonNull(id, "id");
         this.replayId = Objects.requireNonNull(replayId, "replayId");
         this.request = Objects.requireNonNull(request, "request");
         this.resolvedScope = Objects.requireNonNull(resolvedScope, "resolvedScope");
-        this.initialCheckpoint = new AtomicReference<>(
-                Objects.requireNonNull(initialCheckpoint, "initialCheckpoint"));
         this.queue = Objects.requireNonNull(queue, "queue");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
     }
@@ -394,15 +389,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         }
     }
 
-    /** Internal state used by the writer and finalizer to access the prepared checkpoint. */
-    ReplayCheckpoint initialCheckpoint() {
-        ReplayCheckpoint checkpoint = initialCheckpoint.get();
-        if (checkpoint == null) {
-            throw new IllegalStateException("initial checkpoint was released");
-        }
-        return checkpoint;
-    }
-
     /**
      * Releases the capture state that finalization no longer needs. The
      * session stays usable for status, metrics and failure inspection.
@@ -411,7 +397,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         synchronized (captureStateLock) {
             appender.set(null);
             sealedArtifacts.set(null);
-            initialCheckpoint.set(null);
         }
     }
 
@@ -435,8 +420,12 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         segmentCount.incrementAndGet();
     }
 
-    /** Records one additional checkpoint produced by the checkpoint worker. */
-    void recordCheckpoint() {
+    /**
+     * Starts the recording at the closing point of its first checkpoint, which
+     * is replay time zero, and counts that checkpoint.
+     */
+    void start(long captureTimeNanos) {
+        recordingStartNanos.set(captureTimeNanos);
         checkpointCount.incrementAndGet();
     }
 
