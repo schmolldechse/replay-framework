@@ -391,9 +391,11 @@ taken over a window of ticks and not in one:
 3. At the **closing point** the last chunk has been read. This is where the
    barrier lies and the checkpoint's time.
 
-The writer keeps writing the stream during the window, and every frame it
-writes in the window is also folded into the checkpoint, after the state it
-was read over. A checkpoint therefore describes its closing point, as if it
+While the window is open the packets the recording captures wait in the
+session queue, which counts them against `maxQueueBytes`; a window longer than
+the queue holds ends the recording with `QUEUE_OVERFLOW`. Once the window
+closes, the writer writes them to the stream, and every frame of the window is
+also folded into the checkpoint, after the state it was read over. A checkpoint therefore describes its closing point, as if it
 had been read in an instant: a block that changed after its chunk was read is
 in the checkpoint through its own frame, and an entity that moved after the
 opening point has its movement applied. A chunk that unloads in the window is

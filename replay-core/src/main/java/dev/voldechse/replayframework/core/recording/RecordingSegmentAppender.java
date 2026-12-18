@@ -54,8 +54,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private long lastElapsedNanos = -1L;
     private long lastServerTick = -1L;
     private int lastSequence = -1;
-    /** Packets taken from the queue while a checkpoint is captured, in capture order. */
-    private final java.util.ArrayDeque<CaptureBridge.CapturePacket> held = new java.util.ArrayDeque<>();
+    /** The first packet after a checkpoint point, taken from the queue to find the point. */
+    private CaptureBridge.CapturePacket deferredPacket;
     private final LongConsumer started;
     private boolean budgetStopNotified;
     private RecordingArtifacts sealedArtifacts;
@@ -128,8 +128,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
             initializeArtifacts();
             while (true) {
                 Optional<CaptureBridge.CapturePacket> next;
-                if (!held.isEmpty()) {
-                    next = Optional.of(held.poll());
+                if (deferredPacket != null) {
+                    next = Optional.of(deferredPacket);
+                    deferredPacket = null;
                 } else {
                     next = queue.awaitNext();
                 }
@@ -262,44 +263,33 @@ final class RecordingSegmentAppender implements AutoCloseable {
     /**
      * The stream a checkpoint barrier's window lies in. The Paper adapters
      * publish all packets before a point before they allocate the point, so
-     * once the point is known, everything up to it is in the queue.
+     * once the point is known, everything up to it is in the queue. While a
+     * capture is awaited, packets stay in the queue and count against its limit.
      */
     private final CheckpointBarrierWriter.Window window = new CheckpointBarrierWriter.Window() {
         @Override
-        public void hold() {
-            while (true) {
-                Optional<CaptureBridge.CapturePacket> next = queue.pollNext();
-                if (next.isEmpty()) {
-                    return;
-                }
-                held.add(next.orElseThrow());
-            }
-        }
-
-        @Override
         public void skipThrough(CheckpointEncoder.CapturePoint point) {
-            hold();
-            while (!held.isEmpty() && !isAfter(held.peek(), point)) {
-                held.poll();
+            while (nextThrough(point).isPresent()) {
+                // left out
             }
         }
 
         @Override
         public void streamThrough(CheckpointEncoder.CapturePoint point) throws IOException {
-            hold();
-            while (!held.isEmpty() && !isAfter(held.peek(), point)) {
-                appendPacket(held.poll());
+            Optional<CaptureBridge.CapturePacket> next;
+            while ((next = nextThrough(point)).isPresent()) {
+                appendPacket(next.orElseThrow());
             }
         }
 
         @Override
         public List<TrackSet.Folded> foldThrough(CheckpointEncoder.CapturePoint point, boolean stream)
                 throws IOException {
-            hold();
             Map<TrackKey, List<RawPacketFrame>> frames = new LinkedHashMap<>();
             Map<TrackKey, TrackKeys.Track> byKey = new LinkedHashMap<>();
-            while (!held.isEmpty() && !isAfter(held.peek(), point)) {
-                CaptureBridge.CapturePacket packet = held.poll();
+            Optional<CaptureBridge.CapturePacket> next;
+            while ((next = nextThrough(point)).isPresent()) {
+                CaptureBridge.CapturePacket packet = next.orElseThrow();
                 if (predatesRecording(packet)) {
                     continue;
                 }
@@ -321,6 +311,28 @@ final class RecordingSegmentAppender implements AutoCloseable {
             recordingStartCaptureTimeNanos = captureTimeNanos;
         }
     };
+
+    /**
+     * The next packet captured up to the point. The first packet after it is
+     * kept for the writer loop. Everything not taken stays in the queue, where
+     * it counts against the queue's byte limit.
+     */
+    private Optional<CaptureBridge.CapturePacket> nextThrough(CheckpointEncoder.CapturePoint point) {
+        CaptureBridge.CapturePacket packet = deferredPacket;
+        if (packet == null) {
+            Optional<CaptureBridge.CapturePacket> polled = queue.pollNext();
+            if (polled.isEmpty()) {
+                return Optional.empty();
+            }
+            packet = polled.orElseThrow();
+        }
+        if (isAfter(packet, point)) {
+            deferredPacket = packet;
+            return Optional.empty();
+        }
+        deferredPacket = null;
+        return Optional.of(packet);
+    }
 
     private static boolean isAfter(
             CaptureBridge.CapturePacket packet,

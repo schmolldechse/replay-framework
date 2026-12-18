@@ -162,7 +162,14 @@ is the required structural segment limit. `maxSegmentDuration` rotates long
 segments; `checkpointInterval` controls default seek checkpoints;
 `checkpointTickBudget` is how long checkpoints of all recordings together may
 use of one server tick (see [checkpoints](recording.md#checkpoints)); and
-`maxQueueBytes` protects the capture pipeline. Segment limits apply to each
+`maxQueueBytes` protects the capture pipeline and must hold what a recording
+captures during one [checkpoint window](recording.md#checkpoints). A stage of 48
+entities that each moved every tick filled the queue with about 1 MB per
+second of window; the default of 32 MiB holds that for about 30 s, a window of
+10,000 chunks of two recordings lasts about 8 s at the default tick budget.
+Raise `maxQueueBytes` when a server captures more per second than that, or
+lower `checkpointTickBudget` only together with it, because a smaller budget
+lengthens the window. Segment limits apply to each
 [track](recording-tracks.md) of a recording separately. The runtime exposes
 these values through `framework.defaults()` so plugin requests can begin from
 the server operator's chosen limits.

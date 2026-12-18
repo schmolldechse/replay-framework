@@ -66,7 +66,7 @@ final class CheckpointBarrierWriter {
      * @return the frames written to the checkpoints
      */
     List<RawPacketFrame> writeFirst(Window window) throws IOException {
-        CheckpointEncoder.CheckpointCapture capture = awaitCapture(scheduler.first(), window);
+        CheckpointEncoder.CheckpointCapture capture = awaitCapture(scheduler.first());
         requireWindow(capture);
         window.skipThrough(capture.opening());
         List<TrackSet.Folded> folded = window.foldThrough(capture.closing(), false);
@@ -83,7 +83,7 @@ final class CheckpointBarrierWriter {
      */
     List<RawPacketFrame> write(CheckpointEncoder.CheckpointRequest request, Window window)
             throws IOException {
-        CheckpointEncoder.CheckpointCapture capture = awaitCapture(request, window);
+        CheckpointEncoder.CheckpointCapture capture = awaitCapture(request);
         requireWindow(capture);
         long elapsedNanos;
         try {
@@ -139,22 +139,21 @@ final class CheckpointBarrierWriter {
 
     /**
      * Waits for the adapter's capture, which needs the server thread over
-     * several ticks, and keeps what the recording captures meanwhile out of the
-     * queue. The wait ends when the recording was stopped meanwhile and a grace
+     * several ticks. What the recording captures meanwhile waits in the session
+     * queue, whose byte limit ends the recording if the window is too long for
+     * it. The wait ends when the recording was stopped meanwhile and a grace
      * period passed (a server that shuts down blocks that thread, so the capture
      * would never finish) or after {@link #CAPTURE_TIMEOUT}.
      *
      * @throws Abandoned when the recording was stopped before the capture finished
      */
-    private CheckpointEncoder.CheckpointCapture awaitCapture(
-            CheckpointEncoder.CheckpointRequest request, Window window) {
+    private CheckpointEncoder.CheckpointCapture awaitCapture(CheckpointEncoder.CheckpointRequest request) {
         CompletableFuture<CheckpointEncoder.CheckpointCapture> capture =
                 scheduler.capture(request).toCompletableFuture();
         long deadline = System.nanoTime() + CAPTURE_TIMEOUT.toNanos();
         long stoppedAt = 0L;
         try {
             while (true) {
-                window.hold();
                 try {
                     return capture.get(POLL.toMillis(), TimeUnit.MILLISECONDS);
                 } catch (TimeoutException pending) {
@@ -194,12 +193,9 @@ final class CheckpointBarrierWriter {
 
     /**
      * The stream a barrier's window lies in. Packets the recording captured
-     * wait here, in capture order, until the window's points are known.
+     * wait in the session queue until the window's points are known.
      */
     interface Window {
-        /** Takes what has been captured so far out of the session queue. */
-        void hold();
-
         /** Leaves out the packets captured up to the point, which precede the recording. */
         void skipThrough(CheckpointEncoder.CapturePoint point);
 

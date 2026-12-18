@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
+import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointCapture;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -94,6 +95,55 @@ class CheckpointWindowTest {
         assertEquals(50L, streamFrames(track).getFirst().elapsedNanos(), "later frames count from the start");
         assertEquals(100L, track.index().points().get(1).elapsedNanos(),
                 "a later barrier is timed from the start the first checkpoint decided");
+    }
+
+    @Test
+    void packetsWaitInTheQueueWhileACheckpointIsCapturedSoItsLimitStillHolds(@TempDir Path workspace)
+            throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(12L, 1));
+        java.util.concurrent.CompletableFuture<CheckpointCapture> pending = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+        CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
+                ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())
+                : pending;
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace, "test-adapter", 0L, queue,
+                ReplayBudget.builder().maxSegmentBytes(1024).build(),
+                CheckpointCaptures.scheduler(Duration.ofNanos(10), encoder),
+                reason -> {
+                },
+                (code, cause) -> {
+                },
+                artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                start -> {
+                });
+        Thread writer = appender.startWriter();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (captures.get() < 2 && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertEquals(2, captures.get(), "the writer waits for the second checkpoint");
+
+        int accepted = 0;
+        boolean overflowed = false;
+        for (int sequence = 2; sequence < 60 && !overflowed; sequence++) {
+            try {
+                queue.enqueue(packet(13L + sequence, sequence));
+                accepted++;
+                Thread.sleep(30); // slower than the writer could drain the queue into a buffer of its own
+            } catch (SessionPacketQueue.QueueOverflowException overflow) {
+                overflowed = true;
+            }
+        }
+
+        assertTrue(overflowed, "what the writer has not written stays in the queue and fills it");
+        assertTrue(accepted < 20, "after " + accepted + " packets");
+        pending.complete(CheckpointCaptures.at(14L, 14L, List.of()));
+        queue.closeForEnqueue();
+        writer.join();
     }
 
     private static RecordingSegmentAppender.RecordingArtifacts record(
