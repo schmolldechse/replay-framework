@@ -106,6 +106,27 @@ final class Id111SetPlayerTeamPacketDefinitionTest {
     }
 
     @Test
+    void aChangeOfATeamKeepsItsPresentationAndTakesNoMembers() {
+        var rewriter = new dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter(
+                new dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
+                java.util.Set.of(),
+                java.util.Set.of());
+        var scene = new net.minecraft.world.scores.Scoreboard();
+        PlayerTeam recorded = scene.addPlayerTeam("red");
+        recorded.setPlayerPrefix(net.minecraft.network.chat.Component.literal("Rot: Bett X"));
+
+        var result = new Id111SetPlayerTeamPacketDefinition().rewriteIdentities(
+                ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(recorded, false), rewriter);
+
+        var sent = (ClientboundSetPlayerTeamPacket) result.packet().orElseThrow();
+        assertEquals("replay:192:red", sent.getName());
+        assertEquals(null, sent.getTeamAction());
+        assertEquals(null, sent.getPlayerAction());
+        assertEquals("Rot: Bett X", sent.getParameters().orElseThrow().playerPrefix().getString());
+        assertEquals(java.util.List.of(), java.util.List.copyOf(sent.getPlayers()));
+    }
+
+    @Test
     void nativeCodecRoundTripsAllFiveMethodsAndConditionalFields() {
         ProtocolInfo<?> protocol = protocol();
         PlayerTeam team = team("arena_red");

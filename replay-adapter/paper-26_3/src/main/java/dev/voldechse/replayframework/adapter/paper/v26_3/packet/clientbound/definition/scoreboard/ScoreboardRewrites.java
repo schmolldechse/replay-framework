@@ -26,6 +26,10 @@ final class ScoreboardRewrites {
             return ClientboundSetPlayerTeamPacket.createRemovePacket(team);
         }
         if (packet.getTeamAction() == null) {
+            // Neither a team nor a member action: the team's presentation changed.
+            if (packet.getPlayerAction() == null) {
+                return ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, false);
+            }
             return ClientboundSetPlayerTeamPacket.createMultiplePlayerPacket(team, members, packet.getPlayerAction());
         }
         members.forEach(member -> board.addPlayerToTeam(member, team));

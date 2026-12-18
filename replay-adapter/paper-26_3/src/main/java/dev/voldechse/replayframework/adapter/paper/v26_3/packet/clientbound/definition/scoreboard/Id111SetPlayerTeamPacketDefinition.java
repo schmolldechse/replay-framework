@@ -10,12 +10,10 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Viewer-local contract for {@code minecraft:set_player_team}.
+ * Contract for {@code minecraft:set_player_team}.
  *
- * <p>The packet creates, changes or removes teams in the receiving client's
- * scoreboard and applies team presentation to its members. Those teams belong
- * to the recorded connection, so the packet is discarded before
- * decoding or forwarding it to preserve the observer's scoreboard.</p>
+ * <p>Argus reads the scoreboard of the scene and the packet is replayed with
+ * the names of the playback session; see {@code ScoreboardRewrites}.</p>
  */
 final class Id111SetPlayerTeamPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {

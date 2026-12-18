@@ -10,12 +10,10 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Viewer-local contract for {@code minecraft:set_score}.
+ * Contract for {@code minecraft:set_score}.
  *
- * <p>The score owner is arbitrary scoreboard text rather than an entity ID.
- * The score and its optional display formatting belong to the recorded
- * connection's scoreboard, so discard this packet but drop it
- * before decoding or forwarding it during playback.</p>
+ * <p>Argus reads the scoreboard of the scene and the packet is replayed with
+ * the names of the playback session; see {@code ScoreboardRewrites}.</p>
  */
 final class Id110SetScorePacketDefinition
         extends ClientboundPacketDefinition<Paper26_2ReplayPacketRewriter> {

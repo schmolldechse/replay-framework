@@ -10,13 +10,10 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Viewer-local contract for {@code minecraft:set_objective}.
+ * Contract for {@code minecraft:set_objective}.
  *
- * <p>This packet creates, updates, or removes a scoreboard objective in the
- * receiving client's scoreboard. Those objectives belong to the recorded
- * connection, so replaying them would replace or alter the observer's own
- * scoreboard. Do not capture the packet, but drop it before decoding
- * or forwarding it during playback.</p>
+ * <p>Argus reads the scoreboard of the scene and the packet is replayed with
+ * the names of the playback session; see {@code ScoreboardRewrites}.</p>
  */
 final class Id108SetObjectivePacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {
