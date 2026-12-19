@@ -129,7 +129,9 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
                         chunk,
                         level.getLightEngine(),
                         new java.util.BitSet(),
-                        new java.util.BitSet()),
+                        new java.util.BitSet(),
+                        // The checkpoint holds the world, not what anti-xray shows a client.
+                        false),
                 PacketCheckpointFamily.CHUNK_LIGHT,
                 ref.worldKey(),
                 "chunk:" + ref.x() + "," + ref.z()));

@@ -114,12 +114,19 @@ Server-side code can still notice an eye in two places:
 
 - `PlayerTrackEntityEvent` fires with the eye's Bukkit handle when a plugin
   listens for it.
-- The chunks an eye observes stay loaded and simulated. This is intended:
-  a recording of an arena keeps the arena running even when nobody is
-  there. The budgets in [options](#options-and-budgets) bound it.
+- The chunks an eye observes stay loaded and simulated: blocks, redstone,
+  fluids and entities in them tick even when nobody is there. The budgets in
+  [options](#options-and-budgets) bound it.
 
 Eyes are in spectator mode, which natural mob spawning and random ticks
-exclude.
+exclude, and which Spigot's entity activation range does not count: it
+activates the entities near real players only, so mobs of an empty arena are
+mostly inactive. A recording shows what the server simulates, not what an
+active arena would do.
+
+Players hidden from others (vanish, `hidePlayer`) are recorded: the eye is a
+neutral observer outside the visibility rules. A recording shows them with
+their position and inventory.
 
 ## Where eyes stand
 
@@ -354,6 +361,14 @@ these methods:
 | `ServerLevel.sendParticlesSource` | particles, taken when they are addressed to everyone in the world |
 | `ServerLevel.explode0` | an explosion, once it has worked out its blocks |
 | `ServerLevel.globalLevelEvent` | wither spawn, dragon death and end portal, while they are global |
+
+Two more methods are changed for the eyes alone, and they send nothing
+anywhere: `ChunkPacketBlockControllerAntiXray.shouldModify` answers `false`,
+and `ChunkMap.TrackedEntity.updatePlayer` reads the vertical tracking range as
+off, when the player is an `Observer`. The server player of an eye has that
+type, so an eye is sent the world as the server has it, and the checkpoint,
+which reads the same world, agrees with the stream. Real players are not
+affected.
 
 The call
 reaches `ServerHook`, which the server and the plugin share on the bootstrap

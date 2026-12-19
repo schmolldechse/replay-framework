@@ -31,6 +31,15 @@ class HookTransformerTest {
         }
     }
 
+    /** Stands in for the vertical tracking range setting. */
+    public static class RangeY {
+        public boolean enabled = true;
+    }
+
+    /** Stands in for a player that only observes. */
+    public static class Watcher implements Observer {
+    }
+
     /** Stands in for the server's classes, with the same parameter layout. */
     public static class Server {
         public final List<String> sent = new ArrayList<>();
@@ -63,6 +72,16 @@ class HookTransformerTest {
 
         public void addPlayer(Object player) {
             sent.add("shown " + player);
+        }
+
+        public final RangeY rangeY = new RangeY();
+
+        public boolean shouldModify(Object player, Object chunk) {
+            return true;
+        }
+
+        public void updatePlayer(Object player) {
+            sent.add("range " + rangeY.enabled);
         }
 
         public void sendToTrackingPlayersAndSelf(Object packet) {
@@ -184,6 +203,27 @@ class HookTransformerTest {
     }
 
     @Test
+    void anObserverIsNeverSentAHiddenChunkAndAPlayerStillIs() throws Exception {
+        Object server = load(HookTransformer.sendsTheRealWorld(name(), "(Ljava/lang/Object;Ljava/lang/Object;)Z"));
+        Method shouldModify = server.getClass().getMethod("shouldModify", Object.class, Object.class);
+
+        assertEquals(false, shouldModify.invoke(server, new Watcher(), "chunk"));
+        assertEquals(true, shouldModify.invoke(server, "alex", "chunk"));
+    }
+
+    @Test
+    void anObserverReadsTheVerticalTrackingRangeAsOff() throws Exception {
+        Object server = load(HookTransformer.seesEveryHeight(
+                name(), "(Ljava/lang/Object;)V", internal(RangeY.class)));
+        Method update = server.getClass().getMethod("updatePlayer", Object.class);
+
+        update.invoke(server, new Watcher());
+        update.invoke(server, "alex");
+
+        assertEquals(List.of("range false", "range true"), server.getClass().getField("sent").get(server));
+    }
+
+    @Test
     void leavesAMethodWithoutTheInstructionAlone() throws Exception {
         assertNull(HookTransformer.transform(
                 HookTransformer.particles(name(), Set.of("(Ljava/lang/Object;)V"), internal(Packet.class)),
@@ -278,7 +318,8 @@ class HookTransformerTest {
 
         assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress, "
                         + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf, ServerBossEvent.addPlayer, ServerLevel.sendParticlesSource, "
-                        + "ServerLevel.explode0, ServerLevel.globalLevelEvent",
+                        + "ServerLevel.explode0, ServerLevel.globalLevelEvent, "
+                        + "ChunkPacketBlockControllerAntiXray.shouldModify, ChunkMap$TrackedEntity.updatePlayer",
                 unhooked.getMessage());
     }
 

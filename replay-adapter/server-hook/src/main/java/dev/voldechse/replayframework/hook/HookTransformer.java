@@ -6,6 +6,7 @@ import java.lang.classfile.ClassTransform;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.CodeElement;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.CodeTransform;
@@ -68,6 +69,7 @@ final class HookTransformer {
     private static final String PARTICLE_PACKET =
             "net/minecraft/network/protocol/game/ClientboundLevelParticlesPacket";
     private static final String EXPLOSION = "net/minecraft/world/level/ServerExplosion";
+    private static final ClassDesc OBSERVER = ClassDesc.of("dev.voldechse.replayframework.hook.Observer");
 
     /** The methods of Minecraft 26.2 and 26.3. */
     static final List<Target> SERVER = List.of(
@@ -108,7 +110,14 @@ final class HookTransformer {
                     EXPLOSION),
             globalLevelEvent(
                     "net/minecraft/server/level/ServerLevel",
-                    "(ILnet/minecraft/core/BlockPos;I)V"));
+                    "(ILnet/minecraft/core/BlockPos;I)V"),
+            sendsTheRealWorld(
+                    "io/papermc/paper/antixray/ChunkPacketBlockControllerAntiXray",
+                    "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/chunk/LevelChunk;)Z"),
+            seesEveryHeight(
+                    "net/minecraft/server/level/ChunkMap$TrackedEntity",
+                    "(Lnet/minecraft/server/level/ServerPlayer;)V",
+                    "io/papermc/paper/configuration/WorldConfiguration$Entities$TrackingRangeY"));
 
     private HookTransformer() {
     }
@@ -213,6 +222,38 @@ final class HookTransformer {
                 .iload(3)
                 .invokestatic(HOOK, "globalLevelEvent", MethodTypeDesc.of(
                         ConstantDescs.CD_void, OBJECT, ConstantDescs.CD_int, OBJECT, ConstantDescs.CD_int)));
+    }
+
+    /**
+     * {@code shouldModify(player, chunk)} of Paper's anti-xray: an
+     * {@link Observer} is never sent a hidden chunk, so it gets the world the
+     * server has.
+     */
+    static Target sendsTheRealWorld(String owner, String descriptor) {
+        return new Target(owner, "shouldModify", descriptor, code -> code
+                .aload(1)
+                .instanceOf(OBSERVER)
+                .ifThen(block -> block.iconst_0().ireturn()));
+    }
+
+    /**
+     * {@code updatePlayer(player)} of an entity's tracker: where it reads
+     * whether the vertical tracking range is on, an {@link Observer} reads
+     * "off", so it tracks the entities of its whole column.
+     */
+    static Target seesEveryHeight(String owner, String descriptor, String trackingRangeY) {
+        return new Target(owner, "updatePlayer", Set.of(descriptor), null, new Site(
+                element -> element instanceof FieldInstruction field
+                        && field.opcode() == Opcode.GETFIELD
+                        && field.owner().asInternalName().equals(trackingRangeY)
+                        && field.name().equalsString("enabled"),
+                (code, element) -> code
+                        .with(element)
+                        .aload(1)
+                        .instanceOf(OBSERVER)
+                        .iconst_1()
+                        .ixor()
+                        .iand()));
     }
 
     /**

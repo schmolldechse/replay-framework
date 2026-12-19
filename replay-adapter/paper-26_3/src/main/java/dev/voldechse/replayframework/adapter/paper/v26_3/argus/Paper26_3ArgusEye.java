@@ -15,7 +15,6 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkMap;
-import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -105,8 +104,7 @@ public final class Paper26_3ArgusEye implements ArgusEye {
     static ServerPlayer observer(ServerLevel level, UUID id, ObserverConnection connection) {
         MinecraftServer server = level.getServer();
         GameProfile profile = new GameProfile(id, "argus-eye");
-        ServerPlayer player = new ServerPlayer(
-                server, level, profile, ClientInformation.createDefault());
+        ServerPlayer player = new Paper26_3ObserverPlayer(server, level, profile);
         invoke(SET_GAME_MODE, player.gameMode, GameType.SPECTATOR, null);
         // The listener constructor assigns itself to player.connection.
         new ServerGamePacketListenerImpl(
