@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
@@ -69,6 +70,10 @@ public class StubPlaybackBridge implements PlaybackBridge {
     @Override
     public Optional<String> viewedWorld() {
         return Optional.empty();
+    }
+
+    @Override
+    public void simulate(boolean running, PlaybackSpeed speed) {
     }
 
     @Override

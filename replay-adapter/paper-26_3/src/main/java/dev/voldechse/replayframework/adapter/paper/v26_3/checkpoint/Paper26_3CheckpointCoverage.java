@@ -29,6 +29,7 @@ public final class Paper26_3CheckpointCoverage {
             "minecraft:set_passengers",
             "minecraft:set_simulation_distance",
             "minecraft:set_time",
+            "minecraft:ticking_state",
             "minecraft:update_attributes",
             "minecraft:update_mob_effect");
 }

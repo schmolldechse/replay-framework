@@ -375,8 +375,8 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | 127 | `minecraft:take_item_entity` | effect | ephemeral | replayed, IDs rewritten | no | eye, broadcast |  |
 | 128 | `minecraft:teleport_entity` | entity | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
 | 129 | `minecraft:test_instance_block_status` | diagnostic | control | blocked | no | - |  |
-| 130 | `minecraft:ticking_state` | connection | control | blocked | no | - |  |
-| 131 | `minecraft:ticking_step` | connection | control | blocked | no | - |  |
+| 130 | `minecraft:ticking_state` | connection | stateful | replayed | yes | ears, from Argus, copies dropped | sampled by Argus |
+| 131 | `minecraft:ticking_step` | connection | ephemeral | replayed | no | copies dropped | written by the playback |
 | 132 | `minecraft:transfer` | connection | control | blocked | no | - |  |
 | 133 | `minecraft:update_advancements` | player | stateful | viewer-local | no | - |  |
 | 134 | `minecraft:update_attributes` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |

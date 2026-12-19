@@ -12,9 +12,11 @@ import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.TickRateManager;
 import net.minecraft.world.level.storage.LevelData;
 
 /**
@@ -27,7 +29,7 @@ public final class Paper26_2AmbientValues {
     }
 
     public static List<WatchValue<?>> of(ServerLevel level) {
-        return List.of(new Spawn(level), new Border(level), new Clocks(level), new Weather(level));
+        return List.of(new Spawn(level), new Border(level), new Clocks(level), new Weather(level), new Ticking(level));
     }
 
     private record Spawn(ServerLevel level) implements WatchValue<LevelData.RespawnData> {
@@ -102,6 +104,32 @@ public final class Paper26_2AmbientValues {
             reading.clocks().forEach((clock, value) -> states.put(
                     clock, new ClockNetworkState(value.totalTicks(), value.partialTick(), value.rate())));
             return List.of(new ClientboundSetTimePacket(reading.gameTime(), states));
+        }
+    }
+
+    /**
+     * Whether the server froze its ticking, and its rate. A replay applies only
+     * the freeze; the playback owns the viewer's rate.
+     */
+    private record Ticking(ServerLevel level) implements WatchValue<Ticking.Reading> {
+
+        record Reading(float rate, boolean frozen) {
+        }
+
+        @Override
+        public String key() {
+            return "ticking";
+        }
+
+        @Override
+        public Reading read() {
+            TickRateManager manager = level.getServer().tickRateManager();
+            return new Reading(manager.tickrate(), manager.isFrozen());
+        }
+
+        @Override
+        public List<Object> packets(Reading reading) {
+            return List.of(new ClientboundTickingStatePacket(reading.rate(), reading.frozen()));
         }
     }
 

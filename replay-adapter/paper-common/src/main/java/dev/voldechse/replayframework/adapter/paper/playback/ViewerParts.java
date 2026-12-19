@@ -38,6 +38,12 @@ public interface ViewerParts {
     /** Sends the viewer the live scoreboard in full again, on the server thread. */
     void restoreLiveScoreboard();
 
+    /** The native packet that sets the ticking of the viewer's client. */
+    Object tickingState(ViewerSimulation.State state);
+
+    /** The native packet that advances the viewer's standing client by single ticks. */
+    Object tickingStep(int ticks);
+
     /** The resetter of the viewer's client. */
     ViewResetter resetter();
 

@@ -184,9 +184,10 @@ final class Paper26_3ViewResetter implements dev.voldechse.replayframework.adapt
         addBossBarRemovals(packets);
         addTabListRemoval(packets);
         addScoreboardRemovals(packets);
-        // The replay left the viewer's clocks standing and may have set its
-        // simulation distance; the live server only sends either again when
-        // it changes, and a world change does not.
+        // The replay set the viewer's ticking, left its clocks counting at the
+        // replay's pace and may have set its simulation distance; the live
+        // server only sends these again when they change, and a world change
+        // does not.
         packets.addAll(liveState.get());
         write(packets);
     }

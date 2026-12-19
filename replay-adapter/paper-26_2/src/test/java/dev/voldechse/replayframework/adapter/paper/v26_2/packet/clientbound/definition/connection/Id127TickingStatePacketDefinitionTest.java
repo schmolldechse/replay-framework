@@ -6,16 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
+import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
+import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -29,6 +34,8 @@ import org.junit.jupiter.api.Test;
 final class Id127TickingStatePacketDefinitionTest {
 
     private static final String TYPE_NAME = "play.clientbound.minecraft:ticking_state";
+    private static final UUID OBSERVER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID SESSION_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     @BeforeAll
     static void bootstrapMinecraftRegistries() {
@@ -37,56 +44,53 @@ final class Id127TickingStatePacketDefinitionTest {
     }
 
     @Test
-    void classifiesTickingUpdateAsDiscardedUnsafeControl() {
+    void classifiesTickingAsSafeCheckpointedGlobalState() {
         var definition = new Id127TickingStatePacketDefinition();
 
         assertEquals(127, definition.packetId());
         assertEquals(0x7F, Id127TickingStatePacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertFalse(definition.captureDisposition().captures());
-        assertFalse(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(
-                PacketDescriptor.PlaybackScope.UNSAFE,
-                definition.classification().playbackScope());
+        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
+        assertTrue(definition.classification().replayable());
+        assertTrue(definition.classification().checkpointRelevant());
+        assertEquals(PacketDescriptor.PlaybackScope.SAFE, definition.classification().playbackScope());
+        assertEquals(PacketCheckpointFamily.GLOBAL_STATE, definition.checkpointFamily().orElseThrow());
+        assertTrue(definition.captureDisposition().captures());
     }
 
     @Test
-    void blocksEveryPayloadBeforePlaybackDecode() {
+    void playbackSendsWhatTheSimulationDecidesAndNotTheRecordedRate() {
         var definition = new Id127TickingStatePacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes);
+        var rewriter = rewriter();
+        rewriter.simulation().playback(true, 2.0D);
 
-        for (byte[] payload : new byte[][] {
-            new byte[0],
-            new byte[] {0},
-            new byte[] {0x00, 0x00, (byte) 0xA0, 0x41, 1},
-            new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07}
-        }) {
-            IncompatibleAdapterException failure = assertThrows(
-                    IncompatibleAdapterException.class,
-                    () -> definition.handlePlayback(frame(payload), descriptor(), codec, null));
+        ClientboundTickingStatePacket sent = rewrite(definition, rewriter, 5.0F, false);
 
-            assertEquals(
-                    "packet descriptor is not permitted for playback: " + TYPE_NAME,
-                    failure.getMessage());
-        }
-
-        assertEquals(0, decodes.get());
+        assertEquals(40.0F, sent.tickRate());
+        assertFalse(sent.isFrozen());
     }
 
     @Test
-    void blocksAlreadyDecodedValuesWithoutInspectingTheirType() {
+    void aRecordedFreezeFreezesTheViewerWhileThePlaybackRuns() {
         var definition = new Id127TickingStatePacketDefinition();
+        var rewriter = rewriter();
+        rewriter.simulation().playback(true, 1.0D);
 
-        IncompatibleAdapterException failure = assertThrows(
-                IncompatibleAdapterException.class,
-                () -> definition.rewrite(new ClientboundTickingStatePacket(20.0F, true), descriptor(), null));
+        ClientboundTickingStatePacket frozen = rewrite(definition, rewriter, 20.0F, true);
+        assertTrue(frozen.isFrozen());
+        assertEquals(20.0F, frozen.tickRate());
 
-        assertEquals(
-                "packet descriptor is not permitted for playback: " + TYPE_NAME,
-                failure.getMessage());
+        assertFalse(rewrite(definition, rewriter, 20.0F, false).isFrozen());
+    }
+
+    @Test
+    void aPausedPlaybackStaysFrozenWhateverTheRecordingSays() {
+        var definition = new Id127TickingStatePacketDefinition();
+        var rewriter = rewriter();
+        rewriter.simulation().playback(false, 1.0D);
+
+        assertTrue(rewrite(definition, rewriter, 20.0F, false).isFrozen());
+        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), rewriter.simulation().state());
     }
 
     @Test
@@ -167,37 +171,51 @@ final class Id127TickingStatePacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 Id127TickingStatePacketDefinition.PACKET_ID,
-                PacketDisposition.CONTROL,
-                false,
-                false,
-                false,
+                PacketDisposition.STATEFUL,
+                true,
+                true,
+                true,
                 "paper-26.2/" + TYPE_NAME,
-                PacketDescriptor.PlaybackScope.UNSAFE);
+                PacketDescriptor.PlaybackScope.SAFE);
     }
 
-    private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(
-                0L,
-                0L,
-                0,
-                PacketPhase.PLAY,
-                Id127TickingStatePacketDefinition.PACKET_ID,
-                PacketPayload.copyOf(payload));
+    private static Paper26_2ReplayPacketRewriter rewriter() {
+        return new Paper26_2ReplayPacketRewriter(
+                new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
+                Set.of(OBSERVER_ID),
+                Set.of(999));
     }
 
-    private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {
-        return new PacketCodec<>() {
+    /** Plays one recorded packet through the definition and returns what the viewer would get. */
+    private static ClientboundTickingStatePacket rewrite(
+            Id127TickingStatePacketDefinition definition,
+            Paper26_2ReplayPacketRewriter rewriter,
+            float rate,
+            boolean frozen) {
+        ProtocolInfo<?> protocol = protocol();
+        ByteBuf wire = Unpooled.buffer();
+        encode(protocol, wire, new ClientboundTickingStatePacket(rate, frozen));
+        byte[] bytes = new byte[wire.readableBytes()];
+        wire.getBytes(wire.readerIndex(), bytes);
+        wire.release();
+        PacketCodec<Object> codec = new PacketCodec<>() {
             @Override
             public EncodedPacket encode(Object packet) {
-                throw new AssertionError("blocked ticking_state must not encode");
+                throw new AssertionError("the definition encodes through the rewriter");
             }
 
             @Override
             public Object decode(RawPacketFrame ignored) {
-                decodes.incrementAndGet();
-                throw new AssertionError("blocked ticking_state must not decode");
+                return new ClientboundTickingStatePacket(rate, frozen);
             }
         };
+        PacketRewriteResult result = definition.handlePlayback(
+                new RawPacketFrame(
+                        0L, 0L, 0, PacketPhase.PLAY,
+                        Id127TickingStatePacketDefinition.PACKET_ID, PacketPayload.copyOf(bytes)),
+                descriptor(), codec, rewriter);
+        assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
+        return assertInstanceOf(ClientboundTickingStatePacket.class, result.packet().orElseThrow());
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

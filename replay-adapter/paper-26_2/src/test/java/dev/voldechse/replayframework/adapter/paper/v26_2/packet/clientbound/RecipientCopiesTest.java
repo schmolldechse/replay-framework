@@ -61,7 +61,7 @@ class RecipientCopiesTest {
                 "map_item_data", "reset_score", "set_display_objective", "set_objective", "set_player_team", "set_score",
                 "boss_event", "game_event", "initialize_border", "player_info_remove", "player_info_update",
                 "set_border_center", "set_border_lerp_size", "set_border_size", "set_border_warning_delay",
-                "set_border_warning_distance", "set_default_spawn_position", "set_time"}) {
+                "set_border_warning_distance", "set_default_spawn_position", "set_time", "ticking_state", "ticking_step"}) {
             expected.put(scene, "delivered by the scene");
         }
 

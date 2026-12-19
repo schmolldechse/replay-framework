@@ -768,6 +768,7 @@ final class PlaybackTimeline implements AutoCloseable {
         if (transition == null) {
             return;
         }
+        simulate(transition.current(), transition.snapshot().speed());
         try {
             listener.onStatusChanged(
                     transition.previous(),
@@ -782,6 +783,7 @@ final class PlaybackTimeline implements AutoCloseable {
         if (transition == null) {
             return;
         }
+        simulate(transition.snapshot().status(), transition.current());
         try {
             listener.onSpeedChanged(
                     transition.previous(),
@@ -790,6 +792,19 @@ final class PlaybackTimeline implements AutoCloseable {
         } catch (RuntimeException ignored) {
             // Internal observers must not change timeline state.
         }
+    }
+
+    /**
+     * Sets the simulation of the viewer's client: it runs while the playback
+     * plays and at its speed, and stands in every other state. Done with every
+     * status and speed change, so a client that lost its state, as after a
+     * world change, gets it again with the next one.
+     */
+    private void simulate(PlaybackStatus status, PlaybackSpeed speed) {
+        if (status == PlaybackStatus.CLOSED || status == PlaybackStatus.FAILED) {
+            return;
+        }
+        bridge.simulate(status == PlaybackStatus.PLAYING, speed);
     }
 
     private void notifySeek(Duration requestedPosition, PlaybackSnapshot snapshot) {

@@ -133,15 +133,20 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         context = null;
     }
 
-    /** Scoreboards belong to no world: the live one stays away until the playback ends. */
-    private static final Set<String> SCOREBOARD = Stream.of(
-                    "set_player_team", "set_objective", "set_display_objective", "set_score", "reset_score")
+    /**
+     * What belongs to no world: the live scoreboard and the live ticking of the
+     * server stay away until the playback ends. The playback sets the viewer's
+     * ticking itself.
+     */
+    private static final Set<String> WORLDLESS = Stream.of(
+                    "set_player_team", "set_objective", "set_display_objective", "set_score", "reset_score",
+                    "ticking_state", "ticking_step")
             .map(name -> CLIENTBOUND_TYPE_PREFIX + "minecraft:" + name)
             .collect(Collectors.toUnmodifiableSet());
 
     private boolean shouldSuppress(PacketDescriptor descriptor) {
-        boolean liveScoreboard = isolationRequested.get() && SCOREBOARD.contains(descriptor.typeName());
-        if (!(isolationActive.get() || liveScoreboard)
+        boolean worldless = isolationRequested.get() && WORLDLESS.contains(descriptor.typeName());
+        if (!(isolationActive.get() || worldless)
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             return false;

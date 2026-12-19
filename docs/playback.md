@@ -291,6 +291,7 @@ session.close();
   would survive a world change: boss bars, tab-list entries, entities and
   block cracks, all of which carry replay-owned identities. A session that
   fails removes the same things before its completion is reported.
+- The viewer's ticking is set to the live server's again.
 - Chunks, weather and the world border are not restored: the integration
   moves the viewer to another world, and the client takes all three from the
   world it enters. The viewer's live state, such as live boss bars, is the
@@ -299,6 +300,39 @@ session.close();
 Supported speeds are `QUARTER` (0.25x), `HALF` (0.5x), `NORMAL` (1x),
 `DOUBLE` (2x), and `QUADRUPLE` (4x). Pause is an explicit state, not a
 zero-speed setting.
+
+### Pause and speed
+
+The viewer's client simulates the world itself: projectiles fly, items fall,
+rain falls and the clocks count on, whether or not frames arrive. The playback
+owns that simulation for the whole session, so the viewer's client never
+follows the live server's `/tick` state. The viewer is a neutral observer: the
+playback never slows or freezes the viewer's own movement. At every change of
+status or speed the playback sets the client's ticking:
+
+| Playback | Client ticking |
+| --- | --- |
+| `PLAYING` at 1x, 2x or 4x | running at 20 ticks per second times the speed: 20, 40 or 80 |
+| `PLAYING` at 0.25x or 0.5x | frozen, advanced by single steps: 5 or 10 per second |
+| `PREPARING`, `BUFFERING`, `PAUSED`, `ENDED` | frozen |
+| recording had `/tick freeze` | frozen, also while playing, without steps |
+
+A frozen client stops what it simulates: entities that are not players,
+projectiles, falling blocks, particles, weather and the clocks. A pause
+therefore shows the picture of the pause position, and resuming does not
+jump. Players, and so the viewer, are exempt from the freeze and move
+normally. The recording stores whether the server froze its ticking and its
+rate; only the freeze is applied. `/tick step` and `/tick sprint` are not
+recorded.
+
+Limits of the client:
+
+- Below normal speed the client cannot run slower without slowing the viewer
+  too, so it stands and is stepped. What the client simulates and what the
+  recording moves, such as animals and arrows, advances in whole steps and
+  looks less smooth than at normal speed.
+- Above normal speed the client does not move the viewer faster than at
+  normal speed. Animals the recording moves look less smooth at 2x and 4x.
 
 Do not assume overlapping seek requests will all take effect. A newer seek can
 supersede an in-flight seek; treat a failed or cancelled seek stage as a normal

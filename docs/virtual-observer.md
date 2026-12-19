@@ -306,15 +306,17 @@ Eyes therefore stay unlisted, and ambient packets come from two sources.
 on the server thread and emitted as native packets. This works with no player
 online. Each value, such as the weather, is described once (`WatchValue`):
 how it is read, and which packets give a client that value. The world spawn,
-the world border, the world clocks, the weather and the boss bars are values
-of a world; the player list and the scoreboard of the scene are values of the
+the world border, the world clocks, the weather, the ticking and the boss bars
+are values of a world; the player list and the scoreboard of the scene are values of the
 server and go to the global track. When a world joins a recording every value is written completely;
 afterwards a value is written when it changes. The world clocks are written
 once per second like the server does, and at once when a command sets one or
 its rate changes. Checkpoints store the same packets, so a seek also
-restores the weather. In playback the
-viewer's clocks stand and the recording sets them, so the time of day follows
-a pause and the playback speed. Copies of these packets that players receive are
+restores the weather. The ticking is whether the server froze its ticking
+(`/tick freeze`) and its rate. In playback the recording's clocks keep their
+rate and the viewer's client counts them on with its own ticking, which the
+playback owns (see [pause and speed](playback.md#pause-and-speed)), so the time
+of day follows a pause and the playback speed. Copies of these packets that players receive are
 dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
 border by itself, also while a replay is paused.
 

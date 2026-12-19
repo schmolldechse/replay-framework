@@ -497,6 +497,42 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void theViewersClientRunsOnlyWhileThePlaybackPlaysAndAtItsSpeed() {
+        AtomicLong nowNanos = new AtomicLong();
+        FakePlaybackData data = new FakePlaybackData(List.of(frame(0L, 0L, 0)), List.of());
+        RecordingBridge bridge = new RecordingBridge();
+        PlaybackTimeline timeline = new PlaybackTimeline(
+                Duration.ofSeconds(20L),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                data,
+                bridge,
+                PlaybackBufferOptions.builder().minimumResumeBuffer(Duration.ofSeconds(1L)).build(),
+                Runnable::run,
+                nowNanos::get);
+
+        timeline.prepare().toCompletableFuture().join();
+        assertEquals(List.of("false@NORMAL"), bridge.distinctSimulations());
+
+        timeline.play();
+        nowNanos.set(1_000_000_000L);
+        timeline.runSchedulerOnce(nowNanos.get());
+        assertEquals("true@NORMAL", bridge.lastSimulation());
+
+        timeline.speed(PlaybackSpeed.DOUBLE);
+        assertEquals("true@DOUBLE", bridge.lastSimulation());
+
+        timeline.pause();
+        assertEquals("false@DOUBLE", bridge.lastSimulation());
+
+        timeline.seekTo(Duration.ofSeconds(2L)).toCompletableFuture().join();
+        assertEquals("false@DOUBLE", bridge.lastSimulation());
+
+        int before = bridge.simulations.size();
+        timeline.closeAsync().toCompletableFuture().join();
+        assertEquals(before, bridge.simulations.size());
+    }
+
+    @Test
     void preparedTimelineUsesIncrementalForwardSeekWithoutSecondReset() {
         AtomicLong nowNanos = new AtomicLong();
         Duration duration = Duration.ofSeconds(20L);
@@ -609,6 +645,20 @@ final class PlaybackTimelineFixtureTest {
         private CompletableFuture<Void> heldIdle;
         private CompletableFuture<Void> activeIdle;
         private int discardCount;
+        private final List<String> simulations = new ArrayList<>();
+
+        @Override
+        public void simulate(boolean running, PlaybackSpeed speed) {
+            simulations.add(running + "@" + speed);
+        }
+
+        String lastSimulation() {
+            return simulations.getLast();
+        }
+
+        List<String> distinctSimulations() {
+            return simulations.stream().distinct().toList();
+        }
 
         @Override
 

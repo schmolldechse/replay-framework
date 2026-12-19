@@ -245,7 +245,7 @@ final class Id115SetTimePacketDefinitionTest {
     }
 
     @Test
-    void playbackKeepsTimeAndPositionOfEveryClockAndStopsIt() {
+    void playbackKeepsTimeAndPositionAndRateOfEveryClock() {
         var definition = new Id115SetTimePacketDefinition();
         PacketCodec<Object> codec = codec();
         Map<Holder<WorldClock>, ClockNetworkState> updates = Map.of(
@@ -259,16 +259,13 @@ final class Id115SetTimePacketDefinitionTest {
                 ClientboundSetTimePacket.class, result.packet().orElseThrow());
         assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
         assertEquals(original.gameTime(), rebuilt.gameTime());
-        Map<Holder<WorldClock>, ClockNetworkState> standing = Map.of(
-                overworldClock, new ClockNetworkState(20_000L, 0.25F, 0.0F),
-                customClock, new ClockNetworkState(91L, -0.0F, 0.0F));
-        assertEquals(standing, rebuilt.clockUpdates());
+        assertEquals(updates, rebuilt.clockUpdates());
 
         var encoded = definition.encode(rebuilt, descriptor(), codec);
         assertEquals(PACKET_ID, encoded.packetId());
         ClientboundSetTimePacket decodedAgain = decode(protocol(), fullWire(encoded.payload().toByteArray()));
         assertEquals(original.gameTime(), decodedAgain.gameTime());
-        assertEquals(standing, decodedAgain.clockUpdates());
+        assertEquals(updates, decodedAgain.clockUpdates());
     }
 
     @Test

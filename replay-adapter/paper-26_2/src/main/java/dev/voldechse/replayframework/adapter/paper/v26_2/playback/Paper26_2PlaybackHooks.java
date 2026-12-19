@@ -21,6 +21,7 @@ import dev.voldechse.replayframework.adapter.paper.playback.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerParts;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerRewriter;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerScene;
+import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.PaperConnectionAccessor;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -33,6 +34,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStepPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -106,6 +109,7 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
                             ServerPlayer player = ((CraftPlayer) viewer).getHandle();
                             return List.of(
                                     player.level().clockManager().createFullSyncPacket(player),
+                                    ClientboundTickingStatePacket.from(MinecraftServer.getServer().tickRateManager()),
                                     new ClientboundSetSimulationDistancePacket(viewer.getSimulationDistance()));
                         }));
     }
@@ -176,6 +180,16 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
                             ((CraftPlayer) viewer).getHandle());
                 }
             });
+        }
+
+        @Override
+        public Object tickingState(ViewerSimulation.State state) {
+            return new ClientboundTickingStatePacket(state.rate(), state.frozen());
+        }
+
+        @Override
+        public Object tickingStep(int ticks) {
+            return new ClientboundTickingStepPacket(ticks);
         }
 
         @Override

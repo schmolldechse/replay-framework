@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.playback.ReplayIdentityMap;
+import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -23,6 +24,7 @@ public final class Paper26_2ReplayPacketRewriter
         implements dev.voldechse.replayframework.adapter.paper.playback.ViewerRewriter {
 
     private final ReplayIdentityMap identities;
+    private final ViewerSimulation simulation = new ViewerSimulation();
     private final Map<Integer, EntityType<?>> recordedEntityTypes = new HashMap<>();
 
     public Paper26_2ReplayPacketRewriter(
@@ -102,6 +104,11 @@ public final class Paper26_2ReplayPacketRewriter
     /** Removes type information when the corresponding recorded entity despawns. */
     public void forgetEntityType(int recordedId) {
         recordedEntityTypes.remove(recordedId);
+    }
+
+    @Override
+    public ViewerSimulation simulation() {
+        return simulation;
     }
 
     @Override

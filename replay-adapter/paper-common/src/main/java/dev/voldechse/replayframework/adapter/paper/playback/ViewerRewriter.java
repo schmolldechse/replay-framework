@@ -19,6 +19,9 @@ public interface ViewerRewriter {
     /** Encodes a rebuilt packet as the descriptor's packet. */
     PacketCodec.EncodedPacket encode(Object packet, PacketDescriptor descriptor, PacketCodec<Object> codec);
 
+    /** The simulation of the viewer's client; the one place that decides its ticking. */
+    ViewerSimulation simulation();
+
     /** The recorded entity ID behind an entity ID the viewer's client knows. */
     OptionalInt recordedEntityId(int clientEntityId);
 

@@ -100,6 +100,20 @@ class ViewerGateTest {
     }
 
     @Test
+    void theLiveTickingOfTheServerNeverReachesTheViewer() {
+        PacketDescriptor state = descriptor("play.clientbound.minecraft:ticking_state", 130,
+                PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.SAFE);
+        PacketDescriptor step = descriptor("play.clientbound.minecraft:ticking_step", 131,
+                PacketDisposition.EPHEMERAL, false, PacketDescriptor.PlaybackScope.SAFE);
+        EmbeddedChannel channel = isolating(gate(state, step));
+        channel.runPendingTasks();
+
+        assertFalse(channel.writeOutbound(new TestPacket(130)));
+        assertFalse(channel.writeOutbound(new TestPacket(131)));
+        assertNull(failure.get());
+    }
+
+    @Test
     void forwardsControlPacketsAndUnknownMessages() {
         EmbeddedChannel channel = isolating(gate(REPLAYABLE, CONTROL));
 
