@@ -30,6 +30,15 @@ public sealed interface TrackRoute {
         return new Subject(subject);
     }
 
+    /**
+     * That a subject became part of the recording or left it. The event
+     * carries no packet; the recording notes when the subject's state track
+     * was valid, so a state read outside it is not the subject's.
+     */
+    static TrackRoute presence(CaptureSubject subject, boolean present) {
+        return new Presence(subject, present);
+    }
+
     /** See {@link #SCENE}. */
     record Scene() implements TrackRoute {
     }
@@ -40,6 +49,20 @@ public sealed interface TrackRoute {
 
     /** See {@link #BLOCK_STATE}. */
     record BlockState() implements TrackRoute {
+    }
+
+    /**
+     * A subject entering the recording or leaving it, in order with the
+     * packets of its state track.
+     *
+     * @param subject the subject
+     * @param present {@code true} when it became part of the recording,
+     *                {@code false} when it left
+     */
+    record Presence(CaptureSubject subject, boolean present) implements TrackRoute {
+        public Presence {
+            Objects.requireNonNull(subject, "subject");
+        }
     }
 
     /**

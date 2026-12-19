@@ -52,27 +52,11 @@ public final class Paper26_3SubjectStates {
         return samples;
     }
 
-    /**
-     * The complete state of one player, independent of the chunks selected by
-     * a checkpoint. A player in the middle of a world change can be outside
-     * every selected chunk; its state still belongs to the checkpoint.
-     */
-    public static java.util.Optional<Subject> snapshotPlayer(ServerPlayer player) {
-        java.util.Objects.requireNonNull(player, "player");
-        List<Object> packets = Paper26_3StateAspects.ALL.snapshot(player);
-        if (packets.isEmpty()) {
-            return java.util.Optional.empty();
-        }
-        List<Packet<?>> typed = new ArrayList<>(packets.size());
-        packets.forEach(packet -> typed.add((Packet<?>) packet));
-        return java.util.Optional.of(new Subject(subject(player), typed));
-    }
-
-    /** The complete state of every subject of a level that the scope contains, for a checkpoint. */
-    public static List<Subject> snapshot(ServerLevel level, Predicate<Entity> inScope) {
+    /** The complete state of every subject of a level that the recording keeps, for a checkpoint. */
+    public static List<Subject> snapshot(ServerLevel level, Predicate<Entity> kept) {
         List<Subject> subjects = new ArrayList<>();
         for (Entity entity : level.getAllEntities()) {
-            if (!inScope.test(entity)) {
+            if (!kept.test(entity)) {
                 continue;
             }
             List<Object> packets = Paper26_3StateAspects.ALL.snapshot(entity);
@@ -83,6 +67,13 @@ public final class Paper26_3SubjectStates {
             }
         }
         return subjects;
+    }
+
+    /** The state track subject of an entity or a player. */
+    public static TrackSubject trackSubject(Entity entity) {
+        return entity instanceof ServerPlayer player
+                ? TrackSubject.player(player.getUUID())
+                : TrackSubject.entity(entity.getUUID());
     }
 
     private static CaptureSubject subject(Entity entity) {

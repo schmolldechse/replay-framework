@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 
@@ -56,10 +57,30 @@ record ManifestDocument(
         }
     }
 
-    /** One track. Subject kind and ID are present together or not at all. */
+    /** A stretch of time in which a subject was part of the recording; no {@code untilNanos} means to the end. */
+    record Presence(@DocumentNullable Long fromNanos, @DocumentNullable Long untilNanos) {
+
+        static Presence of(TrackDescriptor.Presence presence) {
+            return new Presence(
+                    presence.fromNanos(),
+                    presence.untilNanos().isPresent() ? presence.untilNanos().getAsLong() : null);
+        }
+
+        TrackDescriptor.Presence toPresence(String what) throws CorruptReplayArtifactException {
+            return new TrackDescriptor.Presence(
+                    required(fromNanos, what, "presence fromNanos"),
+                    untilNanos == null ? OptionalLong.empty() : OptionalLong.of(untilNanos));
+        }
+    }
+
+    /**
+     * One track. Subject kind and ID are present together or not at all; the
+     * presence is only on the track of a subject.
+     */
     record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
             @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label,
-            @DocumentNullable String type, @DocumentNullable Dimension dimension) {
+            @DocumentNullable String type, @DocumentNullable Dimension dimension,
+            @DocumentNullable List<Presence> presence) {
 
         static Track of(TrackDescriptor track) {
             return new Track(
@@ -70,7 +91,8 @@ record ManifestDocument(
                     track.subject().map(subject -> subject.id().toString()).orElse(null),
                     track.label(),
                     track.type().orElse(null),
-                    track.dimension().map(Dimension::of).orElse(null));
+                    track.dimension().map(Dimension::of).orElse(null),
+                    track.kind() == TrackKind.STATE ? track.presence().stream().map(Presence::of).toList() : null);
         }
 
         TrackDescriptor toDescriptor() throws CorruptReplayArtifactException {
@@ -89,10 +111,19 @@ record ManifestDocument(
                 return new TrackDescriptor(
                         trackId, TrackKind.valueOf(trackKind), Optional.ofNullable(world), subject, trackLabel,
                         Optional.ofNullable(type),
-                        dimension == null ? Optional.empty() : Optional.of(dimension.toDimension(what)));
+                        dimension == null ? Optional.empty() : Optional.of(dimension.toDimension(what)),
+                        presenceIntervals(what));
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw new CorruptReplayArtifactException(what + " values are invalid", exception);
             }
+        }
+
+        private List<TrackDescriptor.Presence> presenceIntervals(String what) throws CorruptReplayArtifactException {
+            List<TrackDescriptor.Presence> intervals = new ArrayList<>();
+            for (Presence interval : presence == null ? List.<Presence>of() : presence) {
+                intervals.add(required(interval, what, "presence").toPresence(what));
+            }
+            return intervals;
         }
     }
 

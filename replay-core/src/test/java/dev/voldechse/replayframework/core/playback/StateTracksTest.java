@@ -68,11 +68,41 @@ class StateTracksTest {
 
     @Test
     void knowsNothingOfUnknownSubjectsOrOutsideTheScope() {
-        StateTracks states = states(new FakeTrack(Map.of(0, List.of(), 1, List.of()), List.of()));
+        StateTracks states = states(new FakeTrack(Map.of(0, List.of(), 1, List.of()), List.of()), List.of());
 
         assertEquals(Optional.empty(), frameCount(states, Duration.ofSeconds(5)));
         assertEquals(Optional.empty(), states.state(RecordedSubject.entity(ALEX), Duration.ofSeconds(5))
                 .toCompletableFuture().join());
+    }
+
+    @Test
+    void aSubjectHasNoStateWhereTheRecordingDidNotKeepIt() {
+        FakeTrack track = new FakeTrack(
+                Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
+                List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
+        StateTracks states = states(track, List.of(new TrackDescriptor.Presence(
+                0L, java.util.OptionalLong.of(2_500_000_000L))));
+
+        assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_400)));
+        // It left at 2.5 s: the frame at 3 s is no longer its own, and neither is anything after.
+        assertEquals(Optional.empty(), frameCount(states, Duration.ofMillis(2_500)));
+        assertEquals(Optional.empty(), frameCount(states, Duration.ofSeconds(11)));
+    }
+
+    @Test
+    void aSubjectThatReturnedHasOnlyTheStateSinceItCameBack() {
+        // Barrier 0 at 0 s holds a state from the first stretch; the second stretch begins at 4 s.
+        FakeTrack track = new FakeTrack(
+                Map.of(0, List.of(frame(0L)), 1, List.of()),
+                List.of(frame(2_000_000_000L), frame(4_000_000_000L), frame(5_000_000_000L)));
+        StateTracks states = states(track, List.of(
+                new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(3_000_000_000L)),
+                new TrackDescriptor.Presence(4_000_000_000L, java.util.OptionalLong.empty())));
+
+        assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_500)));
+        assertEquals(Optional.empty(), frameCount(states, Duration.ofMillis(3_500)));
+        // Neither the barrier's checkpoint nor the frame at 2 s belongs to the second stretch.
+        assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(5_500)));
     }
 
     @Test
@@ -105,7 +135,11 @@ class StateTracksTest {
     }
 
     private StateTracks states(FakeTrack track) {
-        TrackDescriptor descriptor = TrackDescriptor.state(2, TrackSubject.player(ALEX), "Alex");
+        return states(track, List.of(new TrackDescriptor.Presence(0L, java.util.OptionalLong.empty())));
+    }
+
+    private StateTracks states(FakeTrack track, List<TrackDescriptor.Presence> presence) {
+        TrackDescriptor descriptor = TrackDescriptor.state(2, TrackSubject.player(ALEX), "Alex").withPresence(presence);
         return new StateTracks(
                 List.of(TrackDescriptor.global(0), descriptor, TrackDescriptor.blockState(3, "minecraft:overworld")),
                 REFERENCE,

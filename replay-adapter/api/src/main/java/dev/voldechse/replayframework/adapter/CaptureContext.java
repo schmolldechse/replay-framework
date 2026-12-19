@@ -61,6 +61,22 @@ public record CaptureContext(
         }
     }
 
+    /**
+     * The context of a subject's presence event: it enters the recording of the
+     * watch or leaves it. Such an event carries no packet.
+     */
+    public static CaptureContext presence(CaptureSubject subject, boolean present, UUID observationId) {
+        return new CaptureContext(
+                Optional.of(PacketDisposition.STATEFUL), Optional.empty(), Optional.empty(),
+                Optional.of(Objects.requireNonNull(observationId, "observationId")),
+                TrackRoute.presence(subject, present));
+    }
+
+    /** Whether this is a presence event, not a packet. */
+    public boolean isPresence() {
+        return route instanceof TrackRoute.Presence;
+    }
+
     /** Whether the packet concerns its whole world instead of a place in it. */
     public boolean worldWide() {
         return route instanceof TrackRoute.WorldWide;

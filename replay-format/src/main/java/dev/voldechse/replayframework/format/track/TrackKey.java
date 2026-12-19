@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.track;
 
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -73,7 +74,7 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * @param label the name a person gave the subject; may be empty
      */
     public TrackDescriptor describe(int id, String label) {
-        return new TrackDescriptor(id, kind, world, subject, label, Optional.empty(), Optional.empty());
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.empty(), Optional.empty(), List.of());
     }
 
     /**
@@ -83,7 +84,7 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * @param dimension the dimension the world is in
      */
     public TrackDescriptor describe(int id, WorldDimension dimension) {
-        return new TrackDescriptor(id, kind, world, subject, "", Optional.empty(), Optional.of(dimension));
+        return new TrackDescriptor(id, kind, world, subject, "", Optional.empty(), Optional.of(dimension), List.of());
     }
 
     /**
@@ -94,6 +95,6 @@ public record TrackKey(TrackKind kind, Optional<String> world, Optional<TrackSub
      * @param type the entity's type
      */
     public TrackDescriptor describe(int id, String label, String type) {
-        return new TrackDescriptor(id, kind, world, subject, label, Optional.of(type), Optional.empty());
+        return new TrackDescriptor(id, kind, world, subject, label, Optional.of(type), Optional.empty(), List.of());
     }
 }

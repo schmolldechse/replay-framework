@@ -42,9 +42,9 @@ class WorldDimensionTest {
         assertEquals(Optional.empty(), TrackKey.blockState("minecraft:the_nether").describe(2, "").dimension());
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
                 1, TrackKind.WORLD, Optional.of("minecraft:the_nether"), Optional.empty(), "",
-                Optional.empty(), Optional.empty()));
+                Optional.empty(), Optional.empty(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
                 2, TrackKind.BLOCK_STATE, Optional.of("minecraft:the_nether"), Optional.empty(), "",
-                Optional.empty(), Optional.of(NETHER)));
+                Optional.empty(), Optional.of(NETHER), java.util.List.of()));
     }
 }

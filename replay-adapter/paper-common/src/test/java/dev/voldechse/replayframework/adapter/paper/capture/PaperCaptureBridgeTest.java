@@ -91,15 +91,27 @@ class PaperCaptureBridgeTest {
     }
 
     @Test
-    void capturesRecipientStateAtThePlayersLatestAnchor() throws Exception {
-        RecipientStateHooks hooks = new RecipientStateHooks(new PlayerAnchor(
-                RecipientStateHooks.PLAYER_ID,
-                "minecraft:overworld",
-                10.5,
-                64.0,
-                -3.5,
-                true,
-                10));
+    void capturesRecipientStateForTheRecordingThatKeepsThePlayer() throws Exception {
+        RecipientStateHooks hooks = new RecipientStateHooks(true);
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        CollectingSink sink = new CollectingSink();
+        installTestState(bridge, sink);
+        UUID keeper = keepThePlayer(bridge);
+
+        capture(bridge);
+
+        assertEquals(2, sink.packets.size());
+        CaptureBridge.CapturePacket entered = sink.packets.get(0);
+        assertEquals(keeper, entered.context().observation().orElseThrow());
+        assertTrue(entered.context().route() instanceof TrackRoute.Presence presence && presence.present());
+        CaptureBridge.CapturePacket captured = sink.packets.get(1);
+        assertEquals(keeper, captured.context().observation().orElseThrow());
+        assertTrue(captured.context().route() instanceof TrackRoute.Subject);
+    }
+
+    @Test
+    void recordsNoRecipientStateOfAPlayerNoRecordingKeeps() throws Exception {
+        RecipientStateHooks hooks = new RecipientStateHooks(true);
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
@@ -108,20 +120,19 @@ class PaperCaptureBridgeTest {
 
         capture(bridge);
 
-        assertEquals(1, sink.packets.size());
-        CaptureBridge.CapturePacket captured = sink.packets.getFirst();
-        assertEquals("minecraft:overworld", captured.context().world().orElseThrow().asString());
-        assertTrue(captured.context().route() instanceof TrackRoute.Subject);
+        assertEquals(List.of(), sink.packets);
     }
 
     @Test
-    void recordsNoRecipientStateWithoutAnAnchor() throws Exception {
-        RecipientStateHooks hooks = new RecipientStateHooks();
+    void stopsRecordingRecipientStateWhenThePlayerLeavesTheRecording() throws Exception {
+        RecipientStateHooks hooks = new RecipientStateHooks(true);
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
-        captureState(bridge).world(RecipientStateHooks.PLAYER_ID, "minecraft:overworld");
+        keepThePlayer(bridge);
+        hooks.keeps(false);
         argus(bridge).tick();
+        sink.packets.clear();
 
         capture(bridge);
 
@@ -244,6 +255,21 @@ class PaperCaptureBridgeTest {
                 Set.of(UUID.randomUUID()), ObserverOptions.defaults()));
     }
 
+    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
+    private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
+        UUID observation = UUID.randomUUID();
+        argus(bridge).watch(new SceneObservation.Request(
+                observation,
+                RecordingScope.builder().addRegion(new CuboidRegion(
+                        net.kyori.adventure.key.Key.key("minecraft:overworld"),
+                        new BlockPosition(0, 0, 0), new BlockPosition(15, 15, 15))).build(),
+                Set.of(),
+                ObserverOptions.defaults()));
+        captureState(bridge).world(RecipientStateHooks.PLAYER_ID, "minecraft:overworld");
+        argus(bridge).tick();
+        return observation;
+    }
+
     private static CaptureStateIndex captureState(PaperCaptureBridge bridge) throws Exception {
         Field field = PaperCaptureBridge.class.getDeclaredField("captureState");
         field.setAccessible(true);
@@ -302,7 +328,7 @@ class PaperCaptureBridgeTest {
                 new ClientboundPacketDefinitionCatalog<>(List.of(
                         definition(SOUND_ID, "minecraft:test_sound", RecipientCopies.sentByServer()),
                         definition(CHAT_ID, "minecraft:test_chat", RecipientCopies.deliveredToAllPlayers())));
-        private final ArgusPlatform argus = new TestArgusPlatform();
+        private final ArgusPlatform argus = new TestArgusPlatform(false);
 
         private static PacketDescriptor descriptor(String name, int id) {
             return new PacketDescriptor(
@@ -524,7 +550,7 @@ class PaperCaptureBridgeTest {
 
         @Override
         public ArgusPlatform argus(BossBarRegistry bossBars) {
-            return new TestArgusPlatform();
+            return new TestArgusPlatform(false);
         }
 
         @Override
@@ -653,8 +679,13 @@ class PaperCaptureBridgeTest {
                 }));
         private final ArgusPlatform argus;
 
-        private RecipientStateHooks(PlayerAnchor... players) {
-            this.argus = new TestArgusPlatform(players);
+        private RecipientStateHooks(boolean keepsPlayer) {
+            this.argus = new TestArgusPlatform(keepsPlayer);
+        }
+
+        /** Whether the recordings keep the player from now on. */
+        private void keeps(boolean keeps) {
+            ((TestArgusPlatform) argus).keepsPlayer = keeps;
         }
 
         @Override
@@ -764,15 +795,27 @@ class PaperCaptureBridgeTest {
     }
 
     private static final class TestArgusPlatform implements ArgusPlatform {
-        private final List<PlayerAnchor> players;
+        private volatile boolean keepsPlayer;
 
-        private TestArgusPlatform(PlayerAnchor... players) {
-            this.players = List.of(players);
+        private TestArgusPlatform(boolean keepsPlayer) {
+            this.keepsPlayer = keepsPlayer;
         }
 
         @Override
         public ArgusEye openEye(EyeSpec spec, Consumer<Object> packets) {
-            throw new UnsupportedOperationException();
+            return new ArgusEye() {
+                @Override
+                public void tick() {
+                }
+
+                @Override
+                public void moveTo(double x, double y, double z) {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
         }
 
         @Override
@@ -797,12 +840,12 @@ class PaperCaptureBridgeTest {
 
         @Override
         public int trackingRangeBlocks(String world) {
-            throw new UnsupportedOperationException();
+            return 128;
         }
 
         @Override
         public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
-            throw new UnsupportedOperationException();
+            return List.of();
         }
 
         @Override
@@ -814,18 +857,23 @@ class PaperCaptureBridgeTest {
 
         @Override
         public List<PlayerAnchor> players() {
-            return players;
+            return List.of();
         }
 
         @Override
         public List<SubjectSample> subjects(
                 String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence) {
-            throw new UnsupportedOperationException();
+            if (!keepsPlayer || cadence != SubjectSample.Cadence.EVERY_TICK) {
+                return List.of();
+            }
+            dev.voldechse.replayframework.adapter.CaptureSubject player = new dev.voldechse.replayframework.adapter.CaptureSubject(
+                    dev.voldechse.replayframework.format.track.TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
+            return List.of(new SubjectSample(player, SubjectSample.Cadence.EVERY_TICK, 1L, () -> List::of));
         }
 
         @Override
         public Optional<List<BlockSample>> blockStates(String world, int chunkX, int chunkZ) {
-            throw new UnsupportedOperationException();
+            return Optional.empty();
         }
 
         @Override

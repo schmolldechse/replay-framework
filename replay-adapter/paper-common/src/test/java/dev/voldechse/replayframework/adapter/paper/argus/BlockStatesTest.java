@@ -27,6 +27,11 @@ class BlockStatesTest {
             .addRegion(new CuboidRegion(Key.key(WORLD),
                     new BlockPosition(0, 0, 0), new BlockPosition(31, 15, 31)))
             .build();
+    /** Chunks far from the first coverage. */
+    private static final RecordingScope OTHER_COVERAGE = RecordingScope.builder()
+            .addRegion(new CuboidRegion(Key.key(WORLD),
+                    new BlockPosition(160, 0, 160), new BlockPosition(175, 15, 175)))
+            .build();
     private static final BlockPosition CHEST = new BlockPosition(1, 64, 1);
     private static final BlockPosition BARREL = new BlockPosition(2, 64, 1);
 
@@ -63,7 +68,7 @@ class BlockStatesTest {
     }
 
     @Test
-    void publishesAChunkCompletelyAgainAfterItUnloaded() {
+    void removesTheBlocksOfAChunkThatUnloadsAndPublishesThemAgainWhenItReturns() {
         BlockStates states = new BlockStates(services(), OBSERVATION, 1L);
 
         chunks.put("0,0", List.of(block(CHEST, "a")));
@@ -73,7 +78,18 @@ class BlockStatesTest {
         chunks.put("0,0", List.of(block(CHEST, "a")));
         states.tick(COVERAGE);
 
-        assertEquals(List.of("1,64,1=a", "1,64,1=a"), published);
+        assertEquals(List.of("1,64,1=a", "removed 1,64,1", "1,64,1=a"), published);
+    }
+
+    @Test
+    void removesTheBlocksOfAChunkThatLeavesTheCoverage() {
+        BlockStates states = new BlockStates(services(), OBSERVATION, 1L);
+        chunks.put("0,0", List.of(block(CHEST, "a")));
+        states.tick(COVERAGE);
+
+        states.tick(OTHER_COVERAGE);
+
+        assertEquals(List.of("1,64,1=a", "removed 1,64,1"), published);
     }
 
     @Test
@@ -98,6 +114,10 @@ class BlockStatesTest {
 
             @Override
             public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
+            }
+
+            @Override
+            public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
             }
 
             @Override

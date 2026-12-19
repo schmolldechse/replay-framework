@@ -298,7 +298,8 @@ final class RecordingInitialization {
                 adapter.checkpointEncoder(),
                 () -> new CheckpointEncoder.CheckpointRequest(
                         services.sceneWatches().checkpointScope(session.id()),
-                        request.options().scoreboard()));
+                        request.options().scoreboard(),
+                        () -> services.sceneWatches().checkpointSubjects(session.id())));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),

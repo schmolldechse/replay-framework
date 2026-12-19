@@ -16,7 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.DetachedWorld;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
@@ -73,7 +73,8 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
     }
 
     @Override
-    public Opening open(RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks) {
+    public Opening open(
+            RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks, Set<TrackSubject> held) {
         Map<String, Set<ChunkCoordinate>> selectedByWorld = new HashMap<>();
         for (ChunkRef chunk : chunks) {
             selectedByWorld.computeIfAbsent(chunk.worldKey(), ignored -> new HashSet<>())
@@ -87,8 +88,7 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
             ServerLevel level = handle(worldKey);
             Set<ChunkCoordinate> selected = entry.getValue();
             Paper26_2SubjectStates
-                    .snapshot(level, entity -> selected.contains(new ChunkCoordinate(
-                            entity.chunkPosition().x(), entity.chunkPosition().z())))
+                    .snapshot(level, entity -> held.contains(Paper26_2SubjectStates.trackSubject(entity)))
                     .forEach(subject -> subjects.add(new CheckpointSnapshot.Subject(
                             subject.subject(), List.<Object>copyOf(subject.packets()))));
             addGlobalPackets(packets, level, worldKey, scope);
@@ -101,17 +101,6 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
                     : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
             addValue(packets, new Paper26_2PlayerList(), listWorld);
             addValue(packets, new Paper26_2Scoreboard(() -> scope, scoreboard), listWorld);
-        }
-        // A dimension change can put a player outside every selected chunk for one
-        // barrier; that player's state still belongs to the checkpoint.
-        Set<UUID> recorded = new HashSet<>();
-        for (CheckpointSnapshot.Subject subject : subjects) {
-            recorded.add(subject.subject().subject().id());
-        }
-        for (CheckpointSnapshot.Subject subject : onlinePlayerStates(scope)) {
-            if (recorded.add(subject.subject().subject().id())) {
-                subjects.add(subject);
-            }
         }
         return new Opening(packets, subjects);
     }
@@ -147,22 +136,6 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
     }
 
     private record ChunkCoordinate(int x, int z) {
-    }
-
-    private List<CheckpointSnapshot.Subject> onlinePlayerStates(RecordingScope scope) {
-        List<CheckpointSnapshot.Subject> states = new ArrayList<>();
-        for (ServerPlayer player : net.minecraft.server.MinecraftServer.getServer()
-                .getPlayerList().getPlayers()) {
-            String world = player.level().dimension().identifier().toString();
-            if (!ScopeMembership.contains(
-                    scope, world, player.getX(), player.getY(), player.getZ())) {
-                continue;
-            }
-            Paper26_2SubjectStates.snapshotPlayer(player).ifPresent(subject ->
-                    states.add(new CheckpointSnapshot.Subject(
-                            subject.subject(), List.<Object>copyOf(subject.packets()))));
-        }
-        return List.copyOf(states);
     }
 
     private void addGlobalPackets(

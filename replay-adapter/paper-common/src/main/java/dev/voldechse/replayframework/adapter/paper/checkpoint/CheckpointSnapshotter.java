@@ -183,7 +183,7 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
             if (step == Step.OPEN) {
                 opening = Objects.requireNonNull(points.get(), "points returned null");
                 DetachedWorld.Opening detached = Objects.requireNonNull(
-                        world.open(request.scope(), request.scoreboard(), chunks), "world returned null opening");
+                        world.open(request.scope(), request.scoreboard(), chunks, request.subjects().get()), "world returned null opening");
                 packets.addAll(detached.packets());
                 subjects.addAll(detached.subjects());
                 step = Step.CHUNKS;

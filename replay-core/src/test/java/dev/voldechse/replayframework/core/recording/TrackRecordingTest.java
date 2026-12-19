@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -185,6 +186,65 @@ class TrackRecordingTest {
     }
 
     @Test
+    void notesWhenASubjectEnteredTheRecordingAndLeftIt(@TempDir Path workspace) throws Exception {
+        CaptureSubject alex = new CaptureSubject(
+                TrackSubject.player(java.util.UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex");
+        java.util.UUID observation = java.util.UUID.randomUUID();
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(presence(20L, 0, alex, true, observation));
+        queue.enqueue(state(25L, 1, alex, observation));
+        queue.enqueue(presence(30L, 2, alex, false, observation));
+        queue.enqueue(presence(30L, 3, alex, false, observation));
+        queue.enqueue(presence(40L, 4, alex, true, observation));
+        queue.enqueue(state(45L, 5, alex, observation));
+        queue.closeForEnqueue();
+
+        RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        appender.runWriterLoop();
+        TrackWriter.TrackArtifacts stateTrack = appender.finishForFinalization().tracks().stream()
+                .filter(track -> track.descriptor().kind() == TrackKind.STATE)
+                .findFirst()
+                .orElseThrow();
+
+        // The events are no frames; the second leave changes nothing; the last stretch is open.
+        assertEquals(List.of(1, 5), sequences(stateTrack));
+        assertEquals(
+                List.of(new TrackDescriptor.Presence(20L, java.util.OptionalLong.of(30L)),
+                        new TrackDescriptor.Presence(40L, java.util.OptionalLong.empty())),
+                stateTrack.descriptor().presence());
+    }
+
+    @Test
+    void aSubjectOfTheFirstBarrierIsPartOfTheRecordingFromItsStart(@TempDir Path workspace) throws Exception {
+        CaptureSubject alex = new CaptureSubject(
+                TrackSubject.player(java.util.UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex");
+        java.util.UUID observation = java.util.UUID.randomUUID();
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(presence(60L, 0, alex, false, observation));
+        queue.closeForEnqueue();
+        RawPacketFrame held = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {3}));
+        CheckpointEncoder.CheckpointCapture capture = new CheckpointEncoder.CheckpointCapture(
+                CheckpointCaptures.ORIGIN, CheckpointCaptures.ORIGIN, List.of(),
+                List.of(new CheckpointEncoder.SubjectState(alex, List.of(held))), List.of());
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
+                Duration.ofHours(1), CheckpointCaptures.encoder(capture));
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace, "test-adapter", 0L, queue, ReplayBudget.builder().maxSegmentBytes(1024).build(), scheduler,
+                reason -> { }, (code, cause) -> {
+                    throw new AssertionError("unexpected writer failure: " + code, cause);
+                }, artifacts -> { }, TestWorldDimensions.ANY, start -> { });
+        appender.runWriterLoop();
+
+        TrackWriter.TrackArtifacts stateTrack = appender.finishForFinalization().tracks().stream()
+                .filter(track -> track.descriptor().kind() == TrackKind.STATE)
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(List.of(new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(60L))),
+                stateTrack.descriptor().presence());
+    }
+
+    @Test
     void keepsBlockStateInTheBlockStateTrackOfItsWorld(@TempDir Path workspace) throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 0, Optional.of(OVERWORLD), false));
@@ -228,6 +288,20 @@ class TrackRecordingTest {
                 .initializationFrames().stream()
                 .map(RawPacketFrame::sequence)
                 .toList();
+    }
+
+    private static CaptureBridge.CapturePacket presence(
+            long time, int sequence, CaptureSubject subject, boolean present, java.util.UUID observation) {
+        return new CaptureBridge.CapturePacket(time, 1L, sequence, PacketPhase.PLAY, 0,
+                PacketPayload.copyOf(new byte[0]), CaptureContext.presence(subject, present, observation));
+    }
+
+    private static CaptureBridge.CapturePacket state(
+            long time, int sequence, CaptureSubject subject, java.util.UUID observation) {
+        return new CaptureBridge.CapturePacket(time, 1L, sequence, PacketPhase.PLAY, 2,
+                PacketPayload.copyOf(new byte[] {9}),
+                new CaptureContext(Optional.empty(), Optional.empty(), Optional.empty())
+                        .observedBy(observation).withSubject(subject));
     }
 
     private static CaptureBridge.CapturePacket packet(

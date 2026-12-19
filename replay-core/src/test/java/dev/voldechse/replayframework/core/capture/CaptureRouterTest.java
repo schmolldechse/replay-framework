@@ -83,6 +83,23 @@ final class CaptureRouterTest {
     }
 
     @Test
+    void aPresenceEventCarriesNoPacketAndNeedsNoRegisteredOne() {
+        List<CaptureBridge.CapturePacket> accepted = new ArrayList<>();
+        router.register(sink(RecordingSessionId.random(), true, accepted, null));
+        dev.voldechse.replayframework.adapter.CaptureSubject alex = new dev.voldechse.replayframework.adapter.CaptureSubject(
+                dev.voldechse.replayframework.format.track.TrackSubject.player(java.util.UUID.randomUUID()), "Alex");
+
+        // Packet ID 424242 is in no registry.
+        router.accept(new CaptureBridge.CapturePacket(
+                1L, 1L, 0, dev.voldechse.replayframework.format.PacketPhase.PLAY, 424242,
+                dev.voldechse.replayframework.format.PacketPayload.copyOf(new byte[0]),
+                dev.voldechse.replayframework.adapter.CaptureContext.presence(alex, true, java.util.UUID.randomUUID())));
+
+        assertEquals(1, accepted.size());
+        assertTrue(adapterFailures.isEmpty());
+    }
+
+    @Test
     void failingSinkIsRemovedAndDoesNotBlockOtherSinks() {
         RecordingSessionId failingId = RecordingSessionId.random();
         List<CaptureBridge.CapturePacket> healthyPackets = new ArrayList<>();

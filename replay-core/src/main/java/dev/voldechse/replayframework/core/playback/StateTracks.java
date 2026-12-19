@@ -31,6 +31,10 @@ import java.util.function.Function;
  * <p>A state is the checkpoint of the subject's track at the barrier the
  * playback position lies after, followed by the track's frames up to the
  * position. The bridge turns these frames into the version-neutral state.
+ * A subject is only part of the state while the recording kept it: at a
+ * position outside every interval of the track's presence there is no state,
+ * and within an interval only what the recording wrote since the interval
+ * began counts.
  * A block's state is read the same way from the block state track of its
  * world, which holds the blocks of that world.</p>
  *
@@ -102,9 +106,14 @@ final class StateTracks implements AutoCloseable {
         if (track.isEmpty()) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
+        Optional<TrackDescriptor.Presence> presence = track.get().presenceAt(position.toNanos());
+        if (presence.isEmpty()) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
         int trackId = track.get().id();
-        return read(track.get(), position).thenApply(read ->
-                decode(trackId, read.ordinal(), subject, read.checkpoint(), read.after()));
+        long since = presence.get().fromNanos();
+        return read(track.get(), position, since).thenApply(read ->
+                decode(trackId, read.ordinal(), since, subject, read.checkpoint(), read.after()));
     }
 
     /**
@@ -123,7 +132,7 @@ final class StateTracks implements AutoCloseable {
             return CompletableFuture.completedFuture(Optional.empty());
         }
         int trackId = track.get().id();
-        return read(track.get(), position).thenApply(read -> {
+        return read(track.get(), position, 0L).thenApply(read -> {
             CachedBlocks cached = blocks.compute(trackId, (id, previous) ->
                     previous != null && previous.ordinal() == read.ordinal() && previous.frames() == read.after().size()
                             ? previous
@@ -132,17 +141,24 @@ final class StateTracks implements AutoCloseable {
         });
     }
 
-    /** The checkpoint of a track at the barrier before a position and its frames up to the position. */
-    private CompletionStage<Read> read(TrackDescriptor track, Duration position) {
+    /**
+     * The checkpoint of a track at the barrier before a position and its frames up to the position,
+     * as far as they are not older than {@code since}.
+     */
+    private CompletionStage<Read> read(TrackDescriptor track, Duration position, long since) {
         SeekPoint barrier = reference.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
         int ordinal = barrier.checkpointOrdinal();
         return open(track).thenCompose(data -> {
             SeekPoint anchor = data.anchor(barrier);
-            CompletionStage<List<RawPacketFrame>> checkpoint = checkpoint(track.id(), ordinal, data, anchor);
+            // A checkpoint taken before the interval began holds no state of this stretch.
+            CompletionStage<List<RawPacketFrame>> checkpoint = barrier.elapsedNanos() < since
+                    ? CompletableFuture.completedFuture(List.<RawPacketFrame>of())
+                    : checkpoint(track.id(), ordinal, data, anchor);
             CompletionStage<List<RawPacketFrame>> deltas = data.data().framesAfter(anchor, Duration.ofNanos(end));
-            return checkpoint.thenCombine(deltas, (base, after) -> new Read(ordinal, base, after));
+            return checkpoint.thenCombine(deltas, (base, after) -> new Read(
+                    ordinal, base, after.stream().filter(frame -> frame.elapsedNanos() >= since).toList()));
         });
     }
 
@@ -175,22 +191,18 @@ final class StateTracks implements AutoCloseable {
      * so the same barrier and the same number of frames mean the same state.
      */
     private Optional<SubjectState> decode(
-            int trackId, int ordinal, RecordedSubject subject, List<RawPacketFrame> base, List<RawPacketFrame> after) {
+            int trackId, int ordinal, long since, RecordedSubject subject,
+            List<RawPacketFrame> base, List<RawPacketFrame> after) {
         CachedState cached = states.get(trackId);
-        if (cached != null && cached.ordinal() == ordinal && cached.frames() == after.size()) {
+        if (cached != null && cached.ordinal() == ordinal && cached.since() == since
+                && cached.frames() == after.size()) {
             return cached.state();
         }
-        Optional<SubjectState> state;
-        if (base.isEmpty() && after.isEmpty()) {
-            // Outside the recording's scope at this position.
-            state = Optional.empty();
-        } else {
-            List<RawPacketFrame> frames = new ArrayList<>(base.size() + after.size());
-            frames.addAll(base);
-            frames.addAll(after);
-            state = bridge.decodeState(subject, frames);
-        }
-        states.put(trackId, new CachedState(ordinal, after.size(), state));
+        List<RawPacketFrame> frames = new ArrayList<>(base.size() + after.size());
+        frames.addAll(base);
+        frames.addAll(after);
+        Optional<SubjectState> state = bridge.decodeState(subject, frames);
+        states.put(trackId, new CachedState(ordinal, since, after.size(), state));
         return state;
     }
 
@@ -198,8 +210,8 @@ final class StateTracks implements AutoCloseable {
     private record CachedCheckpoint(int ordinal, CompletableFuture<List<RawPacketFrame>> frames) {
     }
 
-    /** The state decoded from a barrier's checkpoint and this many frames after it. */
-    private record CachedState(int ordinal, int frames, Optional<SubjectState> state) {
+    /** The state decoded from a barrier's checkpoint and this many frames after it, in the interval since a time. */
+    private record CachedState(int ordinal, long since, int frames, Optional<SubjectState> state) {
     }
 
     /** The block states decoded so far from a barrier's checkpoint and this many frames after it. */

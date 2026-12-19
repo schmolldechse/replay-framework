@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -78,6 +79,11 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     UUID observationId() {
         return request.observationId();
+    }
+
+    @Override
+    public Set<TrackSubject> subjects() {
+        return subjects.present();
     }
 
     /** Whether a packet of this world and block belongs to the recording; see {@link Argus#covering}. */

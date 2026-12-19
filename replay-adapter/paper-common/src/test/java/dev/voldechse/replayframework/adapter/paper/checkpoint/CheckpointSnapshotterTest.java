@@ -180,7 +180,7 @@ class CheckpointSnapshotterTest {
     }
 
     private static CheckpointRequest request() {
-        return new CheckpointRequest(RecordingScope.builder().build(), ScoreboardSource.mainBoard());
+        return new CheckpointRequest(RecordingScope.builder().build(), ScoreboardSource.mainBoard(), java.util.Set::of);
     }
 
     private static final class FakeServer implements SnapshotServer {
@@ -249,7 +249,9 @@ class CheckpointSnapshotterTest {
         }
 
         @Override
-        public Opening open(RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks) {
+        public Opening open(
+                RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks,
+                java.util.Set<dev.voldechse.replayframework.format.track.TrackSubject> subjects) {
             if (failOpening) {
                 throw new IllegalStateException("opening failed");
             }

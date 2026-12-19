@@ -12,7 +12,6 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
-import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
@@ -119,6 +118,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
                         PaperCaptureBridge.this.publishState(
                                 observationId, packet, context -> context.withSubject(subject), Optional.empty());
+                    }
+
+                    @Override
+                    public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
+                        PaperCaptureBridge.this.publishPresence(observationId, subject, present);
                     }
 
                     @Override
@@ -245,27 +249,15 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 if (definition.worldWide()) {
                     context = context.asWorldWide();
                 }
-                BlockPosition position = null;
+                TrackSubject recipient = TrackSubject.player(connectionId);
                 if (decision.recipientState()) {
-                    // The recipient's own state, such as its health. It has no
-                    // packet position, so the scope uses the player's latest
-                    // anchor. Apply it before the subject route overwrites the
-                    // context route.
-                    Optional<PlayerAnchor> anchor = argus.player(connectionId);
-                    if (anchor.isPresent()) {
-                        PlayerAnchor subject = anchor.get();
-                        context = CaptureContexts.inWorld(context, Key.key(subject.world()));
-                        position = blockAt(subject.x(), subject.y(), subject.z());
-                    }
-                    // It belongs to the recipient's state track.
-                    context = context.withSubject(new CaptureSubject(
-                            TrackSubject.player(connectionId), connectionName));
+                    // The recipient's own state, such as its health. It belongs to
+                    // the recipient's state track, and to the recordings that keep
+                    // the player.
+                    context = context.withSubject(new CaptureSubject(recipient, connectionName));
                 }
                 boolean publish = true;
-                if (decision.recipientState() && position == null) {
-                    // Without an anchor nothing says where the player is.
-                    publish = false;
-                } else if (definition.suppressesRecipientState(
+                if (definition.suppressesRecipientState(
                         message,
                         captureState,
                         point.serverTick(),
@@ -289,7 +281,11 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 }
                 CaptureBridge.PacketSink publishSink = sink;
                 if (publish && publishSink != null && publishSink.hasActiveSinks()) {
-                    publishCovered(publishSink, point, packetId, payload, context, position);
+                    if (decision.recipientState()) {
+                        publishHeld(publishSink, point, packetId, payload, context, recipient);
+                    } else {
+                        publishCovered(publishSink, point, packetId, payload, context, null);
+                    }
                 }
             });
         } catch (Throwable failure) {
@@ -368,6 +364,18 @@ public final class PaperCaptureBridge implements CaptureBridge {
         captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
                 point.captureTimeNanos(), point.serverTick(), point.sequence(),
                 PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
+    }
+
+    /** Publishes that a subject became part of a watch's recording or left it. It carries no packet. */
+    private void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
+        CaptureBridge.PacketSink currentSink = sink;
+        if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
+            return;
+        }
+        CaptureContext context = CaptureContext.presence(subject, present, observationId);
+        captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
+                point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                PacketPhase.PLAY, 0, PacketPayload.copyOf(new byte[0]), context)));
     }
 
     private void listenToServerSends() {
@@ -503,6 +511,21 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
     private static BlockPosition blockAt(double x, double y, double z) {
         return new BlockPosition((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    /** Publishes a packet of a player's own state once for every recording that keeps the player. */
+    private void publishHeld(
+            CaptureBridge.PacketSink target,
+            CheckpointEncoder.CapturePoint point,
+            int packetId,
+            PacketPayload payload,
+            CaptureContext context,
+            TrackSubject subject) {
+        for (UUID observation : argus.holding(subject)) {
+            target.accept(new CaptureBridge.CapturePacket(
+                    point.captureTimeNanos(), point.serverTick(), point.sequence(),
+                    PacketPhase.PLAY, packetId, payload, context.observedBy(observation)));
+        }
     }
 
     /**

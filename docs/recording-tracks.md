@@ -125,11 +125,33 @@ is packet-based like every other track.
     one `container_set_content`, because nobody receives it unless they open
     the entity.
 
-When a subject comes into a watch's coverage, its complete state is
-published. A subject that leaves the coverage keeps its track, which
-has no checkpoint content at the barriers while the subject is away, so
-those barriers have an anchor without a checkpoint file (see
-[checkpoints](#checkpoints-across-tracks)).
+### Presence
+
+Whether a subject belongs to a recording is decided in one place: the
+watch's `SubjectStates` (Argus). When a subject comes into the coverage, it is
+published as present and then its complete state; when it leaves the
+coverage or disconnects, it is published as gone. Neither is a packet. The
+recording notes them in the subject's track as **presence**: the intervals of
+replay time in which the subject was part of the recording, written to the
+manifest (`"presence": [{ "fromNanos": 0, "untilNanos": 5000000000 }, …]`; a
+stretch without `untilNanos` lasts to the end).
+
+Everything else follows that decision:
+
+- The state packets a player's own connection receives are recorded for the
+  recordings that keep the player, and only while they do.
+- A checkpoint holds the state of exactly the subjects the watch keeps when it
+  opens. A subject that is away has no checkpoint content at the barriers, so
+  those barriers have an anchor without a checkpoint file (see
+  [checkpoints](#checkpoints-across-tracks)).
+- A state query reads nothing outside the presence: at a position that lies in
+  no interval the subject has no state, and within an interval only what was
+  recorded since the interval began counts, so state left from an earlier
+  stretch is never shown.
+
+Blocks have no presence. A chunk that leaves the coverage or unloads gets a
+removal for each block the recording knew in it, in the block state track,
+and the chunk is read completely when it returns.
 
 ## Containers
 
@@ -258,7 +280,8 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
     { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "",
       "dimension": { "type": "minecraft:overworld", "minY": -64, "height": 384 } },
     { "id": 8, "kind": "STATE", "subjectKind": "ENTITY",
-      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey" }
+      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey",
+      "presence": [ { "fromNanos": 0, "untilNanos": 61300000000 }, { "fromNanos": 90200000000 } ] }
   ],
   "files": [
     { "type": "CHECKPOINT", "path": "tracks/0/checkpoints/00000000.checkpoint",
@@ -273,6 +296,9 @@ chunks with the height of its own dimension, so playback shows a world only
 to a viewer in a world of the same height. No other kind has a dimension; a
 `WORLD` track without one is not a valid replay. A recording fails when the
 server knows no dimension for a world it captures.
+
+A `STATE` track also stores its subject's [presence](#presence), in time order
+and without overlap. No other kind has one.
 
 Track IDs are small integers assigned in order of creation. How the
 manifest, the binary files and the adapter payload are versioned, and which

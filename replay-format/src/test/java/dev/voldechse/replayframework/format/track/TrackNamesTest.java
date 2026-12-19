@@ -63,7 +63,7 @@ class TrackNamesTest {
     void aTypeBelongsToAnEntityOnly() {
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
                 1, TrackKind.STATE, Optional.empty(), Optional.of(TrackSubject.player(UUID.randomUUID())),
-                "Steve", Optional.of("minecraft:player"), Optional.empty()));
+                "Steve", Optional.of("minecraft:player"), Optional.empty(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.state(1, entity(), "not an id", ""));
     }
 }

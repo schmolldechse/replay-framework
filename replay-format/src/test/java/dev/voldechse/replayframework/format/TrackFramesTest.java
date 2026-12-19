@@ -114,11 +114,11 @@ class TrackFramesTest {
     @Test
     void descriptorsMatchTheirKind() {
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), "", Optional.empty(), Optional.of(new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))));
+                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), "", Optional.empty(), Optional.of(new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), "", Optional.empty(), Optional.empty()));
+                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), "", Optional.empty(), Optional.empty(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), "", Optional.empty(), Optional.empty()));
+                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), "", Optional.empty(), Optional.empty(), java.util.List.of()));
         assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " ", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)));
         assertEquals("tracks/2", ALEX.directory());
     }

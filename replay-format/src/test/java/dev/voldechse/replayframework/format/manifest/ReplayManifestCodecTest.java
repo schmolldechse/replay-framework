@@ -104,6 +104,45 @@ class ReplayManifestCodecTest {
     }
 
     @Test
+    void keepsWhenASubjectWasPartOfTheRecording() throws Exception {
+        TrackDescriptor player = TrackDescriptor.state(
+                1, dev.voldechse.replayframework.format.track.TrackSubject.player(
+                        java.util.UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65")), "Alex")
+                .withPresence(List.of(
+                        new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(5_000L)),
+                        new TrackDescriptor.Presence(9_000L, java.util.OptionalLong.empty())));
+        ReplayManifest manifest = ReplayManifest.of(
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L,
+                List.of(player),
+                List.of(new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, "tracks/1/index.bin", 18L, SHA)));
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+
+        ReplayManifest decoded = codec.decode(codec.encode(manifest));
+
+        assertEquals(player.presence(), decoded.tracks().getFirst().presence());
+        assertEquals(java.util.Optional.of(new TrackDescriptor.Presence(9_000L, java.util.OptionalLong.empty())),
+                decoded.tracks().getFirst().presenceAt(12_000L));
+        assertEquals(java.util.Optional.empty(), decoded.tracks().getFirst().presenceAt(5_000L));
+    }
+
+    @Test
+    void presenceIntervalsMustBeInOrderApartAndOnlyOnASubjectTrack() {
+        TrackDescriptor player = TrackDescriptor.state(
+                1, dev.voldechse.replayframework.format.track.TrackSubject.player(
+                        java.util.UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65")), "Alex");
+
+        assertThrows(IllegalArgumentException.class, () -> player.withPresence(List.of(
+                new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(5L)),
+                new TrackDescriptor.Presence(4L, java.util.OptionalLong.empty()))));
+        assertThrows(IllegalArgumentException.class, () -> player.withPresence(List.of(
+                new TrackDescriptor.Presence(0L, java.util.OptionalLong.empty()),
+                new TrackDescriptor.Presence(4L, java.util.OptionalLong.empty()))));
+        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.global(0).withPresence(List.of(
+                new TrackDescriptor.Presence(0L, java.util.OptionalLong.empty()))));
+    }
+
+    @Test
     void keepsTheTypeOfAnEntityTrack() throws Exception {
         TrackDescriptor entity = TrackDescriptor.state(
                 1, dev.voldechse.replayframework.format.track.TrackSubject.entity(

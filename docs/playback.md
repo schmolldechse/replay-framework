@@ -413,7 +413,7 @@ seek completes, `scene()` shows the target position. The scene answers:
 |---|---|---|
 | `entities()` | every entity of the viewed world with type, position, name, health, equipment, effects and flags | none |
 | `entity(int)` | the entity a viewer's client knows by this ID | none |
-| `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity | reads the subject's state track |
+| `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity; empty where the recording did not keep the subject | reads the subject's state track |
 | `container(Key, BlockPosition)` | the contents of a chest, barrel, furnace or other container block | reads the world's block state track |
 | `players()` | every player in every world | reads other world tracks |
 

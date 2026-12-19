@@ -109,7 +109,8 @@ final class TrackSet {
         }
         for (CheckpointEncoder.SubjectState state : subjects) {
             TrackKeys.Track track = TrackKeys.subject(state.subject());
-            track(track);
+            // A subject in a barrier is part of the recording at the barrier.
+            track(track).enter(elapsedNanos);
             byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).addAll(state.frames());
         }
         for (CheckpointEncoder.BlockStates blocks : blockStates) {
@@ -151,6 +152,16 @@ final class TrackSet {
      * @param frames the frames, in capture order
      */
     record Folded(TrackKeys.Track track, List<RawPacketFrame> frames) {
+    }
+
+    /** Notes that a subject became part of the recording or left it. */
+    void presence(TrackKeys.Track track, boolean present, long elapsedNanos) throws IOException {
+        TrackWriter writer = track(track);
+        if (present) {
+            writer.enter(elapsedNanos);
+        } else {
+            writer.leave(elapsedNanos);
+        }
     }
 
     /** The checkpoint barriers written so far. */

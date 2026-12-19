@@ -49,6 +49,9 @@ final class TrackWriter {
     private long lastSealedSegmentLength;
     private long segmentStartElapsedNanos;
     private int activeCheckpointOrdinal = -1;
+    private final List<TrackDescriptor.Presence> presence = new ArrayList<>();
+    /** When the subject of this track entered the recording and has not left, or -1. */
+    private long presentSince = -1L;
 
     TrackWriter(TrackDescriptor descriptor, Path workspace, String adapterId, ReplayBudget budget)
             throws IOException {
@@ -62,6 +65,22 @@ final class TrackWriter {
 
     TrackDescriptor descriptor() {
         return descriptor;
+    }
+
+    /** The subject of this track became part of the recording, unless it already is. */
+    void enter(long elapsedNanos) {
+        if (presentSince < 0L) {
+            presentSince = elapsedNanos;
+        }
+    }
+
+    /** The subject of this track left the recording, if it was part of it. */
+    void leave(long elapsedNanos) {
+        if (presentSince >= 0L) {
+            presence.add(new TrackDescriptor.Presence(
+                    presentSince, java.util.OptionalLong.of(Math.max(elapsedNanos, presentSince))));
+            presentSince = -1L;
+        }
     }
 
     /**
@@ -163,8 +182,12 @@ final class TrackWriter {
 
     /** The sealed artifacts of this track. */
     TrackArtifacts artifacts() {
+        List<TrackDescriptor.Presence> intervals = new ArrayList<>(presence);
+        if (presentSince >= 0L) {
+            intervals.add(new TrackDescriptor.Presence(presentSince, java.util.OptionalLong.empty()));
+        }
         return new TrackArtifacts(
-                descriptor,
+                descriptor.withPresence(intervals),
                 segmentFiles,
                 checkpointFiles,
                 ReplayIndex.of(seekPoints, segmentWindows));

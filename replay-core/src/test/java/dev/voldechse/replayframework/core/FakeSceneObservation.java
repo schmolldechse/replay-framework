@@ -16,6 +16,11 @@ public final class FakeSceneObservation implements SceneObservation {
             }
 
             @Override
+            public java.util.Set<dev.voldechse.replayframework.format.track.TrackSubject> subjects() {
+                return java.util.Set.of();
+            }
+
+            @Override
             public void close() {
             }
         };

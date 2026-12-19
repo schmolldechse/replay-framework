@@ -113,6 +113,11 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
         }
         Objects.requireNonNull(packet, "packet");
 
+        if (packet.context().isPresence()) {
+            // A subject entering or leaving the recording carries no packet.
+            routeToSinks(packet);
+            return;
+        }
         Optional<PacketDescriptor> descriptor = registry.find(
                 packet.phase(), CLIENTBOUND, packet.packetId());
         if (descriptor.isEmpty()) {
@@ -129,14 +134,10 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
             return;
         }
 
-        final CaptureBridge.CapturePacket captured;
-        try {
-            captured = packet;
-        } catch (Throwable failure) {
-            reportAdapterFailure(failure);
-            return;
-        }
+        routeToSinks(packet);
+    }
 
+    private void routeToSinks(CaptureBridge.CapturePacket captured) {
         for (CaptureSink sink : sinks.get()) {
             try {
                 if (sink.accepts(captured)) {

@@ -222,7 +222,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 1 | 1 | 1 | baseline of v1. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`). The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier. Segment and checkpoint headers hold no compression code; the version fixes it |
+| 1 | 1 | 1 | 1 | baseline of v1. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`), a `STATE` track the `presence` of its subject (intervals of replay time in which the recording kept it). The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier. Segment and checkpoint headers hold no compression code; the version fixes it |
 
 ## Limits
 

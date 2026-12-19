@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.TrackRoute;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -185,6 +186,10 @@ final class RecordingSegmentAppender implements AutoCloseable {
             return;
         }
         appendPacket(captured);
+        if (captured.context().isPresence()) {
+            // No frame was written, so no time has passed for the checkpoint schedule.
+            return;
+        }
 
         Optional<CheckpointEncoder.CheckpointRequest> periodic =
                 barriers.due(lastElapsedNanos, lastServerTick);
@@ -194,6 +199,10 @@ final class RecordingSegmentAppender implements AutoCloseable {
     /** Appends one ordered delta without recursively scheduling a checkpoint. */
     private void appendPacket(CaptureBridge.CapturePacket captured) throws IOException {
         if (predatesRecording(captured)) {
+            return;
+        }
+        if (captured.context().route() instanceof TrackRoute.Presence presence) {
+            tracks.presence(TrackKeys.subject(presence.subject()), presence.present(), elapsedNanos(captured));
             return;
         }
         RawPacketFrame frame = toFrame(captured);
@@ -293,6 +302,16 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 if (predatesRecording(packet)) {
                     continue;
                 }
+                if (packet.context().route() instanceof TrackRoute.Presence presence) {
+                    if (stream) {
+                        appendPacket(packet);
+                    } else {
+                        // The first barrier is the start of the recording: whatever
+                        // happened to a subject before it is in the barrier's subjects.
+                        tracks.presence(TrackKeys.subject(presence.subject()), presence.present(), 0L);
+                    }
+                    continue;
+                }
                 RawPacketFrame frame = toFrame(packet);
                 TrackKeys.Track track = TrackKeys.of(packet.context().route(), frame.world());
                 byKey.putIfAbsent(track.key(), track);
@@ -353,7 +372,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         return captured.captureTimeNanos() < recordingStartCaptureTimeNanos;
     }
 
-    private RawPacketFrame toFrame(CaptureBridge.CapturePacket captured) {
+    private long elapsedNanos(CaptureBridge.CapturePacket captured) {
         long elapsedNanos;
         try {
             elapsedNanos = Math.subtractExact(
@@ -364,6 +383,11 @@ final class RecordingSegmentAppender implements AutoCloseable {
         if (elapsedNanos < 0L) {
             throw new IllegalArgumentException("capture time precedes recording start");
         }
+        return elapsedNanos;
+    }
+
+    private RawPacketFrame toFrame(CaptureBridge.CapturePacket captured) {
+        long elapsedNanos = elapsedNanos(captured);
         return new RawPacketFrame(
                 elapsedNanos,
                 captured.serverTick(),

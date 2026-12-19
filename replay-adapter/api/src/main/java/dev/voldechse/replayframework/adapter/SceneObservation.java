@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -71,6 +72,14 @@ public interface SceneObservation {
          * thread.
          */
         RecordingScope coverage();
+
+        /**
+         * Returns the subjects whose state the recording keeps right now:
+         * the players and entities inside what the observers see. A subject
+         * is in it from its presence event until its leaving event. May be
+         * called from any thread.
+         */
+        Set<TrackSubject> subjects();
 
         @Override
         void close();

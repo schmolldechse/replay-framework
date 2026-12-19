@@ -3,10 +3,13 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /**
  * Adapter port for creating the checkpoint of one barrier, the initial one
@@ -34,18 +37,22 @@ public interface CheckpointEncoder {
      *
      * @param scope what the checkpoint covers, as the watch's coverage when it was asked for
      * @param scoreboard the scoreboard the recording records
+     * @param subjects the subjects whose state the recording keeps, asked for when the
+     *                 checkpoint opens: its state is the subjects' state, no other
      */
-    record CheckpointRequest(RecordingScope scope, ScoreboardSource scoreboard) {
+    record CheckpointRequest(
+            RecordingScope scope, ScoreboardSource scoreboard, Supplier<Set<TrackSubject>> subjects) {
 
-        /** Creates a request for a recording of the main scoreboard. */
+        /** Creates a request for a recording of the main scoreboard that keeps no subject's state. */
         public CheckpointRequest(RecordingScope scope) {
-            this(scope, ScoreboardSource.mainBoard());
+            this(scope, ScoreboardSource.mainBoard(), Set::of);
         }
 
         /** Validates the request. */
         public CheckpointRequest {
             Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(scoreboard, "scoreboard");
+            Objects.requireNonNull(subjects, "subjects");
         }
     }
 

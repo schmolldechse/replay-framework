@@ -5,8 +5,10 @@ import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -43,6 +45,15 @@ final class SceneWatches {
             throw new IllegalStateException("recording has no watch: " + sessionId);
         }
         return watch.coverage();
+    }
+
+    /** The subjects whose state a recording keeps now; a checkpoint holds the state of exactly these. */
+    Set<TrackSubject> checkpointSubjects(RecordingSessionId sessionId) {
+        SceneObservation.Watch watch = watches.get(sessionId);
+        if (watch == null) {
+            throw new IllegalStateException("recording has no watch: " + sessionId);
+        }
+        return watch.subjects();
     }
 
     /** Closes the watch of a recording, if it has one. */

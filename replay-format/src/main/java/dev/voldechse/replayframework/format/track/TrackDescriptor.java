@@ -1,8 +1,10 @@
 package dev.voldechse.replayframework.format.track;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.regex.Pattern;
 
 /**
@@ -25,6 +27,9 @@ import java.util.regex.Pattern;
  * @param type the type of an entity subject, such as {@code minecraft:chest_minecart};
  *             empty for every other track
  * @param dimension the dimension of a {@code WORLD} track's world, empty for every other track
+ * @param presence when the subject of a {@code STATE} track was part of the recording, in
+ *                 time order; empty for every other track. State read at a time outside
+ *                 every interval is not the subject's: it was not recorded then
  */
 public record TrackDescriptor(
         int id,
@@ -33,7 +38,8 @@ public record TrackDescriptor(
         Optional<TrackSubject> subject,
         String label,
         Optional<String> type,
-        Optional<WorldDimension> dimension) {
+        Optional<WorldDimension> dimension,
+        List<Presence> presence) {
 
     private static final Pattern TYPE = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
@@ -51,6 +57,7 @@ public record TrackDescriptor(
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(dimension, "dimension");
+        presence = List.copyOf(Objects.requireNonNull(presence, "presence"));
         if (label.getBytes(StandardCharsets.UTF_8).length > MAX_LABEL_LENGTH) {
             throw new IllegalArgumentException("track label is too long");
         }
@@ -65,8 +72,48 @@ public record TrackDescriptor(
         if (dimension.isPresent() != (kind == TrackKind.WORLD)) {
             throw new IllegalArgumentException("exactly the track of a world has a dimension");
         }
+        if (!presence.isEmpty() && kind != TrackKind.STATE) {
+            throw new IllegalArgumentException("only the track of a subject has a presence");
+        }
+        for (int index = 1; index < presence.size(); index++) {
+            if (presence.get(index - 1).untilNanos().isEmpty()
+                    || presence.get(index).fromNanos() < presence.get(index - 1).untilNanos().getAsLong()) {
+                throw new IllegalArgumentException("presence intervals must be in time order and apart");
+            }
+        }
         // The key checks world and subject against what the kind is keyed by.
         new TrackKey(kind, world, subject);
+    }
+
+    /**
+     * A stretch of time in which a subject was part of the recording.
+     *
+     * @param fromNanos replay time at which it became part of it
+     * @param untilNanos replay time at which it left, exclusive; empty when it
+     *                   stayed to the end of the recording
+     */
+    public record Presence(long fromNanos, OptionalLong untilNanos) {
+        public Presence {
+            Objects.requireNonNull(untilNanos, "untilNanos");
+            if (fromNanos < 0L || (untilNanos.isPresent() && untilNanos.getAsLong() < fromNanos)) {
+                throw new IllegalArgumentException("presence must start at zero or later and not end before it starts");
+            }
+        }
+
+        /** Whether the subject was part of the recording at a replay time. */
+        public boolean contains(long nanos) {
+            return nanos >= fromNanos && (untilNanos.isEmpty() || nanos < untilNanos.getAsLong());
+        }
+    }
+
+    /** The interval of the presence that contains a replay time, when there is one. */
+    public Optional<Presence> presenceAt(long nanos) {
+        return presence.stream().filter(interval -> interval.contains(nanos)).findFirst();
+    }
+
+    /** This descriptor with the given presence. */
+    public TrackDescriptor withPresence(List<Presence> next) {
+        return new TrackDescriptor(id, kind, world, subject, label, type, dimension, next);
     }
 
     /** What identifies this track within its replay. */

@@ -30,6 +30,8 @@ class SubjectStatesTest {
             .build();
 
     private final List<String> published = new ArrayList<>();
+    /** What happened to the recording, in order: "+label" entered, "-label" left, "state" a packet. */
+    private final List<String> events = new ArrayList<>();
     private List<SubjectSample> current = List.of();
 
     @Test
@@ -58,6 +60,54 @@ class SubjectStatesTest {
         states.tick(COVERAGE);
 
         assertEquals(List.of("Alex:a", "Alex:a"), published);
+    }
+
+    @Test
+    void publishesThatASubjectEntersBeforeItsStateAndLeavesAfterIt() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+
+        current = List.of(player("a"));
+        states.tick(COVERAGE);
+        assertEquals(java.util.Set.of(PLAYER.subject()), states.present());
+        current = List.of(player("b"));
+        states.tick(COVERAGE);
+        current = List.of();
+        states.tick(COVERAGE);
+
+        assertEquals(List.of("+Alex", "Alex:a", "Alex:a->b", "-Alex"), events);
+        assertEquals(java.util.Set.of(), states.present());
+    }
+
+    @Test
+    void aSubjectThatReturnsEntersAgainWithItsCompleteState() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+
+        current = List.of(player("a"));
+        states.tick(COVERAGE);
+        current = List.of();
+        states.tick(COVERAGE);
+        current = List.of(player("a"));
+        states.tick(COVERAGE);
+
+        assertEquals(List.of("+Alex", "Alex:a", "-Alex", "+Alex", "Alex:a"), events);
+        assertEquals(java.util.Set.of(PLAYER.subject()), states.present());
+    }
+
+    @Test
+    void anEntityLeavesWhenTheNextIntervalDoesNotFindIt() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION, 3L);
+
+        current = List.of(llama("1"));
+        states.tick(COVERAGE);
+        current = List.of();
+        states.tick(COVERAGE);
+        states.tick(COVERAGE);
+        // Entities are only looked at every third tick, so it is still held.
+        assertEquals(java.util.Set.of(LLAMA.subject()), states.present());
+        states.tick(COVERAGE);
+
+        assertEquals(List.of("+minecraft:llama", "minecraft:llama:1", "-minecraft:llama"), events);
+        assertEquals(java.util.Set.of(), states.present());
     }
 
     @Test
@@ -113,6 +163,13 @@ class SubjectStatesTest {
             public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
                 assertEquals(OBSERVATION, observationId);
                 published.add((String) packet);
+                events.add((String) packet);
+            }
+
+            @Override
+            public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
+                assertEquals(OBSERVATION, observationId);
+                events.add((present ? "+" : "-") + subject.label());
             }
 
             @Override

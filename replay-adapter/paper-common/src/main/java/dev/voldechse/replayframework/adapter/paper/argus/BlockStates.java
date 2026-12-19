@@ -21,8 +21,9 @@ import java.util.stream.Collectors;
  * large storage hall costs a little every tick instead of a lot at once. A
  * block that is new to the recording, or whose signature changed, gets its
  * complete state published; a block that is gone from a chunk gets a removal.
- * A chunk that leaves the coverage or unloads is forgotten silently and read
- * completely again when it returns.</p>
+ * A chunk that leaves the coverage or unloads gets a removal for each of its
+ * known blocks, so the recording does not keep their contents past the time
+ * they were watched; it is read completely again when it returns.</p>
  *
  * <p>Runs on the server thread.</p>
  */
@@ -59,7 +60,11 @@ final class BlockStates {
     /** Rebuilds the reading plan; the coverage is a new object every tick but rarely covers new chunks. */
     private void cover(List<ChunkArea> covered) {
         Set<Chunk> chunks = chunks(covered);
-        known.keySet().retainAll(chunks);
+        for (Chunk chunk : List.copyOf(known.keySet())) {
+            if (!chunks.contains(chunk)) {
+                forget(chunk);
+            }
+        }
         turns = chunks.stream().collect(Collectors.groupingBy(
                 chunk -> Math.floorMod((long) chunk.hashCode(), intervalTicks)));
         areas = covered;
@@ -68,7 +73,7 @@ final class BlockStates {
     private void read(Chunk chunk) {
         Optional<List<BlockSample>> samples = services.platform().blockStates(chunk.world(), chunk.x(), chunk.z());
         if (samples.isEmpty()) {
-            known.remove(chunk);
+            forget(chunk);
             return;
         }
         Map<BlockPosition, Long> before = known.getOrDefault(chunk, Map.of());
@@ -86,6 +91,14 @@ final class BlockStates {
             }
         }
         known.put(chunk, now);
+    }
+
+    /** Publishes the removal of every block known in a chunk and stops following the chunk. */
+    private void forget(Chunk chunk) {
+        Map<BlockPosition, Long> blocks = known.remove(chunk);
+        if (blocks != null) {
+            blocks.keySet().forEach(gone -> publish(chunk.world(), services.platform().blockStateRemoved(gone)));
+        }
     }
 
     private void publish(String world, Object packet) {

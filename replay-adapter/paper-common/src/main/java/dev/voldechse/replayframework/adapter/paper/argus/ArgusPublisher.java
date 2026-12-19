@@ -37,6 +37,17 @@ public interface ArgusPublisher {
     void publishState(UUID observationId, CaptureSubject subject, Object packet);
 
     /**
+     * Publishes that a subject became part of the watch's recording or left
+     * it, on the server thread. It comes before the first packet of its state
+     * and after the last.
+     *
+     * @param observationId identity of the watch the subject belongs to
+     * @param subject the subject
+     * @param present {@code true} when it entered, {@code false} when it left
+     */
+    void publishPresence(UUID observationId, CaptureSubject subject, boolean present);
+
+    /**
      * Publishes one native packet with the state of a block that the scene
      * does not show, such as the contents of a chest, on the server thread.
      *

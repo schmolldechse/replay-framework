@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,7 +44,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
     /** Every watch from the moment it is requested, readable from any thread. */
     private final Set<ArgusWatch> routed = new CopyOnWriteArraySet<>();
     private volatile List<PlayerAnchor> online = List.of();
-    private volatile Map<UUID, PlayerAnchor> onlineByPlayer = Map.of();
     private volatile boolean closed;
 
     public Argus(
@@ -67,15 +67,19 @@ public final class Argus implements SceneObservation, AutoCloseable {
     }
 
     /**
-     * The last anchor of an online player from the latest tick.
-     *
-     * <p>Packet capture uses it to place recipient-state packets, which carry
-     * no position of their own, in the recording scope. The anchor is at most
-     * one server tick old.</p>
+     * The observations whose recording keeps the state of a subject right now.
+     * The state packets a player's own connection receives belong to those and
+     * no other. May be called from any thread.
      */
-    public Optional<PlayerAnchor> player(UUID playerId) {
-        Objects.requireNonNull(playerId, "playerId");
-        return Optional.ofNullable(onlineByPlayer.get(playerId));
+    public List<UUID> holding(TrackSubject subject) {
+        Objects.requireNonNull(subject, "subject");
+        List<UUID> observations = new ArrayList<>(1);
+        for (ArgusWatch watch : routed) {
+            if (watch.subjects().contains(subject)) {
+                observations.add(watch.observationId());
+            }
+        }
+        return observations;
     }
 
     /**
@@ -121,11 +125,6 @@ public final class Argus implements SceneObservation, AutoCloseable {
         try {
             List<PlayerAnchor> players = List.copyOf(services.platform().players());
             online = players;
-            Map<UUID, PlayerAnchor> byPlayer = new HashMap<>(players.size());
-            for (PlayerAnchor player : players) {
-                byPlayer.put(player.id(), player);
-            }
-            onlineByPlayer = Map.copyOf(byPlayer);
             for (Runnable command = commands.poll(); command != null; command = commands.poll()) {
                 command.run();
             }

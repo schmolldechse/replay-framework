@@ -29,6 +29,7 @@ final class TrackKeys {
             case TrackRoute.WorldWide ignored -> scene(frameWorld);
             case TrackRoute.BlockState ignored -> blockState(frameWorld.orElseThrow());
             case TrackRoute.Subject subject -> subject(subject.subject());
+            case TrackRoute.Presence presence -> subject(presence.subject());
         };
     }
 
@@ -59,6 +60,7 @@ final class TrackKeys {
             case TrackRoute.BlockState ignored -> context.world().map(Key::asString);
             case TrackRoute.WorldWide ignored -> Optional.empty();
             case TrackRoute.Subject ignored -> Optional.empty();
+            case TrackRoute.Presence ignored -> Optional.empty();
         };
     }
 
