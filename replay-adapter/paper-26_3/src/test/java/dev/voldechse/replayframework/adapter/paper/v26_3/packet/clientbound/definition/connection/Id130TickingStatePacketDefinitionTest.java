@@ -90,7 +90,7 @@ final class Id130TickingStatePacketDefinitionTest {
         rewriter.simulation().playback(false, 1.0D);
 
         assertTrue(rewrite(definition, rewriter, 20.0F, false).isFrozen());
-        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), rewriter.simulation().state());
+        assertEquals(new ViewerSimulation.State(20.0F, true), rewriter.simulation().state());
     }
 
     @Test

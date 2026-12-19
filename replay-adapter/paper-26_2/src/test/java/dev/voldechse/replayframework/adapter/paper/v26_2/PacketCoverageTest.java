@@ -147,7 +147,7 @@ class PacketCoverageTest {
             stateful(0x7D, "teleport_entity", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             control(0x7E, "test_instance_block_status"),
             stateful(0x7F, "ticking_state", PacketDescriptor.PlaybackScope.SAFE),
-            ephemeral(0x80, "ticking_step", PacketDescriptor.PlaybackScope.SAFE),
+            control(0x80, "ticking_step"),
             control(0x81, "transfer"),
             stateful(0x82, "update_advancements", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x83, "update_attributes", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),

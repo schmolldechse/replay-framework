@@ -103,8 +103,10 @@ class ViewerGateTest {
     void theLiveTickingOfTheServerNeverReachesTheViewer() {
         PacketDescriptor state = descriptor("play.clientbound.minecraft:ticking_state", 130,
                 PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.SAFE);
-        PacketDescriptor step = descriptor("play.clientbound.minecraft:ticking_step", 131,
-                PacketDisposition.EPHEMERAL, false, PacketDescriptor.PlaybackScope.SAFE);
+        PacketDescriptor step = new PacketDescriptor(
+                "play.clientbound.minecraft:ticking_step", PacketPhase.PLAY,
+                PacketDescriptor.Direction.CLIENTBOUND, 131, PacketDisposition.CONTROL, false, false, false,
+                "test/ticking_step");
         EmbeddedChannel channel = isolating(gate(state, step));
         channel.runPendingTasks();
 

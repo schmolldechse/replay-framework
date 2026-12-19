@@ -312,10 +312,10 @@ status or speed the playback sets the client's ticking:
 
 | Playback | Client ticking |
 | --- | --- |
-| `PLAYING` at 1x, 2x or 4x | running at 20 ticks per second times the speed: 20, 40 or 80 |
-| `PLAYING` at 0.25x or 0.5x | frozen, advanced by single steps: 5 or 10 per second |
+| `PLAYING` at 0.25x, 0.5x or 1x | running at the normal rate of 20 ticks per second |
+| `PLAYING` at 2x or 4x | running at 20 ticks per second times the speed: 40 or 80 |
 | `PREPARING`, `BUFFERING`, `PAUSED`, `ENDED` | frozen |
-| recording had `/tick freeze` | frozen, also while playing, without steps |
+| recording had `/tick freeze` | frozen, also while playing |
 
 A frozen client stops what it simulates: entities that are not players,
 projectiles, falling blocks, particles, weather and the clocks. A pause
@@ -327,10 +327,12 @@ recorded.
 
 Limits of the client:
 
-- Below normal speed the client cannot run slower without slowing the viewer
-  too, so it stands and is stepped. What the client simulates and what the
-  recording moves, such as animals and arrows, advances in whole steps and
-  looks less smooth than at normal speed.
+- A client cannot run slower than its normal rate without slowing the viewer
+  too, so below normal speed it keeps its normal rate. What the recording
+  moves, such as players and animals, is slowed by the packets and stays
+  smooth. What the client simulates itself, such as arrows in flight, falling
+  sand, rain and the clocks, runs at normal speed between those packets, and
+  the next packet puts it back.
 - Above normal speed the client does not move the viewer faster than at
   normal speed. Animals the recording moves look less smooth at 2x and 4x.
 

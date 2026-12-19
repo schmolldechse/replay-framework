@@ -35,7 +35,6 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
-import net.minecraft.network.protocol.game.ClientboundTickingStepPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -185,11 +184,6 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
         @Override
         public Object tickingState(ViewerSimulation.State state) {
             return new ClientboundTickingStatePacket(state.rate(), state.frozen());
-        }
-
-        @Override
-        public Object tickingStep(int ticks) {
-            return new ClientboundTickingStepPacket(ticks);
         }
 
         @Override

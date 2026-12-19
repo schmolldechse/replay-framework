@@ -41,9 +41,6 @@ public interface ViewerParts {
     /** The native packet that sets the ticking of the viewer's client. */
     Object tickingState(ViewerSimulation.State state);
 
-    /** The native packet that advances the viewer's standing client by single ticks. */
-    Object tickingStep(int ticks);
-
     /** The resetter of the viewer's client. */
     ViewResetter resetter();
 

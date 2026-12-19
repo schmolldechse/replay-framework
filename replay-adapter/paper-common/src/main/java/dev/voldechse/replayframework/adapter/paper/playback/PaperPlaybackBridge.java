@@ -29,8 +29,6 @@ import java.util.OptionalInt;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -58,9 +56,6 @@ import org.bukkit.inventory.EquipmentSlot;
  */
 public final class PaperPlaybackBridge implements PlaybackBridge {
 
-    /** One game tick. */
-    private static final long STEP_PERIOD_MILLIS = 50L;
-
     private final Channel channel;
     private final int observerEntityId;
     private final PacketRegistry registry;
@@ -75,8 +70,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     /** Set once, by whatever ends the playback first. */
     private final AtomicReference<Teardown> teardown = new AtomicReference<>();
     private final AtomicReference<ViewerRewriter> rewriter = new AtomicReference<>();
-    /** Advances a standing client in single steps below normal speed; one for the whole playback. */
-    private final AtomicReference<ScheduledFuture<?>> stepping = new AtomicReference<>();
     /** The recorded world the viewer watches; only its frames are sent. */
     private final AtomicReference<String> viewedWorld = new AtomicReference<>();
     private volatile Consumer<BlockInteraction> blockInteractions;
@@ -216,21 +209,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         simulation.playback(running, speed.multiplier());
         // Read when it is written: the state then is the newest, in order with the frames before.
         queue.enqueue(List.of(() -> writeNativePacket(parts.tickingState(simulation.state()))));
-        startStepping(simulation);
-    }
-
-    /** Starts the game-tick pacer once; it writes steps only while the simulation asks for them. */
-    private void startStepping(ViewerSimulation simulation) {
-        if (stepping.get() != null) {
-            return;
-        }
-        ViewerStepper stepper = new ViewerStepper(simulation, ticks ->
-                queue.enqueue(List.of(() -> writeNativePacket(parts.tickingStep(ticks)))));
-        ScheduledFuture<?> task = channel.eventLoop().scheduleAtFixedRate(
-                stepper::tick, STEP_PERIOD_MILLIS, STEP_PERIOD_MILLIS, TimeUnit.MILLISECONDS);
-        if (!stepping.compareAndSet(null, task)) {
-            task.cancel(false);
-        }
     }
 
     @Override
@@ -518,12 +496,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         if (!ending.started.compareAndSet(false, true)) {
             return;
         }
-        bestEffort(() -> {
-            ScheduledFuture<?> task = stepping.getAndSet(null);
-            if (task != null) {
-                task.cancel(false);
-            }
-        });
         bestEffort(queue::clear);
         bestEffort(() -> {
             if (channel.pipeline().context(gate) != null) {

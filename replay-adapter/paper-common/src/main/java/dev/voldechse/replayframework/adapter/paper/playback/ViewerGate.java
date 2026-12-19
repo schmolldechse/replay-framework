@@ -41,6 +41,7 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
     private static final String CLIENTBOUND_TYPE_PREFIX = "play.clientbound.";
     private static final String RESPAWN = CLIENTBOUND_TYPE_PREFIX + "minecraft:respawn";
     private static final String MAP_DATA = CLIENTBOUND_TYPE_PREFIX + "minecraft:map_item_data";
+    private static final String TICKING_STEP = CLIENTBOUND_TYPE_PREFIX + "minecraft:ticking_step";
 
     private final PacketRegistry registry;
     private final Function<Object, Optional<PacketDescriptor>> classify;
@@ -163,6 +164,10 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
                 && NeutralObserverPolicy.isRecordedChatPresentation(
                         descriptor.typeName().substring(CLIENTBOUND_TYPE_PREFIX.length()))) {
             return false;
+        }
+        // A step is never recorded, so it has no replay contract, and still must not reach the viewer.
+        if (worldless && TICKING_STEP.equals(descriptor.typeName())) {
+            return true;
         }
         return descriptor.replayable()
                 && registry.replayAllowed(descriptor.phase(), descriptor.direction(), descriptor.packetId())

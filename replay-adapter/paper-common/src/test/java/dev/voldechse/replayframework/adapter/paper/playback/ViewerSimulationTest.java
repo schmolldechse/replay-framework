@@ -8,7 +8,7 @@ class ViewerSimulationTest {
 
     @Test
     void aClientThatWasNeverToldStandsStill() {
-        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), new ViewerSimulation().state());
+        assertEquals(new ViewerSimulation.State(20.0F, true), new ViewerSimulation().state());
     }
 
     @Test
@@ -19,44 +19,40 @@ class ViewerSimulationTest {
 
         for (int index = 0; index < speeds.length; index++) {
             simulation.playback(true, speeds[index]);
-            assertEquals(new ViewerSimulation.State(rates[index], false, 0.0D), simulation.state());
+            assertEquals(new ViewerSimulation.State(rates[index], false), simulation.state());
         }
     }
 
     @Test
-    void belowNormalSpeedTheClientStandsAndIsSteppedSoTheViewerIsNeverSlowed() {
+    void belowNormalSpeedTheClientKeepsRunningAtItsNormalRateSoTheViewerIsNeverSlowed() {
         ViewerSimulation simulation = new ViewerSimulation();
 
         simulation.playback(true, 0.25D);
-        assertEquals(new ViewerSimulation.State(20.0F, true, 5.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(20.0F, false), simulation.state());
 
         simulation.playback(true, 0.5D);
-        assertEquals(new ViewerSimulation.State(20.0F, true, 10.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(20.0F, false), simulation.state());
     }
 
     @Test
-    void aPausedPlaybackFreezesTheClientWithoutSteps() {
+    void aPausedPlaybackFreezesTheClientAtItsRate() {
         ViewerSimulation simulation = new ViewerSimulation();
         simulation.playback(true, 2.0D);
         simulation.playback(false, 2.0D);
-        assertEquals(new ViewerSimulation.State(40.0F, true, 0.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(40.0F, true), simulation.state());
 
         simulation.playback(false, 0.25D);
-        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(20.0F, true), simulation.state());
     }
 
     @Test
-    void aRecordedFreezeFreezesARunningPlaybackWithoutStepsUntilTheViewIsBuiltAgain() {
+    void aRecordedFreezeFreezesARunningPlaybackUntilTheViewIsBuiltAgain() {
         ViewerSimulation simulation = new ViewerSimulation();
         simulation.playback(true, 0.5D);
         simulation.recorded(true);
-        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(20.0F, true), simulation.state());
 
         simulation.resetView();
-        assertEquals(new ViewerSimulation.State(20.0F, true, 10.0D), simulation.state());
-
-        simulation.playback(true, 1.0D);
-        simulation.recorded(true);
-        assertEquals(new ViewerSimulation.State(20.0F, true, 0.0D), simulation.state());
+        assertEquals(new ViewerSimulation.State(20.0F, false), simulation.state());
     }
 }

@@ -6,19 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import java.util.Set;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -40,40 +37,56 @@ final class Id131TickingStepPacketDefinitionTest {
     }
 
     @Test
-    void classifiesStepAsSafeEphemeralPacketThatIsNeverRecorded() {
+    void classifiesTickStepAsDiscardedUnsafeControl() {
         var definition = new Id131TickingStepPacketDefinition();
 
         assertEquals(131, definition.packetId());
         assertEquals(0x83, Id131TickingStepPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().replayable());
+        assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
+        assertFalse(definition.captureDisposition().captures());
+        assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.SAFE, definition.classification().playbackScope());
-        assertEquals("delivered by the scene", definition.recipientCopies().toString());
+        assertEquals(
+                PacketDescriptor.PlaybackScope.UNSAFE,
+                definition.classification().playbackScope());
     }
 
     @Test
-    void aRecordedStepIsDroppedBecauseThePlaybackSteps() {
+    void blocksEveryPayloadBeforePlaybackDecode() {
         var definition = new Id131TickingStepPacketDefinition();
-        PacketCodec<Object> codec = new PacketCodec<>() {
-            @Override
-            public EncodedPacket encode(Object packet) {
-                throw new AssertionError("a dropped step is not encoded");
-            }
+        AtomicInteger decodes = new AtomicInteger();
+        PacketCodec<Object> codec = failingCodec(decodes);
 
-            @Override
-            public Object decode(RawPacketFrame ignored) {
-                return new ClientboundTickingStepPacket(3);
-            }
-        };
+        for (byte[] payload : new byte[][] {
+            new byte[0],
+            new byte[] {0},
+            new byte[] {(byte) 0x80},
+            new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07}
+        }) {
+            IncompatibleAdapterException failure = assertThrows(
+                    IncompatibleAdapterException.class,
+                    () -> definition.handlePlayback(frame(payload), descriptor(), codec, null));
 
-        var result = definition.handlePlayback(frame(new byte[] {3}), descriptor(), codec,
-                new Paper26_3ReplayPacketRewriter(
-                        new PlaybackIdentityContext(UUID.randomUUID(), UUID.randomUUID()),
-                        Set.of(), Set.of()));
+            assertEquals(
+                    "packet descriptor is not permitted for playback: " + TYPE_NAME,
+                    failure.getMessage());
+        }
 
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
+        assertEquals(0, decodes.get());
+    }
+
+    @Test
+    void blocksAlreadyDecodedValuesWithoutInspectingTheirType() {
+        var definition = new Id131TickingStepPacketDefinition();
+
+        IncompatibleAdapterException failure = assertThrows(
+                IncompatibleAdapterException.class,
+                () -> definition.rewrite(new ClientboundTickingStepPacket(3), descriptor(), null));
+
+        assertEquals(
+                "packet descriptor is not permitted for playback: " + TYPE_NAME,
+                failure.getMessage());
     }
 
     @Test
@@ -145,12 +158,12 @@ final class Id131TickingStepPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 Id131TickingStepPacketDefinition.PACKET_ID,
-                PacketDisposition.EPHEMERAL,
-                true,
-                true,
+                PacketDisposition.CONTROL,
+                false,
+                false,
                 false,
                 "paper-26.3/" + TYPE_NAME,
-                PacketDescriptor.PlaybackScope.SAFE);
+                PacketDescriptor.PlaybackScope.UNSAFE);
     }
 
     private static RawPacketFrame frame(byte[] payload) {
@@ -161,6 +174,21 @@ final class Id131TickingStepPacketDefinitionTest {
                 PacketPhase.PLAY,
                 Id131TickingStepPacketDefinition.PACKET_ID,
                 PacketPayload.copyOf(payload));
+    }
+
+    private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {
+        return new PacketCodec<>() {
+            @Override
+            public EncodedPacket encode(Object packet) {
+                throw new AssertionError("blocked ticking_step must not encode");
+            }
+
+            @Override
+            public Object decode(RawPacketFrame ignored) {
+                decodes.incrementAndGet();
+                throw new AssertionError("blocked ticking_step must not decode");
+            }
+        };
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
