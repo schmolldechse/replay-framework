@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.entity;
 
+import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayItems;
+import net.minecraft.world.item.ItemStack;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
@@ -78,6 +80,13 @@ final class Id099SetEntityDataPacketDefinition extends RebuildingPacketDefinitio
             SynchedEntityData.DataValue<?> item,
             EntityType<?> entityType,
             Paper26_2ReplayPacketRewriter context) {
+        if (item.serializer() == EntityDataSerializers.ITEM_STACK) {
+            // Item frames, dropped items and item displays show their item.
+            ItemStack shown = (ItemStack) item.value();
+            ItemStack replayed = Paper26_2ReplayItems.replay(shown);
+            return replayed == shown ? item : withValue(item, replayed);
+        }
+
         if (item.serializer() == EntityDataSerializers.OPTIONAL_LIVING_ENTITY_REFERENCE) {
             @SuppressWarnings("unchecked")
             Optional<EntityReference<LivingEntity>> references =

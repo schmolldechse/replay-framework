@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.playback.ReplayIdentityMap;
+import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -23,6 +24,7 @@ public final class Paper26_3ReplayPacketRewriter
         implements dev.voldechse.replayframework.adapter.paper.playback.ViewerRewriter {
 
     private final ReplayIdentityMap identities;
+    private final ViewerSimulation simulation = new ViewerSimulation();
     private final Map<Integer, EntityType<?>> recordedEntityTypes = new HashMap<>();
 
     public Paper26_3ReplayPacketRewriter(
@@ -68,6 +70,16 @@ public final class Paper26_3ReplayPacketRewriter
         return identities.mapUuid(recordedId);
     }
 
+    /** The name a replay team or objective has on the viewer's client. */
+    public String mapScoreboardName(String recordedName) {
+        return identities.mapScoreboardName(recordedName);
+    }
+
+    /** A team member or score owner in this playback session's identity space. */
+    public String mapScoreboardEntry(String recordedEntry) {
+        return identities.mapScoreboardEntry(recordedEntry);
+    }
+
     /** Maps a recorded entity ID into this playback session's isolated ID space. */
     public int mapEntityId(int recordedId) {
         return identities.mapEntityId(recordedId);
@@ -92,6 +104,11 @@ public final class Paper26_3ReplayPacketRewriter
     /** Removes type information when the corresponding recorded entity despawns. */
     public void forgetEntityType(int recordedId) {
         recordedEntityTypes.remove(recordedId);
+    }
+
+    @Override
+    public ViewerSimulation simulation() {
+        return simulation;
     }
 
     @Override

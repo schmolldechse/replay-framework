@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * <p>The source server emits this fieldless packet when it detects low disk
  * space, and the client presents it as a system toast. Replaying it would
  * report the recorded server's storage condition as if it belonged to the
- * observer's current playback environment. Keep the event in recordings for
+ * observer's current playback environment. Do not capture the event for
  * diagnostics, but drop it before decode and exclude it from checkpoints.</p>
  */
 final class Id051LowDiskSpaceWarningPacketDefinition

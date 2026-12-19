@@ -1,10 +1,29 @@
 # Configuration
 
 The Paper runtime reads `plugins/ReplayFramework/config.json`. If the file is
-missing, it creates a formatted Local-storage template during bootstrap. The
-loader validates the complete JSON shape, rejects unknown fields, requires
-positive durations and limits, and resolves filesystem paths relative to the
-runtime plugin data directory.
+missing, it creates a formatted Local-storage template with every option during
+bootstrap. An existing file is only read, never rewritten. The loader validates
+the complete JSON shape, rejects unknown fields, requires positive durations and
+limits, and resolves filesystem paths relative to the runtime plugin data
+directory.
+
+A file with mistakes stops the start and lists every problem at once, each with
+its path, so it can be fixed in one go:
+
+```
+config.json has 2 problems:
+- postgresql.maximumPoolSize: expected integer, got string
+- recording.maxSegmentDuration: must be positive
+```
+
+`storage.s3` and `storage.sftp` are checked only when `storage.backend`
+selects them. Names such as `LOCAL` or `FILE` may be written in any case.
+
+`_version` is the version of the file's layout. The server manages it: it
+writes `1` into a new file and reads a file without it as version 1. Do not
+change it by hand. A server refuses a file of a newer version than it knows,
+so a downgrade cannot misread settings. When a future layout changes, the
+server reads the old one as before; it still does not rewrite your file.
 
 Do not use absolute paths or paths that escape the plugin directory. The
 runtime rejects them, and it also rejects symbolic links for sensitive local
@@ -27,16 +46,25 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
     "validationTimeout": "PT5S",
     "idleTimeout": "PT5M",
     "maxLifetime": "PT30M",
+    "socketTimeout": "PT30S",
+    "statementTimeout": "PT20S",
     "databaseParallelism": 4,
     "databaseQueueCapacity": 256
   }
 }
 ```
 
+`socketTimeout` ends a database call the server does not answer, and
+`statementTimeout` makes the database stop a statement that runs too long;
+both apply to every connection of the pool. A recording lease is renewed every
+ten seconds and is valid for thirty, so a renewal that fails or times out is
+repeated until the lease would have expired; only then the recording fails
+with `DATABASE_ERROR`. Keep `socketTimeout` below the lease term of 30 seconds.
+
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
 packaged migrations before Hibernate validates the schema. Protect
 `config.json` using normal server filesystem permissions; the database password
-is currently configured as a JSON string.
+is configured as a JSON string.
 
 ## Artifact storage
 
@@ -121,18 +149,45 @@ SFTP secrets into JSON.
     "maxSegmentBytes": 67108864,
     "maxSegmentDuration": "PT30S",
     "checkpointInterval": "PT30S",
-    "maxQueueBytes": 33554432
+    "checkpointTickBudget": "PT0.002S",
+    "maxQueueBytes": 33554432,
+    "keepFailedWork": "PT168H",
+    "publishRetryWindow": "PT24H"
   }
 }
 ```
 
 The workspace holds transient recording and publication work. `maxSegmentBytes`
 is the required structural segment limit. `maxSegmentDuration` rotates long
-segments; `checkpointInterval` controls default seek checkpoints; and
-`maxQueueBytes` protects the capture pipeline. Segment limits apply to each
+segments; `checkpointInterval` controls default seek checkpoints;
+`checkpointTickBudget` is how long checkpoints of all recordings together may
+use of one server tick (see [checkpoints](recording.md#checkpoints)); and
+`maxQueueBytes` protects the capture pipeline and must hold what a recording
+captures during one [checkpoint window](recording.md#checkpoints). A stage of 48
+entities that each moved every tick filled the queue with about 1 MB per
+second of window; the default of 32 MiB holds that for about 30 s, a window of
+10,000 chunks of two recordings lasts about 8 s at the default tick budget.
+Raise `maxQueueBytes` when a server captures more per second than that, or
+lower `checkpointTickBudget` only together with it, because a smaller budget
+lengthens the window. Segment limits apply to each
 [track](recording-tracks.md) of a recording separately. The runtime exposes
 these values through `framework.defaults()` so plugin requests can begin from
 the server operator's chosen limits.
+
+A published recording's workspace is deleted as soon as the replay reaches
+`AVAILABLE`. A failed recording keeps its workspace for `keepFailedWork`
+(default seven days) for inspection; after that, the maintenance pass removes
+it. Workspaces without a catalog row are removed after one hour.
+
+A sealed recording whose storage or database is unreachable is published
+again until it succeeds, for at most `publishRetryWindow` (default 24 hours)
+from the first failed attempt. It stays `FINALIZING` meanwhile, and a server
+that restarts continues the publication from the workspace. Only when the
+window ends is the recording `FAILED`. The startup maintenance marks
+recordings whose leases expired during a crash as `FAILED` with `SERVER_CRASH`
+and releases their leases; a `FINALIZING` recording is left alone for the
+retry window, so its sealed workspace can still be published. See
+[workspaces and recovery](recording.md#workspaces-and-recovery).
 
 Observer behavior, such as the companion grace period and the eye budgets, is
 not part of `config.json`. It is set per recording through
@@ -150,9 +205,17 @@ not part of `config.json`. It is set per recording through
     "preloadAhead": "PT30S",
     "retainBehind": "PT30S",
     "minimumResumeBuffer": "PT3S",
-    "memoryBudgetBytes": 134217728,
+    "maximumOutboundDelay": "PT1S",
+    "memoryBudgetBytes": 536870912,
     "diskBudgetBytes": 2147483648,
-    "maxParallelFetches": 4
+    "maxParallelFetches": 4,
+    "diagnostics": {
+      "stallThreshold": "PT1S",
+      "slowLoadThreshold": "PT0.25S",
+      "reloadWindow": "PT5S",
+      "logAlerts": false,
+      "logOnClose": false
+    }
   }
 }
 ```
@@ -160,8 +223,96 @@ not part of `config.json`. It is set per recording through
 These settings set the defaults for session-local `PlaybackBufferOptions`.
 Cache limits should account for simultaneous viewers and remote-storage
 latency. The disk cache may improve repeated reads, while the memory budget
-controls decoded packet-buffer use. Set `maxParallelFetches` conservatively for
+limits the decoded frames of one playback session, shared by all its tracks.
+Size it for the densest part of your replays: a segment with a million frames
+takes about 100 MiB, and smooth playback through a burst holds the current and
+the next segment. Set `maxParallelFetches` conservatively for
 the storage backend and server I/O capacity.
+
+`cacheMaxBytes` is the budget of the segment cache on the disk. The cache takes
+its contents from `cacheRoot` when the server starts: it removes download
+leftovers and files that are not segments, and evicts the least recently used
+segments until the budget holds. The folder belongs to one server; do not share
+it between servers or put other files in it.
+
+`maximumOutboundDelay` bounds how far a viewer's connection may fall behind
+the timeline. Replay packets wait in the viewer's outbound queue while the
+connection does not accept more; when the oldest of them waited longer than
+this, the playback buffers until the viewer received everything and then
+resumes. A smaller value keeps a slow viewer closer to the timeline but
+buffers more often; a larger one rides out short network hiccups without
+pausing.
+
+`diagnostics` is optional; every value has the default shown. It sets the
+thresholds of the [stall monitor](diagnostics.md#stall-monitor): a stall for
+data or for the viewer's connection, a segment load or a reload after
+eviction beyond its threshold is raised as
+a `PlaybackDiagnostic` event. Nothing is logged unless you ask for it: with
+`logAlerts` every such event is also logged as a warning, which on a slow
+disk can be several lines a second, and with `logOnClose` a one-line summary
+of the session's measurements is logged when it closes. Turn them on while
+you look for a cause and off again afterwards.
+
+## Viewer and relay
+
+```json
+"viewerUrl": "",
+"relay": {
+  "url": "",
+  "token": ""
+}
+```
+
+Both are optional. They connect the server to a self-hosted
+[viewer](../replay-viewer/README.md).
+
+| Value | Meaning |
+|---|---|
+| `viewerUrl` | Address of the viewer as browsers reach it, `http` or `https` without credentials, query or fragment. Links in chat open it, and report files are shown with it. |
+| `relay.token` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, the server can open sessions for browsers. Keep it secret. |
+| `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+
+## Metadata editor
+
+```json
+"editor": {
+  "enabled": false,
+  "idleTimeout": "PT30M"
+}
+```
+
+The section and every value in it are optional.
+
+| Value | Meaning |
+|---|---|
+| `enabled` | Allows [editing metadata from a browser](diagnostics.md#editing-from-the-viewer). It also needs the [relay](#viewer-and-relay). |
+| `idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
+
+## Diagnostics reports
+
+```json
+"diagnostics": {
+  "publisher": "FILE",
+  "bytebinUrl": "",
+  "inspector": {
+    "enabled": false,
+    "idleTimeout": "PT30M"
+  }
+}
+```
+
+The section and every value in it are optional. It decides where
+[diagnostics reports](diagnostics.md#report-links) are published.
+
+| Value | Meaning |
+|---|---|
+| `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
+| `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`, as is [`viewerUrl`](#viewer-and-relay), which the chat link opens. The viewer has its own setting for the address browsers use. |
+| `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. `/replay inspect` also needs the [relay](#viewer-and-relay). |
+| `inspector.idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
+
+Addresses are `http` or `https`, without credentials, query or fragment.
+Report files are never deleted by the framework.
 
 ## Shutdown
 
@@ -175,8 +326,10 @@ the storage backend and server I/O capacity.
 
 On server shutdown, the runtime stops admitting recordings, attempts clean
 finalization, closes playback sessions, and releases leases. If finalization
-outlives the timeout, outstanding recordings are failed rather than treated as
-available.
+outlives the timeout, recordings that are still being written are failed rather
+than treated as available. A recording that is sealed and still publishing is
+not failed: its workspace and catalog row stay, and the next start continues
+the publication.
 
 ## Operational guidance
 
@@ -189,4 +342,7 @@ available.
   external deletion or credential changes can still make it unreadable.
 - Change configuration while the runtime is stopped, then restart Paper. The
   runtime owns configuration loading during bootstrap.
+- Replays are compressed with the native library of zstd-jni. From Java 24 on,
+  the JVM warns when it is loaded without permission, and a later version will
+  refuse it. Start Paper with `--enable-native-access=ALL-UNNAMED`.
 

@@ -1,13 +1,15 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,6 +18,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 /**
  * Resolves expired recording leases during runtime startup.
@@ -32,6 +35,8 @@ public final class RecordingRecoveryService {
     private final ReplayArtifactReader artifactReader;
     private final Clock clock;
     private final Executor executor;
+    private final java.time.Duration finalizingGrace;
+    private final Predicate<ReplayId> sealedHere;
     private final AtomicReference<CompletableFuture<RecoveryReport>> running = new AtomicReference<>();
 
     public RecordingRecoveryService(
@@ -39,7 +44,11 @@ public final class RecordingRecoveryService {
             ReplayRepository replayRepository,
             ReplayArtifactReader artifactReader,
             Clock clock,
-            Executor executor) {
+            Executor executor,
+            java.time.Duration finalizingGrace,
+            Predicate<ReplayId> sealedHere) {
+        this.sealedHere = Objects.requireNonNull(sealedHere, "sealedHere");
+        this.finalizingGrace = Objects.requireNonNull(finalizingGrace, "finalizingGrace");
         this.leaseRepository = Objects.requireNonNull(leaseRepository, "leaseRepository");
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
@@ -78,7 +87,7 @@ public final class RecordingRecoveryService {
                 finish(created, null, new IllegalStateException("lease repository returned null"));
                 return;
             }
-            RecoveryCounters counters = new RecoveryCounters(rows.size());
+            RecoveryCounters counters = new RecoveryCounters(rows.size(), now);
             process(rows, 0, counters, created);
         }, executor);
         return created;
@@ -119,6 +128,19 @@ public final class RecordingRecoveryService {
                         counters.alreadyTerminal++;
                         return release(lease);
                     }
+                    // A recording sealed in a workspace of this server is complete:
+                    // the publication owns it, whatever its lease and status say.
+                    if ((replay.status() == RecordingStatus.RECORDING
+                            || replay.status() == RecordingStatus.FINALIZING)
+                            && sealedHere.test(lease.replayId())) {
+                        return CompletableFuture.completedFuture(null);
+                    }
+                    if (replay.status() == RecordingStatus.FINALIZING
+                            && lease.expiresAt().isAfter(counters.now.minus(finalizingGrace))) {
+                        // The sealed recording is published again by the server that owns
+                        // its workspace. Its lease row stays: it dates how long the publication has waited.
+                        return CompletableFuture.completedFuture(null);
+                    }
                     return inspectManifest(lease.replayId(), counters)
                             .thenCompose(ignored -> failActiveRow(replay, counters))
                             .thenCompose(ignored -> release(lease));
@@ -126,15 +148,15 @@ public final class RecordingRecoveryService {
     }
 
     private CompletionStage<Void> inspectManifest(ReplayId replayId, RecoveryCounters counters) {
-        final CompletionStage<ReplayArtifactReader.VerifiedReplay> manifest;
+        final CompletionStage<Boolean> published;
         try {
-            manifest = Objects.requireNonNull(
-                    artifactReader.openVerified(replayId), "artifact reader result");
+            published = Objects.requireNonNull(
+                    artifactReader.isPublished(replayId), "artifact reader result");
         } catch (Throwable failure) {
             return CompletableFuture.completedFuture(null);
         }
-        return manifest.handle((verified, failure) -> {
-            if (failure == null && verified != null) {
+        return published.handle((exists, failure) -> {
+            if (failure == null && Boolean.TRUE.equals(exists)) {
                 counters.publishedManifestDiagnostics++;
             }
             return null;
@@ -161,15 +183,17 @@ public final class RecordingRecoveryService {
                                     clock.instant())),
                             Optional.empty())),
                     "replay failure transition result");
-        } catch (ReplayRepository.StatusTransitionConflictException conflict) {
+        } catch (ReplayStateException conflict) {
             counters.failedRecordings++;
+            counters.failed.add(replay.replayId());
             return CompletableFuture.completedFuture(null);
         } catch (Throwable failure) {
             return CompletableFuture.completedFuture(null);
         }
         return transition.handle((ignored, failure) -> {
-            if (failure == null || unwrap(failure) instanceof ReplayRepository.StatusTransitionConflictException) {
+            if (failure == null || unwrap(failure) instanceof ReplayStateException) {
                 counters.failedRecordings++;
+                counters.failed.add(replay.replayId());
             }
             return null;
         });
@@ -211,22 +235,27 @@ public final class RecordingRecoveryService {
             int expiredLeases,
             int failedRecordings,
             int alreadyTerminal,
-            int publishedManifestDiagnostics) {
+            int publishedManifestDiagnostics,
+            List<ReplayId> failed) {
         public RecoveryReport {
             if (expiredLeases < 0 || failedRecordings < 0 || alreadyTerminal < 0
                     || publishedManifestDiagnostics < 0) {
                 throw new IllegalArgumentException("recovery counters must not be negative");
             }
+            failed = List.copyOf(Objects.requireNonNull(failed, "failed"));
         }
     }
 
     private static final class RecoveryCounters {
+        private final Instant now;
         private final int expiredLeases;
         private int failedRecordings;
         private int alreadyTerminal;
         private int publishedManifestDiagnostics;
+        private final List<ReplayId> failed = new ArrayList<>();
 
-        private RecoveryCounters(int expiredLeases) {
+        private RecoveryCounters(int expiredLeases, Instant now) {
+            this.now = now;
             this.expiredLeases = expiredLeases;
         }
 
@@ -235,7 +264,8 @@ public final class RecordingRecoveryService {
                     expiredLeases,
                     failedRecordings,
                     alreadyTerminal,
-                    publishedManifestDiagnostics);
+                    publishedManifestDiagnostics,
+                    failed);
         }
     }
 }

@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.capture.Paper26_2Captur
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -59,7 +60,7 @@ final class Id121SystemChatPacketDefinitionTest {
         assertEquals("minecraft:system_chat", Id121SystemChatPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -86,7 +87,7 @@ final class Id121SystemChatPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
@@ -106,21 +107,24 @@ final class Id121SystemChatPacketDefinitionTest {
     }
 
     @Test
-    void neitherRecordsNorReplaysMessagesToOnePlayer() {
+    void doesNotRecordTheActionBarOfOnePlayer() {
         var definition = new Id121SystemChatPacketDefinition();
         var state = Paper26_2CaptureTestState.create();
-        for (ClientboundSystemChatPacket privateMessage : new ClientboundSystemChatPacket[] {
-            new ClientboundSystemChatPacket(
-                    Component.translatable("commands.gamemode.success.self", "Creative"), false),
-            new ClientboundSystemChatPacket(Component.literal("Recording started"), false),
-            new ClientboundSystemChatPacket(
-                    Component.translatable("death.attack.fall", "Alex"), true)
-        }) {
-            assertTrue(definition.suppressesRecipientState(privateMessage, state, 0L));
-            assertEquals(
-                    PacketRewriteResult.Decision.DROP_LOCAL,
-                    definition.rewrite(privateMessage, descriptor(), rewriter()).decision());
-        }
+        ClientboundSystemChatPacket overlay = new ClientboundSystemChatPacket(
+                Component.translatable("death.attack.fall", "Alex"), true);
+        ClientboundSystemChatPacket plugin = new ClientboundSystemChatPacket(
+                Component.literal("Recording started"), false);
+
+        assertTrue(definition.suppressesRecipientState(overlay, state, 0L, null));
+        assertFalse(definition.suppressesRecipientState(plugin, state, 0L, null));
+    }
+
+    @Test
+    void isChatOnlyWhenEveryPlayerReceivedIt() {
+        var definition = new Id121SystemChatPacketDefinition();
+
+        assertEquals("identical payload to all players", definition.recipientCopies().toString());
+        assertTrue(definition.worldWide());
     }
 
     @Test
@@ -130,9 +134,9 @@ final class Id121SystemChatPacketDefinitionTest {
                 Component.translatable("multiplayer.player.joined", "Alex"), false);
 
         assertFalse(definition.suppressesRecipientState(
-                joined, Paper26_2CaptureTestState.create(), 0L));
+                joined, Paper26_2CaptureTestState.create(), 0L, null));
         assertTrue(definition.worldWide());
-        assertTrue(definition.recipientCopies().identity(joined, new byte[] {1}).isPresent());
+        assertTrue(definition.recipientCopies().identity(joined, PacketPayload.copyOf(new byte[] {1})).isPresent());
     }
 
     @Test
@@ -202,7 +206,7 @@ final class Id121SystemChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

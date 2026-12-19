@@ -1,7 +1,10 @@
 package dev.voldechse.replayframework.api;
 
+import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.marker.MarkerService;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
+import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.replay.ReplayService;
@@ -48,6 +51,28 @@ public interface ReplayFramework {
      * @return metadata service
      */
     ReplayMetadataService metadata();
+
+    /**
+     * Returns the marker kinds.
+     *
+     * @return marker service
+     * @since 1.0
+     */
+    MarkerService markers();
+
+    /**
+     * Editing replay metadata from a browser.
+     *
+     * @return the editor service
+     */
+    MetadataEditorService metadataEditor();
+
+    /**
+     * Diagnostics reports of replays and playback sessions.
+     *
+     * @return the diagnostics service
+     */
+    ReplayDiagnosticsService diagnostics();
 
     /**
      * Returns the read-only event publisher.

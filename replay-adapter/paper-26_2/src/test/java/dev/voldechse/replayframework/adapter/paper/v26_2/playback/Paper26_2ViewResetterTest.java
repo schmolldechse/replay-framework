@@ -1,8 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import java.util.ArrayList;
@@ -45,6 +47,22 @@ class Paper26_2ViewResetterTest {
 
         resetter.reset();
         assertEquals(2, writes.size());
+    }
+
+    @Test
+    void dropsBossBarUpdatesAndRemovalsForUnknownIds() {
+        List<Object> writes = new ArrayList<>();
+        Paper26_2ViewResetter resetter = resetter(writes);
+        UUID bar = UUID.fromString("00000000-0000-0000-0000-000000000031");
+
+        assertFalse(resetter.observe(ClientboundBossEventPacket.createUpdateProgressPacket(bossEvent(bar))));
+        assertFalse(resetter.observe(ClientboundBossEventPacket.createRemovePacket(bar)));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createAddPacket(bossEvent(bar))));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createUpdateProgressPacket(bossEvent(bar))));
+        assertTrue(resetter.observe(ClientboundBossEventPacket.createRemovePacket(bar)));
+
+        resetter.reset();
+        assertEquals(List.of(), writes);
     }
 
     @Test
@@ -124,7 +142,6 @@ class Paper26_2ViewResetterTest {
     void keepsTrackedCracksWhenTheResetWriterFails() {
         AtomicBoolean fail = new AtomicBoolean(true);
         List<Object> writes = new ArrayList<>();
-        List<Throwable> failures = new ArrayList<>();
         RuntimeException expected = new RuntimeException("write failed");
         Paper26_2ViewResetter resetter = new Paper26_2ViewResetter(
                 PacketRegistry.of(List.of()),
@@ -134,12 +151,11 @@ class Paper26_2ViewResetterTest {
                     }
                     writes.add(packet);
                 },
-                failures::add);
+                List::of);
         BlockPos position = new BlockPos(3, 70, -4);
         resetter.observe(new ClientboundBlockDestructionPacket(91, position, 3));
 
         assertSame(expected, assertThrows(RuntimeException.class, resetter::reset));
-        assertEquals(List.of(expected), failures);
 
         fail.set(false);
         resetter.reset();
@@ -147,13 +163,25 @@ class Paper26_2ViewResetterTest {
         assertClearPacket(writes.get(0), 91, position);
     }
 
+    @Test
+    void detachGivesTheViewerTheLiveStateBack() {
+        List<Object> writes = new ArrayList<>();
+        Object live = new Object();
+        Paper26_2ViewResetter resetter = new Paper26_2ViewResetter(
+                PacketRegistry.of(List.of()),
+                writes::add,
+                () -> List.of(live));
+
+        resetter.detach();
+
+        assertEquals(List.of(live), writes);
+    }
+
     private static Paper26_2ViewResetter resetter(List<Object> writes) {
         return new Paper26_2ViewResetter(
                 PacketRegistry.of(List.of()),
                 writes::add,
-                failure -> {
-                    throw new AssertionError(failure);
-                });
+                List::of);
     }
 
     private static void assertClearPacket(Object value, int expectedId, BlockPos expectedPosition) {

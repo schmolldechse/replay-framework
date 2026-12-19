@@ -15,28 +15,5 @@ public interface PacketCaptureState {
     /** Creates a packet context using this adapter's version-specific world representation. */
     CaptureContext contextForConnection(UUID connectionId, PacketDisposition disposition);
 
-    void connectionEntityId(UUID connectionId, int entityId);
-
-    Optional<EntityPosition> entityPosition(UUID connectionId, int entityId);
-
-    void entityPosition(UUID connectionId, int entityId, String world, double x, double y, double z);
-
-    /** Seeds an absolute baseline obtained from an authoritative checkpoint snapshot. */
-    void seedEntityPosition(int entityId, String world, double x, double y, double z);
-
-    void moveEntity(UUID connectionId, int entityId, double deltaX, double deltaY, double deltaZ);
-
-    void removeEntity(int entityId);
-
     void removeConnection(UUID connectionId);
-
-    /** Last known block-space position of an entity in a world. */
-    record EntityPosition(String world, double x, double y, double z) {
-        public EntityPosition {
-            if (world == null || world.isBlank()
-                    || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
-                throw new IllegalArgumentException("entity position must be finite and have a world");
-            }
-        }
-    }
 }

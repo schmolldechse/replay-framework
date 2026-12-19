@@ -1,0 +1,335 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "session-report.schema.json",
+  "title": "SessionDump",
+  "type": "object",
+  "description": "The session report: one playback session at one moment. Durations are nanoseconds.",
+  "properties": {
+    "schema": {
+      "type": "number",
+      "minimum": 0
+    },
+    "capturedAt": {
+      "type": "string"
+    },
+    "session": {
+      "type": "string"
+    },
+    "replay": {
+      "type": "string"
+    },
+    "snapshot": {
+      "$ref": "#/definitions/Snapshot"
+    },
+    "metrics": {
+      "$ref": "#/definitions/Metrics"
+    }
+  },
+  "required": [
+    "schema",
+    "capturedAt",
+    "session",
+    "replay",
+    "snapshot",
+    "metrics"
+  ],
+  "definitions": {
+    "Snapshot": {
+      "title": "Snapshot",
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speed": {
+          "type": "string",
+          "enum": [
+            "QUARTER",
+            "HALF",
+            "NORMAL",
+            "DOUBLE",
+            "QUADRUPLE"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "bufferedBehind": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bufferedAhead": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "position",
+        "duration",
+        "speed",
+        "status",
+        "bufferedBehind",
+        "bufferedAhead"
+      ]
+    },
+    "Metrics": {
+      "title": "Metrics",
+      "type": "object",
+      "properties": {
+        "open": {
+          "type": "number",
+          "minimum": 0
+        },
+        "buffering": {
+          "$ref": "#/definitions/Buffering"
+        },
+        "segments": {
+          "$ref": "#/definitions/Segments"
+        },
+        "buffer": {
+          "$ref": "#/definitions/Buffer"
+        },
+        "scheduler": {
+          "$ref": "#/definitions/Scheduler"
+        },
+        "outbound": {
+          "$ref": "#/definitions/Outbound"
+        },
+        "gc": {
+          "$ref": "#/definitions/Gc"
+        }
+      },
+      "required": [
+        "open",
+        "buffering",
+        "segments",
+        "buffer",
+        "scheduler",
+        "outbound",
+        "gc"
+      ]
+    },
+    "Buffering": {
+      "title": "Buffering",
+      "type": "object",
+      "properties": {
+        "episodes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "stalls": {
+          "type": "number",
+          "minimum": 0
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "longest": {
+          "type": "number",
+          "minimum": 0
+        },
+        "current": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "episodes",
+        "stalls",
+        "total",
+        "longest"
+      ]
+    },
+    "Segments": {
+      "title": "Segments",
+      "type": "object",
+      "properties": {
+        "loads": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fetched": {
+          "type": "number",
+          "minimum": 0
+        },
+        "evictions": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reloadsAfterEviction": {
+          "type": "number",
+          "minimum": 0
+        },
+        "load": {
+          "$ref": "#/definitions/Timing"
+        },
+        "decode": {
+          "$ref": "#/definitions/Timing"
+        },
+        "insert": {
+          "$ref": "#/definitions/Timing"
+        }
+      },
+      "required": [
+        "loads",
+        "fetched",
+        "evictions",
+        "reloadsAfterEviction",
+        "load",
+        "decode",
+        "insert"
+      ]
+    },
+    "Timing": {
+      "title": "Timing",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lastTenSeconds": {
+          "$ref": "#/definitions/Window"
+        },
+        "lastMinute": {
+          "$ref": "#/definitions/Window"
+        }
+      },
+      "required": [
+        "total",
+        "lastTenSeconds",
+        "lastMinute"
+      ]
+    },
+    "Window": {
+      "title": "Window",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min": {
+          "type": "number",
+          "minimum": 0
+        },
+        "median": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "count",
+        "min",
+        "median",
+        "p95",
+        "max"
+      ]
+    },
+    "Buffer": {
+      "title": "Buffer",
+      "type": "object",
+      "properties": {
+        "residentSegments": {
+          "type": "number",
+          "minimum": 0
+        },
+        "residentFrames": {
+          "type": "number",
+          "minimum": 0
+        },
+        "accountedBytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "budgetBytes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "residentSegments",
+        "residentFrames",
+        "accountedBytes",
+        "budgetBytes"
+      ]
+    },
+    "Scheduler": {
+      "title": "Scheduler",
+      "type": "object",
+      "properties": {
+        "framesEmitted": {
+          "type": "number",
+          "minimum": 0
+        },
+        "framesPerSecond": {
+          "type": "number",
+          "minimum": 0
+        },
+        "query": {
+          "$ref": "#/definitions/Timing"
+        },
+        "lag": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "framesEmitted",
+        "framesPerSecond",
+        "query",
+        "lag"
+      ]
+    },
+    "Outbound": {
+      "title": "Outbound",
+      "type": "object",
+      "properties": {
+        "depth": {
+          "type": "number",
+          "minimum": 0
+        },
+        "peak": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "depth",
+        "peak"
+      ]
+    },
+    "Gc": {
+      "title": "Gc",
+      "type": "object",
+      "properties": {
+        "collections": {
+          "type": "number",
+          "minimum": 0
+        },
+        "pause": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "collections",
+        "pause"
+      ]
+    }
+  }
+}

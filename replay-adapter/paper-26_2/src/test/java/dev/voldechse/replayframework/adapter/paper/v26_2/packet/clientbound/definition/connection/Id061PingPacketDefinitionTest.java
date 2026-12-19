@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -61,7 +62,7 @@ final class Id061PingPacketDefinitionTest {
     }
 
     @Test
-    void classifiesPingAsCapturedButNonReplayableConnectionControl() {
+    void classifiesPingAsDiscardedAndNonReplayableConnectionControl() {
         var definition = new Id061PingPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -69,7 +70,7 @@ final class Id061PingPacketDefinitionTest {
         assertEquals("minecraft:ping", Id061PingPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -96,7 +97,7 @@ final class Id061PingPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.capturedFromTraffic());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -248,7 +249,7 @@ final class Id061PingPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,
@@ -256,7 +257,7 @@ final class Id061PingPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

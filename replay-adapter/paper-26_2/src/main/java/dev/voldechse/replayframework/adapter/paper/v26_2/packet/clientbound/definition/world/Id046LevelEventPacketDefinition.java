@@ -69,30 +69,13 @@ final class Id046LevelEventPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** Places the effect in the world so that a region recording can accept it. */
-    @Override
-    public dev.voldechse.replayframework.adapter.CaptureContext captureContext(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        var base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        var packet = net.minecraft.network.protocol.game.ClientboundLevelEventPacket.class.cast(decodedPacket);
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atBlockPosition(
-                base,
-                new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        packet.getPos().getX(), packet.getPos().getY(), packet.getPos().getZ()));
-    }
-
-    /** A global event is placed relative to each recipient; type and data name it. A local event is one packet object. */
+    /**
+     * A local event goes through the path the hook watches, so the hook is its
+     * source. A global event is sent to every player separately and placed
+     * relative to each recipient; type and data name it.
+     */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
-                net.minecraft.network.protocol.game.ClientboundLevelEventPacket.class,
-                packet -> packet.isGlobalEvent()
-                        ? java.util.List.of(packet.getType(), packet.getData(), true)
-                        : java.util.List.of(packet.getType(), packet.getPos(), packet.getData(), false));
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.sentByServer();
     }
 }

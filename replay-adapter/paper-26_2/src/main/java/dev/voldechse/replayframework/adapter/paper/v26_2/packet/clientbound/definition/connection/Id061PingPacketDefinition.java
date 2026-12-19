@@ -7,8 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * Connection-bound synchronization challenge for {@code minecraft:ping}.
  *
  * <p>The client echoes this packet's integer ID in a serverbound Pong. That
- * response must stay on the connection which issued the ping, so captured
- * frames are retained for diagnostics but blocked from playback.</p>
+ * response must stay on the connection which issued the ping, so frames are discarded before capture but blocked from playback.</p>
  */
 final class Id061PingPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_2ReplayPacketRewriter> {

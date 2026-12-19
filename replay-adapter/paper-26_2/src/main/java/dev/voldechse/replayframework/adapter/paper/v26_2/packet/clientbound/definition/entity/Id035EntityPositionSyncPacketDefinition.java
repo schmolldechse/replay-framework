@@ -1,18 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.entity;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.phys.Vec3;
@@ -39,43 +33,8 @@ final class Id035EntityPositionSyncPacketDefinition extends RebuildingPacketDefi
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundEntityPositionSyncPacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        Value value = read(ClientboundEntityPositionSyncPacket.class.cast(decodedPacket));
-        Optional<String> world = state.entityPosition(connectionId, value.entityId())
-                .map(PacketCaptureState.EntityPosition::world)
-                .or(() -> state.world(connectionId))
-                .or(() -> base.world().map(Key::toString));
-        world.ifPresent(key -> state.entityPosition(
-                connectionId, value.entityId(), key,
-                value.values().position().x,
-                value.values().position().y,
-                value.values().position().z));
-        return world.<CaptureContext>map(key -> CaptureContexts.atPosition(
-                        base, Key.key(key),
-                        value.values().position().x,
-                        value.values().position().y,
-                        value.values().position().z))
-                .orElse(base);
     }
 
     @Override

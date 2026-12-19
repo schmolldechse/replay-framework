@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -44,7 +45,7 @@ final class Id012ChunkBatchStartPacketDefinitionTest {
         assertEquals(0x0C, Id012ChunkBatchStartPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -132,7 +133,7 @@ final class Id012ChunkBatchStartPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 12,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,
@@ -140,7 +141,7 @@ final class Id012ChunkBatchStartPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 12, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 12, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {

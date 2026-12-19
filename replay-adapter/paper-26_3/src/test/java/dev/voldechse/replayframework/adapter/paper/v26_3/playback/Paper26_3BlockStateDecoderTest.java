@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BlockStates;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.nio.ByteBuffer;
@@ -54,7 +55,7 @@ class Paper26_3BlockStateDecoderTest {
 
         SubjectState state = decode(LEFT, frames).orElseThrow();
 
-        List<org.bukkit.inventory.ItemStack> items = state.section(SubjectState.CONTAINER).orElseThrow().items();
+        List<org.bukkit.inventory.ItemStack> items = state.aspect(SubjectState.CONTAINER).orElseThrow().items();
         assertEquals(5, items.size());
         assertEquals(org.bukkit.Material.DIAMOND, items.get(0).getType());
     }
@@ -77,7 +78,7 @@ class Paper26_3BlockStateDecoderTest {
 
         for (BlockPos clicked : List.of(LEFT, RIGHT)) {
             List<org.bukkit.inventory.ItemStack> items = decode(clicked, frames).orElseThrow()
-                    .section(SubjectState.CONTAINER).orElseThrow().items();
+                    .aspect(SubjectState.CONTAINER).orElseThrow().items();
             assertEquals(54, items.size());
             assertEquals(org.bukkit.Material.DIAMOND, items.get(0).getType());
             assertEquals(org.bukkit.Material.STONE, items.get(27).getType());
@@ -100,7 +101,7 @@ class Paper26_3BlockStateDecoderTest {
                 ? data.getPos()
                 : ((ClientboundBlockUpdatePacket) packet).getPos();
         RawPacketFrame frame = new RawPacketFrame(0L, 0L, packets.size(), PacketPhase.PLAY, 6,
-                ByteBuffer.allocate(Long.BYTES).putLong(pos.asLong()).array());
+                PacketPayload.copyOf(ByteBuffer.allocate(Long.BYTES).putLong(pos.asLong()).array()));
         packets.put(frame, packet);
         return frame;
     }

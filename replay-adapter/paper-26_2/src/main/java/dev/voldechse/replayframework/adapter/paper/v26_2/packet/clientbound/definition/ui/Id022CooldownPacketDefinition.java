@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * cooldown for one namespaced group. Items may explicitly share a group through
  * their use-cooldown component; otherwise their registered item identifier is
  * the group. Replaying that state could therefore disable the observer's own
- * items or render an unrelated cooldown overlay. Recorded payloads are captured
+ * items or render an unrelated cooldown overlay. Recorded payloads are discarded
  * but dropped before decode, while genuine live cooldowns remain untouched.</p>
  */
 final class Id022CooldownPacketDefinition

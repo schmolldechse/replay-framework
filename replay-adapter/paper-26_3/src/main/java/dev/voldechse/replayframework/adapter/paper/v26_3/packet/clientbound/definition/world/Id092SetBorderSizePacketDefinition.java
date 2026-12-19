@@ -30,15 +30,8 @@ final class Id092SetBorderSizePacketDefinition extends RebuildingPacketDefinitio
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly(),
                 ClientboundSetBorderSizePacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE);
     }
 
     @Override
@@ -76,9 +69,9 @@ final class Id092SetBorderSizePacketDefinition extends RebuildingPacketDefinitio
         }
     }
 
-    /** One packet object for every player of the world. */
+    /** The border is sampled by the scene. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

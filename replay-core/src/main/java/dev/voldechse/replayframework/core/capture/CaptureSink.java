@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.capture;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 
 /**
@@ -15,8 +16,8 @@ public interface CaptureSink {
     RecordingSessionId sessionId();
 
     /** Returns whether this session accepts the packet's scope and policy. */
-    boolean accepts(CapturedPacket packet);
+    boolean accepts(CaptureBridge.CapturePacket packet);
 
     /** Enqueues an accepted packet without blocking the caller. */
-    void enqueue(CapturedPacket packet);
+    void enqueue(CaptureBridge.CapturePacket packet);
 }

@@ -5,8 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.TestContexts;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,33 +22,35 @@ import org.junit.jupiter.api.Test;
 
 final class SessionPacketQueueTest {
 
+    private static final long OVERHEAD = SessionPacketQueue.ENTRY_OVERHEAD_BYTES;
+
     @Test
     void enqueueReservesBytesBeforePublishingEntry() throws InterruptedException {
-        SessionPacketQueue queue = new SessionPacketQueue(4L);
-        CapturedPacket packet = packet(new byte[] {1, 2, 3});
+        SessionPacketQueue queue = new SessionPacketQueue(OVERHEAD + 4L);
+        CaptureBridge.CapturePacket packet = packet(new byte[] {1, 2, 3});
 
         queue.enqueue(packet);
 
-        assertEquals(3L, queue.queuedBytes());
+        assertEquals(OVERHEAD + 3L, queue.queuedBytes());
         assertSame(packet, queue.awaitNext().orElseThrow());
         assertEquals(0L, queue.queuedBytes());
     }
 
     @Test
-    void zeroLengthPayloadConsumesOneBudgetByte() {
-        SessionPacketQueue queue = new SessionPacketQueue(1L);
+    void emptyPayloadStillConsumesTheEntryOverhead() {
+        SessionPacketQueue queue = new SessionPacketQueue(OVERHEAD);
 
         queue.enqueue(packet(new byte[0]));
 
-        assertEquals(1L, queue.queuedBytes());
+        assertEquals(OVERHEAD, queue.queuedBytes());
         assertThrows(SessionPacketQueue.QueueOverflowException.class,
                 () -> queue.enqueue(packet(new byte[0])));
     }
 
     @Test
     void overflowDoesNotPublishPacketOrChangeReservation() throws InterruptedException {
-        SessionPacketQueue queue = new SessionPacketQueue(2L);
-        CapturedPacket packet = packet(new byte[] {1, 2, 3});
+        SessionPacketQueue queue = new SessionPacketQueue(OVERHEAD + 2L);
+        CaptureBridge.CapturePacket packet = packet(new byte[] {1, 2, 3});
 
         assertThrows(SessionPacketQueue.QueueOverflowException.class, () -> queue.enqueue(packet));
         assertEquals(0L, queue.queuedBytes());
@@ -58,9 +61,9 @@ final class SessionPacketQueueTest {
 
     @Test
     void closePreservesAlreadyQueuedEntriesAndRejectsNewEntries() throws InterruptedException {
-        SessionPacketQueue queue = new SessionPacketQueue(8L);
-        CapturedPacket first = packet(new byte[] {1});
-        CapturedPacket second = packet(new byte[] {2, 3});
+        SessionPacketQueue queue = new SessionPacketQueue(2L * OVERHEAD + 3L);
+        CaptureBridge.CapturePacket first = packet(new byte[] {1});
+        CaptureBridge.CapturePacket second = packet(new byte[] {2, 3});
         queue.enqueue(first);
         queue.enqueue(second);
 
@@ -75,7 +78,7 @@ final class SessionPacketQueueTest {
 
     @Test
     void concurrentProducersNeverExceedByteLimit() throws Exception {
-        long limit = 8L;
+        long limit = 8L * (OVERHEAD + 1L);
         SessionPacketQueue queue = new SessionPacketQueue(limit);
         ExecutorService producers = Executors.newFixedThreadPool(4);
         CountDownLatch start = new CountDownLatch(1);
@@ -116,14 +119,14 @@ final class SessionPacketQueueTest {
         assertEquals(0L, queue.queuedBytes());
     }
 
-    private static CapturedPacket packet(byte[] payload) {
-        return new CapturedPacket(
+    private static CaptureBridge.CapturePacket packet(byte[] payload) {
+        return new CaptureBridge.CapturePacket(
                 10L,
                 1L,
                 0,
                 PacketPhase.PLAY,
                 1,
-                payload,
+                PacketPayload.copyOf(payload),
                 TestContexts.plain());
     }
 

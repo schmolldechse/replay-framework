@@ -63,8 +63,8 @@ final class Paper26_3BlockStateDecoder {
             HolderLookup.Provider registries) {
         Map<Long, RawPacketFrame> latest = new HashMap<>();
         for (RawPacketFrame frame : frames) {
-            if (frame.payload().length >= Long.BYTES && isBlockState.test(frame)) {
-                latest.put(position(frame.payload()), frame);
+            if (frame.payload().length() >= Long.BYTES && isBlockState.test(frame)) {
+                latest.put(position(frame.payload().toByteArray()), frame);
             }
         }
         Optional<Block> block = block(latest.get(asLong(target)), decoder);
@@ -81,11 +81,10 @@ final class Paper26_3BlockStateDecoder {
             items.addAll(block.get().items(registries));
             other.ifPresent(half -> items.addAll(half.items(registries)));
         }
-        return Optional.of(new SubjectState(
-                Map.of(),
-                List.of(new SubjectState.Section(SubjectState.CONTAINER, items, OptionalInt.empty())),
-                Optional.empty(),
-                Optional.empty()));
+        return Optional.of(SubjectState.builder()
+                .put(SubjectState.CONTAINER,
+                        new SubjectState.Section(SubjectState.CONTAINER.id(), items, OptionalInt.empty()))
+                .build());
     }
 
     /** The block of a frame; empty when there is none or it is gone. */
@@ -134,7 +133,7 @@ final class Paper26_3BlockStateDecoder {
             entity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, registries, data));
             List<org.bukkit.inventory.ItemStack> items = new ArrayList<>(container.getContainerSize());
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
-                items.add(CraftItemStack.asBukkitCopy(container.getItem(slot)));
+                items.add(CraftItemStack.asBukkitCopy(Paper26_3ReplayItems.replay(container.getItem(slot))));
             }
             return items;
         }

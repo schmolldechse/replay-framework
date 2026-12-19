@@ -2,14 +2,16 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -18,6 +20,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -73,7 +76,12 @@ final class PlaybackTimeline implements AutoCloseable {
         default void onBufferChanged(PlaybackSnapshot snapshot) {
         }
 
-        default void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+        /**
+         * The session ended: it was closed or it failed. Called once.
+         * Reaching the end of the recording is a status change, not a
+         * completion.
+         */
+        default void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
         }
 
         static Listener noOp() {
@@ -101,6 +109,7 @@ final class PlaybackTimeline implements AutoCloseable {
     private final Executor commandExecutor;
     private final LongSupplier nowNanos;
     private final Listener listener;
+    private final PlaybackObserver observer;
     private final Object stateLock = new Object();
     private final PlaybackClock clock;
     private final SeekEngine seekEngine;
@@ -113,6 +122,8 @@ final class PlaybackTimeline implements AutoCloseable {
     private boolean resourcesClosed;
     private boolean sceneValid;
     private boolean operationActive;
+    /** Completes when the viewer's world is decided; later operations wait for it. */
+    private volatile CompletionStage<Void> worldChange = CompletableFuture.completedFuture(null);
     private long operationGeneration;
     private BufferProgress lastProgress = new BufferProgress(Duration.ZERO, Duration.ZERO, false);
 
@@ -144,6 +155,19 @@ final class PlaybackTimeline implements AutoCloseable {
             Executor commandExecutor,
             LongSupplier nowNanos,
             Listener listener) {
+        this(duration, index, data, bridge, options, commandExecutor, nowNanos, listener, PlaybackObserver.NONE);
+    }
+
+    PlaybackTimeline(
+            Duration duration,
+            ReplayIndex index,
+            PlaybackData data,
+            PlaybackBridge bridge,
+            PlaybackBufferOptions options,
+            Executor commandExecutor,
+            LongSupplier nowNanos,
+            Listener listener,
+            PlaybackObserver observer) {
         this.durationNanos = toNanos(duration, "duration");
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("duration must not be negative");
@@ -155,6 +179,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 Objects.requireNonNull(commandExecutor, "commandExecutor"));
         this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
         this.listener = Objects.requireNonNull(listener, "listener");
+        this.observer = Objects.requireNonNull(observer, "observer");
         this.clock = new PlaybackClock(durationNanos, PlaybackSpeed.NORMAL, nowNanos);
         this.seekEngine = new SeekEngine(
                 Objects.requireNonNull(index, "index"),
@@ -167,7 +192,8 @@ final class PlaybackTimeline implements AutoCloseable {
                 data,
                 bridge,
                 new SchedulerListener(),
-                options.preloadAhead());
+                options,
+                observer);
     }
 
     static PlaybackData adapt(
@@ -372,13 +398,36 @@ final class PlaybackTimeline implements AutoCloseable {
     }
 
     /**
-     * Switches the recorded world the viewer watches and builds its scene at
-     * the current position. A seek to the current position is never
-     * incremental, so it resets the view first.
+     * Switches the recorded world the viewer watches as one operation: it
+     * holds back and drops everything queued for the old world, lets the
+     * integration move the viewer, selects the new world and builds its scene
+     * at the current position. Operations that start meanwhile wait until the
+     * viewer's world is settled, so nothing of the old world is sent to a
+     * viewer who has moved.
+     *
+     * @param world the recorded world to show
+     * @param move moves the viewer; its failure leaves the old world in place
+     * @param select checks the viewer's world and selects the world's scene; its
+     *               failure fails the timeline, because the client may be in a
+     *               world the scene cannot be shown in
      */
-    CompletionStage<PlaybackSnapshot> viewWorld(net.kyori.adventure.key.Key world) {
-        bridge.viewWorld(world.asString());
-        return seekBy(Duration.ZERO);
+    CompletionStage<PlaybackSnapshot> switchWorld(
+            String world,
+            Supplier<CompletionStage<Void>> move,
+            Runnable select) {
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(move, "move");
+        Objects.requireNonNull(select, "select");
+        OperationStart operation = startOperation(false);
+        scheduler.suspendEmission();
+        discardSupersededOperation(operation);
+        WorldChange change = new WorldChange(world, move, select, new CompletableFuture<>());
+        return enqueueAsync(() -> {
+            worldChange = change.settled();
+            long current = clock.positionNanos(nowNanos.getAsLong());
+            return beginSeek(Duration.ofNanos(current), operation, change)
+                    .whenComplete((ignored, failure) -> change.settled().complete(null));
+        });
     }
 
     CompletionStage<PlaybackSnapshot> seekTo(Duration position) {
@@ -405,42 +454,83 @@ final class PlaybackTimeline implements AutoCloseable {
             } catch (ArithmeticException exception) {
                 target = deltaNanos < 0L ? Long.MIN_VALUE : Long.MAX_VALUE;
             }
-            return beginSeek(Duration.ofNanos(target), operation);
+            return beginSeek(Duration.ofNanos(target), operation, null);
         });
     }
 
     CompletionStage<PlaybackSnapshot> closeAsync() {
+        return closeAsync(PlaybackEndReason.CLOSED);
+    }
+
+    /**
+     * Closes the timeline in order with its other operations, frees its
+     * resources and then reports the completion.
+     */
+    CompletionStage<PlaybackSnapshot> closeAsync(PlaybackEndReason reason) {
+        Objects.requireNonNull(reason, "reason");
         return enqueueAsync(() -> {
-            StatusTransition closedTransition;
-            synchronized (stateLock) {
-                if (closed) {
-                    return CompletableFuture.completedFuture(snapshotLocked());
-                }
-                closed = true;
-                desiredPlaying = false;
-                closedTransition = setStatusLocked(PlaybackStatus.CLOSED);
-                operationGeneration++;
-                operationActive = false;
-                sceneValid = false;
+            StatusTransition closedTransition = markClosed();
+            if (closedTransition == null) {
+                return CompletableFuture.completedFuture(snapshot());
             }
             notifyStatus(closedTransition);
-            CompletionStage<Void> stopped = scheduler.stop();
-            return stopped
-                    .thenRunAsync(() -> {
-                        RuntimeException failure = null;
-                        try {
-                            closeResources();
-                        } catch (RuntimeException exception) {
-                            failure = exception;
-                        }
-                        PlaybackSnapshot snapshot = snapshot();
-                        notifyCompleted(snapshot, failure);
-                        if (failure != null) {
-                            throw failure;
-                        }
-                    }, commandExecutor)
-                    .thenApplyAsync(ignored -> snapshot(), commandExecutor);
+            return stopAndCloseResources(reason, true);
         });
+    }
+
+    /**
+     * Closes the timeline on the calling thread and reports the completion
+     * before returning; the resources are freed afterwards in order with the
+     * timeline's other operations. For a viewer that leaves the server and for
+     * runtime shutdown, where the completion must reach listeners in the same
+     * server tick. Operations still running see the timeline closed and stop.
+     */
+    CompletionStage<PlaybackSnapshot> closeNow(PlaybackEndReason reason) {
+        Objects.requireNonNull(reason, "reason");
+        StatusTransition closedTransition = markClosed();
+        if (closedTransition == null) {
+            return CompletableFuture.completedFuture(snapshot());
+        }
+        notifyStatus(closedTransition);
+        notifyCompleted(closedTransition.snapshot(), reason, null);
+        return enqueueAsync(() -> stopAndCloseResources(reason, false));
+    }
+
+    /** Marks the timeline closed; null when it already was. */
+    private StatusTransition markClosed() {
+        synchronized (stateLock) {
+            if (closed) {
+                return null;
+            }
+            closed = true;
+            desiredPlaying = false;
+            operationGeneration++;
+            operationActive = false;
+            sceneValid = false;
+            // Only `closed` guards CLOSED, so the status still differs here.
+            return Objects.requireNonNull(setStatusLocked(PlaybackStatus.CLOSED), "closed transition");
+        }
+    }
+
+    private CompletionStage<PlaybackSnapshot> stopAndCloseResources(
+            PlaybackEndReason reason,
+            boolean notifyCompletion) {
+        return scheduler.stop()
+                .thenRunAsync(() -> {
+                    RuntimeException failure = null;
+                    try {
+                        closeResources();
+                    } catch (RuntimeException exception) {
+                        failure = exception;
+                    }
+                    if (notifyCompletion) {
+                        notifyCompleted(snapshot(), reason, failure);
+                    }
+                    if (failure != null) {
+                        throw failure;
+                    }
+                }, commandExecutor)
+                .thenApplyAsync(ignored -> snapshot(), commandExecutor);
     }
 
     /** Fails the timeline when the adapter reports an asynchronous send error. */
@@ -477,12 +567,13 @@ final class PlaybackTimeline implements AutoCloseable {
         OperationStart operation = startOperation(true);
         scheduler.suspendEmission();
         discardSupersededOperation(operation);
-        return enqueueAsync(() -> beginSeek(target, operation));
+        return enqueueAsync(() -> beginSeek(target, operation, null));
     }
 
     private CompletionStage<PlaybackSnapshot> beginSeek(
             Duration target,
-            OperationStart operation) {
+            OperationStart operation,
+            WorldChange change) {
         long generation = operation.generation();
         final boolean resume;
         final long currentPositionNanos;
@@ -512,7 +603,12 @@ final class PlaybackTimeline implements AutoCloseable {
         } catch (RuntimeException exception) {
             outboundIdle = CompletableFuture.failedFuture(exception);
         }
+        AtomicReference<Throwable> moveFailure = new AtomicReference<>();
+        // A seek waits for a world change in flight; the change itself does not.
         return outboundIdle
+                .thenComposeAsync(ignored -> change == null
+                        ? worldChange
+                        : changeWorld(change, generation, moveFailure), commandExecutor)
                 .thenComposeAsync(ignored -> seekEngine.seekTo(
                                 target,
                                 clock.speed(),
@@ -549,14 +645,49 @@ final class PlaybackTimeline implements AutoCloseable {
                     notifyBuffer(previousProgress, snapshot);
                     notifyStatus(finalTransition);
                     notifySeek(requestedPosition, snapshot);
-                    if (snapshot.status() == PlaybackStatus.ENDED) {
-                        notifyCompleted(snapshot, null);
-                    }
                     return snapshot;
                 }, commandExecutor)
                 .exceptionallyCompose(failure -> cancelled(failure)
                         ? CompletableFuture.completedFuture(snapshot())
-                        : failOperation(failure));
+                        : failOperation(failure))
+                .thenCompose(snapshot -> moveFailure.get() == null
+                        ? CompletableFuture.completedFuture(snapshot)
+                        : CompletableFuture.<PlaybackSnapshot>failedFuture(moveFailure.get()));
+    }
+
+    /**
+     * Moves the viewer and selects the new world. A viewer that did not move
+     * keeps the old world, which the seek then builds again. A viewer that
+     * moved gets the new world even when a newer operation superseded this
+     * one, because the operations after it wait for the settled world.
+     */
+    private CompletionStage<Void> changeWorld(
+            WorldChange change,
+            long generation,
+            AtomicReference<Throwable> moveFailure) {
+        if (!isCurrentOperation(generation)) {
+            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException(
+                    "world switch was superseded before the viewer moved"));
+        }
+        CompletionStage<Void> moving;
+        try {
+            moving = Objects.requireNonNull(change.move().get(), "move result");
+        } catch (RuntimeException exception) {
+            moving = CompletableFuture.failedFuture(exception);
+        }
+        return moving.handleAsync((ignored, failure) -> {
+            try {
+                if (failure != null) {
+                    moveFailure.set(unwrap(failure));
+                } else {
+                    change.select().run();
+                    bridge.viewWorld(change.world());
+                }
+                return null;
+            } finally {
+                change.settled().complete(null);
+            }
+        }, commandExecutor);
     }
 
     private BufferProgress applySeekResult(SeekEngine.SeekResult result) {
@@ -564,7 +695,8 @@ final class PlaybackTimeline implements AutoCloseable {
         clock.seekTo(result.positionNanos(), nowNanos.getAsLong());
         scheduler.resetCursor(
                 result.emittedDeltaFrames(),
-                result.checkpoint().elapsedNanos());
+                result.checkpoint().elapsedNanos(),
+                result.fullRebuild());
         lastProgress = data.progress(Duration.ofNanos(result.positionNanos()));
         return previousProgress;
     }
@@ -612,7 +744,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 cleanupFailure = exception;
             }
             PlaybackSnapshot snapshot = snapshot();
-            notifyCompleted(snapshot, transition.failure());
+            notifyCompleted(snapshot, PlaybackEndReason.FAILED, transition.failure());
             if (cleanupFailure != null) {
                 if (transition.failure() != null && transition.failure() != cleanupFailure) {
                     cleanupFailure.addSuppressed(transition.failure());
@@ -636,6 +768,7 @@ final class PlaybackTimeline implements AutoCloseable {
         if (transition == null) {
             return;
         }
+        simulate(transition.current(), transition.snapshot().speed());
         try {
             listener.onStatusChanged(
                     transition.previous(),
@@ -650,6 +783,7 @@ final class PlaybackTimeline implements AutoCloseable {
         if (transition == null) {
             return;
         }
+        simulate(transition.snapshot().status(), transition.current());
         try {
             listener.onSpeedChanged(
                     transition.previous(),
@@ -658,6 +792,19 @@ final class PlaybackTimeline implements AutoCloseable {
         } catch (RuntimeException ignored) {
             // Internal observers must not change timeline state.
         }
+    }
+
+    /**
+     * Sets the simulation of the viewer's client: it runs while the playback
+     * plays and at its speed, and stands in every other state. Done with every
+     * status and speed change, so a client that lost its state, as after a
+     * world change, gets it again with the next one.
+     */
+    private void simulate(PlaybackStatus status, PlaybackSpeed speed) {
+        if (status == PlaybackStatus.CLOSED || status == PlaybackStatus.FAILED) {
+            return;
+        }
+        bridge.simulate(status == PlaybackStatus.PLAYING, speed);
     }
 
     private void notifySeek(Duration requestedPosition, PlaybackSnapshot snapshot) {
@@ -683,7 +830,7 @@ final class PlaybackTimeline implements AutoCloseable {
         }
     }
 
-    private void notifyCompleted(PlaybackSnapshot snapshot, Throwable failure) {
+    private void notifyCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
         synchronized (stateLock) {
             if (completionNotified) {
                 return;
@@ -691,7 +838,7 @@ final class PlaybackTimeline implements AutoCloseable {
             completionNotified = true;
         }
         try {
-            listener.onCompleted(snapshot, failure);
+            listener.onCompleted(snapshot, reason, failure);
         } catch (RuntimeException ignored) {
             // Internal observers must not change timeline state.
         }
@@ -720,6 +867,21 @@ final class PlaybackTimeline implements AutoCloseable {
     }
 
     private record FailureTransition(StatusTransition statusTransition, Throwable failure) {
+    }
+
+    /**
+     * A world change inside a seek.
+     *
+     * @param world the recorded world to show
+     * @param move moves the viewer
+     * @param select selects the new world once the viewer arrived
+     * @param settled completes when the viewer's world is decided, either way
+     */
+    private record WorldChange(
+            String world,
+            Supplier<CompletionStage<Void>> move,
+            Runnable select,
+            CompletableFuture<Void> settled) {
     }
 
     private record OperationStart(
@@ -916,7 +1078,7 @@ final class PlaybackTimeline implements AutoCloseable {
 
     private final class SchedulerListener implements PacketScheduler.Listener {
         @Override
-        public void onBuffering() {
+        public void onBuffering(PlaybackObserver.BufferingCause cause) {
             commandExecutor.execute(() -> {
                 StatusTransition transition = null;
                 synchronized (stateLock) {
@@ -924,6 +1086,9 @@ final class PlaybackTimeline implements AutoCloseable {
                         clock.pause(nowNanos.getAsLong());
                         transition = setStatusLocked(PlaybackStatus.BUFFERING);
                     }
+                }
+                if (transition != null) {
+                    observer.bufferingCause(cause);
                 }
                 notifyStatus(transition);
             });
@@ -957,20 +1122,16 @@ final class PlaybackTimeline implements AutoCloseable {
         @Override
         public void onEnded() {
             commandExecutor.execute(() -> {
+                // The session stays open at its end: the viewer may seek back.
                 StatusTransition transition = null;
-                PlaybackSnapshot snapshot = null;
                 synchronized (stateLock) {
                     if (!isTerminal()) {
                         desiredPlaying = false;
                         clock.pause(nowNanos.getAsLong());
                         transition = setStatusLocked(PlaybackStatus.ENDED);
-                        snapshot = snapshotLocked();
                     }
                 }
                 notifyStatus(transition);
-                if (snapshot != null) {
-                    notifyCompleted(snapshot, null);
-                }
             });
         }
 

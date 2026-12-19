@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -76,7 +77,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
         assertEquals("minecraft:projectile_power", Id138ProjectilePowerPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -102,7 +103,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertTrue(descriptor.checkpointRelevant());
         assertEquals(
@@ -209,7 +210,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
 
         ClientboundProjectilePowerPacket decoded = assertInstanceOf(
                 ClientboundProjectilePowerPacket.class,
-                decodePayload(protocol, encoded.payload()));
+                decodePayload(protocol, encoded.payload().toByteArray()));
         assertEquals(rewritten.getId(), decoded.getId());
         assertDoubleBitsEqual(rewritten.getAccelerationPower(), decoded.getAccelerationPower());
     }
@@ -341,7 +342,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -349,7 +350,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
 
             @Override
             public Object decode(RawPacketFrame frame) {
-                return decodePayload(protocol, frame.payload());
+                return decodePayload(protocol, frame.payload().toByteArray());
             }
         };
     }
@@ -395,7 +396,7 @@ final class Id138ProjectilePowerPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

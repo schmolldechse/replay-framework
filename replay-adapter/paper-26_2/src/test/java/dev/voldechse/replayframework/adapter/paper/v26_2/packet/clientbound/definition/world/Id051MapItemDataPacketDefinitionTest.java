@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -59,93 +60,6 @@ final class Id051MapItemDataPacketDefinitionTest {
     static void bootstrapMinecraftRegistries() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
-    }
-
-    @Test
-    void classifiesMapUpdatesAsCapturedViewerLocalState() {
-        var definition = new Id051MapItemDataPacketDefinition();
-
-        assertEquals(PACKET_ID, definition.packetId());
-        assertEquals(0x33, Id051MapItemDataPacketDefinition.PACKET_ID);
-        assertEquals("minecraft:map_item_data", Id051MapItemDataPacketDefinition.IDENTIFIER);
-        assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
-        assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                definition.classification().playbackScope());
-    }
-
-    @Test
-    void registersExactlyOnceInTheWorldDomainCatalogAndPaperRegistry() {
-        var domainMatches = WorldPacketDefinitions.definitions().stream()
-                .filter(definition -> TYPE_NAME.equals(definition.typeName()))
-                .toList();
-        var catalogMatches = Paper26_2ClientboundPacketCatalog.catalog().definitions().stream()
-                .filter(definition -> TYPE_NAME.equals(definition.typeName()))
-                .toList();
-
-        assertEquals(1, domainMatches.size());
-        assertInstanceOf(Id051MapItemDataPacketDefinition.class, domainMatches.getFirst());
-        assertEquals(1, catalogMatches.size());
-        assertInstanceOf(Id051MapItemDataPacketDefinition.class, catalogMatches.getFirst());
-
-        var descriptor = Paper26_2PacketRegistry.discover()
-                .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
-                .orElseThrow();
-        assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
-        assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
-        assertTrue(Paper26_2ClientboundPacketCatalog.explicitlyClassifies(TYPE_NAME));
-    }
-
-    @Test
-    void dropsCapturedRawFramesBeforeDecodeOrEncode() {
-        var definition = new Id051MapItemDataPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-
-        byte[] validWirePacket = encodePacketBytes(protocol(), packet(
-                20,
-                (byte) 2,
-                true,
-                Optional.of(List.of()),
-                Optional.of(new MapItemSavedData.MapPatch(
-                        3, 5, 2, 2, new byte[] {0, 1, (byte) 0x80, (byte) 0xFF}))));
-        for (byte[] payload : new byte[][] {
-            new byte[0],
-            new byte[] {0},
-            new byte[] {1, 2, 3},
-            new byte[] {(byte) 0xFF, (byte) 0x80, 0},
-            Arrays.copyOfRange(validWirePacket, 1, validWirePacket.length)
-        }) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-            assertEquals(
-                    "recorded connection state does not belong to the observer",
-                    result.reason());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingTheDecodedPacketType() {
-        PacketRewriteResult result = new Id051MapItemDataPacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
     }
 
     @Test
@@ -401,7 +315,7 @@ final class Id051MapItemDataPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 true,
                 false,
                 "paper-26.2/" + typeName,
@@ -409,7 +323,7 @@ final class Id051MapItemDataPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -61,43 +62,6 @@ final class Id106SetObjectivePacketDefinitionTest {
     static void bootstrapMinecraftRegistries() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
-    }
-
-    @Test
-    void classifiesObjectiveMutationsAsCapturedViewerLocalState() {
-        var definition = new Id106SetObjectivePacketDefinition();
-
-        assertEquals(PACKET_ID, definition.packetId());
-        assertEquals(0x6A, Id106SetObjectivePacketDefinition.PACKET_ID);
-        assertEquals("minecraft:set_objective", Id106SetObjectivePacketDefinition.IDENTIFIER);
-        assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
-        assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                definition.classification().playbackScope());
-
-        var domainMatches = ScoreboardPacketDefinitions.definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        var catalogMatches = Paper26_2ClientboundPacketCatalog.catalog().definitions().stream()
-                .filter(candidate -> TYPE_NAME.equals(candidate.typeName()))
-                .toList();
-        assertEquals(1, domainMatches.size());
-        assertInstanceOf(Id106SetObjectivePacketDefinition.class, domainMatches.getFirst());
-        assertEquals(1, catalogMatches.size());
-        assertInstanceOf(Id106SetObjectivePacketDefinition.class, catalogMatches.getFirst());
-
-        var descriptor = Paper26_2PacketRegistry.discover()
-                .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
-                .orElseThrow();
-        assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
-        assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
-        assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, descriptor.playbackScope());
     }
 
     @Test
@@ -233,73 +197,6 @@ final class Id106SetObjectivePacketDefinitionTest {
         } finally {
             wire.release();
         }
-    }
-
-    @Test
-    void playbackDropsValidAndMalformedPayloadsBeforeCodecAccess() {
-        var definition = new Id106SetObjectivePacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        ProtocolInfo<?> protocol = protocol();
-
-        for (byte[] payload : List.of(
-                body(protocol, packet("new", ClientboundSetObjectivePacket.METHOD_ADD,
-                        Component.literal("name"), ObjectiveCriteria.RenderType.INTEGER, null)),
-                body(protocol, packet("remove", ClientboundSetObjectivePacket.METHOD_REMOVE,
-                        Component.empty(), ObjectiveCriteria.RenderType.INTEGER, null)),
-                new byte[0],
-                new byte[] {(byte) 0x80},
-                new byte[] {1, 0, (byte) 0x80})) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingThePacket() {
-        PacketRewriteResult result = new Id106SetObjectivePacketDefinition().rewrite(
-                new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
-
-    @Test
-    void rejectsDescriptorMismatchesBeforeApplyingViewerLocalPolicy() {
-        var definition = new Id106SetObjectivePacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-        List<PacketDescriptor> mismatches = List.of(
-                descriptor("play.clientbound.minecraft:other", PACKET_ID,
-                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID + 1, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.SAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.PLAY,
-                        PacketDescriptor.Direction.SERVERBOUND,
-                        false, PacketDescriptor.PlaybackScope.UNSAFE),
-                descriptor(TYPE_NAME, PACKET_ID, PacketPhase.CONFIGURATION,
-                        PacketDescriptor.Direction.CLIENTBOUND,
-                        true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
-
-        for (PacketDescriptor mismatch : mismatches) {
-            assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                    frame(new byte[0]), mismatch, codec, rewriter()));
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
     }
 
     private static void assertNativeRoundTrip(
@@ -443,7 +340,7 @@ final class Id106SetObjectivePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

@@ -1,9 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,7 +14,6 @@ import java.util.concurrent.CompletionStage;
 final class CheckpointScheduler {
     private final long intervalNanos;
     private final CheckpointEncoder encoder;
-    private final RecordingScope scope;
     private final CheckpointRequestSource requestSource;
     private long nextDueNanos;
     private long lastObservedElapsedNanos = -1L;
@@ -24,12 +21,11 @@ final class CheckpointScheduler {
     private Point pendingPoint;
     private long lastWrittenElapsedNanos = -1L;
     private long lastWrittenServerTick = -1L;
-    private int nextOrdinal = 1;
+    private int nextOrdinal;
 
     CheckpointScheduler(
             Duration interval,
             CheckpointEncoder encoder,
-            RecordingScope scope,
             CheckpointRequestSource requestSource) {
         Objects.requireNonNull(interval, "interval");
         if (interval.isZero() || interval.isNegative()) {
@@ -45,13 +41,12 @@ final class CheckpointScheduler {
             throw new IllegalArgumentException("checkpoint interval must be positive");
         }
         this.encoder = Objects.requireNonNull(encoder, "encoder");
-        this.scope = Objects.requireNonNull(scope, "scope");
         this.requestSource = Objects.requireNonNull(requestSource, "requestSource");
         nextDueNanos = intervalNanos;
     }
 
     /** Creates one regular request when the next interval has been reached. */
-    Optional<CheckpointEncoder.CheckpointRequest> dueForFrame(CapturedPacket packet) {
+    Optional<CheckpointEncoder.CheckpointRequest> dueForFrame(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         return dueForElapsed(packet.captureTimeNanos(), packet.serverTick());
     }
@@ -70,8 +65,7 @@ final class CheckpointScheduler {
             return Optional.empty();
         }
         pendingPoint = point;
-        return Optional.of(requestSource.create(
-                elapsedNanos, serverTick, CheckpointEncoder.CheckpointKind.PERIODIC));
+        return Optional.of(requestSource.create());
     }
 
     /** Encodes through the adapter port; the caller controls the execution thread. */
@@ -81,37 +75,26 @@ final class CheckpointScheduler {
         return encoder.capture(request);
     }
 
-    /** Registers the already persisted initial checkpoint at ordinal zero. */
-    void registerInitial(ReplayCheckpoint checkpoint) {
-        Objects.requireNonNull(checkpoint, "checkpoint");
-        if (checkpoint.ordinal() != 0) {
-            throw new IllegalArgumentException("initial checkpoint ordinal must be zero");
-        }
-        if (lastWrittenElapsedNanos >= 0L) {
-            throw new IllegalStateException("initial checkpoint is already registered");
-        }
-        lastWrittenElapsedNanos = checkpoint.elapsedNanos();
-        lastWrittenServerTick = lastTick(checkpoint);
-        lastObservedElapsedNanos = Math.max(lastObservedElapsedNanos, checkpoint.elapsedNanos());
-        lastObservedServerTick = Math.max(lastObservedServerTick, lastWrittenServerTick);
+    /** The request of the first checkpoint, which starts the recording. */
+    CheckpointEncoder.CheckpointRequest first() {
+        return requestSource.create();
     }
 
     /** Commits one checkpoint only after its atomic file write succeeded. */
-    void markWritten(ReplayCheckpoint checkpoint, long serverTick) {
-        Objects.requireNonNull(checkpoint, "checkpoint");
+    void markWritten(int ordinal, long elapsedNanos, long serverTick) {
         if (serverTick < 0L) {
             throw new IllegalArgumentException("serverTick must not be negative");
         }
-        if (checkpoint.ordinal() != nextOrdinal) {
+        if (ordinal != nextOrdinal) {
             throw new IllegalArgumentException(
-                    "checkpoint ordinal is not the next session ordinal: " + checkpoint.ordinal());
+                    "checkpoint ordinal is not the next session ordinal: " + ordinal);
         }
-        if (isBefore(checkpoint.elapsedNanos(), serverTick,
+        if (isBefore(elapsedNanos, serverTick,
                 lastWrittenElapsedNanos, lastWrittenServerTick)) {
             throw new IllegalArgumentException("checkpoint time or tick moved backwards");
         }
         if (pendingPoint != null
-                && isBefore(checkpoint.elapsedNanos(), serverTick,
+                && isBefore(elapsedNanos, serverTick,
                 pendingPoint.elapsedNanos, pendingPoint.serverTick)) {
             throw new IllegalArgumentException("written checkpoint precedes its pending trigger");
         }
@@ -120,15 +103,20 @@ final class CheckpointScheduler {
         } catch (ArithmeticException overflow) {
             throw new IllegalStateException("checkpoint ordinal overflow", overflow);
         }
-        lastWrittenElapsedNanos = checkpoint.elapsedNanos();
+        lastWrittenElapsedNanos = elapsedNanos;
         lastWrittenServerTick = serverTick;
-        if (nextDueNanos <= checkpoint.elapsedNanos()) {
-            advanceDue(checkpoint.elapsedNanos());
+        if (nextDueNanos <= elapsedNanos) {
+            advanceDue(elapsedNanos);
         }
-        lastObservedElapsedNanos = Math.max(lastObservedElapsedNanos, checkpoint.elapsedNanos());
-        if (lastObservedElapsedNanos == checkpoint.elapsedNanos()) {
+        lastObservedElapsedNanos = Math.max(lastObservedElapsedNanos, elapsedNanos);
+        if (lastObservedElapsedNanos == elapsedNanos) {
             lastObservedServerTick = Math.max(lastObservedServerTick, serverTick);
         }
+        pendingPoint = null;
+    }
+
+    /** Forgets a requested barrier that will not be written. */
+    void abandonPending() {
         pendingPoint = null;
     }
 
@@ -143,7 +131,7 @@ final class CheckpointScheduler {
         if (lastObservedElapsedNanos >= 0L
                 && isBefore(elapsedNanos, serverTick,
                 lastObservedElapsedNanos, lastObservedServerTick)) {
-            throw new IllegalArgumentException("checkpoint trigger moved backwards");
+            throw new IllegalArgumentException("checkpoint trigger moved backwards: " + elapsedNanos + "/" + serverTick + " after " + lastObservedElapsedNanos + "/" + lastObservedServerTick);
         }
         lastObservedElapsedNanos = elapsedNanos;
         lastObservedServerTick = serverTick;
@@ -173,22 +161,11 @@ final class CheckpointScheduler {
                 || (elapsedNanos == previousElapsedNanos && serverTick < previousServerTick);
     }
 
-    private static long lastTick(ReplayCheckpoint checkpoint) {
-        return checkpoint.initializationFrames().isEmpty()
-                ? 0L
-                : checkpoint.initializationFrames()
-                        .get(checkpoint.initializationFrames().size() - 1)
-                        .serverTick();
-    }
-
     private record Point(long elapsedNanos, long serverTick) {
     }
 }
 
 @FunctionalInterface
 interface CheckpointRequestSource {
-    CheckpointEncoder.CheckpointRequest create(
-            long elapsedNanos,
-            long serverTick,
-            CheckpointEncoder.CheckpointKind kind);
+    CheckpointEncoder.CheckpointRequest create();
 }

@@ -30,15 +30,8 @@ final class Id079RemoveMobEffectPacketDefinition extends RebuildingPacketDefinit
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundRemoveMobEffectPacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.RUNNING_EFFECT);
     }
 
     @Override
@@ -66,8 +59,12 @@ final class Id079RemoveMobEffectPacketDefinition extends RebuildingPacketDefinit
         }
     }
 
+    /** A player's own effects are sampled; an eye gets the others' when it is paired with them. */
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    }
+
+    private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
     }
 }

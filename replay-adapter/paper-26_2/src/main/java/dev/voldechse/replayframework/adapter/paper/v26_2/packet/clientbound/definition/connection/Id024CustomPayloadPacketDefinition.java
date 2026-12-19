@@ -1,11 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.connection;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 
 /**
  * Viewer-local contract for {@code minecraft:custom_payload}.
@@ -29,24 +28,12 @@ final class Id024CustomPayloadPacketDefinition
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.configurable(
-                        PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                        PacketDescriptor.PlaybackScope.SAFE));
     }
 
+    /** A plugin message a player gets is that player's; plugins contribute what belongs to the scene. */
     @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket packet =
-                net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket.class
-                        .cast(decodedPacket);
-        net.minecraft.resources.Identifier identifier = packet.payload().type().id();
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts
-                .withCustomPayloadChannel(base,
-                        net.kyori.adventure.key.Key.key(identifier.toString()));
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.privateView();
     }
 }

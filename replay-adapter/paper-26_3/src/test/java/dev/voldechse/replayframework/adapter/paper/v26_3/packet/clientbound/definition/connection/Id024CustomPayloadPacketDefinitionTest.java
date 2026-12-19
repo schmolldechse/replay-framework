@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewr
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -52,23 +53,6 @@ final class Id024CustomPayloadPacketDefinitionTest {
     }
 
     @Test
-    void classifiesCustomPayloadAsViewerLocalConfigurableData() {
-        var definition = new Id024CustomPayloadPacketDefinition();
-
-        assertEquals(24, definition.packetId());
-        assertEquals(0x18, Id024CustomPayloadPacketDefinition.PACKET_ID);
-        assertEquals("minecraft:custom_payload", Id024CustomPayloadPacketDefinition.IDENTIFIER);
-        assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
-        assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
-        assertEquals(
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                definition.classification().playbackScope());
-    }
-
-    @Test
     void registersExactlyOnceInTheConnectionDomainAndCatalog() {
         var domainMatches = ConnectionPacketDefinitions.definitions().stream()
                 .filter(definition -> TYPE_NAME.equals(definition.typeName()))
@@ -81,66 +65,6 @@ final class Id024CustomPayloadPacketDefinitionTest {
         assertInstanceOf(Id024CustomPayloadPacketDefinition.class, domainMatches.getFirst());
         assertEquals(1, catalogMatches.size());
         assertInstanceOf(Id024CustomPayloadPacketDefinition.class, catalogMatches.getFirst());
-    }
-
-    @Test
-    void dropsEveryRecordedPayloadBeforeDecodeOrEncode() {
-        var definition = new Id024CustomPayloadPacketDefinition();
-        AtomicInteger decodes = new AtomicInteger();
-        AtomicInteger encodes = new AtomicInteger();
-        PacketCodec<Object> codec = failingCodec(decodes, encodes);
-
-        for (byte[] payload : new byte[][] {
-            new byte[0],
-            new byte[] {0},
-            new byte[] {1, 'a'},
-            new byte[] {(byte) 0x80},
-            new byte[] {3, 'a', ':', 'b', 0, 1, (byte) 0xFF},
-            new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF,
-                    (byte) 0xFF, 0x07}
-        }) {
-            PacketRewriteResult result = definition.handlePlayback(
-                    frame(payload), descriptor(), codec, rewriter());
-
-            assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-            assertTrue(result.packet().isEmpty());
-        }
-
-        assertEquals(0, decodes.get());
-        assertEquals(0, encodes.get());
-    }
-
-    @Test
-    void directRewriteDropsWithoutInspectingDecodedType() {
-        PacketRewriteResult result = new Id024CustomPayloadPacketDefinition()
-                .rewrite(new Object(), descriptor(), rewriter());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertTrue(result.packet().isEmpty());
-    }
-
-    @Test
-    void validatesNullAndDescriptorBoundariesBeforeApplyingLocalPolicy() {
-        var definition = new Id024CustomPayloadPacketDefinition();
-        PacketCodec<Object> codec = failingCodec(new AtomicInteger(), new AtomicInteger());
-
-        assertThrows(NullPointerException.class, () ->
-                definition.handlePlayback(null, descriptor(), codec, rewriter()));
-        assertThrows(NullPointerException.class, () ->
-                definition.handlePlayback(frame(new byte[0]), null, codec, rewriter()));
-        assertThrows(NullPointerException.class, () ->
-                definition.handlePlayback(frame(new byte[0]), descriptor(), null, rewriter()));
-        assertThrows(NullPointerException.class, () ->
-                definition.handlePlayback(frame(new byte[0]), descriptor(), codec, null));
-        assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                frame(new byte[0]), descriptor(23, true, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                codec, rewriter()));
-        assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                frame(new byte[0]), descriptor(24, false, PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-                codec, rewriter()));
-        assertThrows(IncompatibleAdapterException.class, () -> definition.handlePlayback(
-                frame(new byte[0]), descriptor(24, true, PacketDescriptor.PlaybackScope.SAFE),
-                codec, rewriter()));
     }
 
     @Test
@@ -399,7 +323,7 @@ final class Id024CustomPayloadPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 24, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 24, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

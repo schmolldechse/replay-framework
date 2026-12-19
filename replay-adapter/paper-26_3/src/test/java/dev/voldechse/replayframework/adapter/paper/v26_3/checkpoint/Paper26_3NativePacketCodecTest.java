@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
+
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
@@ -18,7 +19,6 @@ import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.world.Difficulty;
 import org.junit.jupiter.api.Test;
-import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeAll;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +35,7 @@ final class Paper26_3NativePacketCodecTest {
     }
 
     @Test
-    void encodesCheckpointRelevantBorderCenterState() {
+    void rejectsDeltaOnlyBorderCenterStateAsCheckpointPacket() {
         PaperPacketRegistry registry = Paper26_3PacketRegistry.discover();
         PacketBlueprint blueprint = new PacketBlueprint(
                 "play.clientbound.minecraft:set_border_center",
@@ -48,25 +48,8 @@ final class Paper26_3NativePacketCodecTest {
                 GameProtocols.CLIENTBOUND_TEMPLATE.bind(
                         net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
 
-        var encoded = codec.encode(blueprint);
-
-        assertEquals("play.clientbound.minecraft:set_border_center", encoded.descriptorTypeName());
-        assertEquals(PacketPhase.PLAY, encoded.phase());
-        assertEquals(
-                PacketDescriptor.Direction.CLIENTBOUND, encoded.direction());
-        assertEquals(0x5A, encoded.packetId());
-        assertEquals(PacketCheckpointFamily.GLOBAL_STATE,
-                encoded.family());
-        assertEquals("minecraft:world", encoded.worldKey());
-        assertEquals("global", encoded.targetKey());
-        var payload = io.netty.buffer.Unpooled.wrappedBuffer(encoded.payload());
-        try {
-            assertEquals(32.0, payload.readDouble());
-            assertEquals(-16.0, payload.readDouble());
-            assertFalse(payload.isReadable());
-        } finally {
-            payload.release();
-        }
+        assertThrows(IncompatibleAdapterException.class, () -> codec.encode(blueprint));
+        codec.close();
     }
 
     @Test
@@ -117,6 +100,36 @@ final class Paper26_3NativePacketCodecTest {
                         net.minecraft.network.chat.Component.literal("chat"), false)));
     }
 
+    /**
+     * The sampled inventory packets are of types capture does not take from
+     * traffic, so what records them must not ask that rule.
+     */
+    @Test
+    void encodesSampledInventoryStateThatIsNotTakenFromTraffic() {
+        PaperPacketRegistry registry = Paper26_3PacketRegistry.discover();
+        Paper26_3NativePacketCodec codec = Paper26_3NativePacketCodec.forTesting(
+                registry,
+                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
+                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        var empty = net.minecraft.world.item.ItemStack.EMPTY;
+
+        for (net.minecraft.network.protocol.Packet<?> packet : java.util.List.of(
+                new net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket(
+                        0, 1, java.util.List.of(empty), empty),
+                new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(0, 1, 36, empty),
+                new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(2))) {
+            var descriptor = codec.encodeState(packet).descriptor();
+
+            assertEquals(
+                    dev.voldechse.replayframework.adapter.PacketDisposition.STATEFUL,
+                    descriptor.disposition(),
+                    descriptor.typeName());
+            assertTrue(descriptor.replayable(), descriptor.typeName());
+            assertFalse(descriptor.capturedFromTraffic(), descriptor.typeName());
+        }
+        codec.close();
+    }
+
     @Test
     void rejectsDescriptorMismatchAndClosedCodec() {
         PaperPacketRegistry registry = Paper26_3PacketRegistry.discover();
@@ -144,8 +157,7 @@ final class Paper26_3NativePacketCodecTest {
         new CheckpointAssembler(
                 registry,
                 Paper26_3ClientboundPacketCatalog.catalog(),
-                ignored -> CompletableFuture.completedFuture(
-                        new CheckpointSnapshot(java.util.List.of())),
+                Paper26_3TestSnapshotSource.of(Paper26_3TestSnapshotSource.snapshot(java.util.List.of())),
                 ignored -> null,
                 Runnable::run);
     }

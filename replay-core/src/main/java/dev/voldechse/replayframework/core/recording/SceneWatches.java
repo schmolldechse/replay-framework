@@ -22,33 +22,27 @@ final class SceneWatches {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
     }
 
-    /** Places the adapter's virtual observers when they deliver this scope's scene. */
+    /** Places the adapter's virtual observers, which deliver the recording's scene. */
     void open(DefaultRecordingSession session, RecordingRequest request) {
-        SceneObservation observation = adapter.sceneObservation();
-        if (observation.observes(request.scope())) {
-            // Named before the watch opens, so no observed packet can arrive
-            // at a session that does not know its observation yet.
-            SceneObservation.Request observationRequest = observationRequest(session.id(), request);
-            session.observation(observationRequest.observationId());
-            watches.put(session.id(), observation.watch(observationRequest));
-        }
+        // Named before the watch opens, so no observed packet can arrive
+        // at a session that does not know its observation yet.
+        SceneObservation.Request observationRequest = observationRequest(session.id(), request);
+        session.observation(observationRequest.observationId());
+        watches.put(session.id(), adapter.sceneObservation().watch(observationRequest));
     }
 
     /**
      * The scope a checkpoint must cover. A checkpoint must hold what the
-     * stream after it refers to. For an observed recording that is
-     * everything its observers see at that moment; observers that follow
-     * players move, so it is asked each time.
+     * stream after it refers to, which is everything the observers see at
+     * that moment; observers that follow players move, so it is asked each
+     * time. The watch is open before the first checkpoint, so it always exists.
      */
-    RecordingScope checkpointScope(RecordingSessionId sessionId, RecordingRequest request) {
+    RecordingScope checkpointScope(RecordingSessionId sessionId) {
         SceneObservation.Watch watch = watches.get(sessionId);
-        if (watch != null) {
-            return watch.coverage();
+        if (watch == null) {
+            throw new IllegalStateException("recording has no watch: " + sessionId);
         }
-        SceneObservation observation = adapter.sceneObservation();
-        return observation.observes(request.scope())
-                ? observation.coverage(observationRequest(sessionId, request))
-                : request.scope();
+        return watch.coverage();
     }
 
     /** Closes the watch of a recording, if it has one. */
@@ -66,6 +60,7 @@ final class SceneWatches {
                 sessionId.value(),
                 request.scope(),
                 request.participants(),
-                request.options().observers());
+                request.options().observers(),
+                request.options().scoreboard());
     }
 }

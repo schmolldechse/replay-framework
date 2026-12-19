@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.def
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -64,15 +66,15 @@ final class Id033DisguisedChatPacketDefinitionTest {
     }
 
     @Test
-    void classifiesDisguisedChatAsSafeEphemeralData() {
+    void classifiesDisguisedChatAsSafeConfigurableData() {
         var definition = new Id033DisguisedChatPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
         assertEquals(0x21, Id033DisguisedChatPacketDefinition.PACKET_ID);
         assertEquals("minecraft:disguised_chat", Id033DisguisedChatPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -98,8 +100,8 @@ final class Id033DisguisedChatPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertEquals(PacketDisposition.CONFIGURABLE, registryDescriptor.disposition());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertFalse(registryDescriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, registryDescriptor.playbackScope());
@@ -120,7 +122,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
     }
 
     @Test
-    void neitherRecordsNorReplaysWhispers() {
+    void isChatOnlyWhenEveryPlayerReceivedIt() {
         var definition = new Id033DisguisedChatPacketDefinition();
         MappedRegistry<ChatType> chatTypes = new MappedRegistry<>(
                 Registries.CHAT_TYPE, Lifecycle.stable(), false);
@@ -137,11 +139,14 @@ final class Id033DisguisedChatPacketDefinitionTest {
         var state = dev.voldechse.replayframework.adapter.paper.v26_2.capture
                 .Paper26_2CaptureTestState.create();
 
-        assertTrue(definition.suppressesRecipientState(whisper, state, 0L));
         assertEquals(
-                PacketRewriteResult.Decision.DROP_LOCAL,
+                PacketRewriteResult.Decision.SEND,
                 definition.rewrite(whisper, descriptor(), rewriter()).decision());
-        assertFalse(definition.suppressesRecipientState(chat, state, 0L));
+        assertFalse(definition.suppressesRecipientState(chat, state, 0L, null));
+        assertEquals("identical payload to all players", definition.recipientCopies().toString());
+        assertNotEquals(
+                definition.recipientCopies().identity(whisper, PacketPayload.copyOf(new byte[] {1})),
+                definition.recipientCopies().identity(chat, PacketPayload.copyOf(new byte[] {2})));
         assertTrue(definition.worldWide());
     }
 
@@ -352,7 +357,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 packetId,
-                PacketDisposition.EPHEMERAL,
+                PacketDisposition.CONFIGURABLE,
                 true,
                 replayable,
                 false,
@@ -361,7 +366,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

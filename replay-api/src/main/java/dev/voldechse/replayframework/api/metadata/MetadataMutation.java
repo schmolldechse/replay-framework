@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.api.metadata;
 
+import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -12,6 +13,12 @@ import net.kyori.adventure.key.Key;
 
 /**
  * Immutable optimistic-locking mutation for one replay's metadata.
+ *
+ * <p>{@link Builder#put(ReplayMetadataKey, Object)} writes a typed value
+ * through its codec. {@link Builder#putRaw(Key, Node)} writes an unregistered
+ * key as an opaque document; the service rejects it for a registered key so a
+ * codec cannot be bypassed. {@link Builder#remove(Key)} removes a key without
+ * requiring a registration.</p>
  */
 public final class MetadataMutation {
     private final ReplayId replayId;
@@ -19,6 +26,7 @@ public final class MetadataMutation {
     private final String title;
     private final String description;
     private final Map<Key, Object> valuesToSet;
+    private final Map<Key, Node> rawValuesToSet;
     private final Set<Key> valuesToRemove;
     private final ReplayMetadata replacement;
 
@@ -28,6 +36,7 @@ public final class MetadataMutation {
         this.title = builder.title;
         this.description = builder.description;
         this.valuesToSet = Collections.unmodifiableMap(new LinkedHashMap<>(builder.valuesToSet));
+        this.rawValuesToSet = Collections.unmodifiableMap(new LinkedHashMap<>(builder.rawValuesToSet));
         this.valuesToRemove = Collections.unmodifiableSet(new LinkedHashSet<>(builder.valuesToRemove));
         this.replacement = builder.replacement;
     }
@@ -79,7 +88,7 @@ public final class MetadataMutation {
     }
 
     /**
-     * Returns custom values to set.
+     * Returns the typed values to set.
      *
      * @return immutable set-value map
      */
@@ -88,7 +97,16 @@ public final class MetadataMutation {
     }
 
     /**
-     * Returns custom keys to remove.
+     * Returns the opaque values to set.
+     *
+     * @return immutable raw set-value map
+     */
+    public Map<Key, Node> rawValuesToSet() {
+        return rawValuesToSet;
+    }
+
+    /**
+     * Returns the custom keys to remove.
      *
      * @return immutable removal set
      */
@@ -112,6 +130,7 @@ public final class MetadataMutation {
         private String title;
         private String description;
         private final Map<Key, Object> valuesToSet = new LinkedHashMap<>();
+        private final Map<Key, Node> rawValuesToSet = new LinkedHashMap<>();
         private final Set<Key> valuesToRemove = new LinkedHashSet<>();
         private ReplayMetadata replacement;
 
@@ -173,28 +192,59 @@ public final class MetadataMutation {
             ensurePatchMode();
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(value, "value");
-            if (!key.type().getRawType().isInstance(value)) {
+            if (!key.type().isInstance(value)) {
                 throw new IllegalArgumentException("value does not match metadata key type");
             }
-            if (valuesToSet.containsKey(key.key()) || valuesToRemove.contains(key.key())) {
-                throw new IllegalArgumentException("metadata key already has a mutation");
-            }
+            requireUnchanged(key.key());
             valuesToSet.put(key.key(), value);
             return this;
         }
 
         /**
-         * Removes one custom value.
+         * Sets one unregistered custom value as an opaque document.
+         *
+         * <p>The service rejects a registered key here; use
+         * {@link #put(ReplayMetadataKey, Object)} so the codec stays the
+         * authority.</p>
+         *
+         * @param key canonical metadata key
+         * @param value non-null stored JSON value
+         * @return this builder
+         */
+        public Builder putRaw(Key key, Node value) {
+            ensurePatchMode();
+            Key canonical = Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
+            if (value.isNull()) {
+                throw new IllegalArgumentException("metadata value must not be null");
+            }
+            requireUnchanged(canonical);
+            rawValuesToSet.put(canonical, value);
+            return this;
+        }
+
+        /**
+         * Removes one custom value without requiring its registration.
          *
          * @param key metadata key to remove
          * @return this builder
          */
         public Builder remove(ReplayMetadataKey<?> key) {
-            ensurePatchMode();
             Objects.requireNonNull(key, "key");
-            if (valuesToSet.containsKey(key.key()) || !valuesToRemove.add(key.key())) {
-                throw new IllegalArgumentException("metadata key already has a mutation");
-            }
+            return remove(key.key());
+        }
+
+        /**
+         * Removes one custom value without requiring its registration.
+         *
+         * @param key canonical metadata key to remove
+         * @return this builder
+         */
+        public Builder remove(Key key) {
+            ensurePatchMode();
+            Key canonical = Objects.requireNonNull(key, "key");
+            requireUnchanged(canonical);
+            valuesToRemove.add(canonical);
             return this;
         }
 
@@ -207,7 +257,8 @@ public final class MetadataMutation {
         public Builder replaceWith(ReplayMetadata replacement) {
             Objects.requireNonNull(replacement, "replacement");
             if (title != null || description != null
-                    || !valuesToSet.isEmpty() || !valuesToRemove.isEmpty()) {
+                    || !valuesToSet.isEmpty() || !rawValuesToSet.isEmpty()
+                    || !valuesToRemove.isEmpty()) {
                 throw new IllegalStateException("replacement cannot be combined with patch changes");
             }
             if (!replayId.equals(replacement.replayId())) {
@@ -227,7 +278,8 @@ public final class MetadataMutation {
                 throw new NullPointerException("expectedRevision");
             }
             if (replacement == null && title == null && description == null
-                    && valuesToSet.isEmpty() && valuesToRemove.isEmpty()) {
+                    && valuesToSet.isEmpty() && rawValuesToSet.isEmpty()
+                    && valuesToRemove.isEmpty()) {
                 throw new IllegalArgumentException("mutation must contain a change");
             }
             return new MetadataMutation(this);
@@ -236,6 +288,14 @@ public final class MetadataMutation {
         private void ensurePatchMode() {
             if (replacement != null) {
                 throw new IllegalStateException("replacement cannot be combined with patch changes");
+            }
+        }
+
+        private void requireUnchanged(Key key) {
+            if (valuesToSet.containsKey(key)
+                    || rawValuesToSet.containsKey(key)
+                    || valuesToRemove.contains(key)) {
+                throw new IllegalArgumentException("metadata key already has a mutation");
             }
         }
     }

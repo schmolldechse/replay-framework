@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3Captur
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -82,7 +83,7 @@ final class Id066PlayerChatPacketDefinitionTest {
         assertEquals("minecraft:player_chat", Id066PlayerChatPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -105,7 +106,7 @@ final class Id066PlayerChatPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.CONFIGURABLE, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertFalse(registryDescriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, registryDescriptor.playbackScope());
@@ -533,7 +534,7 @@ final class Id066PlayerChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static Paper26_3ReplayPacketRewriter rewriter() {
@@ -581,7 +582,7 @@ final class Id066PlayerChatPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            payload);
+                            PacketPayload.copyOf(payload));
                 } finally {
                     wire.release();
                 }
@@ -593,7 +594,7 @@ final class Id066PlayerChatPacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     writeVarInt(wire, frame.packetId());
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return Id066PlayerChatPacketDefinitionTest.decode(protocol, wire);
                 } finally {
                     wire.release();

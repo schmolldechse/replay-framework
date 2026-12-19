@@ -1,15 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.entity;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 
 /** Complete read/rewrite/rebuild contract for {@code minecraft:remove_entities}. */
@@ -26,28 +23,8 @@ final class Id077RemoveEntitiesPacketDefinition extends RebuildingPacketDefiniti
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundRemoveEntitiesPacket.class);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        ClientboundRemoveEntitiesPacket packet = ClientboundRemoveEntitiesPacket.class.cast(decodedPacket);
-        packet.getEntityIds().intStream().forEach(state::removeEntity);
-        return super.captureContext(decodedPacket, descriptor, connectionId, state, serverTick);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_METADATA);
     }
 
     @Override

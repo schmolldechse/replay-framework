@@ -1,100 +1,55 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 
-/** Adapter port for creating complete native-packet checkpoint bundles. */
+/**
+ * Adapter port for creating the checkpoint of one barrier, the initial one
+ * included.
+ *
+ * <p>A checkpoint is taken over a window. The adapter detaches what cannot be
+ * spread at the {@link CheckpointCapture#opening() opening point}, then reads
+ * the rest, such as the chunks, over the following ticks within a tick
+ * budget, and ends the window at the {@link CheckpointCapture#closing()
+ * closing point}. The core folds every frame of the window into the
+ * checkpoint, so it describes the state at the closing point.</p>
+ */
 public interface CheckpointEncoder {
 
     /**
-     * Encodes one complete checkpoint asynchronously.
+     * Captures one checkpoint.
      *
      * @param request validated checkpoint request
-     * @return stage completed with a complete checkpoint or exceptionally
+     * @return stage completed with the checkpoint frames and their window, or exceptionally
      */
-    CompletionStage<ReplayCheckpoint> encode(CheckpointRequest request);
-
-    /**
-     * Captures one checkpoint together with the ordered point represented by
-     * its detached state.
-     *
-     * <p>The compatibility implementation retains the requested point. An
-     * adapter whose snapshot is scheduled or performs asynchronous preparation
-     * must override this method and report the point at which the state was
-     * actually detached.</p>
-     *
-     * @param request validated checkpoint request
-     * @return stage completed with checkpoint frames and their capture barrier
-     */
-    default CompletionStage<CheckpointCapture> capture(CheckpointRequest request) {
-        Objects.requireNonNull(request, "request");
-        return encode(request).thenApply(checkpoint -> new CheckpointCapture(
-                new CapturePoint(
-                        request.requestedCaptureTimeNanos(),
-                        request.serverTick(),
-                        Integer.MAX_VALUE),
-                checkpoint.initializationFrames()));
-    }
+    CompletionStage<CheckpointCapture> capture(CheckpointRequest request);
 
     /**
      * Immutable input for one checkpoint operation.
      *
-     * @param scope resolved recording scope
-     * @param elapsedNanos session-relative checkpoint time
-     * @param serverTick server tick represented by the checkpoint
-     * @param kind reason for creating the checkpoint
-     * @param recordingStartCaptureTimeNanos monotonic process-clock origin of
-     *     the recording; may be negative because {@link System#nanoTime()} has
-     *     an arbitrary origin
+     * @param scope what the checkpoint covers, as the watch's coverage when it was asked for
+     * @param scoreboard the scoreboard the recording records
      */
-    record CheckpointRequest(
-            RecordingScope scope,
-            long elapsedNanos,
-            long serverTick,
-            CheckpointKind kind,
-            long recordingStartCaptureTimeNanos) {
+    record CheckpointRequest(RecordingScope scope, ScoreboardSource scoreboard) {
 
-        /**
-         * Creates a request before the recording has a start time, as for the
-         * initial checkpoint, whose capture defines that start.
-         */
-        public CheckpointRequest(
-                RecordingScope scope,
-                long elapsedNanos,
-                long serverTick,
-                CheckpointKind kind) {
-            this(scope, elapsedNanos, serverTick, kind, 0L);
+        /** Creates a request for a recording of the main scoreboard. */
+        public CheckpointRequest(RecordingScope scope) {
+            this(scope, ScoreboardSource.mainBoard());
         }
 
-        /** Validates checkpoint timing and scope invariants. */
+        /** Validates the request. */
         public CheckpointRequest {
             Objects.requireNonNull(scope, "scope");
-            if (elapsedNanos < 0L) {
-                throw new IllegalArgumentException("elapsedNanos must not be negative");
-            }
-            if (serverTick < 0L) {
-                throw new IllegalArgumentException("serverTick must not be negative");
-            }
-            Objects.requireNonNull(kind, "kind");
-        }
-
-        /** Returns the requested point on the monotonic process clock. */
-        public long requestedCaptureTimeNanos() {
-            try {
-                return Math.addExact(recordingStartCaptureTimeNanos, elapsedNanos);
-            } catch (ArithmeticException overflow) {
-                throw new IllegalArgumentException(
-                        "checkpoint request capture time overflow", overflow);
-            }
+            Objects.requireNonNull(scoreboard, "scoreboard");
         }
     }
 
-    /** Ordered process-clock point at which checkpoint state was detached. */
+    /** Ordered process-clock point in capture publication order. */
     record CapturePoint(long captureTimeNanos, long serverTick, int sequence) {
         public CapturePoint {
             if (serverTick < 0L) {
@@ -107,35 +62,30 @@ public interface CheckpointEncoder {
     }
 
     /**
-     * Immutable checkpoint frames paired with their actual capture barrier.
+     * Immutable checkpoint frames paired with the window they were taken over.
      *
-     * @param point the barrier the state was detached at
+     * <p>The frames carry no meaningful time: the core stamps them with the
+     * barrier's time when it folds in the frames the window captured.</p>
+     *
+     * @param opening the point at which the state that cannot be spread was detached
+     * @param closing the point at which the window ended; the checkpoint describes the state here
      * @param initializationFrames the scene: what a client needs to join it
      * @param subjects the complete state of every subject in the scope at the
-     *                 barrier; each becomes the checkpoint of its state track
+     *                 opening point; each becomes the checkpoint of its state track
      * @param blockStates the state of every block in the scope with state the
      *                    scene does not show, per world; each becomes the
      *                    checkpoint of that world's block state track
      */
     record CheckpointCapture(
-            CapturePoint point,
+            CapturePoint opening,
+            CapturePoint closing,
             List<RawPacketFrame> initializationFrames,
             List<SubjectState> subjects,
             List<BlockStates> blockStates) {
 
-        /** A capture of the scene alone. */
-        public CheckpointCapture(CapturePoint point, List<RawPacketFrame> initializationFrames) {
-            this(point, initializationFrames, List.of(), List.of());
-        }
-
-        /** A capture of the scene and the subjects. */
-        public CheckpointCapture(
-                CapturePoint point, List<RawPacketFrame> initializationFrames, List<SubjectState> subjects) {
-            this(point, initializationFrames, subjects, List.of());
-        }
-
         public CheckpointCapture {
-            Objects.requireNonNull(point, "point");
+            Objects.requireNonNull(opening, "opening");
+            Objects.requireNonNull(closing, "closing");
             Objects.requireNonNull(initializationFrames, "initializationFrames");
             List<RawPacketFrame> copied = new ArrayList<>(initializationFrames.size());
             for (RawPacketFrame frame : initializationFrames) {
@@ -148,10 +98,10 @@ public interface CheckpointEncoder {
     }
 
     /**
-     * The state of the blocks of one world at a checkpoint barrier.
+     * The state of the blocks of one world at a checkpoint's opening point.
      *
      * @param world the world key
-     * @param frames one or more packets per block, stamped with the barrier
+     * @param frames one or more packets per block
      */
     record BlockStates(String world, List<RawPacketFrame> frames) {
         public BlockStates {
@@ -161,24 +111,16 @@ public interface CheckpointEncoder {
     }
 
     /**
-     * The complete state of one subject at a checkpoint barrier.
+     * The complete state of one subject at a checkpoint's opening point.
      *
      * @param subject the subject
-     * @param frames the packets a client needs to know the subject's state,
-     *               stamped with the barrier; they belong to no world
+     * @param frames the packets a client needs to know the subject's state;
+     *               they belong to no world
      */
     record SubjectState(CaptureSubject subject, List<RawPacketFrame> frames) {
         public SubjectState {
             Objects.requireNonNull(subject, "subject");
             frames = List.copyOf(Objects.requireNonNull(frames, "frames"));
         }
-    }
-
-    /** Reason why the current checkpoint is required. */
-    enum CheckpointKind {
-        /** Initial state before the first captured delta. */
-        INITIAL,
-        /** Periodic state used to bound seek reconstruction. */
-        PERIODIC
     }
 }

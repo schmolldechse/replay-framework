@@ -1,11 +1,18 @@
 package dev.voldechse.replayframework.core.artifact;
 
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import dev.voldechse.replayframework.api.failure.ReplayException;
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 
@@ -81,20 +88,56 @@ public final class ReplayArtifactReader {
     }
 
     /**
+     * The manifest digest the catalog recorded for an available replay.
+     *
+     * @param repository the replay catalog
+     * @param replayId replay identity
+     * @return the digest to pass to {@link #openVerified(ReplayId, String)}; fails when the replay
+     *     is unknown or not available
+     */
+    public static CompletionStage<String> catalogDigest(ReplayRepository repository, ReplayId replayId) {
+        Objects.requireNonNull(repository, "repository");
+        Objects.requireNonNull(replayId, "replayId");
+        return repository.find(replayId).thenApply(row -> {
+            ReplayRepository.ReplayRow replay = row.orElseThrow(
+                    () -> new ReplayNotFoundException(replayId));
+            if (replay.status() != RecordingStatus.AVAILABLE) {
+                throw new ReplayStateException(replayId, RecordingStatus.AVAILABLE);
+            }
+            return replay.manifestSha256().orElseThrow(() -> new CompletionException(
+                    new CorruptReplayArtifactException(
+                            "available replay has no manifest digest: " + replayId)));
+        });
+    }
+
+    /**
+     * Whether a replay has a published manifest, without reading it.
+     *
+     * @param replayId replay identity
+     * @return whether the commit marker exists
+     */
+    public CompletionStage<Boolean> isPublished(ReplayId replayId) {
+        return measuredExists(Objects.requireNonNull(replayId, "replayId"), ArtifactKey.of(MANIFEST_PATH));
+    }
+
+    /**
      * Fetches and validates the replay commit marker.
      *
      * @param replayId replay identity to open
+     * @param expectedManifestSha256 the lowercase SHA-256 of the manifest the catalog recorded
+     *     when it published the replay; any other manifest is rejected as corrupt
      * @return verified manifest and its replay identity
      */
-    public CompletionStage<VerifiedReplay> openVerified(ReplayId replayId) {
+    public CompletionStage<VerifiedReplay> openVerified(ReplayId replayId, String expectedManifestSha256) {
         Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(expectedManifestSha256, "expectedManifestSha256");
         return CompletableFuture.supplyAsync(this::createManifestDownload, executor)
                 .thenCompose(manifestTarget -> measuredExists(replayId, ArtifactKey.of(MANIFEST_PATH))
                         .thenCompose(exists -> {
                             if (!exists) {
                                 deleteQuietly(manifestTarget);
                                 return CompletableFuture.failedFuture(
-                                        new ReplayUnavailableException(
+                                        new CorruptReplayArtifactException(
                                                 "replay manifest is not published: " + replayId));
                             }
                             return measuredFetch(
@@ -102,9 +145,26 @@ public final class ReplayArtifactReader {
                                             ArtifactKey.of(MANIFEST_PATH),
                                             Optional.empty(),
                                             manifestTarget)
-                                    .thenApplyAsync(fetched -> readVerifiedManifest(replayId, fetched), executor)
+                                    .thenApplyAsync(fetched -> readVerifiedManifest(
+                                            replayId, fetched, expectedManifestSha256), executor)
                                     .whenComplete((ignored, failure) -> deleteQuietly(manifestTarget));
                         }));
+    }
+
+    /**
+     * Creates an empty scratch file in the reader's work directory, for use as a
+     * {@link #fetchVerified} target. A target there lies on the same filesystem as the
+     * download, so the atomic move into it works even when the system temp directory
+     * is on another device (as {@code /tmp} under WSL is for {@code /mnt/c}).
+     *
+     * @param prefix file name prefix
+     * @param suffix file name suffix
+     * @return the new file; the caller deletes it
+     * @throws IOException if the file cannot be created
+     */
+    public Path createWorkFile(String prefix, String suffix) throws IOException {
+        Files.createDirectories(workDirectory);
+        return Files.createTempFile(workDirectory, prefix, suffix);
     }
 
     /**
@@ -144,6 +204,20 @@ public final class ReplayArtifactReader {
                         .whenComplete((ignored, failure) -> deleteQuietly(download)));
     }
 
+    /** Types what the storage backend reports; a corrupt artifact stays what it is. */
+    private static <T> CompletionStage<T> stored(ReplayId replayId, CompletionStage<T> stage) {
+        return stage.exceptionallyCompose(failure -> {
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                    ? failure.getCause()
+                    : failure;
+            return CompletableFuture.failedFuture(
+                    cause instanceof CorruptReplayArtifactException || cause instanceof ReplayException
+                            ? cause
+                            : ReplayStorageException.storage(
+                                    "the storage could not read replay " + replayId, cause));
+        });
+    }
+
     private CompletionStage<Boolean> measuredExists(ReplayId replayId, ArtifactKey key) {
         ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(0L);
         final CompletionStage<Boolean> exists;
@@ -153,13 +227,13 @@ public final class ReplayArtifactReader {
             operation.fail();
             return CompletableFuture.failedFuture(failure);
         }
-        return exists.whenComplete((ignored, failure) -> {
+        return stored(replayId, exists.whenComplete((ignored, failure) -> {
             if (failure == null) {
                 operation.complete();
             } else {
                 operation.fail();
             }
-        });
+        }));
     }
 
     private CompletionStage<Path> measuredFetch(
@@ -176,16 +250,16 @@ public final class ReplayArtifactReader {
             operation.fail();
             return CompletableFuture.failedFuture(failure);
         }
-        return fetch.whenComplete((ignored, failure) -> {
+        return stored(replayId, fetch.whenComplete((ignored, failure) -> {
             if (failure == null) {
                 operation.complete();
             } else {
                 operation.fail();
             }
-        });
+        }));
     }
 
-    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched) {
+    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256) {
         Path normalized = fetched.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)
                 || Files.isSymbolicLink(normalized)) {
@@ -193,12 +267,19 @@ public final class ReplayArtifactReader {
                     "fetched replay manifest is not a regular file"));
         }
         try {
+            if (!expectedSha256.equals(integrityVerifier.sha256(normalized))) {
+                throw new CorruptReplayArtifactException(
+                        "replay manifest does not match the digest the catalog recorded");
+            }
             ReplayManifest manifest = manifestCodec.read(normalized);
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new CorruptReplayArtifactException(
                         "replay manifest identity does not match requested replay: " + replayId);
             }
             return new VerifiedReplay(replayId, manifest);
+        } catch (UnsupportedReplayFormatException exception) {
+            // Not damage: the caller reports what this framework is missing.
+            throw new CompletionException(exception);
         } catch (CorruptReplayArtifactException exception) {
             throw new CompletionException(new CorruptReplayArtifactException(
                     "replay " + replayId + " manifest " + normalized
@@ -297,20 +378,6 @@ public final class ReplayArtifactReader {
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new IllegalArgumentException("manifest does not belong to replayId");
             }
-        }
-    }
-
-    /** Signals that a replay cannot be opened as a committed, trusted artifact set. */
-    public static final class ReplayUnavailableException extends IOException {
-
-        /** Creates an unavailable-replay error. */
-        public ReplayUnavailableException(String message) {
-            super(message);
-        }
-
-        /** Creates an unavailable-replay error with its storage or decoding cause. */
-        public ReplayUnavailableException(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 

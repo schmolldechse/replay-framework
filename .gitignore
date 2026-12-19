@@ -167,3 +167,6 @@ replay_pid*
 
 # Minecraft logs written by tests that bootstrap the server
 /replay-adapter/*/logs/
+
+# The Gradle wrapper is the only JAR that belongs in the repository.
+!gradle/wrapper/gradle-wrapper.jar

@@ -1,19 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.entity;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Optional;
-import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -62,25 +58,6 @@ final class Id001AddEntityPacketDefinition extends RebuildingPacketDefinition<
             dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
         return java.util.Optional.of(
                 dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.ENTITY_SPAWN);
-    }
-
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        Value value = read(ClientboundAddEntityPacket.class.cast(decodedPacket));
-        Optional<Key> world = base.world();
-        world.ifPresent(key -> state.entityPosition(
-                connectionId, value.entityId(), key.toString(), value.x(), value.y(), value.z()));
-        return world.<CaptureContext>map(key -> CaptureContexts.atPosition(
-                        base, key, value.x(), value.y(), value.z()))
-                .orElse(base);
     }
 
     @Override

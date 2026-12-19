@@ -3,23 +3,37 @@ package dev.voldechse.replayframework.api.metadata;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Public facade for typed metadata registration and revisioned mutations.
  */
 public interface ReplayMetadataService {
     /**
-     * Registers one namespaced typed metadata key.
+     * Registers one namespaced typed metadata key until its plugin is disabled.
+     * Stored values of a released key are read as unknown values.
      *
+     * @param owner the plugin the key belongs to
      * @param key metadata key definition
      * @param <T> key value type
-     * @throws IllegalArgumentException when the namespace is already registered
-     *                                  with a conflicting type or capability set
+     * @throws IllegalArgumentException when another key has this name
+     * @throws IllegalStateException when the plugin is not enabled
      */
-    <T> void register(ReplayMetadataKey<T> key);
+    <T> void register(Plugin owner, ReplayMetadataKey<T> key);
+
+    /**
+     * The registered keys, for callers that handle values whose keys they do
+     * not define.
+     *
+     * @return the keys, ordered by their name
+     */
+    List<ReplayMetadataKey<?>> keys();
 
     /**
      * Loads the current metadata snapshot asynchronously.
+     *
+     * <p>A stored key this server does not know does not fail the snapshot.
+     * It is available through {@link ReplayMetadata#unknownValues()}.</p>
      *
      * @param replayId replay identifier
      * @return current snapshot

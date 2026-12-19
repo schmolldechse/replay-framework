@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -58,7 +59,7 @@ final class Id009BossEventPacketDefinitionTest {
         assertEquals(0x09, Id009BossEventPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -482,7 +483,7 @@ final class Id009BossEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, new byte[] {1});
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundBossEventPacket decoded) {
@@ -494,7 +495,7 @@ final class Id009BossEventPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         9,
-                        new byte[] {9});
+                        PacketPayload.copyOf(new byte[] {9}));
             }
 
             @Override

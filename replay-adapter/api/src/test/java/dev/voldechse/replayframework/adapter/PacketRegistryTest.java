@@ -19,10 +19,27 @@ class PacketRegistryTest {
                 descriptor(PacketDescriptor.Direction.CLIENTBOUND, 1, PacketDisposition.CONTROL),
                 descriptor(PacketDescriptor.Direction.CLIENTBOUND, 2, PacketDisposition.UNSUPPORTED)));
 
-        assertFalse(registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1));
+        assertFalse(registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1));
         assertFalse(registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1));
-        assertFalse(registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 2));
+        assertFalse(registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 2));
         assertFalse(registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 2));
+    }
+
+    @Test
+    void controlAndUnsupportedDescriptorsRejectCaptureEligibility() {
+        for (PacketDisposition disposition : List.of(
+                PacketDisposition.CONTROL, PacketDisposition.UNSUPPORTED)) {
+            assertThrows(IllegalArgumentException.class, () -> new PacketDescriptor(
+                    "packet." + disposition.name().toLowerCase(),
+                    PacketPhase.PLAY,
+                    PacketDescriptor.Direction.CLIENTBOUND,
+                    1,
+                    disposition,
+                    true,
+                    false,
+                    false,
+                    "codec"));
+        }
     }
 
     @Test
@@ -31,7 +48,7 @@ class PacketRegistryTest {
                 descriptor(PacketDescriptor.Direction.SERVERBOUND, 3, PacketDisposition.STATEFUL)));
 
         assertTrue(registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.SERVERBOUND, 3).isPresent());
-        assertFalse(registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.SERVERBOUND, 3));
+        assertFalse(registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.SERVERBOUND, 3));
         assertFalse(registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.SERVERBOUND, 3));
     }
 
@@ -75,7 +92,7 @@ class PacketRegistryTest {
                 original.direction(),
                 original.packetId(),
                 original.disposition(),
-                original.captureByDefault(),
+                original.capturedFromTraffic(),
                 original.replayable(),
                 original.checkpointRelevant(),
                 "codec.changed");
@@ -95,7 +112,7 @@ class PacketRegistryTest {
                 original.direction(),
                 original.packetId(),
                 PacketDisposition.EPHEMERAL,
-                !original.captureByDefault(),
+                !original.capturedFromTraffic(),
                 original.replayable(),
                 false,
                 original.codecKey(),
@@ -115,7 +132,7 @@ class PacketRegistryTest {
                 PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 99);
 
         assertTrue(unknown.isEmpty());
-        assertFalse(registry.captureAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 99));
+        assertFalse(registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 99));
         assertFalse(registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 99));
     }
 

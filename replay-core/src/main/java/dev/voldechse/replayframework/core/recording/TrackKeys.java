@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.TrackRoute;
-import dev.voldechse.replayframework.format.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.Optional;
 import net.kyori.adventure.key.Key;
 
@@ -34,17 +34,17 @@ final class TrackKeys {
 
     /** The scene track of a frame world: the world's track, or the global track for none. */
     static Track scene(Optional<String> frameWorld) {
-        return new Track(TrackKey.scene(frameWorld), frameWorld.orElse(""));
+        return new Track(TrackKey.scene(frameWorld), "", Optional.empty());
     }
 
     /** The state track of a subject. */
     static Track subject(CaptureSubject subject) {
-        return new Track(TrackKey.state(subject.subject()), subject.label());
+        return new Track(TrackKey.state(subject.subject()), subject.label(), subject.type());
     }
 
     /** The block state track of a world. */
     static Track blockState(String world) {
-        return new Track(TrackKey.blockState(world), world);
+        return new Track(TrackKey.blockState(world), "", Optional.empty());
     }
 
     /**
@@ -66,8 +66,9 @@ final class TrackKeys {
      * A track the recording writes to.
      *
      * @param key what identifies the track
-     * @param label the display name it gets when it is created
+     * @param label the name a person gave the subject, when the track is created
+     * @param type the type of the entity, if the subject is one
      */
-    record Track(TrackKey key, String label) {
+    record Track(TrackKey key, String label, Optional<String> type) {
     }
 }

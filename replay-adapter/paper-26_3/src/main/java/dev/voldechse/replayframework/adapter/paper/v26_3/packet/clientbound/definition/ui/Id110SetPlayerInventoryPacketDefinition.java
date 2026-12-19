@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Viewer-local contract for {@code minecraft:set_player_inventory}.
  *
  * <p>The packet directly changes a slot in the receiving player's inventory,
- * independently of an open container. Keep it in recordings, but playback
+ * independently of an open container. Do not capture it, but playback
  * drops it before decoding the ItemStack so the observer's inventory is never
  * replaced by the recorded player's state.</p>
  *

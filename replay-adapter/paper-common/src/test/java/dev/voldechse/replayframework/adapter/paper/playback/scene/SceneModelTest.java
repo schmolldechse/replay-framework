@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.ArrayList;
@@ -49,6 +50,15 @@ class SceneModelTest {
         RecordedPlayer removed = scene.players().getFirst();
         assertEquals("Alex", removed.name());
         assertFalse(removed.inScene());
+    }
+
+    @Test
+    void removalOfAProfileForgetsTheName() {
+        scene.apply(new SceneChange.PlayerName(ALEX, "Alex"));
+
+        scene.apply(new SceneChange.PlayerNamesRemoved(List.of(ALEX)));
+
+        assertTrue(scene.players().isEmpty());
     }
 
     @Test
@@ -151,7 +161,7 @@ class SceneModelTest {
             asked.add(known.test(7));
             return typeName.equals("spawn") ? List.of(spawn(7, ALEX, PLAYER, OVERWORLD, 0, 0, 0)) : List.of();
         });
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, new byte[0]);
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
 
         decoded.observe(frame, "other");
         decoded.observe(frame, "spawn");

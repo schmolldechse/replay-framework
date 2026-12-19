@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.database.postgresql;
 
-import com.google.gson.Gson;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
@@ -29,23 +28,19 @@ public final class PostgresModule extends AbstractModule {
     public static final String DATABASE_EXECUTOR = "replay-database";
 
     private final Configuration configuration;
-    private final Gson gson;
 
     /**
-     * Creates the module with runtime-owned configuration and Gson registry.
+     * Creates the module with runtime-owned configuration.
      *
      * @param configuration validated PostgreSQL settings
-     * @param gson central Gson instance used for JSONB mapping
      */
-    public PostgresModule(Configuration configuration, Gson gson) {
+    public PostgresModule(Configuration configuration) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.gson = Objects.requireNonNull(gson, "gson");
     }
 
     @Override
     protected void configure() {
         bind(Configuration.class).toInstance(configuration);
-        bind(Gson.class).toInstance(gson);
         bind(MetadataRegistry.class).asEagerSingleton();
         bind(PostgresReplayQueryCompiler.class).in(Singleton.class);
         bind(HibernateSessionFactory.class).asEagerSingleton();
@@ -72,6 +67,11 @@ public final class PostgresModule extends AbstractModule {
         hikari.setValidationTimeout(settings.validationTimeout().toMillis());
         hikari.setIdleTimeout(settings.idleTimeout().toMillis());
         hikari.setMaxLifetime(settings.maxLifetime().toMillis());
+        // Without these bounds a hung connection blocks a database thread for good
+        // and keeps a lease renewal from ever being retried.
+        hikari.addDataSourceProperty("socketTimeout", Long.toString(settings.socketTimeout().toSeconds()));
+        hikari.addDataSourceProperty(
+                "options", "-c statement_timeout=" + settings.statementTimeout().toMillis());
         return new HikariDataSource(hikari);
     }
 
@@ -102,6 +102,8 @@ public final class PostgresModule extends AbstractModule {
             Duration validationTimeout,
             Duration idleTimeout,
             Duration maxLifetime,
+            Duration socketTimeout,
+            Duration statementTimeout,
             int databaseParallelism,
             int databaseQueueCapacity) {
 
@@ -126,6 +128,8 @@ public final class PostgresModule extends AbstractModule {
             requirePositive(validationTimeout, "validationTimeout");
             requirePositive(idleTimeout, "idleTimeout");
             requirePositive(maxLifetime, "maxLifetime");
+            requirePositive(socketTimeout, "socketTimeout");
+            requirePositive(statementTimeout, "statementTimeout");
             if (databaseParallelism <= 0) {
                 throw new IllegalArgumentException("databaseParallelism must be positive");
             }
@@ -147,6 +151,8 @@ public final class PostgresModule extends AbstractModule {
                     + ", validationTimeout=" + validationTimeout
                     + ", idleTimeout=" + idleTimeout
                     + ", maxLifetime=" + maxLifetime
+                    + ", socketTimeout=" + socketTimeout
+                    + ", statementTimeout=" + statementTimeout
                     + ", databaseParallelism=" + databaseParallelism
                     + ", databaseQueueCapacity=" + databaseQueueCapacity
                     + ']';

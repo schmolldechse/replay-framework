@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -73,7 +74,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
         assertEquals("minecraft:player_info_remove", Id069PlayerInfoRemovePacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -91,7 +92,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertTrue(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES, descriptor.playbackScope());
@@ -195,7 +196,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
 
         var encoded = definition.encode(rebuilt, descriptor(), codec);
         assertEquals(PACKET_ID, encoded.packetId());
-        assertArrayEquals(nativePayload(protocol, rebuilt), encoded.payload());
+        assertArrayEquals(nativePayload(protocol, rebuilt), encoded.payload().toByteArray());
         assertEquals(1, encodes.get());
     }
 
@@ -408,7 +409,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> nativeCodec(
@@ -429,7 +430,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -441,7 +442,7 @@ final class Id069PlayerInfoRemovePacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     VarInt.write(wire, frame.packetId());
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return Id069PlayerInfoRemovePacketDefinitionTest.decode(protocol, wire);
                 } finally {
                     wire.release();

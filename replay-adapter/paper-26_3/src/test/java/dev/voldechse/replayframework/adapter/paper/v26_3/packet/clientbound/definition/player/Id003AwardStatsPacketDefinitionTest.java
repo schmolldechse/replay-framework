@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -56,7 +57,7 @@ final class Id003AwardStatsPacketDefinitionTest {
         assertEquals(0x03, Id003AwardStatsPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -166,7 +167,7 @@ final class Id003AwardStatsPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 3,
                 PacketDisposition.STATEFUL,
-                true,
+                false,
                 true,
                 false,
                 "paper-26.3/" + TYPE_NAME,
@@ -174,7 +175,7 @@ final class Id003AwardStatsPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 3, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 3, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {

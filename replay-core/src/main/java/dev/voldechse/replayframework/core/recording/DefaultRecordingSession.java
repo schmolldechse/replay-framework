@@ -1,17 +1,24 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.Marker;
+import dev.voldechse.replayframework.api.marker.MarkerKey;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
+import dev.voldechse.replayframework.api.recording.MarkResult;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
+import java.time.Instant;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -28,7 +35,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     private final ReplayId replayId;
     private final RecordingRequest request;
     private final ResolvedRecordingScope resolvedScope;
-    private final ReplayCheckpoint initialCheckpoint;
     private final SessionPacketQueue queue;
     private final RecordingCoordinator coordinator;
     private final AtomicReference<RecordingStatus> status =
@@ -41,29 +47,29 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             new AtomicReference<>();
     private final AtomicReference<RecordingSegmentAppender.RecordingArtifacts> sealedArtifacts =
             new AtomicReference<>();
+    private final Object captureStateLock = new Object();
     private final AtomicReference<ReplayCompletionReason> requestedCompletionReason =
             new AtomicReference<>();
     private final AtomicLong totalBytes = new AtomicLong();
     private final AtomicLong packetCount = new AtomicLong();
     private final AtomicLong segmentCount = new AtomicLong();
-    private final AtomicLong checkpointCount = new AtomicLong(1L);
+    private final AtomicLong checkpointCount = new AtomicLong();
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
-    private final RecipientCopyMerger recipientCopies = new RecipientCopyMerger();
+    private final List<Marker> markers = new CopyOnWriteArrayList<>();
+    private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
     DefaultRecordingSession(
             RecordingSessionId id,
             ReplayId replayId,
             RecordingRequest request,
             ResolvedRecordingScope resolvedScope,
-            ReplayCheckpoint initialCheckpoint,
             SessionPacketQueue queue,
             RecordingCoordinator coordinator) {
         this.id = Objects.requireNonNull(id, "id");
         this.replayId = Objects.requireNonNull(replayId, "replayId");
         this.request = Objects.requireNonNull(request, "request");
         this.resolvedScope = Objects.requireNonNull(resolvedScope, "resolvedScope");
-        this.initialCheckpoint = Objects.requireNonNull(initialCheckpoint, "initialCheckpoint");
         this.queue = Objects.requireNonNull(queue, "queue");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
     }
@@ -105,6 +111,40 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
+    public <T> MarkResult mark(MarkerKey<T> key, T value) {
+        return keep(key, value, null);
+    }
+
+    @Override
+    public <T> MarkResult mark(MarkerKey<T> key, T value, String style) {
+        return keep(key, value, Objects.requireNonNull(style, "style"));
+    }
+
+    private <T> MarkResult keep(MarkerKey<T> key, T value, String style) {
+        Objects.requireNonNull(key, "key");
+        if (status.get() != RecordingStatus.RECORDING) {
+            return MarkResult.NOT_RECORDING;
+        }
+        Marker marker = Marker.of(metrics().duration(), key, value, style);
+        if (marker.data().toString().length() > ReplayMarkers.MAX_DATA_LENGTH) {
+            return MarkResult.TOO_LARGE;
+        }
+        synchronized (markers) {
+            if (markers.size() >= ReplayMarkers.MAX_MARKERS) {
+                return MarkResult.LIMIT_REACHED;
+            }
+            markers.add(marker);
+        }
+        coordinator.onMarked(this);
+        return MarkResult.KEPT;
+    }
+
+    /** @return the markers set so far, in the order they were set */
+    List<Marker> markers() {
+        return List.copyOf(markers);
+    }
+
+    @Override
     public Optional<ReplayFailureCode> failureCode() {
         return Optional.ofNullable(failureCode.get());
     }
@@ -112,6 +152,26 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     @Override
     public Optional<String> failureDescription() {
         return Optional.ofNullable(failureDescription.get());
+    }
+
+    @Override
+    public CompletionStage<ReplayEventPublisher.RecordingCompleted> completion() {
+        return completion.minimalCompletionStage();
+    }
+
+    /** Completes {@link #completion()} once, after the status became terminal. */
+    private void terminated() {
+        RecordingStatus current = status.get();
+        boolean available = current == RecordingStatus.AVAILABLE;
+        completion.complete(new ReplayEventPublisher.RecordingCompleted(
+                id,
+                replayId,
+                current,
+                available
+                        ? Optional.of(requestedCompletionReason().orElse(ReplayCompletionReason.MANUAL))
+                        : Optional.empty(),
+                available ? Optional.empty() : failureCode(),
+                Instant.now()));
     }
 
     @Override
@@ -141,39 +201,53 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
-    public boolean accepts(CapturedPacket packet) {
+    public boolean accepts(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
-        return status.get() == RecordingStatus.RECORDING
-                && !queue.closed()
-                && ownsObservation(packet)
-                && resolvedScope.accepts(packet)
-                // Last: only copies this recording accepts count as seen.
-                && recipientCopies.record(packet);
+        if (status.get() != RecordingStatus.RECORDING
+                || queue.closed()
+                || !ownsObservation(packet)) {
+            return false;
+        }
+        if (!resolvedScope.accepts(packet)) {
+            outOfScope.increment();
+            return false;
+        }
+        // Last: only copies this recording accepts count as seen.
+        return true;
     }
+
+    /** Packets outside the recording's scope, for diagnostics. */
+    long outOfScope() {
+        return outOfScope.sum();
+    }
+
+    /** Recipient copies merged into one frame, for diagnostics. */
+    private final java.util.concurrent.atomic.LongAdder outOfScope =
+            new java.util.concurrent.atomic.LongAdder();
 
     /** Names the scene observation whose packets belong to this recording. */
     void observation(java.util.UUID observationId) {
         this.observationId = Objects.requireNonNull(observationId, "observationId");
     }
 
-    /** Observer packets are private to the recording that placed the observers. */
-    private boolean ownsObservation(CapturedPacket packet) {
+    /** A packet belongs to the recording whose watch delivered it, and to no other. */
+    private boolean ownsObservation(CaptureBridge.CapturePacket packet) {
         return packet.context().observation()
                 .map(observation -> observation.equals(observationId))
-                .orElse(true);
+                .orElse(false);
     }
 
     private volatile java.util.UUID observationId;
 
     @Override
-    public void enqueue(CapturedPacket packet) {
+    public void enqueue(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING) {
             throw new IllegalStateException("recording session does not accept packets: " + status.get());
         }
         queue.enqueue(packet);
         packetCount.incrementAndGet();
-        totalBytes.addAndGet(packet.payload().length);
+        totalBytes.addAndGet(packet.payload().length());
         coordinator.packetCaptured();
         coordinator.sessionUpdated(this);
     }
@@ -190,16 +264,21 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     /** Installs the single session writer after RECORDING became visible. */
     void attachAppender(RecordingSegmentAppender recordingAppender) {
         Objects.requireNonNull(recordingAppender, "recordingAppender");
-        if (!appender.compareAndSet(null, recordingAppender)) {
-            throw new IllegalStateException("recording session already has a writer");
+        synchronized (captureStateLock) {
+            if (isTerminal(status.get())) {
+                throw new IllegalStateException("recording session is terminal: " + status.get());
+            }
+            if (!appender.compareAndSet(null, recordingAppender)) {
+                throw new IllegalStateException("recording session already has a writer");
+            }
         }
     }
 
     /** Starts the writer without exposing its thread or implementation type. */
     void startAppender() {
         RecordingSegmentAppender recordingAppender = appender.get();
-        if (recordingAppender == null) {
-            throw new IllegalStateException("recording session has no writer");
+        if (recordingAppender == null || isTerminal(status.get())) {
+            throw new IllegalStateException("recording session has no active writer");
         }
         recordingAppender.startWriter();
     }
@@ -261,6 +340,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }
@@ -303,14 +383,21 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }
     }
 
-    /** Internal state used by the writer and finalizer to access the prepared checkpoint. */
-    ReplayCheckpoint initialCheckpoint() {
-        return initialCheckpoint;
+    /**
+     * Releases the capture state that finalization no longer needs. The
+     * session stays usable for status, metrics and failure inspection.
+     */
+    void releaseFinalizedState() {
+        synchronized (captureStateLock) {
+            appender.set(null);
+            sealedArtifacts.set(null);
+        }
     }
 
     /** Internal request snapshot for the writer and finalizer. */
@@ -333,8 +420,12 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         segmentCount.incrementAndGet();
     }
 
-    /** Records one additional checkpoint produced by the checkpoint worker. */
-    void recordCheckpoint() {
+    /**
+     * Starts the recording at the closing point of its first checkpoint, which
+     * is replay time zero, and counts that checkpoint.
+     */
+    void start(long captureTimeNanos) {
+        recordingStartNanos.set(captureTimeNanos);
         checkpointCount.incrementAndGet();
     }
 
@@ -347,6 +438,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         boolean changed = status.compareAndSet(RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE);
         if (changed) {
             coordinator.sessionUpdated(this);
+            terminated();
         }
         return changed;
     }
@@ -366,6 +458,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         queue.closeForEnqueue();
         coordinator.unregister(id);
         coordinator.sessionUpdated(this);
+        terminated();
         return true;
     }
 
@@ -385,9 +478,16 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
                 queue.closeForEnqueue();
                 coordinator.unregister(id);
                 coordinator.sessionUpdated(this);
+                terminated();
                 return true;
             }
         }
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private CompletableFuture<RecordingSession> getOrCreateStopFuture() {

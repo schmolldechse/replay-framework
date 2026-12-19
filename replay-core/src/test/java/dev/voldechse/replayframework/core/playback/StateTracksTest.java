@@ -8,12 +8,13 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackDescriptor;
-import dev.voldechse.replayframework.format.TrackSubject;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,8 @@ class StateTracksTest {
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     /** Barriers at 0 and 10 seconds. */
     private static final ReplayIndex REFERENCE = ReplayIndex.of(List.of(
-            new SeekPoint(0L, 0, 0, 0L), new SeekPoint(10_000_000_000L, 1, 0, 0L)));
+            new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(10_000_000_000L, 1, 0, 0L, true)),
+            List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 12_000_000_000L, 2L)));
 
     private final AtomicInteger opened = new AtomicInteger();
     private final AtomicInteger checkpointReads = new AtomicInteger();
@@ -94,12 +96,12 @@ class StateTracksTest {
     private static Optional<Integer> blockFrameCount(
             StateTracks states, String world, dev.voldechse.replayframework.api.recording.BlockPosition block) {
         return states.block(world, block, Duration.ofMillis(2_500)).toCompletableFuture().join()
-                .map(state -> state.experience().orElseThrow().level());
+                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
     private Optional<Integer> frameCount(StateTracks states, Duration position) {
         return states.state(RecordedSubject.player(ALEX), position).toCompletableFuture().join()
-                .map(state -> state.experience().orElseThrow().level());
+                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
     private StateTracks states(FakeTrack track) {
@@ -112,13 +114,13 @@ class StateTracksTest {
                 opening -> {
                     opened.incrementAndGet();
                     return CompletableFuture.completedFuture(new MergedTrackData.Track(track, Map.of(
-                            0, new SeekPoint(0L, 0, 0, 0L),
-                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L))));
+                            0, new SeekPoint(0L, 0, 0, 0L, true),
+                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L, true))));
                 });
     }
 
     private static RawPacketFrame frame(long elapsedNanos) {
-        return new RawPacketFrame(elapsedNanos, 0L, 0, PacketPhase.PLAY, 1, new byte[0]);
+        return new RawPacketFrame(elapsedNanos, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     /** Reports the number of frames it was given as the experience level. */
@@ -132,8 +134,9 @@ class StateTracksTest {
         @Override
         public Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames) {
             decodes.incrementAndGet();
-            return Optional.of(new SubjectState(Map.of(), List.of(), Optional.empty(),
-                    Optional.of(new SubjectState.Experience(frames.size(), 0.0F, 0))));
+            return Optional.of(SubjectState.builder()
+                    .put(SubjectState.EXPERIENCE, new SubjectState.Experience(frames.size(), 0.0F, 0))
+                    .build());
         }
     }
 

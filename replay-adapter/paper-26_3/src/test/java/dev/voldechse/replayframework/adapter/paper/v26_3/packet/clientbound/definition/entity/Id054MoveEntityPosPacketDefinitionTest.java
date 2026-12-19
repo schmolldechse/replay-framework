@@ -13,18 +13,16 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Set;
 import java.util.UUID;
-import net.kyori.adventure.key.Key;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.ProtocolInfo;
@@ -61,7 +59,7 @@ final class Id054MoveEntityPosPacketDefinitionTest {
         assertEquals("minecraft:move_entity_pos", Id054MoveEntityPosPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -70,46 +68,12 @@ final class Id054MoveEntityPosPacketDefinitionTest {
     }
 
     @Test
-    void captureContextAppliesRelativePositionToTheConnectionBaseline() {
+    void steppedDeltaIsPreservedByTheRewrite() {
         var definition = new Id054MoveEntityPosPacketDefinition();
-        var captureState = Paper26_3CaptureTestState.create();
-        UUID connectionId = UUID.randomUUID();
-        Key world = Key.key("minecraft:overworld");
-        captureState.world(connectionId, world.toString());
-        captureState.entityPosition(connectionId, 300, world.toString(), 5.25, 63.75, -0.5);
-        ClientboundMoveEntityPacket.Pos packet = packet(
-                300, (short) 4096, (short) -2048, (short) 2048, true);
-
-        var context = definition.captureContext(
-                packet, descriptor(), connectionId, captureState, 17L);
-
-        assertEquals(java.util.Optional.of(world), context.world());
-        assertEquals(java.util.Optional.of(new BlockPosition(6, 63, 0)), context.position());
-        var position = captureState.entityPosition(connectionId, 300).orElseThrow();
-        assertEquals(6.25, position.x());
-        assertEquals(63.25, position.y());
-        assertEquals(0.0, position.z());
-        assertFalse(definition.suppressesRecipientState(packet, captureState, 17L));
-    }
-
-    @Test
-    void steppedDeltaIsPreservedAndCaptureMovesByTheSumOfItsSteps() {
-        var definition = new Id054MoveEntityPosPacketDefinition();
-        var captureState = Paper26_3CaptureTestState.create();
-        UUID connectionId = UUID.randomUUID();
-        Key world = Key.key("minecraft:overworld");
-        captureState.world(connectionId, world.toString());
-        captureState.entityPosition(connectionId, 300, world.toString(), 0.0, 64.0, 0.0);
         VecDelta.Stepped stepped = new VecDelta.Stepped(java.util.List.of(
                 new VecDelta.Stepped.DeltaStep((short) 4096, (short) 0, (short) -2048, 1),
                 new VecDelta.Stepped.DeltaStep((short) 2048, (short) -4096, (short) 0, 2)));
         var packet = new ClientboundMoveEntityPacket.Pos(300, stepped, false);
-
-        definition.captureContext(packet, descriptor(), connectionId, captureState, 3L);
-        var position = captureState.entityPosition(connectionId, 300).orElseThrow();
-        assertEquals(1.5, position.x());
-        assertEquals(63.0, position.y());
-        assertEquals(-0.5, position.z());
 
         var context = rewriter();
         var rewritten = definition.rewrite(definition.read(packet), context).value().orElseThrow();
@@ -137,7 +101,7 @@ final class Id054MoveEntityPosPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertTrue(registryDescriptor.checkpointRelevant());
         assertEquals(
@@ -355,7 +319,7 @@ final class Id054MoveEntityPosPacketDefinitionTest {
 
     private static RawPacketFrame frame() {
         return new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, new byte[] {1});
+                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundMoveEntityPacket.Pos decoded) {
@@ -367,7 +331,7 @@ final class Id054MoveEntityPosPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         PACKET_ID,
-                        new byte[0]);
+                        PacketPayload.copyOf(new byte[0]));
             }
 
             @Override

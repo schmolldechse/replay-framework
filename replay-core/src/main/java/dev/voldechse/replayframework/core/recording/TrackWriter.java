@@ -2,28 +2,34 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayCheckpointWriter;
-import dev.voldechse.replayframework.format.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.SeekPoint;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Writes the artifacts of one track of a recording: its segments, its
- * checkpoints and its seek points.
+ * checkpoints and its index.
  *
- * <p>Every track has a checkpoint for every barrier of the recording, so the
+ * <p>Every track has a seek point for every barrier of the recording, so the
  * checkpoint ordinals of all tracks are the same and every index starts at
- * {@code (0, 0, 0, 0)}. A track that starts later writes empty checkpoints
- * for the barriers before it. Owned by the writer thread of the recording.</p>
+ * ordinal 0. A track that starts later has seek points for the barriers
+ * before it. A checkpoint file exists only for a barrier at which the track
+ * had content. Owned by the writer thread of the recording.</p>
  */
 final class TrackWriter {
 
@@ -32,8 +38,9 @@ final class TrackWriter {
     private final String adapterId;
     private final ReplayBudget budget;
     private final List<Path> segmentFiles = new ArrayList<>();
-    private final List<Path> checkpointFiles = new ArrayList<>();
+    private final Map<Integer, Path> checkpointFiles = new TreeMap<>();
     private final List<SeekPoint> seekPoints = new ArrayList<>();
+    private final List<SegmentWindow> segmentWindows = new ArrayList<>();
 
     private ReplaySegmentWriter segmentWriter;
     private Path segmentTarget;
@@ -58,20 +65,25 @@ final class TrackWriter {
     }
 
     /**
-     * Writes the checkpoint of the next barrier and the seek point that starts
-     * from it. Its ordinal must follow the previous one.
+     * Records the next barrier: the seek point that resumes after it and,
+     * when the checkpoint has frames, its checkpoint file. A checkpoint
+     * without frames has no file. Its ordinal must follow the previous one.
      */
-    void writeCheckpoint(ReplayCheckpoint checkpoint) throws IOException {
+    void writeBarrier(ReplayCheckpoint checkpoint) throws IOException {
         Objects.requireNonNull(checkpoint, "checkpoint");
         if (checkpoint.ordinal() != activeCheckpointOrdinal + 1) {
             throw new IllegalArgumentException("checkpoint ordinals of a track must be consecutive");
         }
-        Path target = artifact("checkpoints", checkpoint.ordinal(), "checkpoint");
-        new ReplayCheckpointWriter(target, adapterId, descriptor).write(checkpoint);
-        checkpointFiles.add(target);
+        boolean stored = !checkpoint.initializationFrames().isEmpty();
+        if (stored) {
+            Path target = artifact("checkpoints", checkpoint.ordinal(), "checkpoint");
+            new ReplayCheckpointWriter(target, adapterId, descriptor).write(checkpoint);
+            checkpointFiles.put(checkpoint.ordinal(), target);
+        }
         long offset = segmentWriter == null ? lastSealedSegmentLength : segmentWriter.uncompressedLength();
         int seekSegment = segmentWriter == null ? Math.max(0, lastSealedSegmentOrdinal) : segmentOrdinal;
-        seekPoints.add(new SeekPoint(checkpoint.elapsedNanos(), checkpoint.ordinal(), seekSegment, offset));
+        seekPoints.add(new SeekPoint(
+                checkpoint.elapsedNanos(), checkpoint.ordinal(), seekSegment, offset, stored));
         activeCheckpointOrdinal = checkpoint.ordinal();
     }
 
@@ -115,10 +127,7 @@ final class TrackWriter {
             segmentStartElapsedNanos = frame.elapsedNanos();
             opened = true;
         }
-        long frameOffset = segmentWriter.uncompressedLength();
         segmentWriter.append(frame);
-        seekPoints.add(new SeekPoint(
-                frame.elapsedNanos(), activeCheckpointOrdinal, segmentOrdinal, frameOffset));
         return opened;
     }
 
@@ -128,8 +137,10 @@ final class TrackWriter {
             return;
         }
         long sealedLength = segmentWriter.uncompressedLength();
-        segmentWriter.finish();
+        SegmentHeader header = segmentWriter.finish();
         segmentFiles.add(segmentTarget);
+        segmentWindows.add(new SegmentWindow(
+                header.startElapsedNanos(), header.endElapsedNanos(), header.frameCount()));
         lastSealedSegmentOrdinal = segmentOrdinal;
         lastSealedSegmentLength = sealedLength;
         segmentWriter = null;
@@ -152,7 +163,11 @@ final class TrackWriter {
 
     /** The sealed artifacts of this track. */
     TrackArtifacts artifacts() {
-        return new TrackArtifacts(descriptor, segmentFiles, checkpointFiles, seekPoints);
+        return new TrackArtifacts(
+                descriptor,
+                segmentFiles,
+                checkpointFiles,
+                ReplayIndex.of(seekPoints, segmentWindows));
     }
 
     private Path artifact(String kind, int ordinal, String suffix) {
@@ -182,19 +197,20 @@ final class TrackWriter {
      *
      * @param descriptor the track
      * @param segmentFiles segments in order
-     * @param checkpointFiles checkpoints in ordinal order, one per barrier
-     * @param seekPoints the track's index
+     * @param checkpointFiles the checkpoint files by barrier ordinal; a barrier
+     *     at which the track had no content has none
+     * @param index the track's index
      */
     record TrackArtifacts(
             TrackDescriptor descriptor,
             List<Path> segmentFiles,
-            List<Path> checkpointFiles,
-            List<SeekPoint> seekPoints) {
+            Map<Integer, Path> checkpointFiles,
+            ReplayIndex index) {
         TrackArtifacts {
             Objects.requireNonNull(descriptor, "descriptor");
             segmentFiles = List.copyOf(segmentFiles);
-            checkpointFiles = List.copyOf(checkpointFiles);
-            seekPoints = List.copyOf(seekPoints);
+            checkpointFiles = Map.copyOf(checkpointFiles);
+            Objects.requireNonNull(index, "index");
         }
     }
 }

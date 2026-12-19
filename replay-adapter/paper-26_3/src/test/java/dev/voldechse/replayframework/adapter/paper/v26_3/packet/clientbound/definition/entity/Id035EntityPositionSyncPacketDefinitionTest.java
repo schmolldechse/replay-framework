@@ -13,10 +13,10 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -70,7 +70,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
                 Id035EntityPositionSyncPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -97,7 +97,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registryDescriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, registryDescriptor.disposition());
-        assertTrue(registryDescriptor.captureByDefault());
+        assertTrue(registryDescriptor.capturedFromTraffic());
         assertTrue(registryDescriptor.replayable());
         assertTrue(registryDescriptor.checkpointRelevant());
         assertEquals(
@@ -168,21 +168,6 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
         assertThrows(
                 NullPointerException.class,
                 () -> new Id035EntityPositionSyncPacketDefinition.Value(1, null, 0.0F, 0.0F, true));
-    }
-
-    @Test
-    void captureContextPlacesTheEntityAtTheEndOfItsPath() {
-        var definition = new Id035EntityPositionSyncPacketDefinition();
-        var captureState = Paper26_3CaptureTestState.create();
-        UUID connectionId = UUID.randomUUID();
-        captureState.world(connectionId, "minecraft:overworld");
-
-        definition.captureContext(packet(300, STEPPED, false), descriptor(), connectionId, captureState, 4L);
-
-        var position = captureState.entityPosition(connectionId, 300).orElseThrow();
-        assertEquals(14.75, position.x());
-        assertEquals(-62.5, position.y());
-        assertEquals(342.25, position.z());
     }
 
     @Test
@@ -332,7 +317,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
 
     private static RawPacketFrame frame() {
         return new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, new byte[] {1});
+                0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundEntityPositionSyncPacket decoded) {
@@ -344,7 +329,7 @@ final class Id035EntityPositionSyncPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         PACKET_ID,
-                        new byte[0]);
+                        PacketPayload.copyOf(new byte[0]));
             }
 
             @Override

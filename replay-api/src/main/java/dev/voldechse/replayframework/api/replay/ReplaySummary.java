@@ -17,6 +17,9 @@ import java.util.Objects;
  * @param duration recorded replay duration
  * @param createdAt catalog creation timestamp
  * @param totalBytes total published replay bytes
+ * @param compatibility whether this server can play the replay, judged from
+ *                      the catalog; features and the packet registry are
+ *                      checked when the replay is opened
  */
 public record ReplaySummary(
         ReplayId replayId,
@@ -26,7 +29,8 @@ public record ReplaySummary(
         String adapterId,
         Duration duration,
         Instant createdAt,
-        long totalBytes) {
+        long totalBytes,
+        ReplayCompatibility compatibility) {
 
     /** Validates the immutable values exposed to public consumers. */
     public ReplaySummary {
@@ -43,6 +47,7 @@ public record ReplaySummary(
         if (totalBytes < 0) {
             throw new IllegalArgumentException("totalBytes must not be negative");
         }
+        Objects.requireNonNull(compatibility, "compatibility");
     }
 
     private static void requireNonBlank(String value, String name) {

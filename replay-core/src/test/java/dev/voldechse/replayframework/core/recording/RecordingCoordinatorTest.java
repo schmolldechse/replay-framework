@@ -1,5 +1,9 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,12 +31,11 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -52,6 +55,11 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 final class RecordingCoordinatorTest {
+
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(64L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
 
     private static final Path STAGING = createStagingRoot();
 
@@ -83,27 +91,27 @@ final class RecordingCoordinatorTest {
                 repository,
                 recordingRequest -> {
                     repository.events.add("scope");
-                    return CompletableFuture.completedFuture(resolved(request(16L)));
+                    return CompletableFuture.completedFuture(resolved(request(1024L)));
                 },
                 (session, reason) -> CompletableFuture.completedFuture(session));
         coordinatorRef.set(coordinator);
 
-        CompletionStage<? extends RecordingSession> start = coordinator.start(request(16L));
+        CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
         assertFalse(start.toCompletableFuture().isDone());
-        router.accept(packet());
+        router.accept(packet(RecordingSessionId.random()));
 
         pendingTransition.complete(null);
 
         RecordingSession session = start.toCompletableFuture().join();
         assertEquals(RecordingStatus.RECORDING, session.status());
         assertEquals(0L, session.metrics().packetCount());
-        router.accept(packet());
+        router.accept(packet(session.id()));
         assertEquals(1L, session.metrics().packetCount());
-        assertEquals(List.of("create", "scope", "checkpoint", "transition"), repository.events);
+        assertEquals(List.of("create", "scope", "transition", "checkpoint"), repository.events);
     }
 
     @Test
-    void initialCheckpointFailureFailsCatalogAndLeavesRouterEmpty() {
+    void firstCheckpointFailureFailsCatalogAndLeavesRouterEmpty() {
         TestRepository repository = new TestRepository();
         PacketRegistry registry = registry();
         AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
@@ -115,16 +123,19 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(16L))),
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
                 (session, reason) -> CompletableFuture.completedFuture(session),
                 request -> CompletableFuture.failedFuture(new IllegalStateException("checkpoint")));
         coordinatorRef.set(coordinator);
 
-        assertThrows(RuntimeException.class,
-                () -> coordinator.start(request(16L)).toCompletableFuture().join());
-        assertEquals(ReplayFailureCode.ADAPTER_ERROR, repository.failureCode.get());
+        java.util.concurrent.CompletionException failure = assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> coordinator.start(request(1024L)).toCompletableFuture().join());
+        assertEquals(
+                ReplayFailureCode.ADAPTER_ERROR,
+                ((dev.voldechse.replayframework.api.failure.ReplayFailureException) failure.getCause()).code());
 
-        router.accept(packet());
+        router.accept(packet(RecordingSessionId.random()));
         assertTrue(coordinator.active(RecordingSessionId.random()).isEmpty());
     }
 
@@ -141,14 +152,15 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(16L))),
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
                 (session, reason) -> CompletableFuture.completedFuture(session));
         coordinatorRef.set(coordinator);
 
         RecordingSession small = coordinator.start(request(1L)).toCompletableFuture().join();
-        RecordingSession large = coordinator.start(request(16L)).toCompletableFuture().join();
+        RecordingSession large = coordinator.start(request(1024L)).toCompletableFuture().join();
 
-        router.accept(packet(new byte[] {1, 2}));
+        router.accept(packet(small.id(), new byte[] {1, 2}));
+        router.accept(packet(large.id(), new byte[] {1, 2}));
 
         assertEquals(RecordingStatus.FAILED, small.status());
         assertEquals(ReplayFailureCode.QUEUE_OVERFLOW, small.failureCode().orElseThrow());
@@ -170,14 +182,14 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(16L))),
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
                 (session, reason) -> {
                     finalizations.incrementAndGet();
                     return CompletableFuture.completedFuture(session);
                 });
         coordinatorRef.set(coordinator);
 
-        RecordingSession session = coordinator.start(request(16L)).toCompletableFuture().join();
+        RecordingSession session = coordinator.start(request(1024L)).toCompletableFuture().join();
         CompletionStage<RecordingSession> first = session.stop();
         CompletionStage<RecordingSession> second = session.stop();
 
@@ -189,31 +201,54 @@ final class RecordingCoordinatorTest {
     }
 
     @Test
+    void recordingTransitionFailureRemovesTheDiagnosticsEntry() {
+        TestRepository repository = new TestRepository();
+        repository.transitionResult = CompletableFuture.failedFuture(
+                new IllegalStateException("transition"));
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        ReplayDiagnostics diagnostics = new ReplayDiagnostics();
+        RecordingCoordinator coordinator = coordinator(
+                router,
+                registry,
+                repository,
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
+                (session, reason) -> CompletableFuture.completedFuture(session),
+                diagnostics);
+        coordinatorRef.set(coordinator);
+
+        assertThrows(RuntimeException.class,
+                () -> coordinator.start(request(1024L)).toCompletableFuture().join());
+
+        assertEquals(0, diagnostics.retainedRecordingCount());
+    }
+
+    @Test
     void captureContextControlsChatPolicyWithoutPayloadHeuristics() {
         CapturePolicy policy = CapturePolicy.builder()
                 .includeChat(false)
                 .build();
         ResolvedRecordingScope scope = new ResolvedRecordingScope(
                 RecordingScope.builder().build(),
-                1L,
                 Set.of(),
                 List.of(),
                 policy,
-                Set.of(),
-                packet -> true);
-        CapturedPacket chat = CapturedPacket.from(new CaptureBridge.CapturePacket(
+                Set.of());
+        CaptureBridge.CapturePacket chat = new CaptureBridge.CapturePacket(
                 10L,
                 1L,
                 0,
                 PacketPhase.PLAY,
                 1,
-                new byte[] {1},
+                PacketPayload.copyOf(new byte[] {1}),
                 new CaptureContext(
                         Optional.of(PacketDisposition.CONFIGURABLE),
                         Optional.empty(),
-                        Optional.empty(),
-                        Optional.of("hello"),
-                        Optional.empty())));
+                        Optional.of("hello")));
 
         assertFalse(scope.accepts(chat));
     }
@@ -225,10 +260,7 @@ final class RecordingCoordinatorTest {
             RecordingCoordinator.ScopeResolver scopeResolver,
             RecordingCoordinator.FinalizationHandler finalizationHandler) {
         return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
-                request -> {
-                    repository.events.add("checkpoint");
-                    return CompletableFuture.completedFuture(new ReplayCheckpoint(0, 0L, List.of()));
-                });
+                defaultCheckpointEncoder(repository));
     }
 
     private static RecordingCoordinator coordinator(
@@ -238,6 +270,29 @@ final class RecordingCoordinatorTest {
             RecordingCoordinator.ScopeResolver scopeResolver,
             RecordingCoordinator.FinalizationHandler finalizationHandler,
             CheckpointEncoder checkpointEncoder) {
+        return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
+                checkpointEncoder, new ReplayDiagnostics());
+    }
+
+    private static RecordingCoordinator coordinator(
+            CaptureRouter router,
+            PacketRegistry registry,
+            TestRepository repository,
+            RecordingCoordinator.ScopeResolver scopeResolver,
+            RecordingCoordinator.FinalizationHandler finalizationHandler,
+            ReplayDiagnostics diagnostics) {
+        return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
+                defaultCheckpointEncoder(repository), diagnostics);
+    }
+
+    private static RecordingCoordinator coordinator(
+            CaptureRouter router,
+            PacketRegistry registry,
+            TestRepository repository,
+            RecordingCoordinator.ScopeResolver scopeResolver,
+            RecordingCoordinator.FinalizationHandler finalizationHandler,
+            CheckpointEncoder checkpointEncoder,
+            ReplayDiagnostics diagnostics) {
         return new RecordingCoordinator(
                 adapter(registry, checkpointEncoder),
                 router,
@@ -252,7 +307,15 @@ final class RecordingCoordinatorTest {
                 Runnable::run,
                 event -> {
                 },
-                new ReplayDiagnostics());
+                diagnostics,
+                TestWorldDimensions.ANY);
+    }
+
+    private static CheckpointEncoder defaultCheckpointEncoder(TestRepository repository) {
+        return request -> {
+            repository.events.add("checkpoint");
+            return CompletableFuture.completedFuture(CheckpointCaptures.first());
+        };
     }
 
     /** A fresh staging directory per replay, so overlapping sessions never share files. */
@@ -265,7 +328,7 @@ final class RecordingCoordinatorTest {
     }
 
     private static RecordingRequest request(long queueBytes) {
-        return RecordingRequest.builder()
+        return RecordingRequest.builder(DEFAULTS)
                 .title("test")
                 .description("description")
                 .scope(RecordingScope.builder().build())
@@ -280,32 +343,28 @@ final class RecordingCoordinatorTest {
     private static ResolvedRecordingScope resolved(RecordingRequest request) {
         return new ResolvedRecordingScope(
                 request.scope(),
-                1L,
                 Set.of(),
                 List.of(),
                 request.capturePolicy(),
-                request.participants(),
-                packet -> true);
+                request.participants());
     }
 
-    private static CaptureBridge.CapturePacket packet() {
-        return packet(new byte[] {1});
+    private static CaptureBridge.CapturePacket packet(RecordingSessionId session) {
+        return packet(session, new byte[] {1});
     }
 
-    private static CaptureBridge.CapturePacket packet(byte[] payload) {
+    private static CaptureBridge.CapturePacket packet(RecordingSessionId session, byte[] payload) {
         return new CaptureBridge.CapturePacket(
                 10L,
                 1L,
                 0,
                 PacketPhase.PLAY,
                 1,
-                payload,
+                PacketPayload.copyOf(payload),
                 new CaptureContext(
                         Optional.of(PacketDisposition.STATEFUL),
                         Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty()));
+                        Optional.empty()).observedBy(session.value()));
     }
 
     private static PacketRegistry registry() {
@@ -339,6 +398,11 @@ final class RecordingCoordinatorTest {
             }
         };
         return new ReplayAdapter() {
+            @Override
+            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+            }
+
             @Override
             public AdapterDescriptor descriptor() {
                 return descriptor;
@@ -383,6 +447,12 @@ final class RecordingCoordinatorTest {
         @Override
         public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
             return CompletableFuture.completedFuture(Optional.empty());
+        }
+
+        @Override
+        public CompletionStage<java.util.List<String>> metadataValues(
+                net.kyori.adventure.key.Key key, int limit) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

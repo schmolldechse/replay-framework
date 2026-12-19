@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.NeutralObserverPolicy;
@@ -37,10 +40,11 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
     public static final String HANDLER_NAME = "replay-framework-playback-gate";
     private static final String CLIENTBOUND_TYPE_PREFIX = "play.clientbound.";
     private static final String RESPAWN = CLIENTBOUND_TYPE_PREFIX + "minecraft:respawn";
+    private static final String MAP_DATA = CLIENTBOUND_TYPE_PREFIX + "minecraft:map_item_data";
+    private static final String TICKING_STEP = CLIENTBOUND_TYPE_PREFIX + "minecraft:ticking_step";
 
     private final PacketRegistry registry;
     private final Function<Object, Optional<PacketDescriptor>> classify;
-    private final Runnable readyHandler;
     private final Consumer<Throwable> failureHandler;
     private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
     private final AtomicBoolean failureReported = new AtomicBoolean();
@@ -52,17 +56,14 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
      * @param registry the verified registry
      * @param classify the PLAY clientbound descriptor of a live packet object,
      *                 empty for anything that is not such a packet
-     * @param readyHandler runs once the gate is in the pipeline
      * @param failureHandler receives a failure; the live packet passes regardless
      */
     public ViewerGate(
             PacketRegistry registry,
             Function<Object, Optional<PacketDescriptor>> classify,
-            Runnable readyHandler,
             Consumer<Throwable> failureHandler) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.classify = Objects.requireNonNull(classify, "classify");
-        this.readyHandler = Objects.requireNonNull(readyHandler, "readyHandler");
         this.failureHandler = Objects.requireNonNull(failureHandler, "failureHandler");
     }
 
@@ -71,12 +72,6 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         this.context = Objects.requireNonNull(context, "context");
         if (!state.compareAndSet(State.NEW, State.ACTIVE)) {
             throw new IllegalStateException("replay viewer gate was added more than once");
-        }
-        try {
-            readyHandler.run();
-        } catch (Throwable failure) {
-            fail(failure);
-            throw failure;
         }
     }
 
@@ -139,8 +134,20 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         context = null;
     }
 
+    /**
+     * What belongs to no world: the live scoreboard and the live ticking of the
+     * server stay away until the playback ends. The playback sets the viewer's
+     * ticking itself.
+     */
+    private static final Set<String> WORLDLESS = Stream.of(
+                    "set_player_team", "set_objective", "set_display_objective", "set_score", "reset_score",
+                    "ticking_state", "ticking_step")
+            .map(name -> CLIENTBOUND_TYPE_PREFIX + "minecraft:" + name)
+            .collect(Collectors.toUnmodifiableSet());
+
     private boolean shouldSuppress(PacketDescriptor descriptor) {
-        if (!isolationActive.get()
+        boolean worldless = isolationRequested.get() && WORLDLESS.contains(descriptor.typeName());
+        if (!(isolationActive.get() || worldless)
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             return false;
@@ -149,10 +156,18 @@ public final class ViewerGate extends ChannelOutboundHandlerAdapter {
         if (descriptor.playbackScope() == PacketDescriptor.PlaybackScope.VIEWER_LOCAL) {
             return false;
         }
+        // The viewer's own maps have other IDs than replay maps.
+        if (MAP_DATA.equals(descriptor.typeName())) {
+            return false;
+        }
         if (descriptor.typeName().startsWith(CLIENTBOUND_TYPE_PREFIX)
                 && NeutralObserverPolicy.isRecordedChatPresentation(
                         descriptor.typeName().substring(CLIENTBOUND_TYPE_PREFIX.length()))) {
             return false;
+        }
+        // A step is never recorded, so it has no replay contract, and still must not reach the viewer.
+        if (worldless && TICKING_STEP.equals(descriptor.typeName())) {
+            return true;
         }
         return descriptor.replayable()
                 && registry.replayAllowed(descriptor.phase(), descriptor.direction(), descriptor.packetId())

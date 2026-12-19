@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.effect;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
@@ -238,9 +238,9 @@ final class Id009BossEventPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** One packet object for every player of the boss bar. */
+    /** Argus reads the bars themselves; what a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

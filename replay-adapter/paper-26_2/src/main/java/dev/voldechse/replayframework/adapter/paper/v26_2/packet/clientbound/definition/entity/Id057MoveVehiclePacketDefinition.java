@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured local-vehicle correction policy for {@code minecraft:move_vehicle}.
+ * Discarded local-vehicle correction policy for {@code minecraft:move_vehicle}.
  *
  * <p>The clientbound packet corrects the vehicle controlled by the recorded
  * player's connection. Playback must drop it before decode so the correction

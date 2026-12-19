@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -124,7 +125,7 @@ public final class Paper26_3NativePacketCodec
                         blueprint.family(),
                         blueprint.worldKey(),
                         blueprint.targetKey(),
-                        payload);
+                        PacketPayload.owning(payload));
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -176,7 +177,7 @@ public final class Paper26_3NativePacketCodec
                 }
                 byte[] payload = new byte[buffer.readableBytes()];
                 buffer.readBytes(payload);
-                return new EncodedStatePacket(packetId, payload, descriptor);
+                return new EncodedStatePacket(packetId, PacketPayload.owning(payload), descriptor);
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -210,13 +211,13 @@ public final class Paper26_3NativePacketCodec
                         .orElseThrow(() -> incompatible(
                                 "observed packet ID is not registered: " + packetId,
                                 null));
-                if (!registry.captureAllowed(
+                if (!registry.capturedFromTraffic(
                         PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)) {
                     return java.util.Optional.empty();
                 }
                 byte[] payload = new byte[buffer.readableBytes()];
                 buffer.readBytes(payload);
-                return java.util.Optional.of(new EncodedStatePacket(packetId, payload, descriptor));
+                return java.util.Optional.of(new EncodedStatePacket(packetId, PacketPayload.owning(payload), descriptor));
             } catch (IncompatibleAdapterException exception) {
                 throw exception;
             } catch (RuntimeException | LinkageError exception) {
@@ -227,23 +228,51 @@ public final class Paper26_3NativePacketCodec
         }
     }
 
+    /**
+     * Decodes a stored PLAY packet with the registries bound to this codec.
+     *
+     * @param packetId packet ID
+     * @param payload payload without the packet ID
+     * @return the native packet
+     */
+    public Packet<?> decode(int packetId, byte[] payload) {
+        Objects.requireNonNull(payload, "payload");
+        synchronized (lock) {
+            ensureOpen();
+            ByteBuf buffer = Unpooled.buffer();
+            try {
+                net.minecraft.network.VarInt.write(buffer, packetId);
+                buffer.writeBytes(payload);
+                Object decoded = decodeNative(protocolInfo, buffer);
+                if (buffer.isReadable()) {
+                    throw incompatible("the payload is longer than packet " + packetId, null);
+                }
+                if (!(decoded instanceof Packet<?> packet)) {
+                    throw incompatible("packet " + packetId + " decoded to no packet", null);
+                }
+                return packet;
+            } catch (IncompatibleAdapterException exception) {
+                throw exception;
+            } catch (RuntimeException | LinkageError exception) {
+                throw incompatible("packet " + packetId + " cannot be decoded: " + exception.getMessage(), exception);
+            } finally {
+                buffer.release();
+            }
+        }
+    }
+
     /** Immutable wire data produced for an adapter-generated state transition. */
     public record EncodedStatePacket(
             int packetId,
-            byte[] payload,
+            PacketPayload payload,
             PacketDescriptor descriptor) {
 
         public EncodedStatePacket {
             if (packetId < 0) {
                 throw new IllegalArgumentException("packetId must not be negative");
             }
-            payload = Objects.requireNonNull(payload, "payload").clone();
+            Objects.requireNonNull(payload, "payload");
             Objects.requireNonNull(descriptor, "descriptor");
-        }
-
-        @Override
-        public byte[] payload() {
-            return payload.clone();
         }
     }
 
@@ -298,6 +327,11 @@ public final class Paper26_3NativePacketCodec
             ByteBuf buffer,
             Packet<?> packet) {
         ((StreamCodec) protocolInfo.codec()).encode(buffer, packet);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Object decodeNative(ProtocolInfo<?> protocolInfo, ByteBuf buffer) {
+        return ((StreamCodec) protocolInfo.codec()).decode(buffer);
     }
 
     private static int readVarInt(ByteBuf buffer) {

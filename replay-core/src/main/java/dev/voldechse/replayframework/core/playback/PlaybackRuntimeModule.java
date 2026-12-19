@@ -3,16 +3,18 @@ package dev.voldechse.replayframework.core.playback;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import java.util.concurrent.Executor;
 
 /** Internal Guice composition for viewer-specific playback sessions. */
@@ -20,6 +22,9 @@ public final class PlaybackRuntimeModule extends AbstractModule {
     @Override
     protected void configure() {
         bind(PlaybackCoordinator.class).in(Singleton.class);
+        // The runtime sets the thresholds from its configuration.
+        OptionalBinder.newOptionalBinder(binder(), PlaybackDiagnosticsSettings.class)
+                .setDefault().toInstance(PlaybackDiagnosticsSettings.DEFAULTS);
     }
 
     @Provides
@@ -42,7 +47,8 @@ public final class PlaybackRuntimeModule extends AbstractModule {
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
-            ObserverPlacementService observerPlacementService) {
+            ObserverPlacementService observerPlacementService,
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
         return new DefaultPlaybackService(
                 repository,
                 artifactReader,
@@ -56,7 +62,8 @@ public final class PlaybackRuntimeModule extends AbstractModule {
                 coordinator,
                 eventDispatcher,
                 diagnostics,
-                observerPlacementService);
+                observerPlacementService,
+                diagnosticsSettings);
     }
 
     @Provides

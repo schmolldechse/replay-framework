@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 560" width="1140" height="560" role="img" aria-labelledby="t d">
 <title id="t">Tracks of a recording during playback</title>
-<desc id="d">Five tracks over two and a half minutes with checkpoints at every 30-second barrier. Tracks created later have empty checkpoints before their first packet. A viewer watching the nether seeks to 1:45: the timeline reads checkpoint 3 and the frames up to 1:45 of the global and the nether track. The overworld track is scanned for players only when the player list is requested, the state track of player A only when its state is requested, and the donkey's state track is not read.</desc>
+<desc id="d">Five tracks over two and a half minutes with checkpoints at every 30-second barrier. Tracks created later have anchors but no checkpoint files before their first packet. A viewer watching the nether seeks to 1:45: the timeline reads checkpoint 3 and the frames up to 1:45 of the global and the nether track. The overworld track is scanned for players only when the player list is requested, the state track of player A only when its state is requested, and the donkey's state track is not read.</desc>
 <style>
   svg { --bg:#ffffff; --panel:#f6f8fa; --fg:#1f2328; --muted:#59636e; --grid:#d1d9e0; --on:#ffffff;
         --blue:#0969da; --blue-fill:#ddf4ff; --amber:#9a6700; --amber-fill:#fff8c5;
@@ -28,7 +28,7 @@
 
 <rect class="bg" width="1140" height="560" rx="12"/>
 <text class="title" x="32" y="42">Tracks during playback</text>
-<text class="sub" x="32" y="66">A viewer in the nether seeks to 1:45. Every track has a checkpoint at each barrier; playback reads only the tracks it needs.</text>
+<text class="sub" x="32" y="66">A viewer in the nether seeks to 1:45. Every track has an anchor at each barrier; playback reads only the tracks it needs.</text>
 <line class="barrier" x1="270" y1="102" x2="270" y2="392"/>
 <text class="tick-t" x="270" y="94" text-anchor="middle">#0  0:00</text>
 <line class="barrier" x1="396" y1="102" x2="396" y2="392"/>
@@ -824,7 +824,7 @@
 <path d="M48 472 l8 8 l-8 8 l-8 -8z" style="fill:var(--fg);stroke:var(--bg);stroke-width:2" transform="translate(8 0)"/>
 <text class="m" x="72" y="484">checkpoint</text>
 <path d="M168 472 l8 8 l-8 8 l-8 -8z" style="fill:var(--bg);stroke:var(--muted);stroke-width:2" transform="translate(8 0)"/>
-<text class="m" x="192" y="484">empty checkpoint, before the track existed</text>
+<text class="m" x="192" y="484">anchor only, no file: track did not exist yet</text>
 <line class="frame" x1="476" y1="472" x2="476" y2="488"/>
 <line class="frame" x1="481" y1="475" x2="481" y2="485"/>
 <text class="m" x="492" y="484">frames</text>

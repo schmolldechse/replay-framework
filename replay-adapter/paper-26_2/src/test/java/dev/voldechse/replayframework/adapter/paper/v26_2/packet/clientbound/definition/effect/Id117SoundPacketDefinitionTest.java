@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -64,7 +65,7 @@ final class Id117SoundPacketDefinitionTest {
         assertEquals("minecraft:sound", Id117SoundPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, definition.classification().playbackScope());
@@ -89,7 +90,7 @@ final class Id117SoundPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
@@ -132,7 +133,7 @@ final class Id117SoundPacketDefinitionTest {
             assertEquals(PacketPhase.PLAY, output.phase());
             assertEquals(PacketDescriptor.Direction.CLIENTBOUND, output.direction());
             assertEquals(PACKET_ID, output.packetId());
-            assertOutputBody(output.payload(), sound.value(), categories[index],
+            assertOutputBody(output.payload().toByteArray(), sound.value(), categories[index],
                     x, y, z, volume, pitch, seed);
         }
     }
@@ -176,7 +177,7 @@ final class Id117SoundPacketDefinitionTest {
                     definition.handlePlayback(frame, descriptor(), codec, rewriter())
                             .packet().orElseThrow());
             PacketCodec.EncodedPacket output = definition.encode(rebuilt, descriptor(), codec);
-            assertOutputBody(output.payload(), SoundEvents.GENERIC_EXPLODE.value(),
+            assertOutputBody(output.payload().toByteArray(), SoundEvents.GENERIC_EXPLODE.value(),
                     SoundSource.PLAYERS, raw, raw, raw, 1.0F, 1.0F, 0L);
         }
     }
@@ -247,7 +248,7 @@ final class Id117SoundPacketDefinitionTest {
         var definition = new Id117SoundPacketDefinition();
         PacketCodec<Object> codec = nativePacketCodec(protocol());
         byte[] body = frame(SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS,
-                100, -200, 300, 0.75F, 1.5F, 99L).payload();
+                100, -200, 300, 0.75F, 1.5F, 99L).payload().toByteArray();
 
         for (int length = 0; length < body.length; length++) {
             byte[] truncated = java.util.Arrays.copyOf(body, length);
@@ -340,7 +341,7 @@ final class Id117SoundPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static ByteBuf packetBody(java.util.function.Consumer<ByteBuf> writer) {
@@ -407,7 +408,7 @@ final class Id117SoundPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(encoded));
+                            PacketPayload.copyOf(bytes(encoded)));
                 } finally {
                     encoded.release();
                 }
@@ -418,7 +419,7 @@ final class Id117SoundPacketDefinitionTest {
                 ByteBuf encoded = Unpooled.buffer();
                 try {
                     VarInt.write(encoded, frame.packetId());
-                    encoded.writeBytes(frame.payload());
+                    encoded.writeBytes(frame.payload().toByteArray());
                     return Id117SoundPacketDefinitionTest.decode(protocol, encoded);
                 } finally {
                     encoded.release();

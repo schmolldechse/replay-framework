@@ -10,7 +10,6 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -74,51 +73,23 @@ public final class CheckpointAssembler implements CheckpointEncoder {
     }
 
     /**
-     * Encodes one complete checkpoint without blocking the caller.
-     *
-     * <p>The initial checkpoint gets ordinal zero, later ones a provisional
-     * ordinal; the core owns the ordinal sequence and replaces it.</p>
+     * Captures one checkpoint without blocking the caller. The snapshot is
+     * taken over a window of server ticks; the frames are encoded off the
+     * server thread and carry the closing point's tick. The core stamps their
+     * time.
      */
-    @Override
-    public CompletionStage<ReplayCheckpoint> encode(CheckpointRequest request) {
-        try {
-            return snapshot(request).thenApplyAsync(snapshot -> {
-                List<RawPacketFrame> frames = encodeFrames(
-                        Objects.requireNonNull(snapshot, "snapshot"),
-                        request.elapsedNanos(),
-                        request.serverTick());
-                int provisionalOrdinal = request.kind() == CheckpointKind.INITIAL ? 0 : 1;
-                return new ReplayCheckpoint(provisionalOrdinal, request.elapsedNanos(), frames);
-            }, executor);
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-    }
-
     @Override
     public CompletionStage<CheckpointCapture> capture(CheckpointRequest request) {
         try {
             return snapshot(request).thenApplyAsync(snapshot -> {
                 CheckpointSnapshot detached = Objects.requireNonNull(snapshot, "snapshot");
-                CapturePoint point = detached.capturePoint().orElseGet(() -> new CapturePoint(
-                        request.requestedCaptureTimeNanos(),
-                        request.serverTick(),
-                        Integer.MAX_VALUE));
-                long elapsedNanos;
-                try {
-                    elapsedNanos = Math.subtractExact(
-                            point.captureTimeNanos(), request.recordingStartCaptureTimeNanos());
-                } catch (ArithmeticException overflow) {
-                    throw new CheckpointAssemblyException("checkpoint capture time cannot be rebased", overflow);
-                }
-                if (elapsedNanos < request.elapsedNanos()) {
-                    throw new CheckpointAssemblyException("checkpoint snapshot precedes its requested capture point");
-                }
+                long tick = detached.closing().serverTick();
                 return new CheckpointCapture(
-                        point,
-                        encodeFrames(detached, elapsedNanos, point.serverTick()),
-                        encodeSubjects(detached, elapsedNanos, point.serverTick()),
-                        encodeBlockStates(detached, elapsedNanos, point.serverTick()));
+                        detached.opening(),
+                        detached.closing(),
+                        encodeFrames(detached, 0L, tick),
+                        encodeSubjects(detached, 0L, tick),
+                        encodeBlockStates(detached, 0L, tick));
             }, executor);
         } catch (Throwable failure) {
             return CompletableFuture.failedFuture(failure);
@@ -249,8 +220,11 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         }
     }
 
-    /** Every checkpoint packet is PLAY clientbound, registered once, and has a family. */
+    /** Every snapshot-restored descriptor has a declared generator, and nothing else does. */
     private void validateGeneratorMatrix() {
+        CheckpointCoverage coverage = Objects.requireNonNull(
+                snapshots.coverage(), "snapshot source returned null coverage");
+        Set<String> generated = new HashSet<>(coverage.identifiers());
         Set<String> seen = new HashSet<>();
         for (PacketDescriptor descriptor : registry.descriptors()) {
             if (!descriptor.checkpointRelevant()) {
@@ -262,7 +236,34 @@ public final class CheckpointAssembler implements CheckpointEncoder {
             if (descriptor.phase() != PLAY || descriptor.direction() != CLIENTBOUND) {
                 throw incompatible("checkpoint descriptor is not PLAY clientbound: " + descriptor.typeName());
             }
-            familyFor(descriptor.typeName());
+            ClientboundPacketDefinition<?> definition = catalog.find(descriptor.typeName())
+                    .orElseThrow(() -> incompatible(
+                            "checkpoint descriptor has no definition: " + descriptor.typeName()));
+            if (!definition.classification().checkpointRelevant()) {
+                throw incompatible(
+                        "registry and definition disagree about checkpoint relevance: "
+                                + descriptor.typeName());
+            }
+            if (definition.checkpointRestore()
+                    == dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY) {
+                if (definition.checkpointFamily().isPresent()) {
+                    throw incompatible(
+                            "delta-only checkpoint descriptor declares a family: "
+                                    + descriptor.typeName());
+                }
+                continue;
+            }
+            if (definition.checkpointFamily().isEmpty()) {
+                throw incompatible("checkpoint descriptor has no family: " + descriptor.typeName());
+            }
+            if (!generated.remove(definition.identifier())) {
+                throw incompatible(
+                        "checkpoint descriptor has no declared generator: " + descriptor.typeName());
+            }
+        }
+        if (!generated.isEmpty()) {
+            throw incompatible(
+                    "checkpoint coverage names unknown or non-snapshot descriptors: " + generated);
         }
     }
 
@@ -345,16 +346,5 @@ public final class CheckpointAssembler implements CheckpointEncoder {
 
     private static IncompatibleAdapterException incompatible(String message) {
         return new IncompatibleAdapterException(message);
-    }
-
-    /** Failure raised when a checkpoint cannot keep its integrity. */
-    static final class CheckpointAssemblyException extends RuntimeException {
-        CheckpointAssemblyException(String message) {
-            super(message);
-        }
-
-        CheckpointAssemblyException(String message, Throwable cause) {
-            super(message, cause);
-        }
     }
 }

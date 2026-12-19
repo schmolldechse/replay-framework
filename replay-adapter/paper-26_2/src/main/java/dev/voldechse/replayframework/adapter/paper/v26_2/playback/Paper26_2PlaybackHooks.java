@@ -1,5 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.function.Consumer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.server.ServerScoreboard;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import org.bukkit.craftbukkit.scoreboard.CraftScoreboard;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -11,18 +21,24 @@ import dev.voldechse.replayframework.adapter.paper.playback.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerParts;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerRewriter;
 import dev.voldechse.replayframework.adapter.paper.playback.ViewerScene;
+import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.PaperConnectionAccessor;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.Channel;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 
 /**
@@ -84,9 +100,17 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
                 new PaperConnectionAccessor.ConnectionHandle(viewer.getUniqueId(), channel);
         PacketCodec<Object> codec = new Paper26_2PacketCodec(accessor, connection, registry);
         return new Parts(
+                viewer,
                 codec,
                 new Paper26_2ViewerScene(registry, codec),
-                new Paper26_2ViewResetter(registry, callbacks::write, callbacks::fail));
+                new Paper26_2ViewResetter(registry, callbacks::write,
+                        () -> {
+                            ServerPlayer player = ((CraftPlayer) viewer).getHandle();
+                            return List.of(
+                                    player.level().clockManager().createFullSyncPacket(player),
+                                    ClientboundTickingStatePacket.from(MinecraftServer.getServer().tickRateManager()),
+                                    new ClientboundSetSimulationDistancePacket(viewer.getSimulationDistance()));
+                        }));
     }
 
     /** The descriptor of a live clientbound packet object, by its type; no encoding needed. */
@@ -105,7 +129,10 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
         private final ViewerScene scene;
         private final ViewResetter resetter;
 
-        private Parts(PacketCodec<Object> codec, ViewerScene scene, ViewResetter resetter) {
+        private final Player viewer;
+
+        private Parts(Player viewer, PacketCodec<Object> codec, ViewerScene scene, ViewResetter resetter) {
+            this.viewer = viewer;
             this.codec = codec;
             this.scene = scene;
             this.resetter = resetter;
@@ -124,6 +151,39 @@ public final class Paper26_2PlaybackHooks implements PlaybackHooks {
         @Override
         public ViewerRewriter rewriter(PlaybackIdentityContext context, int observerEntityId) {
             return new Paper26_2ReplayPacketRewriter(context, Set.of(context.observerId()), Set.of(observerEntityId));
+        }
+
+        @Override
+        public void hideLiveScoreboard(Consumer<List<Object>> write) {
+            MinecraftServer.getServer().execute(() -> {
+                Scoreboard board = ((CraftScoreboard) viewer.getScoreboard()).getHandle();
+                List<Object> packets = new ArrayList<>();
+                board.getPlayerTeams().forEach(team ->
+                        packets.add(ClientboundSetPlayerTeamPacket.createRemovePacket(team)));
+                // A client only knows the objectives that are shown somewhere.
+                Arrays.stream(DisplaySlot.values())
+                        .map(board::getDisplayObjective)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .forEach(objective -> packets.add(new ClientboundSetObjectivePacket(objective, 1)));
+                write.accept(packets);
+            });
+        }
+
+        @Override
+        public void restoreLiveScoreboard() {
+            MinecraftServer.getServer().execute(() -> {
+                if (viewer.isOnline()) {
+                    MinecraftServer.getServer().getPlayerList().updateEntireScoreboard(
+                            (ServerScoreboard) ((CraftScoreboard) viewer.getScoreboard()).getHandle(),
+                            ((CraftPlayer) viewer).getHandle());
+                }
+            });
+        }
+
+        @Override
+        public Object tickingState(ViewerSimulation.State state) {
+            return new ClientboundTickingStatePacket(state.rate(), state.frozen());
         }
 
         @Override

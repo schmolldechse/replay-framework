@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -43,6 +44,8 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final Map<String, WatchScene> scenes = new LinkedHashMap<>();
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
+    private final WatchValueSource serverValues;
+    private final long sampleTicks;
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -61,6 +64,9 @@ final class ArgusWatch implements SceneObservation.Watch {
         this.coverage = initialCoverage;
         this.onClose = onClose;
         long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
+        this.serverValues = new WatchValueSource(
+                services.platform().serverValues(this::coverage, request.scoreboard()));
+        this.sampleTicks = intervalTicks;
         this.subjects = new SubjectStates(services, request.observationId(), intervalTicks);
         this.blocks = new BlockStates(services, request.observationId(), intervalTicks);
     }
@@ -68,6 +74,26 @@ final class ArgusWatch implements SceneObservation.Watch {
     @Override
     public RecordingScope coverage() {
         return coverage;
+    }
+
+    UUID observationId() {
+        return request.observationId();
+    }
+
+    /** Whether a packet of this world and block belongs to the recording; see {@link Argus#covering}. */
+    boolean covers(String world, BlockPosition position) {
+        RecordingScope current = coverage;
+        if (world == null) {
+            return request.scope().worlds().isEmpty() && request.scope().regions().isEmpty();
+        }
+        if (position != null) {
+            return ScopeMembership.contains(current, world, position.x(), position.y(), position.z());
+        }
+        boolean worldListed = current.worlds().isEmpty()
+                || current.worlds().stream().anyMatch(key -> key.asString().equals(world));
+        boolean regionPresent = current.regions().isEmpty()
+                || current.regions().stream().anyMatch(region -> region.world().asString().equals(world));
+        return worldListed && regionPresent;
     }
 
     @Override
@@ -146,25 +172,12 @@ final class ArgusWatch implements SceneObservation.Watch {
         follow(online, serverTick);
         new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
         refreshCoverage();
+        serverValues.sample().forEach(
+                packet -> services.publisher().publishGlobal(request.observationId(), packet));
         if (!scenes.isEmpty()) {
             subjects.tick(coverage);
             blocks.tick(coverage);
         }
-    }
-
-    /**
-     * Publishes the tab-list removal of players who left the server, for a
-     * moment in which no online player received it.
-     */
-    void playersLeft(List<UUID> players) {
-        if (scenes.isEmpty() || players.isEmpty()) {
-            return;
-        }
-        Companion companion = companions.get(players.get(0));
-        WatchScene scene = companion != null && scenes.containsKey(companion.world)
-                ? scenes.get(companion.world)
-                : scenes.values().iterator().next();
-        scene.publish(services.platform().removePlayerInfo(players));
     }
 
     /** Closes every eye and publishes the unloads of what they held. */
@@ -244,7 +257,8 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private WatchScene scene(String world) {
         return scenes.computeIfAbsent(
-                world, key -> new WatchScene(services, request.observationId(), key));
+                world, key -> new WatchScene(
+                        services, request.observationId(), key, this::coverage, sampleTicks));
     }
 
     private void refreshCoverage() {

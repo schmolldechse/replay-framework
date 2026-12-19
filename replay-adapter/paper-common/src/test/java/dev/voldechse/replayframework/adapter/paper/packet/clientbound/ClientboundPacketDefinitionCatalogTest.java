@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -134,22 +135,29 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     @Test
-    void recipientCopiesNameTheEventTheirCopiesShare() {
-        assertTrue(RecipientCopies.unique().identity("packet", new byte[] {1}).isEmpty());
-        assertEquals(
-                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 2}),
-                RecipientCopies.identicalPayload().identity("b", new byte[] {1, 2}));
-        assertNotEquals(
-                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 2}),
-                RecipientCopies.identicalPayload().identity("a", new byte[] {1, 3}));
-
-        RecipientCopies byLength = RecipientCopies.keyedBy(String.class, String::length);
-        assertEquals(byLength.identity("abc", new byte[] {1}), byLength.identity("xyz", new byte[] {2}));
-        assertThrows(IncompatibleAdapterException.class, () -> byLength.identity(7, new byte[0]));
-
-        assertTrue(RecipientCopies.deliveredByScene().fromSceneOnly());
-        assertTrue(RecipientCopies.deliveredByScene().declared());
+    void onlyCopiesOfChatNameAnEvent() {
+        PacketPayload payload = PacketPayload.copyOf(new byte[] {1, 2});
+        for (RecipientCopies dropped : new RecipientCopies[] {
+                RecipientCopies.sentByServer(), RecipientCopies.deliveredByScene(), RecipientCopies.privateView()}) {
+            assertTrue(dropped.identity("packet", payload).isEmpty());
+            assertTrue(dropped.declared());
+        }
+        assertTrue(RecipientCopies.sentByServer().fromServer());
+        assertFalse(RecipientCopies.deliveredByScene().fromServer());
         assertFalse(RecipientCopies.undeclared().declared());
+
+        assertEquals(
+                RecipientCopies.deliveredToAllPlayers().identity("a", payload),
+                RecipientCopies.deliveredToAllPlayers().identity("b", PacketPayload.copyOf(new byte[] {1, 2})));
+        assertNotEquals(
+                RecipientCopies.deliveredToAllPlayers().identity("a", payload),
+                RecipientCopies.deliveredToAllPlayers().identity("a", PacketPayload.copyOf(new byte[] {1, 3})));
+
+        RecipientCopies byLength = RecipientCopies.deliveredToAllPlayers(String.class, String::length);
+        assertEquals(
+                byLength.identity("abc", payload),
+                byLength.identity("xyz", PacketPayload.copyOf(new byte[] {2})));
+        assertThrows(IncompatibleAdapterException.class, () -> byLength.identity(7, payload));
     }
 
     private static ClientboundPacketDefinition<Object> declared(
@@ -157,7 +165,7 @@ class ClientboundPacketDefinitionCatalogTest {
         return new ClientboundPacketDefinition<>(packetId, identifier, classification) {
             @Override
             public RecipientCopies recipientCopies() {
-                return RecipientCopies.unique();
+                return RecipientCopies.deliveredByScene();
             }
         };
     }
@@ -180,7 +188,7 @@ class ClientboundPacketDefinitionCatalogTest {
 
     private static RawPacketFrame frame(PacketDescriptor descriptor) {
         return new RawPacketFrame(
-                0L, 0L, 0, descriptor.phase(), descriptor.packetId(), new byte[] {1});
+                0L, 0L, 0, descriptor.phase(), descriptor.packetId(), PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(AtomicInteger decodes) {
@@ -191,7 +199,7 @@ class ClientboundPacketDefinitionCatalogTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         7,
-                        packet.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        PacketPayload.copyOf(packet.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
             }
 
             @Override

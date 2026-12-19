@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewr
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -80,7 +81,7 @@ final class Id025DamageEventPacketDefinitionTest {
         assertEquals(0x19, Id025DamageEventPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -329,7 +330,7 @@ final class Id025DamageEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 25, new byte[] {1});
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 25, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundDamageEventPacket decoded) {
@@ -341,7 +342,7 @@ final class Id025DamageEventPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         25,
-                        new byte[] {25});
+                        PacketPayload.copyOf(new byte[] {25}));
             }
 
             @Override

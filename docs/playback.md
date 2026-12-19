@@ -12,14 +12,13 @@ restoration of normal player state.
 
 ## Open a viewer session
 
-Only an `AVAILABLE` replay can be opened. Supply the online Paper player and
-session-local buffer options:
+Only an `AVAILABLE` replay can be opened. Supply the online Paper player; the
+buffer options start from the runtime's defaults:
 
 ```java
-PlaybackRequest request = PlaybackRequest.builder()
+PlaybackRequest request = PlaybackRequest.builder(framework.defaults())
         .replay(replayId)
         .viewer(player)
-        .buffer(framework.defaults().playbackBufferOptions())
         .observerPlacement(ObserverPlacement.automatic(replayWorld))
         .build();
 
@@ -36,21 +35,39 @@ Paper-facing boundary; `PlaybackSession.viewerId()` provides the stable viewer
 UUID thereafter.
 
 An integration should arrange the viewer environment before opening playback
-and undo it after `close()`, `ENDED`, or `FAILED`. The framework deliberately
-does not clear inventories, reserve worlds, render controls, or restore the
-player's pre-replay position. `replay-example-plugin` demonstrates those
-optional responsibilities.
+and undo it when the session reports `PlaybackCompleted`. The framework
+deliberately does not clear inventories, reserve worlds, render controls, or
+restore the player's pre-replay position; [prepare the
+viewer](#prepare-the-viewer) explains how an integration does it. Replay
+Studio (`replay-studio`) is the complete example.
 
 ## Place the observer
 
-Observer placement completes before the initial checkpoint is applied. The
+Observer placement completes before the first checkpoint is applied. The
 default, used when no placement is supplied, derives a position from a player
-or entity in the initial replay checkpoint and uses the viewer's current
+or entity in the first replay checkpoint and uses the viewer's current
 world. Integrations that create a dedicated replay world should select it
 explicitly:
 
 ```java
 .observerPlacement(ObserverPlacement.automatic(replayWorld))
+```
+
+The world must fit the dimension the replay starts in. A client applies
+chunks with the height of its own dimension, so the playback checks the
+world's build limits against the recorded ones before the viewer moves and
+fails the open when they differ; nothing of the replay is sent then. A replay
+that starts in the nether does not open in an overworld-type world.
+
+An integration that cannot know the start dimension in advance supplies the
+world when the playback asks for it. The playback names the recorded world it
+shows first, with the dimension it was recorded in:
+
+```java
+.observerPlacement(ObserverPlacement.automatic(recorded -> {
+    // recorded.key(), recorded.dimensionType(), recorded.minY(), recorded.height()
+    return CompletableFuture.completedFuture(viewerWorldFor(recorded));
+}))
 ```
 
 Automatic placement prefers a replayed player, falls back to another replayed
@@ -66,12 +83,110 @@ An integration can instead select an exact position:
         new Location(replayWorld, 500.5, 92.5, -199.5, 0.0F, 0.0F)))
 ```
 
+A fixed placement shows the first recorded world whose dimension fits the
+location's world and fails when none does.
+
 The runtime rejects unloaded worlds, non-finite or out-of-bounds coordinates,
 positions outside the world border, and positions whose feet or head intersect
 an unsafe block. It loads the destination chunk asynchronously and uses
 Paper's asynchronous teleport API. Do not block the server thread on the
 returned playback stage. A rejected or changed teleport fails opening rather
 than applying replay packets from the wrong location.
+
+## Prepare the viewer
+
+The viewer is a real player on your server. During playback the client shows
+the recorded scene, but the server still sees the player where they stand,
+with their own inventory, health and game mode. What the framework does and
+what is left to the integration:
+
+| Framework | Integration |
+|---|---|
+| sends the recorded scene to the viewer only, on the viewer's own timeline | chooses where the viewer stands: their current world or a world of its own |
+| filters recorded packets that would change the viewer's own state (health, abilities, game mode, inventory) | changes the player for the playback (inventory, game mode, flying) and restores them afterwards |
+| closes the playback when the viewer leaves the server or the framework is disabled | decides what happens to the player then |
+| reports every end once through `PlaybackCompleted` | restores the player when that event arrives |
+
+### Order of a playback
+
+1. **Save** the player's state before changing anything (see the table
+   below).
+2. **Choose** the world the replay is shown in. A world of its own per
+   dimension keeps other players, mobs and block changes out of the scene;
+   [worlds and recorded players](#worlds-and-recorded-players) explains why
+   the dimension must match. The playback places the viewer there when it
+   opens.
+3. **Prepare** the player: clear the inventory, set the game mode, allow
+   flight, add your controls.
+4. **Open** the playback with an `ObserverPlacement` for that world. If `open`
+   fails, restore the player right away: no session exists and no
+   `PlaybackCompleted` follows.
+5. **Restore** the player when `PlaybackCompleted` arrives for the session,
+   whatever closed it.
+
+Keeping step 5 in the event listener, and not after your own `close()`
+call, gives every way a playback can end one path back.
+
+### What to save
+
+A player's state that a playback environment typically changes:
+
+| Area | Bukkit |
+|---|---|
+| location, including the world | `getLocation()`, `teleportAsync(...)` |
+| game mode | `getGameMode()` |
+| inventory, armor, off hand, selected slot, cursor | `getInventory()`, `getItemOnCursor()` |
+| health, absorption, food, saturation, exhaustion, air | `getHealth()`, `getAbsorptionAmount()`, `getFoodLevel()`, … |
+| experience: level, progress, total | `getLevel()`, `getExp()`, `getTotalExperience()` |
+| movement: allow flight, flying, fly and walk speed, gravity, fall distance | `getAllowFlight()`, `isFlying()`, `getFlySpeed()`, … |
+| flags: invulnerable, invisible, glowing, collidable | `isInvulnerable()`, … |
+| fire and freeze ticks, potion effects | `getFireTicks()`, `getActivePotionEffects()` |
+
+Save only what your environment changes. Write the saved state to disk
+before the first change: after a crash the player joins again in their
+playback state, and only a file lets your plugin restore them on that join.
+
+### Where to restore
+
+`PlaybackCompleted.reason()` says how the session ended and on which thread
+the listener runs ([why a session ended](#why-a-session-ended)):
+
+| Reason | Thread | Restore |
+|---|---|---|
+| `CLOSED`, `FAILED` | any | schedule a task on the server thread; the player is online |
+| `VIEWER_DISCONNECTED` | server thread, inside the quit event | restore synchronously, right in the listener: Paper saves the player after the quit event, so a scheduled task comes too late |
+| `RUNTIME_SHUTDOWN` | server thread, in the framework's `onDisable` | restore synchronously; no task runs after disabling |
+
+```java
+framework.events().subscribe(plugin, event -> {
+    if (!(event instanceof ReplayEventPublisher.PlaybackCompleted completed)) {
+        return;
+    }
+    if (completed.reason().deliveredSynchronously()) {
+        restoreNow(completed.viewerId());         // server thread, same tick
+    } else {
+        Bukkit.getScheduler().runTask(plugin, () -> restoreNow(completed.viewerId()));
+    }
+});
+```
+
+`restoreNow` must not block and must not wait for anything asynchronous:
+teleport with `teleport(...)`, not `teleportAsync(...)`, when the player is
+leaving. If the player's original world is gone, fall back to a spawn.
+
+Your own plugin is disabled before the framework, so it never sees
+`RUNTIME_SHUTDOWN` for its own sessions. In `onDisable`, close the event
+subscription first (a scheduled task would fail in a disabled plugin), then
+close its sessions and restore its viewers synchronously, then delete the
+saved state.
+
+Replay Studio follows this order, with one viewer world per dimension and a
+snapshot file per viewer in `plugins/ReplayStudio/viewer-snapshots/`
+(`replay-studio`, package `viewer`). Each area of the player, such as the
+inventory or the vitals, is a `SnapshotFacet<T>`: it captures a record and
+restores from it, and the record's [codec](../replay-document/README.md#records) defines the
+area's shape in the file. A file of a newer `format` than Studio knows is never
+read.
 
 ## Internal playback pipeline
 
@@ -110,22 +225,47 @@ the virtual clock rather than advancing the timeline without packets. The
 bridge applies the version-specific rewrite and outbound gating required to
 keep replay packets confined to the intended viewer.
 
+The viewer's connection paces the bridge. Its outbound queue writes only while
+the connection is writable, so what the viewer has not received yet waits in
+the queue, where a seek can still discard it, and not in the connection's
+write buffer. When the oldest queued packet waited longer than
+`maximumOutboundDelay`, the scheduler pauses the clock as for a buffer miss
+and resumes once the queue is empty and the data is there. The status is
+`BUFFERING` in both cases; the stall monitor tells them apart.
+
 Decoded segments are atomic memory-residency units. If any frame from a segment
 is registered as loaded, the complete segment remains available until the
 retention window or memory budget evicts that segment as a whole. This prevents
-prefetch retention from creating silent gaps inside a loaded segment. The
-memory budget must be large enough for at least one decoded recording segment,
-including per-frame accounting overhead; an undersized budget fails explicitly
-instead of retaining a partial segment.
+prefetch retention from creating silent gaps inside a loaded segment.
+
+The memory budget belongs to the whole session; the buffers of all its tracks
+share it, so a dense world track can use what quiet tracks leave free. A frame
+is accounted with its payload plus 96 bytes for the objects that hold it, so a
+dense segment of a million frames takes about 100 MiB. Eviction drops the
+segments farthest from the position first, but never the segment at the
+position (up to the minimum resume buffer ahead) or one a query waits for. A
+prefetched segment that does not fit is dropped instead of pushing those out,
+and loaded again once memory is freed; pinned segments may exceed the budget
+rather than break playback. The budget must be large enough for at least one
+decoded recording segment; an undersized budget fails explicitly instead of
+retaining a partial segment.
 
 Chat reaches the viewer as the public saw it. Public player chat is replayed
 as unsigned disguised chat with its original decoration, because signatures
 and message indexes belong to the recorded connection. Whispers and team
-messages are never recorded, and of the system messages only death, join,
-quit and advancement broadcasts are; see the
-[capture source policy](capture-source-policy.md). The action bar, titles,
-scoreboards and other HUD state of recorded players stay out of the viewer's
-client.
+messages are never recorded, and of the system messages only those every
+online player received are, such as death, join, quit and advancement
+messages; see the
+[capture source policy](capture-source-policy.md). The action bar, titles
+and other HUD state of recorded players stay out of the viewer's client.
+
+A replay shows the recorded sidebar, the objectives of the player list and
+below the names, and the teams. While it
+plays, the viewer's live teams and objectives are taken away from its client
+and live scoreboard packets are held back; replay teams and objectives carry
+names of their own session, so a live team with the same name is never
+touched. When the playback ends, however it ends, the viewer gets its live
+scoreboard in full again. Nothing has to be saved or restored for it.
 
 ## Control the timeline
 
@@ -149,17 +289,60 @@ session.close();
 - Repeated `close()` calls are idempotent.
 - `close()` removes what the replay added to the viewer's client and what
   would survive a world change: boss bars, tab-list entries, entities and
-  block cracks, all of which carry replay-owned identities. Chunks are left
-  to the integration, which moves the viewer to another world. The viewer's
-  live state, such as live boss bars, is the integration's concern.
+  block cracks, all of which carry replay-owned identities. A session that
+  fails removes the same things before its completion is reported.
+- The viewer's ticking is set to the live server's again.
+- Chunks, weather and the world border are not restored: the integration
+  moves the viewer to another world, and the client takes all three from the
+  world it enters. The viewer's live state, such as live boss bars, is the
+  integration's concern.
 
 Supported speeds are `QUARTER` (0.25x), `HALF` (0.5x), `NORMAL` (1x),
 `DOUBLE` (2x), and `QUADRUPLE` (4x). Pause is an explicit state, not a
 zero-speed setting.
 
+### Pause and speed
+
+The viewer's client simulates the world itself: projectiles fly, items fall,
+rain falls and the clocks count on, whether or not frames arrive. The playback
+owns that simulation for the whole session, so the viewer's client never
+follows the live server's `/tick` state. The viewer is a neutral observer: the
+playback never slows or freezes the viewer's own movement. At every change of
+status or speed the playback sets the client's ticking:
+
+| Playback | Client ticking |
+| --- | --- |
+| `PLAYING` at 0.25x, 0.5x or 1x | running at the normal rate of 20 ticks per second |
+| `PLAYING` at 2x or 4x | running at 20 ticks per second times the speed: 40 or 80 |
+| `PREPARING`, `BUFFERING`, `PAUSED`, `ENDED` | frozen |
+| recording had `/tick freeze` | frozen, also while playing |
+
+A frozen client stops what it simulates: entities that are not players,
+projectiles, falling blocks, particles, weather and the clocks. A pause
+therefore shows the picture of the pause position, and resuming does not
+jump. Players, and so the viewer, are exempt from the freeze and move
+normally. The recording stores whether the server froze its ticking and its
+rate; only the freeze is applied. `/tick step` and `/tick sprint` are not
+recorded.
+
+Limits of the client:
+
+- A client cannot run slower than its normal rate without slowing the viewer
+  too, so below normal speed it keeps its normal rate. What the recording
+  moves, such as players and animals, is slowed by the packets and stays
+  smooth. What the client simulates itself, such as arrows in flight, falling
+  sand, rain and the clocks, runs at normal speed between those packets, and
+  the next packet puts it back.
+- Above normal speed the client does not move the viewer faster than at
+  normal speed. Animals the recording moves look less smooth at 2x and 4x.
+
 Do not assume overlapping seek requests will all take effect. A newer seek can
 supersede an in-flight seek; treat a failed or cancelled seek stage as a normal
 control-race outcome and use the latest `snapshot()` for the current state.
+
+Seek to a marker by reading the markers of the replay
+([Mark points in time](recording.md#mark-points-in-time)) and passing
+`marker.at()` to `seekTo(...)`.
 
 ## Worlds and recorded players
 
@@ -185,24 +368,36 @@ the viewed world are known from the frames already played; for every other
 world the session reads that world's track up to the current position, which
 is why the result is asynchronous.
 
-To follow a player into another world, move the viewer to a world of the same
-dimension first, then switch the session:
+To follow a player into another world, switch the session and move the viewer
+to a world of the new dimension in the same call:
 
 ```java
 Key recorded = target.location().orElseThrow().world();
-World viewerWorld = viewerWorldFor(recorded); // your own world per dimension
 
-viewer.teleportAsync(new Location(viewerWorld, x, y, z))
-        .thenCompose(moved -> session.viewWorld(recorded))
-        .thenAccept(snapshot -> { /* the scene of the other world is built */ });
+session.switchWorld(recorded, world -> {
+    // world.dimensionType(), world.minY(), world.height()
+    World viewerWorld = viewerWorldFor(world); // your own world per dimension
+    return viewer.teleportAsync(new Location(viewerWorld, x, y, z))
+            .thenAccept(moved -> { });
+}).thenAccept(snapshot -> { /* the scene of the other world is built */ });
 ```
 
 A client applies chunks with the height of its own dimension, so a nether
-scene in an overworld-type world breaks the client's connection. The framework
-never moves the viewer itself. `viewWorld(...)` replaces the world track of the
-timeline and rebuilds the scene at the current position, like a seek.
+scene in an overworld-type world breaks the client's connection. The switch is
+therefore one operation. The playback holds back every replay packet, lets
+your move bring the viewer into the new world, checks that the viewer's world
+fits the recorded one, and only then rebuilds the scene of the new world at
+the current position, like a seek. Frames of the old world never reach the
+viewer after it moved, and frames of the new world never before. A seek
+that starts meanwhile waits until the viewer's world is settled.
 
-The example plugin keeps one viewer world per dimension and offers a players
+If your move fails, the viewer stays where it was, the old scene is built
+again and the returned stage fails with your failure. If the viewer is in a
+world that does not fit after the move, the session fails: the client cannot
+show any scene of the replay in that world. The framework moves the viewer
+only through your move; it never teleports by itself after the open.
+
+Replay Studio keeps one viewer world per dimension and offers a players
 menu: a left click goes to the player, a right click opens the player's
 inventory.
 
@@ -257,7 +452,8 @@ flowchart LR
 - `PLAYING`: the virtual playback clock advances and due frames are emitted.
 - `PAUSED`: the timeline is intentionally stopped but may retain or prefetch
   data.
-- `ENDED`: the position reached the replay duration.
+- `ENDED`: the position reached the replay duration. The session stays open:
+  the viewer may seek back or restart.
 - `CLOSED`: resources were released and the session cannot be used again.
 - `FAILED`: the session stopped after an artifact, bridge, or playback error.
 
@@ -294,10 +490,12 @@ historical sounds, particles, animations, chat-style presentation, and other
 transient frames are not replayed as a burst. Normal timeline playback still
 emits allowed transient packets at their recorded time. Paper bridges process
 at most their existing bounded number of outbound operations per event-loop
-turn and flush once per turn.
+turn, flush once per turn, and stop while the viewer's connection is not
+writable.
 
 The timeline updates its clock and scheduler cursor only after the bridge
-reports its replay output idle. A newer seek discards an older operation's
+reports its replay output idle: everything was accepted by the connection and
+the connection is writable again. A newer seek discards an older operation's
 queued output, marks the partially reconstructed scene invalid, and forces the
 new operation through a full rebuild. Integrations must therefore handle a
 superseded seek stage without treating it as replay corruption.
@@ -310,10 +508,25 @@ when several frames and a checkpoint share the same nanosecond timestamp; their
 recording order remains deterministic without applying a frame twice or
 silently omitting it.
 
+The scheduler cursor is the last delta frame handed to the bridge, not the
+checkpoint time. An incremental seek that finds no new frames therefore leaves
+the cursor unchanged; resetting it to the checkpoint would replay frames the
+viewer already received. A full rebuild that finds no delta frames advances the
+cursor past every frame at the checkpoint timestamp, because the checkpoint
+body already represents them. Only a full rebuild with delta frames moves the
+cursor to its last emitted delta. The path-independence tests compare the
+client state of linear playback, direct and backward seeks, random seek
+sequences and a restart at the same replay time.
+
 This is why regular recording checkpoints and compatible adapter/protocol data
 are essential. A damaged artifact, a missing floor checkpoint, or an
 incompatible adapter prevents reliable playback and results in failure rather
 than a best-effort partial view.
+
+A checkpoint reconstructs the tab list from all online player profiles at its
+barrier and the boss bars of the viewed world's scene. The bridge drops
+boss-bar updates and removals for IDs the viewer does not know. Block destruction progress is a transient visual: a seek
+removes existing cracks and does not restore their progress at the barrier.
 
 ## Tune buffering per session
 
@@ -324,7 +537,8 @@ PlaybackBufferOptions buffer = PlaybackBufferOptions.builder()
         .preloadAhead(Duration.ofSeconds(45))
         .retainBehind(Duration.ofSeconds(20))
         .minimumResumeBuffer(Duration.ofSeconds(3))
-        .memoryBudgetBytes(128L * 1024 * 1024)
+        .maximumOutboundDelay(Duration.ofSeconds(1))
+        .memoryBudgetBytes(512L * 1024 * 1024)
         .diskBudgetBytes(2L * 1024 * 1024 * 1024)
         .maxParallelFetches(4)
         .build();
@@ -338,8 +552,52 @@ keep concurrent viewers predictable.
 
 ## Observe and clean up
 
-`ReplayEventPublisher` emits playback status, speed, seek, buffer, and terminal
-events. Events may run off the Paper thread, so schedule Bukkit UI updates on
-the server thread. Always close sessions when a viewer leaves the replay
-environment, disconnects, or your plugin disables; this releases the replay
-bridge, buffers, and cache leases deterministically.
+`ReplayEventPublisher` emits:
+
+| Event | When |
+|---|---|
+| `PlaybackOpened` | once per session, when `open` completes; the session is paused at the start |
+| `PlaybackStatusChanged`, `PlaybackSpeedChanged`, `PlaybackSeeked`, `PlaybackBufferChanged` | while the session runs |
+| `PlaybackDiagnostic` | a session stalls for data or for the viewer's connection, or loads slowly |
+| `PlaybackCompleted` | once per session, when it ended, with its `PlaybackEndReason` |
+
+`PlaybackSession.metrics()` returns the session's measurements: buffering,
+segment loads and evictions, memory, frame queries and outbound queue (see
+[playback diagnostics](diagnostics.md#playback-diagnostics)).
+
+### Why a session ended
+
+`PlaybackCompleted.reason()` tells an integration how to react, for example
+whether to restore a viewer or to tell them something:
+
+| Reason | Final status | Who ends the session | Delivered |
+|---|---|---|---|
+| `CLOSED` | `CLOSED` | the integration, through `close()` | event executor |
+| `VIEWER_DISCONNECTED` | `CLOSED` | the framework, when the viewer leaves the server | server thread, synchronously |
+| `RUNTIME_SHUTDOWN` | `CLOSED` | the framework, when it is disabled | server thread, synchronously |
+| `FAILED` | `FAILED` | a playback failure; `failureCode()` says which | event executor |
+
+Reaching the end of the recording is not a completion: the status changes to
+`ENDED` and the session stays open.
+
+Events may run off the Paper thread, so schedule Bukkit work on the server
+thread. The two synchronous reasons are the exception: their listeners run on
+the server thread, for `VIEWER_DISCONNECTED` inside the quit event while the
+player is still online and before Paper saves it. An integration that changed
+the player for the playback (inventory, game mode, location) restores it right
+there, in the same tick; `reason().deliveredSynchronously()` tells the two
+cases apart ([where to restore](#where-to-restore)). Such listeners must not
+block. A session that is still opening when its viewer
+leaves fails to open; its `open` stage completes exceptionally and no
+completion is published.
+
+Plugins that depend on the framework are disabled before it, so they do not
+receive `RUNTIME_SHUTDOWN` for their own sessions: close them and restore their
+viewers in their own `onDisable`. `RUNTIME_SHUTDOWN` reaches listeners of
+plugins that are still enabled, for example when the framework alone is
+disabled.
+
+Close sessions when a viewer leaves the replay environment or your plugin
+disables; this releases the replay bridge, buffers, and cache leases
+deterministically. The framework closes them itself when the viewer leaves the
+server.

@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -67,7 +68,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
     }
 
     @Test
-    void classifiesResourcePackPushAsCapturedButUnsafeConnectionControl() {
+    void classifiesResourcePackPushAsDiscardedAndUnsafeConnectionControl() {
         var definition = new Id082ResourcePackPushPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
@@ -75,7 +76,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
         assertEquals("minecraft:resource_pack_push", Id082ResourcePackPushPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -102,7 +103,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.CONTROL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertFalse(descriptor.capturedFromTraffic());
         assertFalse(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.UNSAFE, descriptor.playbackScope());
@@ -166,7 +167,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID + 1,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,
@@ -565,7 +566,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.3/" + TYPE_NAME,
@@ -573,7 +574,7 @@ final class Id082ResourcePackPushPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

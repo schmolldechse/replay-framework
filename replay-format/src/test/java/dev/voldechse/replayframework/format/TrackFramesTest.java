@@ -1,11 +1,21 @@
 package dev.voldechse.replayframework.format;
 
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.google.gson.GsonBuilder;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +28,7 @@ class TrackFramesTest {
     private static final String OVERWORLD = "minecraft:overworld";
     private static final String NETHER = "minecraft:the_nether";
     private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
-    private static final TrackDescriptor OVERWORLD_TRACK = TrackDescriptor.world(1, OVERWORLD);
+    private static final TrackDescriptor OVERWORLD_TRACK = TrackDescriptor.world(1, OVERWORLD, new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
     private static final TrackDescriptor ALEX = TrackDescriptor.state(
             2, TrackSubject.player(UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex");
 
@@ -52,7 +62,7 @@ class TrackFramesTest {
             assertThrows(IllegalArgumentException.class,
                     () -> writer.append(frame(0L, 0L, 0, Optional.empty())));
             assertThrows(IllegalArgumentException.class, () -> writer.append(new RawPacketFrame(
-                    0L, 0L, 0, PacketPhase.CONFIGURATION, 1, new byte[0], Optional.of(OVERWORLD))));
+                    0L, 0L, 0, PacketPhase.CONFIGURATION, 1, PacketPayload.copyOf(new byte[0]), Optional.of(OVERWORLD))));
         }
     }
 
@@ -104,12 +114,12 @@ class TrackFramesTest {
     @Test
     void descriptorsMatchTheirKind() {
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), ""));
+                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), "", Optional.empty(), Optional.of(new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), ""));
+                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), "", Optional.empty(), Optional.empty()));
         assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), ""));
-        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " "));
+                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), "", Optional.empty(), Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " ", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)));
         assertEquals("tracks/2", ALEX.directory());
     }
 
@@ -121,7 +131,7 @@ class TrackFramesTest {
                 file(ReplayManifest.ArtifactType.SEGMENT, "tracks/1/segments/00000000.segment"),
                 file(ReplayManifest.ArtifactType.INDEX, "tracks/2/index.bin"),
                 file(ReplayManifest.ArtifactType.CHECKPOINT, "tracks/2/checkpoints/00000000.checkpoint")));
-        ReplayManifestCodec codec = new ReplayManifestCodec(new GsonBuilder().create());
+        ReplayManifestCodec codec = new ReplayManifestCodec();
 
         ReplayManifest decoded = codec.decode(codec.encode(manifest));
 
@@ -162,9 +172,9 @@ class TrackFramesTest {
 
     private static ReplayManifest manifest(
             List<TrackDescriptor> tracks, List<ReplayManifest.ArtifactFile> files) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, "registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION, 1_000L, tracks, files);
+                1, 1_000L, tracks, files);
     }
 
     private static ReplayManifest.ArtifactFile file(ReplayManifest.ArtifactType type, String path) {
@@ -174,6 +184,6 @@ class TrackFramesTest {
     private static RawPacketFrame frame(
             long elapsedNanos, long serverTick, int sequence, Optional<String> world) {
         return new RawPacketFrame(
-                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, 45, new byte[] {1, 2, 3}, world);
+                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, 45, PacketPayload.copyOf(new byte[] {1, 2, 3}), world);
     }
 }

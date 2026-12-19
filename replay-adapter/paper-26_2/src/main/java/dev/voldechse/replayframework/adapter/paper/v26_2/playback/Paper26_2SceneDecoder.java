@@ -29,6 +29,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
@@ -85,6 +86,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
         }
         return switch (typeName.substring(PREFIX.length())) {
             case "player_info_update" -> names(decoder.apply(frame));
+            case "player_info_remove" -> namesRemoved(decoder.apply(frame));
             case "add_entity" -> spawn(frame, decoder.apply(frame));
             case "move_entity_pos" -> move(frame, knownEntity, true, false);
             case "move_entity_pos_rot" -> move(frame, knownEntity, true, true);
@@ -115,6 +117,13 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
         return changes;
     }
 
+    private static List<SceneChange> namesRemoved(Object packet) {
+        if (!(packet instanceof ClientboundPlayerInfoRemovePacket remove)) {
+            return List.of();
+        }
+        return List.of(new SceneChange.PlayerNamesRemoved(remove.profileIds()));
+    }
+
     private static List<SceneChange> spawn(RawPacketFrame frame, Object packet) {
         if (!(packet instanceof ClientboundAddEntityPacket add) || frame.world().isEmpty()) {
             return List.of();
@@ -132,7 +141,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
      */
     private static List<SceneChange> move(
             RawPacketFrame frame, IntPredicate knownEntity, boolean position, boolean rotation) {
-        byte[] payload = frame.payload();
+        byte[] payload = frame.payload().toByteArray();
         int[] cursor = {0};
         int id = readVarInt(payload, cursor);
         int needed = (position ? 6 : 0) + (rotation ? 2 : 0);
@@ -165,7 +174,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
                 Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> slots =
                         new EnumMap<>(org.bukkit.inventory.EquipmentSlot.class);
                 for (Pair<EquipmentSlot, ItemStack> slot : equipped.getSlots()) {
-                    slots.put(CraftEquipmentSlot.getSlot(slot.getFirst()), CraftItemStack.asBukkitCopy(slot.getSecond()));
+                    slots.put(CraftEquipmentSlot.getSlot(slot.getFirst()), CraftItemStack.asBukkitCopy(Paper26_2ReplayItems.replay(slot.getSecond())));
                 }
                 yield List.of(new SceneChange.Equipment(equipped.getEntity(), slots));
             }
@@ -287,7 +296,7 @@ final class Paper26_2SceneDecoder implements SceneDecoder {
     }
 
     private static int entityId(RawPacketFrame frame) {
-        return readVarInt(frame.payload(), new int[] {0});
+        return readVarInt(frame.payload().toByteArray(), new int[] {0});
     }
 
     private static int readVarInt(byte[] bytes, int[] cursor) {

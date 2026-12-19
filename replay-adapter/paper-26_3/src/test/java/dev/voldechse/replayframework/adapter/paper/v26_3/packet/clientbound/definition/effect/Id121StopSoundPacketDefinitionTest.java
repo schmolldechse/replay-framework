@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -61,7 +62,7 @@ final class Id121StopSoundPacketDefinitionTest {
         assertEquals("minecraft:stop_sound", Id121StopSoundPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, definition.classification().playbackScope());
@@ -86,7 +87,7 @@ final class Id121StopSoundPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
@@ -112,7 +113,7 @@ final class Id121StopSoundPacketDefinitionTest {
             assertEquals(PacketPhase.PLAY, output.phase());
             assertEquals(PacketDescriptor.Direction.CLIENTBOUND, output.direction());
             assertEquals(PACKET_ID, output.packetId());
-            assertOutputBody(output.payload(), testCase);
+            assertOutputBody(output.payload().toByteArray(), testCase);
         }
     }
 
@@ -128,7 +129,7 @@ final class Id121StopSoundPacketDefinitionTest {
                 ClientboundStopSoundPacket rewritten = rewrite(definition, codec, testCase);
                 assertEquals(source, rewritten.getSource());
                 assertEquals(sound, rewritten.getName());
-                assertOutputBody(definition.encode(rewritten, descriptor(), codec).payload(), testCase);
+                assertOutputBody(definition.encode(rewritten, descriptor(), codec).payload().toByteArray(), testCase);
             }
         }
     }
@@ -239,7 +240,7 @@ final class Id121StopSoundPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static void assertOutputBody(byte[] payload, StopSoundCase expected) {
@@ -273,7 +274,7 @@ final class Id121StopSoundPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             packetId,
-                            bytes(encoded));
+                            PacketPayload.copyOf(bytes(encoded)));
                 } finally {
                     encoded.release();
                 }
@@ -284,7 +285,7 @@ final class Id121StopSoundPacketDefinitionTest {
                 ByteBuf encoded = Unpooled.buffer();
                 try {
                     VarInt.write(encoded, frame.packetId());
-                    encoded.writeBytes(frame.payload());
+                    encoded.writeBytes(frame.payload().toByteArray());
                     return Id121StopSoundPacketDefinitionTest.decode(protocol, encoded);
                 } finally {
                     encoded.release();

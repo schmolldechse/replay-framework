@@ -3,11 +3,10 @@
 This document defines only the naming and filesystem layout of version-specific
 PLAY packet definitions.
 
-Clientbound and serverbound packets are strictly separated. They have their
-own base classes, catalogs and packages, and a definition never handles both
-directions. The rules below apply to both; each direction reads its numeric
-IDs and identifiers from its own registry (`play.clientbound.` or
-`play.serverbound.`).
+Only clientbound packets have definitions. Serverbound packets are neither
+recorded nor read; whatever they change reaches the recording through the eyes
+and the server hook. A definition reads its numeric ID and identifier from the
+registry (`play.clientbound.`).
 
 ## Class names
 
@@ -64,18 +63,14 @@ Shared NMS-free abstractions live in:
 ```text
 replay-adapter/paper-common/src/main/java/
 └── dev/voldechse/replayframework/adapter/paper/packet/
-    ├── clientbound/
-    │   ├── CaptureContexts.java
-    │   ├── ClientboundPacketDefinition.java
-    │   ├── ClientboundPacketDefinitionCatalog.java
-    │   └── definition/
-    └── serverbound/
-        ├── ServerboundPacketDefinition.java
-        ├── ServerboundPacketDefinitionCatalog.java
-        └── ServerboundReaction.java
+    └── clientbound/
+        ├── CaptureContexts.java
+        ├── ClientboundPacketDefinition.java
+        ├── ClientboundPacketDefinitionCatalog.java
+        └── definition/
 ```
 
-Every version adapter uses this split. Next to `packet`, the package
+Next to `packet`, the package
 `adapter/paper/protocol/` holds `ProtocolSnapshot` and `PaperPacketRegistry`,
 which validate an adapter's catalog against the live registries.
 
@@ -84,22 +79,10 @@ Each version adapter exposes `packet` as a sibling of the runtime consumers:
 ```text
 replay-adapter/paper-<version>/src/main/java/
 └── dev/voldechse/replayframework/adapter/paper/v<version>/
-    ├── actor/
     ├── argus/
     ├── capture/
     ├── checkpoint/
     ├── packet/
-    │   ├── serverbound/
-    │   │   ├── Paper<version>ServerboundPacketCatalog.java
-    │   │   └── definition/
-    │   │       ├── connection/
-    │   │       ├── diagnostic/
-    │   │       ├── world/
-    │   │       ├── entity/
-    │   │       ├── player/
-    │   │       ├── inventory/
-    │   │       ├── chat/
-    │   │       └── ui/
     │   └── clientbound/
     │       ├── Paper<version>ClientboundPacketCatalog.java
     │       └── definition/
@@ -140,12 +123,8 @@ gains capture-specific metadata.
 | `ui` | titles, action bar, screens, containers, cooldowns, recipe books, dialogs, tab list, advancements, links and waypoints |
 | `effect` | animations, particles, sounds, explosions, boss bars and other ordered scene effects |
 
-Serverbound definitions use the same domains where they apply; a serverbound
-registry usually has no `scoreboard` or `effect` packets.
-
 Each `definition.<domain>` package contains one public aggregator named after
-the domain, for example `EntityPacketDefinitions` for clientbound and
-`EntityServerboundPacketDefinitions` for serverbound definitions. Concrete definitions
+the domain, for example `EntityPacketDefinitions`. Concrete definitions
 remain package-private; the aggregator exposes their immutable list to the
 version catalog. No aggregator contains packet behavior.
 
@@ -155,11 +134,6 @@ Example:
 packet/clientbound/definition/connection/
 ├── ConnectionPacketDefinitions.java
 └── Id000BundleDelimiterPacketDefinition.java
-
-packet/serverbound/definition/world/
-├── WorldServerboundPacketDefinitions.java
-├── Id041PlayerActionPacketDefinition.java
-└── Id066UseItemOnPacketDefinition.java
 ```
 
 ## Ownership boundary
@@ -168,8 +142,7 @@ packet/serverbound/definition/world/
 |---|---|
 | `packet` | protocol identifiers, native packet types, classification, distribution, recipient copies and state, decode/encode and packet-specific read/rewrite/rebuild logic |
 | `argus` | the eye and the state Argus samples from the server |
-| `actor` | before and after reads around serverbound triggers and the effect families |
-| `capture` | the connection handlers, the serverbound receiver, source tagging, ordering and frame emission |
+| `capture` | the connection handlers, the version half of the server hook, source tagging, ordering and frame emission |
 | `checkpoint` | authoritative snapshots and checkpoint ordering |
 | `playback` | viewer session state, identity-map lifetime, reset, queueing, outbound channel injection, scene queries and interactions |
 

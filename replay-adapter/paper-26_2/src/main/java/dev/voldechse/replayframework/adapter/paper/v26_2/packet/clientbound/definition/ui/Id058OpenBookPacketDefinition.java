@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 
 /**
- * Captured viewer-local book UI policy for {@code minecraft:open_book}.
+ * Discarded viewer-local book UI policy for {@code minecraft:open_book}.
  *
  * <p>The packet opens a book held by the recorded player. Playback drops it
  * before decode so it cannot open an unrelated book UI for the observer.</p>

@@ -4,11 +4,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Captured status update for the recipient's open test-instance block editor.
+ * Discarded status update for the recipient's open test-instance block editor.
  *
  * <p>The status component and optional structure size belong to GameTest authoring UI and its
- * active test context. That context does not exist in general scene playback, so replay is blocked
- * while the original frame remains available for diagnostics.</p>
+ * active test context. That context does not exist in general scene playback, so no frame is
+ * recorded and playback is blocked before its payload is decoded.</p>
  */
 final class Id129TestInstanceBlockStatusPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_3ReplayPacketRewriter> {

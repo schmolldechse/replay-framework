@@ -11,8 +11,8 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * <p>The container ID identifies an open menu on one connection, while the
  * offer list and merchant progress describe that player's active merchant.
  * Forwarding recorded offers can therefore populate an unrelated viewer's
- * menu, or overwrite the viewer's live trade state. Keep the packet in the
- * recording, but drop it before decode and exclude it from checkpoints.</p>
+ * menu, or overwrite the viewer's live trade state. The packet is not
+ * captured; playback is blocked before decode and checkpoints exclude it.</p>
  */
 final class Id053MerchantOffersPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {

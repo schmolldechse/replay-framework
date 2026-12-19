@@ -17,8 +17,8 @@ public final class ConfiguredRuntimeFixture {
         Path directory = Files.createTempDirectory(prefix);
         var gson = new GsonBuilder().setPrettyPrinting().create();
         var failure = assertThrows(IllegalArgumentException.class,
-                () -> new ReplayConfigurationLoader(gson).load(directory));
-        assertEquals("password must not be blank", failure.getMessage());
+                () -> new ReplayConfigurationLoader().load(directory));
+        assertEquals("postgresql: password must not be blank", failure.getMessage());
         Path file = directory.resolve("config.json");
         var configuration = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
         configuration.getAsJsonObject("postgresql").addProperty("password", "test-password");

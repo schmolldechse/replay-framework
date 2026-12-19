@@ -1,6 +1,9 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.playback.ViewerBusyException;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import java.util.Objects;
@@ -29,14 +32,12 @@ final class PlaybackCoordinator {
         PlaybackSessionId existing;
         synchronized (lifecycleLock) {
             if (closed.get()) {
-                throw new IllegalStateException("playback coordinator is shut down");
+                throw new FeatureUnavailableException("playback is shut down");
             }
             existing = byViewerId.putIfAbsent(viewerId, sessionId);
         }
         if (existing != null) {
-            throw new IllegalStateException(
-                    "viewer already has an active playback session: " + viewerId
-                            + " (" + existing + ")");
+            throw new ViewerBusyException(viewerId, existing);
         }
     }
 
@@ -45,7 +46,7 @@ final class PlaybackCoordinator {
         Objects.requireNonNull(session, "session");
         synchronized (lifecycleLock) {
             if (closed.get()) {
-                throw new IllegalStateException("playback coordinator is shut down");
+                throw new FeatureUnavailableException("playback is shut down");
             }
             PlaybackSessionId reserved = byViewerId.get(session.viewerId());
             if (!session.id().equals(reserved)) {
@@ -86,7 +87,29 @@ final class PlaybackCoordinator {
         bySessionId.remove(sessionId);
     }
 
-    /** Closes every currently registered viewer session during runtime shutdown. */
+    /**
+     * Ends the playback of a viewer who left the server. A registered session
+     * is closed at once and reports its completion on the calling thread; a
+     * session still opening loses its reservation, so it fails to register.
+     */
+    void viewerDisconnected(UUID viewerId) {
+        Objects.requireNonNull(viewerId, "viewerId");
+        PlaybackSession session;
+        synchronized (lifecycleLock) {
+            PlaybackSessionId sessionId = byViewerId.remove(viewerId);
+            session = sessionId == null ? null : bySessionId.get(sessionId);
+        }
+        if (session != null) {
+            closeNow(session, PlaybackEndReason.VIEWER_DISCONNECTED);
+        }
+    }
+
+    /**
+     * Closes every currently registered viewer session during runtime
+     * shutdown. Their completions reach listeners on the calling thread before
+     * this method returns; the returned stage completes once their resources
+     * are freed.
+     */
     CompletionStage<Void> closeAll() {
         java.util.List<PlaybackSession> sessions;
         synchronized (lifecycleLock) {
@@ -96,7 +119,8 @@ final class PlaybackCoordinator {
         java.util.List<CompletionStage<?>> closes = new java.util.ArrayList<>();
         for (PlaybackSession session : sessions) {
             try {
-                closes.add(session.close().handle((ignored, failure) -> null));
+                closes.add(closeNow(session, PlaybackEndReason.RUNTIME_SHUTDOWN)
+                        .handle((ignored, failure) -> null));
             } catch (RuntimeException ignored) {
                 // Individual session cleanup must not prevent remaining viewers from closing.
             }
@@ -110,5 +134,11 @@ final class PlaybackCoordinator {
                 .map(CompletionStage::toCompletableFuture)
                 .toArray(CompletableFuture[]::new);
         return CompletableFuture.allOf(stages);
+    }
+
+    private static CompletionStage<?> closeNow(PlaybackSession session, PlaybackEndReason reason) {
+        return session instanceof DefaultPlaybackSession owned
+                ? owned.closeNow(reason)
+                : session.close();
     }
 }

@@ -44,12 +44,12 @@ torn down, and it exists whether anyone is online or not.
 flowchart LR
     subgraph server["Paper server thread"]
         eyes["Eyes of the watch<br/>chunks, blocks, entities"]
-        sampled["Sampled world state<br/>time, weather"]
+        sampled["Sampled world state<br/>time, weather, border, spawn"]
         subjects["Sampled subject state<br/>entity inventories"]
-        actor["Actor effects<br/>derived from serverbound packets"]
+        sends["Server sends<br/>sounds, level events, block progress"]
     end
     subgraph netty["Player connections"]
-        ears["Ears<br/>sounds, particles, chat, tab list, border"]
+        ears["Ears<br/>public chat"]
         own["Own state<br/>inventory, health, experience"]
     end
 
@@ -57,9 +57,8 @@ flowchart LR
     merge --> route["Capture route"]
     sampled --> route
     subjects --> route
-    actor --> route
-    ears --> copies["Recipient-copy merge"]
-    copies --> route
+    sends --> route
+    ears --> route
     own --> route
     route --> tracks["Tracks of the recording"]
 ```
@@ -68,16 +67,18 @@ Each source covers what the others cannot. The capture route tags every
 packet with its `CaptureOrigin` and accepts each kind of packet from exactly
 one source, so no scene change is recorded twice.
 
-| Source | Origin | Delivers |
-|---|---|---|
-| eyes | `OBSERVER` | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
-| sampled world state | `OBSERVER` | time and weather |
-| sampled subject state | `OBSERVER` | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
-| ears | `PLAYER_ONLY` | packets the server sends to listed players only: sounds, particles, level events, explosions, boss bars, world border, chat, player profiles, the tab list |
-| own state | `PLAYER_ONLY` | the recipient's own health and experience, kept in its state track |
-| actor effects | `PLAYER_ONLY` | effects the server sends to everyone except the acting player, derived where no other player received them |
+| Source | Delivers |
+|---|---|
+| eyes | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
+| sampled world state | the values of a world and of the server: spawn, border, clocks, weather, boss bars and the player list, see [ambient packets](#ambient-packets) |
+| sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
+| ears | chat that every online player received |
+| own state | the recipient's own health and experience, kept in its state track |
+| server sends | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
-A player connection publishes only packets no eye can receive. Scene packets
+Every packet that no eye received is published once for each watch that
+covers it, see [the watch is the boundary](#the-watch-is-the-boundary). A
+player connection publishes only packets no eye can receive. Scene packets
 it receives, and packets that describe one player's own view, such as its
 chunk cache center or a position correction, are dropped in the capture
 bridge, because every scope is observed by Argus.
@@ -113,12 +114,19 @@ Server-side code can still notice an eye in two places:
 
 - `PlayerTrackEntityEvent` fires with the eye's Bukkit handle when a plugin
   listens for it.
-- The chunks an eye observes stay loaded and simulated. This is intended:
-  a recording of an arena keeps the arena running even when nobody is
-  there. The budgets in [options](#options-and-budgets) bound it.
+- The chunks an eye observes stay loaded and simulated: blocks, redstone,
+  fluids and entities in them tick even when nobody is there. The budgets in
+  [options](#options-and-budgets) bound it.
 
 Eyes are in spectator mode, which natural mob spawning and random ticks
-exclude.
+exclude, and which Spigot's entity activation range does not count: it
+activates the entities near real players only, so mobs of an empty arena are
+mostly inactive. A recording shows what the server simulates, not what an
+active arena would do.
+
+Players hidden from others (vanish, `hidePlayer`) are recorded: the eye is a
+neutral observer outside the visibility rules. A recording shows them with
+their position and inventory.
 
 ## Where eyes stand
 
@@ -197,9 +205,10 @@ Fixed eyes therefore keep their regions running for the whole recording,
 also while nobody is there. Companions load only what their players load.
 
 The scope's `ChunkLoadingPolicy` applies to checkpoints: with
-`PRELOAD_SCOPE` the checkpoint loads every chunk of the coverage before it
-takes the snapshot; with `LOADED_ONLY` it contains only chunks that are
-already loaded.
+`PRELOAD_SCOPE` the checkpoint loads, and generates where they are missing,
+every chunk of the coverage; with `LOADED_ONLY` it contains only chunks that
+are already loaded. A checkpoint reads its chunks over several ticks (see
+[checkpoints](recording.md#checkpoints)).
 
 ### Options and budgets
 
@@ -238,7 +247,7 @@ kind has its own rule:
 | `BROADCAST` | movement, metadata, equipment, animations, block updates | the server hands the same object to every recipient: publish it on first sight, drop the same object from further eyes |
 | `VIEW_MEMBERSHIP` | chunk load and forget, entity spawn, entity removal | count per chunk and per entity: publish the load when the first eye gains it, the unload when the last eye loses it, drop everything in between |
 | `VIEW_LOCAL` | chunk cache center and radius, simulation distance, chunk batches | describes one eye's view; never part of the scene |
-| `PLAYER_ONLY` | sounds, chat, tab list | eyes never receive it; it comes from ears |
+| `PLAYER_ONLY` | sounds, particles, chat | eyes never receive it; it comes from the server sends or from ears |
 
 The reference counts are the scene model. They make overlapping eyes free
 of duplicates, keep an eye opening or closing invisible in the replay, and
@@ -254,8 +263,13 @@ the spawn.
 
 Every watch has scenes of its own, and each scene packet carries the
 identity of its watch. A recording accepts every packet of its own watch
-and none of another, without looking at the packet's position. A region
-recording therefore contains its regions plus the margin its eyes see.
+and none of another, and the core does not look at a packet's position. A
+region recording therefore contains its regions plus the margin its eyes see.
+
+Packets the server hook or a player connection deliver have no eye. Argus
+assigns them to the watches whose coverage contains their position, or, for
+a packet of a whole world such as chat, whose coverage is in that world.
+Stream and checkpoint so share one boundary.
 
 Filtering scene packets one by one by position would corrupt movement. The
 tracker sends entity movement as steps relative to the last position:
@@ -273,9 +287,9 @@ the other untouched.
 
 A watch reports its coverage: one rectangle per open eye, over the full
 height of its world, refreshed every tick. Every checkpoint asks for it at
-the moment it is taken; the initial checkpoint uses the planned fixed eyes
-and the positions of the followed players. While a watch has no eye, its
-coverage is the requested scope.
+the moment it is taken; the first checkpoint is taken once the watch is
+open, so it asks like every other. While a watch has no eye, its coverage is
+the requested scope.
 
 A checkpoint and the stream that follows it must describe the same area,
 otherwise a seek would restore a scene the following packets do not fit.
@@ -295,37 +309,91 @@ for particles, 64 for level events and explosions).
 
 Eyes therefore stay unlisted, and ambient packets come from two sources.
 
-**Sampled state.** Time and weather are read from the level on the server
-thread and emitted as native packets: the time once per second like the
-server does, rain and thunder level and weather start and stop when they
-change. This works with no player online. Copies of these packets that
-players receive are dropped (`RecipientCopies.deliveredByScene`).
+**Watch values.** State that the server only sends to listed players is read
+on the server thread and emitted as native packets. This works with no player
+online. Each value, such as the weather, is described once (`WatchValue`):
+how it is read, and which packets give a client that value. The world spawn,
+the world border, the world clocks, the weather, the ticking and the boss bars
+are values of a world; the player list and the scoreboard of the scene are values of the
+server and go to the global track. When a world joins a recording every value is written completely;
+afterwards a value is written when it changes. The world clocks are written
+once per second like the server does, and at once when a command sets one or
+its rate changes. Checkpoints store the same packets, so a seek also
+restores the weather. The ticking is whether the server froze its ticking
+(`/tick freeze`) and its rate. In playback the recording's clocks keep their
+rate and the viewer's client counts them on with its own ticking, which the
+playback owns (see [pause and speed](playback.md#pause-and-speed)), so the time
+of day follows a pause and the playback speed. Copies of these packets that players receive are
+dropped (`RecipientCopies.deliveredByScene`). A client moves a resizing
+border by itself, also while a replay is paused.
 
-**Ears.** Everything else is captured from the connections of real players:
-sounds, entity sounds, particles, level events, block events, block-break
-progress, explosions, boss bars, the world border, chat, player profiles
-and the tab list. The server builds most of them
-once and sends the same packet to every recipient in range; others it
-builds per recipient. How each packet's copies are merged is declared by its
-definition, see [recipient copies](capture-source-policy.md#recipient-copies).
+**Boss bars.** The server keeps no list of its bars, so the server hook names
+each one when a player is shown it. A bar is in the scene of a world while it
+is visible and one of its players is inside the watch's coverage of that
+world; every bar kind counts, `/bossbar`, wither, dragon, raid and plugin
+bars. A bar a plugin shows to one player for personal purposes is therefore
+recorded while that player is in the coverage: the server does not say
+whether a bar is public.
 
-When the last player leaves, no connection receives its tab-list removal.
-Argus publishes that removal from the server's player list instead.
+**Ears.** Only public chat is captured from the connections of real players.
+Sounds, particles, explosions, level events, block events and block-break
+progress come from the [server's sends](#server-sends).
 
-## Effects that bypass their actor
+## Server sends
 
-The server sends many effects of a player's action to everyone except that
-player, because the acting client plays them itself: the particles and sound
-of a broken block, the sound of a placed block, doors, trapdoors, fence
-gates, levers and buttons. With nobody else in range, no ear receives them.
+The server sends the sounds and level events of a position, and the progress
+of a block being broken, to the listed players around it, and not to the
+player who caused them, because that client plays them itself. An eye is not
+listed, so it never receives them, and with nobody else in range neither does
+any ear. Steps, eating, breaking, placing, doors, tools and buckets all
+travel this way.
 
-The serverbound packet that reports the action is the trigger. The adapter
-reads the affected blocks on the server thread directly before and after
-the server handles the packet and rebuilds the clientbound packet the
-server sent to other players. The derived packet is published only when no
-other player would have received the original; otherwise that player's ear
-delivers the real one. Details are in the
-[capture source policy](capture-source-policy.md#effects-that-bypass-their-actor).
+The adapter takes them where the server sends them. `replay-adapter/server-hook`
+is a Java agent of the JDK alone. It inserts one call at the start of each of
+these methods:
+
+| method | what passes it |
+|---|---|
+| `PlayerList.broadcast` | sounds and level events around a position |
+| `ServerLevel.destroyBlockProgress` | block-breaking progress |
+| `ChunkMap.TrackedEntity.sendToTrackingPlayersAndSelf` | the sound of `World#playSound(Entity, ...)` |
+| `ServerBossEvent.addPlayer` | every boss bar a player is shown |
+| `ServerLevel.sendParticlesSource` | particles, taken when they are addressed to everyone in the world |
+| `ServerLevel.explode0` | an explosion, once it has worked out its blocks |
+| `ServerLevel.globalLevelEvent` | wither spawn, dragon death and end portal, while they are global |
+
+Two more methods are changed for the eyes alone, and they send nothing
+anywhere: `ChunkPacketBlockControllerAntiXray.shouldModify` answers `false`,
+and `ChunkMap.TrackedEntity.updatePlayer` reads the vertical tracking range as
+off, when the player is an `Observer`. The server player of an eye has that
+type, so an eye is sent the world as the server has it, and the checkpoint,
+which reads the same world, agrees with the stream. Real players are not
+affected.
+
+The call
+reaches `ServerHook`, which the server and the plugin share on the bootstrap
+class path and which never lets a failing listener affect the server's send.
+
+**Loading.** The server is started with the agent:
+
+```
+java -javaagent:replay-server-hook.jar -jar paper.jar nogui
+```
+
+The agent changes the methods while the server loads their classes, so
+nothing is attached to a running server. The jar names itself on the bootstrap
+class path: keep the file name `replay-server-hook.jar`, otherwise Java stops
+at startup. Without the agent, or when a method does not have the expected
+signature, the plugin says so and disables itself. There is no other way to
+load the hook, and there is no recording without it.
+
+**Source.** The hook is the only source of these packets. The bridge publishes
+each one once, in the world of the event, whether nobody, one or several
+players were in range. Copies that players receive of the same kind of packet
+are dropped, because the server sends the same packet to one player when a
+plugin plays a sound for that player only. Which plugin calls count is set out
+in the [capture source policy](capture-source-policy.md#the-servers-sends). A packet an eye delivers, or one
+that is recorded from the scene only, is not taken.
 
 ## Subject state
 
@@ -364,8 +432,9 @@ A client can show one world at a time: a chunk of another dimension has a
 different height and breaks the client's connection. Playback therefore
 sends a viewer the global track and one world track. It starts with the
 world of the anchor the viewer is placed at and switches when the
-integration calls `PlaybackSession.viewWorld(...)`. The framework never
-moves the viewer to another world by itself; see
+integration calls `PlaybackSession.switchWorld(...)`, which also lets it move
+the viewer into a world of the new dimension. The recorded dimension is part of
+the replay, so playback refuses a viewer world that cannot show it; see
 [playback](playback.md#worlds-and-recorded-players).
 
 ## Playback center
@@ -383,14 +452,17 @@ Measurements depend on the server version and build; each
 
 ## Limits
 
-- **Effects nobody hears.** An event family from ears is recorded only when
-  a player is in range of it. A sound a player causes itself, such as its
-  steps, is not sent to that player and is recorded only when a second
-  player hears it.
+- **Private sounds and effects.** A sound a plugin plays for one player, such
+  as a kill confirmation, is not recorded, because it does not pass the hook.
+  Neither is `/playsound`, nor an Adventure sound without a position or with
+  `Emitter.self()`. Particles a plugin or `/particle` sends to named
+  receivers, and `stop_sound`, are private in the same way.
 - **Packets for selected players.** What a plugin shows to specific players
   only, such as holograms hidden by default or per-player block changes,
-  never reaches an eye. Packets plugins send to all players in range reach
-  the recording like any other.
+  never reaches an eye. A packet a plugin sends to every player in a loop can
+  reach an eye too; of the packets for listed players, only chat is taken
+  from the connections, and it counts as public only when every online player
+  received it.
 - **Checkpoint corners.** See [coverage and checkpoints](#coverage-and-checkpoints).
 - **Overlapping recordings** encode the packets they share once each.
 - **Server thread.** Scene packets are encoded on the server thread.
@@ -402,15 +474,16 @@ Everything except the eye itself is shared by all adapters.
 
 | Part | Module | Role |
 |---|---|---|
-| `SceneObservation`, `CaptureOrigin` | `replay-adapter:api` | core boundary: open and close a watch per recording; tag where a packet was observed |
+| `SceneObservation` | `replay-adapter:api` | core boundary: open and close a watch per recording |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
 | `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `WatchValueSource`, `BossBarValue`, `PlayerListValue`, `BossBarRegistry` | `paper-common` | writes the values no eye receives when they change |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
 | `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
-| `ArgusPlatform`, `ArgusEye`, `AmbientSource` | `paper-common` | the interfaces one Minecraft version implements |
+| `ArgusPlatform`, `ArgusEye`, `WatchValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
-| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientSource`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
+| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
 the recording leaves the capture route. Eyes open on the next server tick.
@@ -421,7 +494,7 @@ Closing an eye publishes the unloads of whatever only it was holding.
 One adapter module supports one Minecraft version. Everything that does not
 depend on the version lives in `paper-common`, `replay-adapter:api` and the
 core and is inherited: Argus with its placement, merging and lifecycle, the
-actor-effect orchestration, both definition catalogs, the channel handlers,
+the server hook, the clientbound definition catalog, the channel handlers,
 the capture and playback bridges, checkpoint assembly, scope routing and
 tracks.
 
@@ -432,10 +505,8 @@ A version adapter provides:
 | Protocol registry | discovery of the live packet registry and its fingerprint |
 | Native codec | encoding and decoding of the version's packets |
 | Clientbound definitions | one per PLAY clientbound packet: playback policy, capture context, distribution, scene membership, recipient copies and recipient state |
-| Serverbound definitions | one per PLAY serverbound packet: what it triggers |
 | `ArgusPlatform` | the eye, sampled world and subject state, the online players, the native packets Argus builds |
-| Effect families | one per kind of effect that bypasses its actor |
-| `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the identifier of a received packet and the `ActorEffects` for the shared capture bridge |
+| `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the native dimension, level and block-breaking packets for the shared capture bridge |
 | `SnapshotSource`, `CheckpointCodec` | the detached state of a coverage as native packets, and their encoding |
 | `PlaybackHooks` | per viewer: the codec, the classification of live packets, rewriting, view reset, the scene and the interaction handler |
 | `SceneDecoder` | the changes a replayed packet makes to the shared `SceneModel` of entities, players and containers |

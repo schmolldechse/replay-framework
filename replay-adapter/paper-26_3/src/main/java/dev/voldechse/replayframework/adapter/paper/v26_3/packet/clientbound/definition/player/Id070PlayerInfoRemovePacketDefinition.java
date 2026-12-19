@@ -31,15 +31,8 @@ final class Id070PlayerInfoRemovePacketDefinition extends RebuildingPacketDefini
                 PACKET_ID,
                 IDENTIFIER,
                 PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES).deltaOnly(),
                 ClientboundPlayerInfoRemovePacket.class);
-    }
-
-    @Override
-    public java.util.Optional<
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
-        return java.util.Optional.of(
-                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE);
     }
 
     @Override
@@ -66,15 +59,15 @@ final class Id070PlayerInfoRemovePacketDefinition extends RebuildingPacketDefini
         }
     }
 
-    /** The tab list is not a place: every recording of the world needs it to show players. */
+    /** The tab list is not a place: stream and checkpoint keep it in the global track. */
     @Override
     public boolean worldWide() {
         return true;
     }
 
-    /** One packet object for every player. */
+    /** Argus reads the player list; what a player is sent is that player's view. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.deliveredByScene();
     }
 }

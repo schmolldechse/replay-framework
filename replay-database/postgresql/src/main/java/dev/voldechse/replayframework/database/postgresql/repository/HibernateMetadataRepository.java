@@ -1,8 +1,10 @@
 package dev.voldechse.replayframework.database.postgresql.repository;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
@@ -38,7 +40,7 @@ public final class HibernateMetadataRepository implements MetadataRepository {
         Objects.requireNonNull(replayId, "replayId");
         return sessionFactory.executeAsync(session -> {
             if (session.find(ReplayEntity.class, replayId.value()) == null) {
-                throw new MetadataNotFoundException(replayId);
+                throw new ReplayNotFoundException(replayId);
             }
             Query<MetadataRevisionEntity> query = session.createQuery(
                     "from MetadataRevisionEntity m where m.replayId = :replayId order by m.revision asc",
@@ -57,24 +59,25 @@ public final class HibernateMetadataRepository implements MetadataRepository {
                     command.replayId().value(),
                     LockMode.PESSIMISTIC_WRITE);
             if (replay == null) {
-                throw new MetadataNotFoundException(command.replayId());
+                throw new ReplayNotFoundException(command.replayId());
             }
             if (replay.getMetadataRevision() != command.expectedRevision()) {
-                throw new MetadataRevisionConflictException(
-                        command.replayId(), command.expectedRevision());
+                throw new MetadataConflictException(
+                        command.replayId(), command.expectedRevision(), replay.getMetadataRevision());
             }
 
             MetadataSnapshot next = command.nextSnapshot();
-            JsonObject values = next.values();
+            Document values = next.values();
             replay.setTitle(next.title());
             replay.setDescription(next.description());
             replay.setMetadata(values);
             replay.setMetadataRevision(next.revision());
 
-            JsonObject snapshot = new JsonObject();
-            snapshot.addProperty("title", next.title());
-            snapshot.addProperty("description", next.description());
-            snapshot.add("values", values.deepCopy());
+            Document snapshot = Document.builder()
+                    .put("title", next.title())
+                    .put("description", next.description())
+                    .put("values", values)
+                    .build();
 
             MetadataRevisionEntity revision = MetadataRevisionEntity.newInstance();
             revision.setId(UUID.randomUUID());
@@ -101,31 +104,20 @@ public final class HibernateMetadataRepository implements MetadataRepository {
 
     private static MetadataRevisionRow toRevisionRow(
             MetadataRevisionEntity entity, ReplayId replayId) {
-        JsonObject snapshot = entity.getSnapshot();
-        if (snapshot == null) {
-            throw new IllegalStateException(
-                    "metadata revision contains an invalid canonical snapshot: " + entity.getRevision());
-        }
-        JsonElement title = snapshot.get("title");
-        JsonElement description = snapshot.get("description");
-        JsonElement values = snapshot.get("values");
-        if (title == null
-                || description == null
-                || !title.isJsonPrimitive()
-                || !title.getAsJsonPrimitive().isString()
-                || !description.isJsonPrimitive()
-                || !description.getAsJsonPrimitive().isString()
-                || values == null
-                || !values.isJsonObject()) {
+        Document snapshot = entity.getSnapshot();
+        if (snapshot == null
+                || !(snapshot.node("title").orElse(null) instanceof StringNode title)
+                || !(snapshot.node("description").orElse(null) instanceof StringNode description)
+                || !(snapshot.node("values").orElse(null) instanceof Document values)) {
             throw new IllegalStateException(
                     "metadata revision contains an invalid canonical snapshot: " + entity.getRevision());
         }
         MetadataSnapshot metadata = new MetadataSnapshot(
                 replayId,
-                title.getAsString(),
-                description.getAsString(),
+                title.value(),
+                description.value(),
                 entity.getRevision(),
-                values.getAsJsonObject());
+                values);
         return new MetadataRevisionRow(
                 entity.getRevision(), entity.getCreatedAt(), entity.getOperation(), metadata);
     }

@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * Its container ID belongs to the receiving player's active menu sequence,
  * while the mount entity ID and inventory-column count select the menu being
  * opened. Forwarding recorded values could open an observer menu for a stale
- * container or an unrelated entity. Keep the raw packet in recordings, but
+ * container or an unrelated entity. Do not capture the raw packet, but
  * drop it before playback decoding.</p>
  */
 final class Id041MountScreenOpenPacketDefinition

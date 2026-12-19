@@ -20,7 +20,6 @@ public final class ReplayBudget {
     private final Long maxPackets;
     private final Long maxSegments;
     private final Long maxQueueBytes;
-    private final Long maxPendingUploadBytes;
 
     private ReplayBudget(Builder builder) {
         this.maxSegmentBytes = builder.maxSegmentBytes;
@@ -30,7 +29,6 @@ public final class ReplayBudget {
         this.maxPackets = builder.maxPackets;
         this.maxSegments = builder.maxSegments;
         this.maxQueueBytes = builder.maxQueueBytes;
-        this.maxPendingUploadBytes = builder.maxPendingUploadBytes;
     }
 
     /**
@@ -105,15 +103,6 @@ public final class ReplayBudget {
         return optionalLong(maxQueueBytes);
     }
 
-    /**
-     * Returns the optional not-yet-persisted or uploaded byte limit.
-     *
-     * @return optional positive pending-upload byte limit
-     */
-    public OptionalLong maxPendingUploadBytes() {
-        return optionalLong(maxPendingUploadBytes);
-    }
-
     private static OptionalLong optionalLong(Long value) {
         return value == null ? OptionalLong.empty() : OptionalLong.of(value);
     }
@@ -127,7 +116,6 @@ public final class ReplayBudget {
         private Long maxPackets;
         private Long maxSegments;
         private Long maxQueueBytes;
-        private Long maxPendingUploadBytes;
 
         private Builder() {
         }
@@ -210,17 +198,6 @@ public final class ReplayBudget {
         }
 
         /**
-         * Sets the optional not-yet-persisted or uploaded byte limit.
-         *
-         * @param bytes positive byte limit
-         * @return this builder
-         */
-        public Builder maxPendingUploadBytes(long bytes) {
-            this.maxPendingUploadBytes = bytes;
-            return this;
-        }
-
-        /**
          * Builds and validates an immutable budget snapshot.
          *
          * @return immutable replay budget
@@ -232,7 +209,6 @@ public final class ReplayBudget {
             requireOptionalPositive(maxPackets, "maxPackets");
             requireOptionalPositive(maxSegments, "maxSegments");
             requireOptionalPositive(maxQueueBytes, "maxQueueBytes");
-            requireOptionalPositive(maxPendingUploadBytes, "maxPendingUploadBytes");
             requirePositive(maxSegmentDuration, "maxSegmentDuration");
             requirePositive(maxDuration, "maxDuration");
             return new ReplayBudget(this);

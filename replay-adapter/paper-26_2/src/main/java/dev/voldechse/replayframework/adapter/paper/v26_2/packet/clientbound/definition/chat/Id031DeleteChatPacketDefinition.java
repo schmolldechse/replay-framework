@@ -13,7 +13,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2Repla
  * signature. The packet only removes signed player-chat entries, but applies
  * to the receiving client's chat history. Replaying it could resolve an
  * index to a different message in the observer's signature cache; even the
- * full-signature form would mutate the observer's own chat. Capture the raw
+ * full-signature form would mutate the observer's own chat. Do not capture the raw
  * packet, but drop it before playback decoding. Live observer chat remains
  * unaffected.</p>
  */

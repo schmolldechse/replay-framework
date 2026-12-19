@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Bounded multi-producer/single-consumer queue for one recording session.
  *
  * <p>The byte counter is the admission control. A producer reserves its
- * packet's defensive payload size before publishing an entry, so an overflow
+ * packet's payload size and a fixed overhead before publishing an entry, so an overflow
  * cannot look like a successfully accepted packet. The queue never waits for
  * space; the session converts {@link QueueOverflowException} into its
  * terminal {@code QUEUE_OVERFLOW} failure.</p>
@@ -29,12 +29,16 @@ final class SessionPacketQueue {
         CLOSED
     }
 
-    private record Entry(CapturedPacket packet, long bytes) {
+    /** Estimated heap of a queued packet besides its payload: entry, node, packet and context. */
+    static final long ENTRY_OVERHEAD_BYTES = 128L;
+
+    private record Entry(CaptureBridge.CapturePacket packet, long bytes) {
     }
 
     private final long maxBytes;
     private final ConcurrentLinkedQueue<Entry> entries = new ConcurrentLinkedQueue<>();
     private final AtomicLong queuedBytes = new AtomicLong();
+    private final AtomicLong peakBytes = new AtomicLong();
     private final AtomicInteger producersInFlight = new AtomicInteger();
     private final AtomicReference<State> state = new AtomicReference<>(State.OPEN);
     private final Semaphore signal = new Semaphore(0);
@@ -51,7 +55,7 @@ final class SessionPacketQueue {
      * A producer that already passed the OPEN check is allowed to publish while
      * close is racing; otherwise close could strand a reserved packet.
      */
-    void enqueue(CapturedPacket packet) {
+    void enqueue(CaptureBridge.CapturePacket packet) {
         Objects.requireNonNull(packet, "packet");
         producersInFlight.incrementAndGet();
         try {
@@ -59,19 +63,28 @@ final class SessionPacketQueue {
                 throw new IllegalStateException("session packet queue is closed for enqueue");
             }
 
-            long bytes = Math.max(1L, packet.payload().length);
+            long bytes = ENTRY_OVERHEAD_BYTES + packet.payload().length();
             reserve(bytes);
             entries.add(new Entry(packet, bytes));
-            signal.release();
         } finally {
             producersInFlight.decrementAndGet();
-            // A waiter may have observed CLOSING while this producer was
-            // publishing its already-reserved entry.
+            // Wakes the writer for the entry, and a waiter that observed
+            // CLOSING while this producer was still publishing.
             signal.release();
         }
     }
 
-    /** Returns the current reserved payload-byte count. */
+    /** Returns the byte limit of the queue. */
+    long maxBytes() {
+        return maxBytes;
+    }
+
+    /** Returns the most bytes that were reserved at once. */
+    long peakBytes() {
+        return peakBytes.get();
+    }
+
+    /** Returns the currently reserved bytes. */
     long queuedBytes() {
         return queuedBytes.get();
     }
@@ -81,9 +94,9 @@ final class SessionPacketQueue {
      * {@link Optional#empty()} is returned only after closing, all in-flight
      * producers and all previously published entries have been observed.
      */
-    Optional<CapturedPacket> awaitNext() throws InterruptedException {
+    Optional<CaptureBridge.CapturePacket> awaitNext() throws InterruptedException {
         for (;;) {
-            Optional<CapturedPacket> next = pollNext();
+            Optional<CaptureBridge.CapturePacket> next = pollNext();
             if (next.isPresent()) {
                 return next;
             }
@@ -102,13 +115,18 @@ final class SessionPacketQueue {
      * <p>This is used by the single writer to advance exactly to an adapter
      * checkpoint barrier after an asynchronous snapshot completes.</p>
      */
-    Optional<CapturedPacket> pollNext() {
+    Optional<CaptureBridge.CapturePacket> pollNext() {
         Entry entry = entries.poll();
         if (entry == null) {
             return Optional.empty();
         }
         queuedBytes.addAndGet(-entry.bytes());
         return Optional.of(entry.packet());
+    }
+
+    /** Returns true once no new packet is admitted, whether or not the queue has drained. */
+    boolean closing() {
+        return state.get() != State.OPEN;
     }
 
     /** Returns true only after closing has been observed and the queue drained. */
@@ -140,6 +158,7 @@ final class SessionPacketQueue {
                 throw new QueueOverflowException(maxBytes, bytes);
             }
             if (queuedBytes.compareAndSet(current, next)) {
+                peakBytes.accumulateAndGet(next, Math::max);
                 return;
             }
         }

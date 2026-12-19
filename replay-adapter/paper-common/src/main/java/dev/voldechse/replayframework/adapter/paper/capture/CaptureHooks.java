@@ -2,10 +2,9 @@ package dev.voldechse.replayframework.adapter.paper.capture;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.actor.ActorEffects;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.serverbound.ServerboundPacketDefinitionCatalog;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +26,7 @@ public interface CaptureHooks {
     ClientboundPacketDefinitionCatalog<?> definitions();
 
     /** The eyes, sampled state and platform queries of this version. */
-    ArgusPlatform argus();
+    ArgusPlatform argus(dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry bossBars);
 
     /** The current server tick. */
     long serverTick();
@@ -62,18 +61,54 @@ public interface CaptureHooks {
     /** Stops calling the action of {@link #watchConnections}. */
     void stopWatchingConnections();
 
-    /** One definition per serverbound PLAY packet of this version. */
-    ServerboundPacketDefinitionCatalog serverboundDefinitions();
+    /** The key of a native dimension, such as {@code minecraft:overworld}. */
+    String dimensionKey(Object dimension);
+
+    /** The dimension key of a native level. */
+    String levelKey(Object level);
+
+    /** The coordinates of a native block position. */
+    BlockPosition blockPosition(Object position);
+
+    /** The native packet of a block-breaking progress. */
+    Object blockDestruction(int breakerId, Object position, int progress);
 
     /**
-     * The PLAY packet identifier of a message a connection received, such as
-     * {@code minecraft:use_item_on}. Empty when the message is not a PLAY
-     * packet of this version or the connection is not in game.
+     * The sound a packet to an entity's trackers plays on that entity; empty
+     * for any other packet.
      */
-    Optional<String> serverboundIdentifier(Channel channel, Object message);
+    Optional<Sent> trackedSound(Object entity, Object packet);
 
-    /** Builds the effects of block actions; capture calls it once. */
-    ActorEffects actorEffects(CaptureCallbacks callbacks);
+    /**
+     * The particles the level sends to these players, placed where they
+     * appear; empty when only selected players get them, which is their view.
+     */
+    Optional<Sent> particles(Object level, Object receivers, Object packet);
+
+    /**
+     * The packet of an explosion at its center, without any player's
+     * knockback; empty when the explosion was cancelled.
+     */
+    Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
+            Object largeParticles, Object blockParticles, Object sound, Object source);
+
+    /**
+     * An event the level announces to every player; empty when the game rule
+     * keeps it local, where the server broadcasts it around its position.
+     */
+    Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data);
+
+    /**
+     * A packet the server sends from a place.
+     *
+     * @param world the dimension key
+     * @param x the x coordinate of the place
+     * @param y the y coordinate of the place
+     * @param z the z coordinate of the place
+     * @param packet the native packet
+     */
+    record Sent(String world, double x, double y, double z, Object packet) {
+    }
 
     /**
      * The player of a connection.
@@ -83,23 +118,5 @@ public interface CaptureHooks {
      */
     record ConnectionPlayer(UUID id, String name) {
     }
-
-    /** What the actor effects may ask of capture. */
-    interface CaptureCallbacks {
-
-        /** Whether a recording is active, so derived packets are worth building. */
-        boolean recording();
-
-        /**
-         * Publishes a packet the server sent everyone except the acting
-         * player, rebuilt for the recording; see the capture source policy.
-         *
-         * @param packet the native packet
-         * @param actor the acting player's connection
-         */
-        void publishActorEffect(Object packet, UUID actor);
-
-        /** Reports a failure that breaks capture integrity. */
-        void fail(Throwable failure);
-    }
 }
+

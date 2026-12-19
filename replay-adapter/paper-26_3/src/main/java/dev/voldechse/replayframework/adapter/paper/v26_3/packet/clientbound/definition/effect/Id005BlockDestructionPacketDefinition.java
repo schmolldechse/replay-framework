@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.effect;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -8,7 +7,6 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
@@ -37,21 +35,6 @@ final class Id005BlockDestructionPacketDefinition extends RebuildingPacketDefini
                 PacketClassification.ephemeral(
                         PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
                 ClientboundBlockDestructionPacket.class);
-    }
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        BlockPos position = ClientboundBlockDestructionPacket.class.cast(decodedPacket).getPos();
-        return CaptureContexts.atBlockPosition(base,
-                new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        position.getX(), position.getY(), position.getZ()));
     }
 
     @Override
@@ -92,9 +75,9 @@ final class Id005BlockDestructionPacketDefinition extends RebuildingPacketDefini
         }
     }
 
-    /** Built per recipient with equal content. */
+    /** The server hands it to a path the hook watches; the hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.sentByServer();
     }
 }

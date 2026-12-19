@@ -84,6 +84,38 @@ class ViewerGateTest {
     }
 
     @Test
+    void theLiveScoreboardStaysAwayThroughAWorldChange() {
+        PacketDescriptor respawn = descriptor("play.clientbound.minecraft:respawn", 82,
+                PacketDisposition.STATEFUL, false, PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+        PacketDescriptor team = descriptor("play.clientbound.minecraft:set_player_team", 111,
+                PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
+        EmbeddedChannel channel = isolating(gate(respawn, team));
+        channel.runPendingTasks();
+
+        assertTrue(channel.writeOutbound(new TestPacket(82)));
+        channel.readOutbound();
+
+        assertFalse(channel.writeOutbound(new TestPacket(111)));
+        assertNull(failure.get());
+    }
+
+    @Test
+    void theLiveTickingOfTheServerNeverReachesTheViewer() {
+        PacketDescriptor state = descriptor("play.clientbound.minecraft:ticking_state", 130,
+                PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.SAFE);
+        PacketDescriptor step = new PacketDescriptor(
+                "play.clientbound.minecraft:ticking_step", PacketPhase.PLAY,
+                PacketDescriptor.Direction.CLIENTBOUND, 131, PacketDisposition.CONTROL, false, false, false,
+                "test/ticking_step");
+        EmbeddedChannel channel = isolating(gate(state, step));
+        channel.runPendingTasks();
+
+        assertFalse(channel.writeOutbound(new TestPacket(130)));
+        assertFalse(channel.writeOutbound(new TestPacket(131)));
+        assertNull(failure.get());
+    }
+
+    @Test
     void forwardsControlPacketsAndUnknownMessages() {
         EmbeddedChannel channel = isolating(gate(REPLAYABLE, CONTROL));
 
@@ -136,7 +168,6 @@ class ViewerGateTest {
                 message -> message instanceof TestPacket packet
                         ? registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packet.packetId())
                         : Optional.empty(),
-                () -> { },
                 failure::set);
     }
 

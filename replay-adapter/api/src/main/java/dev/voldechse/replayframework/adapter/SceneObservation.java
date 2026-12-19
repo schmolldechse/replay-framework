@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.Objects;
@@ -10,33 +11,16 @@ import java.util.UUID;
  * Adapter boundary for observing a recording scope independently of the
  * players that happen to be connected.
  *
- * <p>An adapter that supports it places virtual observers for a scope and
- * publishes what they see through its {@link CaptureBridge} with
- * {@link CaptureOrigin#OBSERVER} and the identity of the watch. The core only
+ * <p>An adapter places virtual observers for a scope and
+ * publishes what they see through its {@link CaptureBridge} with the identity
+ * of the watch in {@link CaptureContext#observation()}. The core only
  * opens and closes a watch per recording; it never sees an observer.</p>
  *
- * <p>The observers define what such a recording contains: everything they
- * see belongs to it. Filtering their packets one by one would tear relative
- * movement apart.</p>
+ * <p>The watch is the only boundary of a recording: everything its observers
+ * see belongs to it, and the adapter publishes every other packet once for
+ * each watch that covers it.</p>
  */
 public interface SceneObservation {
-
-    /**
-     * Reports whether a watch on this scope delivers the scene. When it does,
-     * the recording must not take scene packets from player connections.
-     */
-    boolean observes(RecordingScope scope);
-
-    /**
-     * Returns the scope a watch on this request would see if it opened now.
-     * The initial checkpoint of an observed recording covers it. May be
-     * called from any thread.
-     *
-     * @throws IllegalArgumentException when the scope exceeds a budget
-     */
-    default RecordingScope coverage(Request request) {
-        return Objects.requireNonNull(request, "request").scope();
-    }
 
     /**
      * Starts observing a scope. May be called from any thread.
@@ -54,14 +38,22 @@ public interface SceneObservation {
      * @param participants players the recording follows; empty follows all
      *                     players in the scope
      * @param options grace period and budgets of the observers
+     * @param scoreboard the scoreboard of the scene
      */
     record Request(
             UUID observationId,
             RecordingScope scope,
             Set<UUID> participants,
-            ObserverOptions options) {
+            ObserverOptions options,
+            ScoreboardSource scoreboard) {
+
+        /** A request that records the main scoreboard. */
+        public Request(UUID observationId, RecordingScope scope, Set<UUID> participants, ObserverOptions options) {
+            this(observationId, scope, participants, options, ScoreboardSource.mainBoard());
+        }
 
         public Request {
+            Objects.requireNonNull(scoreboard, "scoreboard");
             Objects.requireNonNull(observationId, "observationId");
             Objects.requireNonNull(scope, "scope");
             participants = Set.copyOf(Objects.requireNonNull(participants, "participants"));
@@ -82,30 +74,5 @@ public interface SceneObservation {
 
         @Override
         void close();
-    }
-
-    /** Observation of an adapter that only captures player connections. */
-    static SceneObservation none() {
-        return new SceneObservation() {
-            @Override
-            public boolean observes(RecordingScope scope) {
-                return false;
-            }
-
-            @Override
-            public Watch watch(Request request) {
-                RecordingScope scope = Objects.requireNonNull(request, "request").scope();
-                return new Watch() {
-                    @Override
-                    public RecordingScope coverage() {
-                        return scope;
-                    }
-
-                    @Override
-                    public void close() {
-                    }
-                };
-            }
-        };
     }
 }

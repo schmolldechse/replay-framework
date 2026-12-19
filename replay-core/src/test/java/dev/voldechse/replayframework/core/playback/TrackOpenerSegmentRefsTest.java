@@ -1,85 +1,77 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.format.TrackDescriptor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 
 final class TrackOpenerSegmentRefsTest {
 
+    private static final SeekPoint START = new SeekPoint(0L, 0, 0, 0L, true);
+
     @Test
-    void checkpointAnchorAtSealedBoundaryDoesNotExtendPreviousSegment() {
-        ReplayManifest manifest = manifest(50L, 2);
-        ReplayIndex index = ReplayIndex.of(List.of(
-                point(0L, 0, 0, 0L),
-                point(10L, 0, 0, 0L),
-                point(20L, 0, 0, 10L),
-                point(30L, 1, 0, 20L),
-                point(40L, 1, 1, 0L),
-                point(50L, 1, 1, 10L)));
+    void segmentWindowsComeFromTheIndexNotFromItsBarriers() {
+        ReplayManifest manifest = manifest(100L, 2);
+        ReplayIndex index = ReplayIndex.of(
+                List.of(START, new SeekPoint(30L, 1, 0, 20L, false), new SeekPoint(40L, 2, 1, 0L, false)),
+                List.of(new SegmentWindow(10L, 25L, 3L), new SegmentWindow(40L, 50L, 2L)));
 
         List<SegmentCache.SegmentRef> segments =
                 TrackOpener.buildSegmentRefs(manifest, TrackDescriptor.global(0), index);
 
         assertEquals(2, segments.size());
         assertEquals(10L, segments.get(0).startNanos());
-        assertEquals(20L, segments.get(0).endNanos());
+        assertEquals(25L, segments.get(0).endNanos());
         assertEquals(40L, segments.get(1).startNanos());
         assertEquals(50L, segments.get(1).endNanos());
     }
 
     @Test
-    void checkpointAnchorInsideSegmentDoesNotReplaceFrameBounds() {
-        ReplayManifest manifest = manifest(25L, 1);
-        ReplayIndex index = ReplayIndex.of(List.of(
-                point(0L, 0, 0, 0L),
-                point(10L, 0, 0, 0L),
-                point(15L, 1, 0, 10L),
-                point(20L, 1, 0, 10L),
-                point(25L, 1, 0, 20L)));
-
-        SegmentCache.SegmentRef segment =
-                TrackOpener.buildSegmentRefs(manifest, TrackDescriptor.global(0), index).getFirst();
-
-        assertEquals(10L, segment.startNanos());
-        assertEquals(25L, segment.endNanos());
+    void aTrackWithoutSegmentsHasNoRefs() {
+        assertEquals(List.of(), TrackOpener.buildSegmentRefs(
+                manifest(100L, 0), TrackDescriptor.global(0), ReplayIndex.of(List.of(START), List.of())));
     }
 
     @Test
-    void finalSegmentRetainsPhysicalEndBeforeQuietReplayTail() {
-        ReplayManifest manifest = manifest(100L, 1);
-        ReplayIndex index = ReplayIndex.of(List.of(
-                point(0L, 0, 0, 0L),
-                point(10L, 0, 0, 0L),
-                point(20L, 0, 0, 10L)));
+    void rejectsAnIndexAndManifestThatDisagreeOnTheSegments() {
+        ReplayIndex index = ReplayIndex.of(List.of(START), List.of(new SegmentWindow(0L, 10L, 1L)));
 
-        SegmentCache.SegmentRef segment =
-                TrackOpener.buildSegmentRefs(manifest, TrackDescriptor.global(0), index).getFirst();
-
-        assertEquals(10L, segment.startNanos());
-        assertEquals(20L, segment.endNanos());
+        assertCorrupt(
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 2), TrackDescriptor.global(0), index));
+        assertCorrupt(
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 0), TrackDescriptor.global(0), index));
     }
 
-    private static SeekPoint point(
-            long elapsedNanos,
-            int checkpointOrdinal,
-            int segmentOrdinal,
-            long frameOffset) {
-        return new SeekPoint(elapsedNanos, checkpointOrdinal, segmentOrdinal, frameOffset);
+    @Test
+    void rejectsAWindowBeyondTheReplayDuration() {
+        ReplayIndex index = ReplayIndex.of(List.of(START), List.of(new SegmentWindow(0L, 200L, 1L)));
+
+        assertCorrupt(
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 1), TrackDescriptor.global(0), index));
+    }
+
+    private static void assertCorrupt(org.junit.jupiter.api.function.Executable action) {
+        CompletionException failure = assertThrows(CompletionException.class, action);
+        assertInstanceOf(CorruptReplayArtifactException.class, failure.getCause());
     }
 
     private static ReplayManifest manifest(long durationNanos, int segmentCount) {
-        return new ReplayManifest(
+        return ReplayManifest.of(
                 "11111111-1111-1111-1111-111111111111",
                 "paper-test",
                 1,
                 "test-registry",
-                ReplayManifest.CURRENT_FORMAT_REVISION,
+                1,
                 durationNanos,
                 List.of(TrackDescriptor.global(0)),
                 java.util.stream.Stream.concat(

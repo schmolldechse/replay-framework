@@ -1,0 +1,10 @@
+name: ReplayStudio
+version: '${frameworkVersion}'
+main: dev.voldechse.replayframework.studio.ReplayStudioPlugin
+api-version: '26.2'
+dependencies:
+  server:
+    ReplayFramework:
+      required: true
+      load: BEFORE
+      join-classpath: true

@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -53,7 +54,7 @@ final class Id132UpdateMobEffectPacketDefinition
                     "decoded type for " + typeName() + " was " + decoded.getClass().getName());
         }
 
-        byte[] payload = Objects.requireNonNull(frame.payload(), "frame payload");
+        byte[] payload = Objects.requireNonNull(frame.payload(), "frame payload").toByteArray();
         int payloadEntityId = readEntityId(payload);
         if (payloadEntityId != packet.getEntityId()) {
             throw new IncompatibleAdapterException(
@@ -90,7 +91,7 @@ final class Id132UpdateMobEffectPacketDefinition
                 0,
                 PacketPhase.PLAY,
                 PACKET_ID,
-                rebuilt.payload());
+                PacketPayload.owning(rebuilt.payload()));
         Object decoded = codec.decode(frame);
         if (!(decoded instanceof ClientboundUpdateMobEffectPacket nativePacket)) {
             throw new IncompatibleAdapterException(
@@ -154,8 +155,12 @@ final class Id132UpdateMobEffectPacketDefinition
         }
     }
 
+    /** A player's own effects are sampled; an eye gets the others' when it is paired with them. */
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    }
+
+    private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
     }
 }

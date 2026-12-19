@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -37,14 +38,14 @@ final class Id000BundleDelimiterPacketDefinitionTest {
     }
 
     @Test
-    void capturesDelimiterAsUnsafeTransportControl() {
+    void discardsDelimiterAsUnsafeTransportControl() {
         var definition = new Id000BundleDelimiterPacketDefinition();
 
         assertEquals(0, definition.packetId());
         assertEquals(0x00, Id000BundleDelimiterPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -61,13 +62,13 @@ final class Id000BundleDelimiterPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 0,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.UNSAFE);
         RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 0, new byte[0]);
+                0L, 0L, 0, PacketPhase.PLAY, 0, PacketPayload.copyOf(new byte[0]));
         AtomicBoolean decoded = new AtomicBoolean();
         PacketCodec<Object> codec = new PacketCodec<>() {
             @Override

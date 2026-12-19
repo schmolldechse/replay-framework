@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
@@ -30,7 +31,6 @@ public interface CaptureBridge {
     boolean installed();
 
     /** Receives one copied packet capture event. */
-    @FunctionalInterface
     interface PacketSink {
         /**
          * Accepts a packet without blocking the invoking connection thread.
@@ -47,6 +47,16 @@ public interface CaptureBridge {
         default boolean hasActiveSinks() {
             return true;
         }
+
+        /**
+         * Reports that a packet could not be captured. Every recording that
+         * is running now lacks it and fails; later recordings are not
+         * affected. This is not an adapter failure: see {@link FailureHandler}
+         * for failures that end the bridge.
+         *
+         * @param cause why the packet could not be captured
+         */
+        void abortActive(Throwable cause);
     }
 
     /** Receives the first fatal failure raised while delivering to a sink. */
@@ -78,7 +88,7 @@ public interface CaptureBridge {
             int sequence,
             PacketPhase phase,
             int packetId,
-            byte[] payload,
+            PacketPayload payload,
             CaptureContext context) {
 
         /** Validates and defensively copies the captured packet data. */
@@ -94,7 +104,6 @@ public interface CaptureBridge {
                 throw new IllegalArgumentException("packetId must not be negative");
             }
             Objects.requireNonNull(payload, "payload");
-            payload = payload.clone();
             Objects.requireNonNull(context, "context");
         }
 
@@ -103,11 +112,6 @@ public interface CaptureBridge {
          *
          * @return copied payload
          */
-        @Override
-        public byte[] payload() {
-            return payload.clone();
-        }
-
         /**
          * Rebases the monotonic capture timestamp to one recording session.
          *

@@ -9,7 +9,7 @@ and PostgreSQL persistence details.
 ```mermaid
 flowchart TD
     plugin["Consuming Paper plugin"] --> api["replay-api<br/>Public Java boundary"]
-    api --> runtime["replay-runtime-paper<br/>Paper lifecycle and Guice composition"]
+    api --> runtime["replay-runtime-paper<br/>Paper lifecycle, Guice composition, library loader"]
 
     runtime --> core["replay-core<br/>Recording, playback, metadata, catalog"]
     runtime --> adapterApi["replay-adapter:api<br/>Shared adapter contract"]
@@ -25,11 +25,12 @@ flowchart TD
     core --> database
 ```
 
-Only `replay-api` is an integration dependency. The runtime selects and opens
-the adapter matching the server's Minecraft version, constructs the dependency
+Only `replay-api` is an integration dependency. The runtime selects the adapter
+by protocol version, using an exact Minecraft version match as the tie-breaker
+for providers that share a protocol, then opens it, constructs the dependency
 graph with Guice, runs Flyway before
 Hibernate, then publishes a `ReplayFramework` facade to Paper's
-`ServicesManager` and `ReplayFrameworkProvider`.
+`ServicesManager`.
 
 ### Shared Paper base and version modules
 
@@ -42,7 +43,7 @@ packet definitions, the codec of its protocol and its access to the server.
 |---|---|---|
 | `argus` | virtual observers, scene merge, sampled state and block states | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
-| `capture` | `PaperCaptureBridge`: taps, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, serverbound identifier, actor effects |
+| `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
 | `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
@@ -52,34 +53,41 @@ Each version module implements every packet of its version itself: its own
 definition class per packet, its own hooks and its own tests. Version modules
 share no code with each other, only `paper-common`. The
 [adapter index](adapters/README.md) lists the version modules and describes
-what an adapter implements; each adapter has its own document.
+what an adapter implements; each adapter has its own document. A drift check
+in `paper-common` compares the production sources of the version modules after
+normalizing version names and packet IDs; only reviewed differences in a
+fingerprinted allowlist may remain.
 
 ## Recording data flow
 
 ```mermaid
 flowchart TD
     request["RecordingRequest"] --> catalog["Create catalog row<br/>INITIALIZING"]
-    catalog --> setup{"Lease, adapter, scope, and<br/>initial checkpoint succeed?"}
+    catalog --> setup{"Lease, adapter, and<br/>scope succeed?"}
     setup -->|no| failed["Transition catalog to FAILED"]
     setup -->|yes| register["Register session CaptureSink<br/>(still rejects packets)"]
     register --> recording["Transition catalog to RECORDING<br/>Activate session and writer"]
 
     recording --> watch["Open the Argus watch<br/>eyes on the next server tick"]
-    watch --> capture["Eyes, sampled state, player connections"]
+    watch --> first{"First checkpoint<br/>succeeds?"}
+    first -->|no| failed
+    first -->|yes| capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
-    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, seek points per track"]
+    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, barrier anchors per track"]
 
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]
-    finalizing --> prepare["Write index, validate artifacts,<br/>build manifest, verify integrity"]
+    finalizing --> prepare["Seal workspace (index, tracks, commit marker),<br/>validate artifacts, build manifest"]
     prepare --> publish["Publish to Local, S3, or SFTP"]
     publish --> available["Transition catalog to AVAILABLE"]
+    publish -->|storage or database unreachable| retry["Repeat with backoff until the retry window ends;<br/>a restart continues from the seal"]
+    retry --> publish
 
     router -->|adapter or sink failure| failed
     queue -->|byte reservation overflow| failed
     writer -->|write or checkpoint failure| failed
-    finalizing -->|validation, storage, or database failure| failed
+    finalizing -->|corrupt data, or retry window ended| failed
 ```
 
 The scene of a recording comes from its own [virtual observers](virtual-observer.md):
@@ -99,7 +107,7 @@ writes the required index and manifest, verifies integrity, and completes the
 storage publication. Any failure in that chain produces `FAILED` instead of an
 available partial recording.
 
-The central `CaptureRouter` is deliberately lightweight because adapter capture
+The central `CaptureRouter` does little work because adapter capture
 callbacks arrive synchronously on Netty's event loop. It looks up a registered
 clientbound packet descriptor, rejects disallowed packets, creates a defensive
 captured-packet value, and reads an atomic snapshot of active session sinks.
@@ -120,8 +128,10 @@ In the core, the `RecordingCoordinator` owns the registry of active
 recordings, shutdown, finalization and the failures that end a recording. A
 start runs as a `RecordingInitialization`, one step per asynchronous port:
 create the catalog row, take the lease, verify the adapter and resolve the
-scope, encode the initial checkpoint, register the session, move the catalog
-to RECORDING, activate the session and start its writer. `SceneWatches` keeps
+scope, register the session, move the catalog to RECORDING, activate the
+session and start its writer. The writer's first act is the first checkpoint, which
+starts the recording and completes the start; a checkpoint that fails fails
+the start. `SceneWatches` keeps
 the virtual observers of each recording and the scope its checkpoints cover;
 `RecordingFailures` publishes failure events, releases the lease and moves
 the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps its
@@ -210,7 +220,16 @@ session-local disk budget. `DiskSegmentCache` serves only complete,
 integrity-checked immutable segments: a cache miss fetches to an inflight path,
 verifies the digest, then atomically promotes a cacheable result. Each playback
 session receives leases for the segments it uses, preventing an active segment
-from being evicted.
+from being evicted. The disk is the cache's only source: when the cache is
+created it indexes `segments/` by modification time, removes leftovers and
+foreign files and evicts down to the budget; a hit refreshes the file's time, so
+the eviction order survives a restart.
+
+The runtime runs its continuations (storage I/O, finalization, events, relay
+callbacks, the cache) on one virtual thread per task. The resources that need a
+bound bring their own: the database executor, the SFTP connection permits and
+the S3 client. Nothing is rejected while the runtime is open, so a slow backend
+cannot keep an unrelated continuation, such as a finalization step, from running.
 
 Frame emission is driven by a virtual scheduler. It obtains decoded ranges from
 the session-local buffer, orders frames by elapsed time, server tick, and
@@ -240,9 +259,15 @@ the framework facade. During shutdown it stops new recordings, attempts clean
 recording finalization, closes playback sessions, releases leases, and then
 closes shared cache, storage, and database resources in dependency order.
 
-Consuming plugins must not create their own runtime graph or call the provider's
-`install` or `clear` hooks. They should close subscriptions and viewer sessions
-they own while handling their own Paper plugin shutdown.
+Consuming plugins must not create their own runtime graph. They should close
+the viewer sessions they own while handling their own Paper plugin shutdown.
+
+### Plugin ownership
+
+Everything a plugin hands to the framework names that plugin: metadata keys,
+marker kinds and event subscriptions. When the plugin has finished disabling,
+the framework releases all of it, so that a new instance of the plugin can
+register the same names and the old classes can be collected.
 
 ## Intentional limitations
 

@@ -4,15 +4,17 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import dev.voldechse.replayframework.core.ownership.Owned;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +24,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackBufferChanged;
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackCompleted;
@@ -32,7 +35,7 @@ import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.Recor
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingStatusChanged;
 
 /** Shared asynchronous event source for recording and playback lifecycle events. */
-public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCloseable {
+public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned, AutoCloseable {
     private final Executor eventExecutor;
     private final Consumer<String> logger;
     private final CopyOnWriteArrayList<SubscriptionImpl> subscriptions =
@@ -49,12 +52,13 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super ReplayEvent> listener) {
+    public Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener) {
+        Owned.requireEnabled(owner);
         if (closed.get()) {
             throw new IllegalStateException("replay event dispatcher is closed");
         }
         SubscriptionImpl subscription = new SubscriptionImpl(
-                Objects.requireNonNull(listener, "listener"));
+                owner, Objects.requireNonNull(listener, "listener"));
         subscriptions.add(subscription);
         if (closed.get()) {
             subscription.close();
@@ -139,24 +143,39 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
                 sessionId, replayId, viewerId, snapshot, Instant.now()));
     }
 
-    public void playbackCompleted(
+    public void playbackDiagnostic(
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            PlaybackSnapshot snapshot,
-            Optional<ReplayFailureCode> failureCode) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        if (completedPlaybacks.putIfAbsent(sessionId, Boolean.TRUE) != null) {
+            PlaybackDiagnostic.Kind kind,
+            Duration duration) {
+        publish(new PlaybackDiagnostic(sessionId, replayId, viewerId, kind, duration, Instant.now()));
+    }
+
+    public void playbackOpened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot) {
+        publish(new ReplayEventPublisher.PlaybackOpened(
+                sessionId, replayId, viewerId, snapshot, Instant.now()));
+    }
+
+    /**
+     * Publishes the completion of a playback session once. Completions whose
+     * reason is delivered synchronously reach the listeners on the calling
+     * thread before this method returns.
+     */
+    public void playbackCompleted(PlaybackCompleted event) {
+        Objects.requireNonNull(event, "event");
+        if (completedPlaybacks.putIfAbsent(event.sessionId(), Boolean.TRUE) != null) {
             return;
         }
-        publish(new PlaybackCompleted(
-                sessionId,
-                replayId,
-                viewerId,
-                snapshot.status(),
-                snapshot,
-                Objects.requireNonNull(failureCode, "failureCode"),
-                Instant.now()));
+        if (event.reason().deliveredSynchronously()) {
+            publishNow(event);
+        } else {
+            publish(event);
+        }
     }
 
     /** Publishes a viewer's interaction with a replay entity. */
@@ -183,6 +202,25 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     @Override
+    public void retire(Plugin owner) {
+        Objects.requireNonNull(owner, "owner");
+        for (SubscriptionImpl subscription : subscriptions) {
+            if (subscription.owner == owner) {
+                subscription.retired = true;
+            }
+        }
+    }
+
+    @Override
+    public void purge() {
+        for (SubscriptionImpl subscription : subscriptions) {
+            if (subscription.retired) {
+                subscription.close();
+            }
+        }
+    }
+
+    @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
             for (SubscriptionImpl subscription : subscriptions) {
@@ -203,6 +241,14 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
         } catch (RuntimeException failure) {
             logListenerFailure(event, failure);
         }
+    }
+
+    /** Notifies the listeners on the calling thread, for events that must not wait. */
+    private void publishNow(ReplayEvent event) {
+        if (closed.get()) {
+            return;
+        }
+        notifyListeners(event);
     }
 
     private void notifyListeners(ReplayEvent event) {
@@ -229,10 +275,13 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, AutoCl
     }
 
     private final class SubscriptionImpl implements Subscription {
+        private final Plugin owner;
         private final Consumer<? super ReplayEvent> listener;
         private final AtomicBoolean active = new AtomicBoolean(true);
+        private volatile boolean retired;
 
-        private SubscriptionImpl(Consumer<? super ReplayEvent> listener) {
+        private SubscriptionImpl(Plugin owner, Consumer<? super ReplayEvent> listener) {
+            this.owner = owner;
             this.listener = listener;
         }
 

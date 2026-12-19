@@ -1,9 +1,15 @@
 package dev.voldechse.replayframework.api.recording;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import org.jspecify.annotations.Nullable;
 import java.util.Collection;
+import org.jspecify.annotations.Nullable;
 import java.util.LinkedHashSet;
+import org.jspecify.annotations.Nullable;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import java.util.UUID;
 
 /**
@@ -35,12 +41,19 @@ public final class RecordingRequest {
     }
 
     /**
-     * Creates a new request builder.
+     * Creates a request builder with the budget and options of the server and
+     * the default capture policy.
      *
+     * @param defaults {@link dev.voldechse.replayframework.api.ReplayFramework#defaults()}
      * @return a new request builder
+     * @since 1.0
      */
-    public static Builder builder() {
-        return new Builder();
+    public static Builder builder(ReplayDefaults defaults) {
+        Objects.requireNonNull(defaults, "defaults");
+        return new Builder()
+                .budget(defaults.recordingBudget())
+                .options(defaults.recordingOptions())
+                .capturePolicy(CapturePolicy.builder().build());
     }
 
     /**
@@ -108,12 +121,12 @@ public final class RecordingRequest {
 
     /** Builder for an immutable {@link RecordingRequest}. */
     public static final class Builder {
-        private String title;
-        private String description;
-        private RecordingScope scope;
-        private CapturePolicy capturePolicy;
-        private ReplayBudget budget;
-        private RecordingOptions options = RecordingOptions.defaults();
+        private @Nullable String title;
+        private String description = "";
+        private @Nullable RecordingScope scope;
+        private @Nullable CapturePolicy capturePolicy;
+        private @Nullable ReplayBudget budget;
+        private @Nullable RecordingOptions options;
         private Set<UUID> participants = new LinkedHashSet<>();
 
         private Builder() {

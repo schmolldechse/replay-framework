@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -37,14 +38,14 @@ final class Id129TransferPacketDefinitionTest {
     }
 
     @Test
-    void classifiesTransferAsCapturedUnsafeConnectionControl() {
+    void classifiesTransferAsDiscardedUnsafeConnectionControl() {
         var definition = new Id129TransferPacketDefinition();
 
         assertEquals(129, definition.packetId());
         assertEquals(0x81, Id129TransferPacketDefinition.PACKET_ID);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.CONTROL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertFalse(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -190,7 +191,7 @@ final class Id129TransferPacketDefinitionTest {
                 PacketDescriptor.Direction.CLIENTBOUND,
                 Id129TransferPacketDefinition.PACKET_ID,
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 "paper-26.2/" + TYPE_NAME,
@@ -204,7 +205,7 @@ final class Id129TransferPacketDefinitionTest {
                 0,
                 PacketPhase.PLAY,
                 Id129TransferPacketDefinition.PACKET_ID,
-                payload);
+                PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(AtomicInteger decodes) {

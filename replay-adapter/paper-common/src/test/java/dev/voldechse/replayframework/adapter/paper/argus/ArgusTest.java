@@ -56,6 +56,11 @@ class ArgusTest {
                 }
 
                 @Override
+                public void publishGlobal(UUID observationId, Object packet) {
+                    published.add(packet);
+                }
+
+                @Override
                 public void publishState(
                         UUID observationId,
                         dev.voldechse.replayframework.adapter.CaptureSubject subject,
@@ -75,16 +80,34 @@ class ArgusTest {
             failures::add);
 
     @Test
-    void observesEveryScope() {
-        assertTrue(argus.observes(scope(region(0, 0, 15, 15))));
-        assertTrue(argus.observes(RecordingScope.builder().addWorld(WORLD).build()));
-        assertTrue(argus.observes(RecordingScope.builder().build()));
+    void aWatchCoversWhatItsEyesSee() {
+        argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+
+        assertEquals(List.of(OBSERVATION), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
+        assertEquals(List.of(OBSERVATION), argus.covering(WORLD.asString(), null));
+        assertEquals(List.of(), argus.covering(WORLD.asString(), new BlockPosition(100_000, 64, 8)));
+        assertEquals(List.of(), argus.covering("minecraft:the_nether", null));
+        assertEquals(List.of(), argus.covering(null, null));
+    }
+
+    @Test
+    void overlappingWatchesEachCoverAPlaceUntilTheyClose() {
+        UUID other = UUID.randomUUID();
+        SceneObservation.Watch first = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+        argus.watch(request(RecordingScope.builder().build(), other));
+
+        assertEquals(List.of(OBSERVATION, other), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
+        assertEquals(List.of(other), argus.covering(null, null));
+
+        first.close();
+
+        assertEquals(List.of(other), argus.covering(WORLD.asString(), new BlockPosition(8, 64, 8)));
     }
 
     @Test
     void coversWhatItsEyesSeeBeyondTheRegion() {
         // One eye at (8, 8) with view distance 2 receives three chunks each way.
-        RecordingScope coverage = argus.coverage(request(scope(region(0, 0, 15, 15)), OBSERVATION));
+        RecordingScope coverage = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION)).coverage();
 
         CuboidRegion covered = coverage.regions().get(0);
         assertEquals(new BlockPosition(-40, -2048, -40), covered.min());
@@ -151,6 +174,15 @@ class ArgusTest {
 
         eye.receive(new Local());
         eye.receive("not a captured packet");
+
+        assertTrue(published.isEmpty());
+    }
+
+    @Test
+    void leavesPlayerOnlyPacketsToTheEars() {
+        FakeEye eye = openSingleEye();
+
+        eye.receive(new Chat());
 
         assertTrue(published.isEmpty());
     }
@@ -399,20 +431,17 @@ class ArgusTest {
     }
 
     @Test
-    void announcesADepartureOnlyWhenNobodyElseReceivedIt() {
+    void publishesThePlayerListAsItChangesWhoeverIsLeftToReceiveIt() {
         platform.online(alex(OVERWORLD, 0.0, 64.0, 0.0, true), sam(OVERWORLD, 100.0, 64.0, 0.0));
         argus.watch(request(WORLD_SCOPE, OBSERVATION));
         step();
         published.clear();
 
-        platform.online(sam(OVERWORLD, 100.0, 64.0, 0.0));
-        step();
-        assertTrue(published.stream().noneMatch(PlayerInfoRemove.class::isInstance));
-
         platform.online();
         step();
+
         assertEquals(
-                List.of(new PlayerInfoRemove(List.of(SAM))),
+                List.of(new PlayerInfoRemove(List.of(ALEX, SAM).stream().sorted().toList())),
                 published.stream().filter(PlayerInfoRemove.class::isInstance).toList());
     }
 
@@ -421,8 +450,8 @@ class ArgusTest {
         platform.online(alex(OVERWORLD, 0.0, 64.0, 0.0, true));
         // Argus learns who is online on its tick; the initial coverage uses that.
         step();
-        assertEquals(new BlockPosition(-176, -2048, -176), argus.coverage(
-                request(WORLD_SCOPE, OBSERVATION)).regions().get(0).min());
+        assertEquals(new BlockPosition(-176, -2048, -176), argus.watch(
+                request(WORLD_SCOPE, OBSERVATION)).coverage().regions().get(0).min());
         SceneObservation.Watch watch = argus.watch(request(WORLD_SCOPE, OBSERVATION));
         step();
 
@@ -440,6 +469,21 @@ class ArgusTest {
         step();
 
         assertEquals(WORLD_SCOPE, watch.coverage());
+    }
+
+    @Test
+    void exposesTheLatestAnchorOfEachOnlinePlayer() {
+        platform.online(alex(OVERWORLD, 10.5, 64.0, -3.5, true));
+        step();
+
+        assertEquals(Optional.of(alex(OVERWORLD, 10.5, 64.0, -3.5, true)), argus.player(ALEX));
+        assertEquals(Optional.empty(), argus.player(SAM));
+
+        platform.online(sam(OVERWORLD, 100.5, 64.0, 2.5));
+        step();
+
+        assertEquals(Optional.empty(), argus.player(ALEX));
+        assertEquals(Optional.of(sam(OVERWORLD, 100.5, 64.0, 2.5)), argus.player(SAM));
     }
 
     private void step() {
@@ -494,6 +538,9 @@ class ArgusTest {
 
     private static final class Local {}
 
+    /** What the server sends to the players it lists, and also to an eye when a loop reaches it. */
+    private static final class Chat {}
+
     private static final class Broken {}
 
     private static final class FakeEye implements ArgusEye {
@@ -542,11 +589,6 @@ class ArgusTest {
         }
 
         @Override
-        public Object removePlayerInfo(List<UUID> left) {
-            return new PlayerInfoRemove(left);
-        }
-
-        @Override
         public List<SubjectSample> subjects(
                 String world,
                 java.util.Collection<dev.voldechse.replayframework.api.recording.CuboidRegion> areas,
@@ -591,6 +633,7 @@ class ArgusTest {
                         PacketDistribution.VIEW_MEMBERSHIP, SceneMembership.entitiesLost(remove.ids())));
                 case Move ignored -> Optional.of(new Definition(PacketDistribution.BROADCAST, null));
                 case Local ignored -> Optional.of(new Definition(PacketDistribution.VIEW_LOCAL, null));
+                case Chat ignored -> Optional.of(new Definition(PacketDistribution.PLAYER_ONLY, null));
                 case Broken ignored -> Optional.of(new Definition(
                         PacketDistribution.VIEW_MEMBERSHIP, null));
                 default -> Optional.empty();
@@ -613,12 +656,63 @@ class ArgusTest {
         }
 
         @Override
-        public AmbientSource ambient(String world) {
-            return () -> {
-                List<Object> changes = List.copyOf(ambientChanges);
-                ambientChanges.clear();
-                return changes;
-            };
+        public List<WatchValue<?>> serverValues(
+                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+            return List.of(new PlayerListValue<PlayerAnchor>() {
+                @Override
+                protected List<PlayerAnchor> players() {
+                    return FakePlatform.this.players();
+                }
+
+                @Override
+                protected UUID id(PlayerAnchor player) {
+                    return player.id();
+                }
+
+                @Override
+                protected List<Object> shown(PlayerAnchor player) {
+                    return List.of(player.id());
+                }
+
+                @Override
+                protected Object add(List<PlayerAnchor> players) {
+                    return "players " + players.size();
+                }
+
+                @Override
+                protected Object remove(List<UUID> players) {
+                    return new PlayerInfoRemove(players);
+                }
+            });
+        }
+
+        @Override
+        public List<WatchValue<?>> worldValues(
+                String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
+            return List.of(new WatchValue<List<Object>>() {
+                @Override
+                public String key() {
+                    return "queued";
+                }
+
+                @Override
+                public List<Object> read() {
+                    List<Object> queued = List.copyOf(ambientChanges);
+                    ambientChanges.clear();
+                    return queued;
+                }
+
+                @Override
+                public List<Object> packets(List<Object> queued) {
+                    return queued;
+                }
+
+                @Override
+                public boolean changed(List<Object> sent, List<Object> current) {
+                    return !current.isEmpty();
+                }
+            });
         }
     }
 

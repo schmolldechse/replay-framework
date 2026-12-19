@@ -23,11 +23,17 @@ schema.
 
 1. Build the runtime with `.\gradlew.bat :replay-runtime-paper:jar` or obtain
    its corresponding runtime JAR.
-2. Copy the bundled JAR from `replay-runtime-paper/build/libs/` into the
-   server's `plugins/` directory.
-3. Start the server once. The runtime creates
+2. Copy the JAR from `replay-runtime-paper/build/libs/` into the server's
+   `plugins/` directory.
+3. Copy `replay-adapter/server-hook/build/libs/replay-server-hook.jar` (built by
+   `.\gradlew.bat :replay-adapter:server-hook:jar`) next to the server JAR and
+   start the server with it as its Java agent:
+   `java -javaagent:replay-server-hook.jar -jar paper.jar nogui`. Keep the file
+   name. Without the agent the plugin disables itself, also on a server that
+   only plays replays ([server sends](virtual-observer.md#server-sends)).
+4. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
-4. Stop the server, configure PostgreSQL and the desired storage backend, then
+5. Stop the server, configure PostgreSQL and the desired storage backend, then
    start it again.
 
 The generated configuration intentionally contains development-safe Local
@@ -35,9 +41,23 @@ storage defaults but not production database credentials. See
 [Configuration](configuration.md) before attempting a production start.
 
 On successful bootstrap, the runtime registers `ReplayFramework` with Paper's
-`ServicesManager` and installs `ReplayFrameworkProvider` as a convenience
-fallback. Bootstrap occurs asynchronously, so the service may not exist during
+`ServicesManager`. Bootstrap occurs asynchronously, so the service may not exist during
 the first instant of another plugin's `onEnable` method.
+
+### Libraries
+
+The plugin JAR is a few megabytes. Paper resolves the libraries it needs
+(Hibernate, Flyway, PostgreSQL, the connection pool, Guice, the S3 and SFTP
+clients and what they depend on) from Maven when the server starts, through
+the plugin's loader (`ReplayPluginLoader`). The first start therefore needs
+network access; Paper keeps the files in the server's `libraries/` folder
+afterwards. Paper downloads from its mirror of Maven Central. A server that
+should use another mirror sets `PAPER_DEFAULT_CENTRAL_REPOSITORY`.
+
+Libraries that Paper ships itself, in the same or a newer version (Netty,
+Guava, Gson and SLF4J), are used from the server and not loaded a
+second time. The list of libraries and their versions is generated from the
+version catalog when the plugin is built (`replay-libraries.txt` in the JAR).
 
 ## Add the API to a plugin project
 
@@ -73,32 +93,31 @@ does not guarantee immediate service availability.
 
 ## Acquire the framework safely
 
-Prefer Paper's service manager. `ReplayFrameworkProvider.get()` is available as
-a convenience fallback, but it throws until the runtime has installed the
-facade.
+The framework is published through Paper's service manager. It returns `null`
+until the runtime has started:
 
 ```java
 private ReplayFramework findFramework() {
-    ReplayFramework framework = getServer()
+    return getServer()
             .getServicesManager()
             .load(ReplayFramework.class);
-    if (framework != null) {
-        return framework;
-    }
+}
+```
 
-    try {
-        return ReplayFrameworkProvider.get();
-    } catch (IllegalStateException notReady) {
-        return null;
+If `findFramework()` returns `null`, the runtime is still starting. Listen for
+its registration instead of polling:
+
+```java
+@EventHandler
+public void onServiceRegistered(ServiceRegisterEvent event) {
+    if (event.getProvider().getProvider() instanceof ReplayFramework framework) {
+        setUp(framework);
     }
 }
 ```
 
-If `findFramework()` returns `null`, retry from a scheduled Paper task or defer
-your feature setup until the service becomes available. The example plugin uses
-this approach. Do not instantiate `ReplayFramework`, call
-`ReplayFrameworkProvider.install`, or call `clear`; those methods are runtime
-lifecycle hooks rather than integration APIs.
+Register the listener before you look the service up, so that it cannot appear
+in between. Do not instantiate `ReplayFramework` yourself.
 
 Once acquired, retain the interface reference and use only its public
 services:
@@ -128,10 +147,254 @@ completion callback must touch Bukkit state, schedule that small part through
 the Paper scheduler. Keep chat filters and event listeners fast; framework
 events may be delivered off the server thread.
 
+## Your first integration
+
+This section builds a small plugin with one command that records the player,
+lists replays, plays one back and leaves it again. It uses only the calls
+described above and shows the order in which an integration needs them. It
+leaves out what a server would want around it: a world of its own for the
+viewer, saving and restoring the player, controls and menus.
+[Prepare the viewer](playback.md#prepare-the-viewer) explains that part, and
+Replay Studio (`replay-studio`) is the complete integration.
+
+The plugin keeps one recording and one playback per player:
+
+```java
+public final class MyReplayPlugin extends JavaPlugin implements Listener {
+
+    private final Map<UUID, RecordingSession> recordings = new ConcurrentHashMap<>();
+    private final Map<UUID, PlaybackSession> playbacks = new ConcurrentHashMap<>();
+    private ReplayEventPublisher.Subscription events;
+}
+```
+
+The maps are concurrent because framework callbacks and events can arrive
+off the server thread.
+
+### 1. Find the framework and subscribe once
+
+The framework may not be published yet when your plugin enables, so look it
+up when it is first needed and subscribe to its events at that moment:
+
+```java
+private ReplayFramework framework() {
+    ReplayFramework framework = findFramework(); // see "Acquire the framework safely"
+    if (framework != null && events == null) {
+        events = framework.events().subscribe(this, this::onReplayEvent);
+    }
+    return framework;
+}
+```
+
+One subscription for the whole plugin is enough; the listener receives every
+framework event and picks the ones it needs. It ends when your plugin is
+disabled.
+
+### 2. Return to the server thread
+
+Every API call that does I/O returns a `CompletionStage` that completes on a
+framework thread. One helper moves the result back onto the server thread and
+reports failures to the player:
+
+```java
+private <T> void whenDone(Player player, CompletionStage<T> stage, Consumer<T> onSuccess) {
+    stage.whenComplete((result, failure) -> getServer().getScheduler().runTask(this, () -> {
+        if (failure != null) {
+            report(player, failure);
+        } else {
+            onSuccess.accept(result);
+        }
+    }));
+}
+```
+
+What can go wrong arrives as a `ReplayException`, wrapped in the stage's
+`CompletionException`. Choose the answer by its type
+([failures](api-compatibility.md#failures)):
+
+```java
+private void report(Player player, Throwable failure) {
+    Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+    player.sendMessage(switch (cause) {
+        case ReplayNotFoundException missing -> "There is no such replay.";
+        case IncompatibleReplayException incompatible -> incompatible.compatibility().describe();
+        case ViewerBusyException busy -> "You are already watching a replay.";
+        default -> "Failed: " + cause.getMessage();
+    });
+}
+```
+
+Never call `join()` or `get()` on the server thread instead: opening a replay
+reads from storage and can take seconds.
+
+### 3. Record
+
+A request with an empty scope follows its participants through every world.
+The defaults come from the runtime's configuration:
+
+```java
+void record(Player player, ReplayFramework framework) {
+    RecordingRequest request = RecordingRequest.builder(framework.defaults())
+            .title(player.getName() + "'s recording")
+            .description("Recorded with /myreplay record")
+            .scope(RecordingScope.builder().build())
+            .participants(Set.of(player.getUniqueId()))
+            .build();
+    whenDone(player, framework.recordings().start(request), session -> {
+        recordings.put(player.getUniqueId(), session);
+        player.sendMessage("Recording replay " + session.replayId().value());
+    });
+}
+
+void stopRecording(Player player) {
+    RecordingSession session = recordings.remove(player.getUniqueId());
+    if (session != null) {
+        whenDone(player, session.stop(), result -> player.sendMessage("Stopped: " + result.status()));
+    }
+}
+```
+
+The builder starts from the runtime's budget and options and the default
+capture policy; set only what differs. `stop()` finalizes the replay; it becomes playable once its status is
+`AVAILABLE`. The framework keeps a recording running when a participant
+leaves the server, so whether a quit ends it is your decision. This plugin
+stops it:
+
+```java
+@EventHandler
+public void onQuit(PlayerQuitEvent event) {
+    RecordingSession recording = recordings.remove(event.getPlayer().getUniqueId());
+    if (recording != null) {
+        recording.stop();
+    }
+}
+```
+
+### 4. List replays
+
+The catalog is queried asynchronously and returns one page:
+
+```java
+void list(Player player, ReplayFramework framework) {
+    ReplayQuery query = ReplayQuery.builder()
+            .status(RecordingStatus.AVAILABLE)
+            .orderBy(ReplayQuery.SortField.CREATED_AT, ReplayQuery.SortDirection.DESCENDING)
+            .build();
+    whenDone(player, framework.replays().query(query), page -> {
+        for (ReplayMetadata replay : page.items()) {
+            player.sendMessage(replay.replayId().value() + "  " + replay.title());
+        }
+    });
+}
+```
+
+### 5. Play and leave
+
+A playback needs the replay, the viewer and a placement. This plugin plays in
+the viewer's current world, which must have the dimension the replay starts in;
+a real integration supplies a world of its own per dimension
+([prepare the viewer](playback.md#prepare-the-viewer)):
+
+```java
+void play(Player player, ReplayId replay, ReplayFramework framework) {
+    PlaybackRequest request = PlaybackRequest.builder(framework.defaults())
+            .replay(replay)
+            .viewer(player)
+            .observerPlacement(ObserverPlacement.automatic(player.getWorld()))
+            .build();
+    whenDone(player, framework.playbacks().open(request), session -> {
+        playbacks.put(player.getUniqueId(), session);
+        session.play();
+    });
+}
+
+void leave(Player player) {
+    PlaybackSession session = playbacks.remove(player.getUniqueId());
+    if (session != null) {
+        whenDone(player, session.close(), snapshot -> player.sendMessage("Playback closed."));
+    }
+}
+```
+
+A session opens paused at the start; `play()` starts the timeline. At the end
+of the recording it stops with status `ENDED` and stays open, so the viewer
+can seek back. Only `close()` ends it.
+
+### 6. React to the end of a playback
+
+A playback can also end without your plugin closing it: the viewer leaves the
+server, the framework is disabled, or playback fails. Every session reports
+its end exactly once through `PlaybackCompleted`, with the reason:
+
+```java
+private void onReplayEvent(ReplayEventPublisher.ReplayEvent event) {
+    if (!(event instanceof ReplayEventPublisher.PlaybackCompleted completed)) {
+        return;
+    }
+    // forget the session, unless a newer one replaced it
+    playbacks.computeIfPresent(completed.viewerId(),
+            (viewer, session) -> session.id().equals(completed.sessionId()) ? null : session);
+
+    String message = switch (completed.reason()) {
+        case CLOSED -> null;              // our own leave(), already answered
+        case VIEWER_DISCONNECTED -> null; // the viewer is gone
+        case RUNTIME_SHUTDOWN -> "The server is stopping.";
+        case FAILED -> "Playback failed: " + completed.failureCode().orElseThrow();
+        default -> "Playback ended.";  // a later release may add reasons
+    };
+    if (message != null) {
+        getServer().getScheduler().runTask(this, () -> {
+            Player player = getServer().getPlayer(completed.viewerId());
+            if (player != null) {
+                player.sendMessage(message);
+            }
+        });
+    }
+}
+```
+
+To follow one session only, use `session.completion()` instead of the
+subscription: the stage completes with the same event, also for a listener
+that attaches late. `RecordingSession.completion()` does the same for a
+recording.
+
+Your plugin needs no quit handling for playbacks: the framework closes the
+playback of a viewer who leaves the server and reports `VIEWER_DISCONNECTED`.
+That event and `RUNTIME_SHUTDOWN` are delivered on the server thread inside
+the quit or the shutdown, which is where an integration restores a viewer it
+changed ([why a session ended](playback.md#why-a-session-ended)). The other
+reasons may arrive on any thread, hence the scheduled task.
+
+### 7. Clean up on disable
+
+Plugins that depend on the framework are disabled before it, so a plugin
+ends its own sessions in `onDisable`:
+
+```java
+@Override
+public void onDisable() {
+    if (events != null) {
+        events.close();
+    }
+    recordings.values().forEach(RecordingSession::stop);
+    playbacks.values().forEach(PlaybackSession::close);
+}
+```
+
+Close the subscription first: your listener should not react to sessions
+your plugin is closing itself while it is being disabled. An integration that
+changed its viewers restores them here too, synchronously, because Paper
+saves the players after the plugins are disabled.
+
+Register the command with Paper's `LifecycleEvents.COMMANDS` and call these
+methods from it; the command tree itself is not part of the framework.
+
 ## Next steps
 
+- Check what you may rely on in [API compatibility](api-compatibility.md).
 - Create a replay with [Recording](recording.md).
-- Provide a viewer experience with [Playback](playback.md).
+- Provide a viewer experience with [Playback](playback.md) and
+  [prepare the viewer](playback.md#prepare-the-viewer).
 - Add typed fields and catalog search through [Metadata](metadata.md).
 - Tune database, artifact storage, and resource budgets in
   [Configuration](configuration.md).

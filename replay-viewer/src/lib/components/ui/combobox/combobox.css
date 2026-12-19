@@ -1,0 +1,70 @@
+/* The list: a raised panel that floats under the field. */
+[data-component="combobox-content"] {
+	flex-direction: column;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(22rem, var(--combobox-content-available-width, 22rem));
+	max-height: min(18rem, var(--combobox-content-available-height, 18rem));
+	border: 1px solid var(--line-control);
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	box-shadow: var(--overlay-shadow);
+	padding: 4px;
+	color: var(--ink);
+	font: 400 0.875rem/1.4 var(--font-sans);
+	transition: opacity 150ms ease;
+}
+
+/* A closed popover stays undisplayed. */
+[data-component="combobox-content"][popover]:popover-open,
+[data-component="combobox-content"][data-static]:not([hidden]) {
+	display: flex;
+}
+
+/* Undoes what the browser gives a popover. */
+[data-component="combobox-content"][popover] {
+	right: auto;
+	bottom: auto;
+	margin: 0;
+	overflow: visible;
+}
+
+[data-component="combobox-content"][data-match-width] {
+	min-width: var(--combobox-anchor-width);
+}
+
+[data-component="combobox-content"][data-static] {
+	width: 100%;
+	margin-top: 4px;
+}
+
+/* Not yet measured; transparent rather than hidden, so that it takes focus. */
+[data-component="combobox-content"][data-unplaced],
+[data-component="combobox-content"][data-starting-style],
+[data-component="combobox-content"][data-ending-style] {
+	opacity: 0;
+}
+
+[data-component="combobox-content"][data-starting-style] {
+	transition: none;
+}
+
+[data-component="combobox-content"][data-ending-style] {
+	pointer-events: none;
+}
+
+[data-component="combobox-content"][data-no-select] {
+	user-select: none;
+}
+
+@media (forced-colors: active) {
+	[data-component="combobox-content"] {
+		border-color: CanvasText;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-component="combobox-content"] {
+		transition: none;
+	}
+}

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.List;
@@ -42,7 +43,7 @@ class PacketCoverageTest {
             control(0x15, "cookie_request"),
             stateful(0x16, "cooldown", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x17, "custom_chat_completions", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            configurable(0x18, "custom_payload", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            configurable(0x18, "custom_payload", PacketDescriptor.PlaybackScope.SAFE),
             ephemeral(0x19, "damage_event", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             control(0x1A, "debug/block_value"),
             control(0x1B, "debug/chunk_value"),
@@ -51,16 +52,16 @@ class PacketCoverageTest {
             control(0x1E, "debug_sample"),
             ephemeral(0x1F, "delete_chat", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             control(0x20, "disconnect"),
-            ephemeral(0x21, "disguised_chat", PacketDescriptor.PlaybackScope.SAFE),
+            configurable(0x21, "disguised_chat", PacketDescriptor.PlaybackScope.SAFE),
             ephemeral(0x22, "entity_event", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x23, "entity_position_sync", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             ephemeral(0x24, "explode", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x25, "forget_level_chunk", PacketDescriptor.PlaybackScope.SAFE),
-            ephemeral(0x26, "game_event", PacketDescriptor.PlaybackScope.SAFE),
+            stateful(0x26, "game_event", PacketDescriptor.PlaybackScope.SAFE),
             stateful(0x27, "game_rule_values", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             control(0x28, "game_test_highlight_pos"),
             stateful(0x29, "mount_screen_open", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            ephemeral(0x2A, "hurt_animation", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+            ephemeral(0x2A, "hurt_animation", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x2B, "initialize_border", PacketDescriptor.PlaybackScope.SAFE),
             control(0x2C, "keep_alive"),
             stateful(0x2D, "level_chunk_with_light", PacketDescriptor.PlaybackScope.SAFE),
@@ -69,7 +70,7 @@ class PacketCoverageTest {
             stateful(0x30, "light_update", PacketDescriptor.PlaybackScope.SAFE),
             control(0x31, "login"),
             ephemeral(0x32, "low_disk_space_warning", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x33, "map_item_data", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            stateful(0x33, "map_item_data", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x34, "merchant_offers", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x35, "move_entity_pos", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x36, "move_entity_pos_rot", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
@@ -97,7 +98,7 @@ class PacketCoverageTest {
             stateful(0x4C, "recipe_book_settings", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x4D, "remove_entities", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x4E, "remove_mob_effect", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
-            stateful(0x4F, "reset_score", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            stateful(0x4F, "reset_score", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             control(0x50, "resource_pack_pop"),
             control(0x51, "resource_pack_push"),
             stateful(0x52, "respawn", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
@@ -116,20 +117,20 @@ class PacketCoverageTest {
             stateful(0x5F, "set_chunk_cache_radius", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x60, "set_cursor_item", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x61, "set_default_spawn_position", PacketDescriptor.PlaybackScope.SAFE),
-            stateful(0x62, "set_display_objective", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            stateful(0x62, "set_display_objective", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x63, "set_entity_data", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x64, "set_entity_link", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x65, "set_entity_motion", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x66, "set_equipment", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
-            stateful(0x67, "set_experience", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x68, "set_health", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            recipientState(0x67, "set_experience"),
+            recipientState(0x68, "set_health"),
             stateful(0x69, "set_held_slot", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x6A, "set_objective", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
+            stateful(0x6A, "set_objective", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x6B, "set_passengers", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x6C, "set_player_inventory", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x6D, "set_player_team", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x6E, "set_score", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
-            stateful(0x6F, "set_simulation_distance", PacketDescriptor.PlaybackScope.SAFE),
+            stateful(0x6D, "set_player_team", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+            stateful(0x6E, "set_score", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
+            localDistributionStateful(0x6F, "set_simulation_distance"),
             stateful(0x70, "set_subtitle_text", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
             stateful(0x71, "set_time", PacketDescriptor.PlaybackScope.SAFE),
             stateful(0x72, "set_title_text", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
@@ -145,7 +146,7 @@ class PacketCoverageTest {
             ephemeral(0x7C, "take_item_entity", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             stateful(0x7D, "teleport_entity", PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES),
             control(0x7E, "test_instance_block_status"),
-            control(0x7F, "ticking_state"),
+            stateful(0x7F, "ticking_state", PacketDescriptor.PlaybackScope.SAFE),
             control(0x80, "ticking_step"),
             control(0x81, "transfer"),
             stateful(0x82, "update_advancements", PacketDescriptor.PlaybackScope.VIEWER_LOCAL),
@@ -196,13 +197,18 @@ class PacketCoverageTest {
             assertEquals(expected.packetId(), descriptor.packetId());
             assertEquals(descriptor.packetId(), definition.packetId());
             assertTrue(Paper26_2PacketRegistry.explicitlyClassifies(descriptor.typeName()));
-            if (descriptor.checkpointRelevant()) {
+            if (definition.checkpointRestore() == dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.SNAPSHOT) {
                 assertTrue(definition.checkpointFamily().isPresent(),
                         "checkpoint family missing for " + descriptor.typeName());
+                assertTrue(Paper26_2CheckpointCoverage.COVERAGE.generates(definition.identifier()),
+                        "checkpoint generator missing for " + descriptor.typeName());
+            } else {
+                assertTrue(definition.checkpointFamily().isEmpty(),
+                        "delta-only checkpoint packet declares a family: " + descriptor.typeName());
             }
 
             assertEquals(expected.disposition(), descriptor.disposition(), descriptor.typeName());
-            assertEquals(expected.captureByDefault(), descriptor.captureByDefault(), descriptor.typeName());
+            assertEquals(expected.capturedFromTraffic(), descriptor.capturedFromTraffic(), descriptor.typeName());
             assertEquals(expected.replayable(), descriptor.replayable(), descriptor.typeName());
             assertEquals(expected.checkpointRelevant(), descriptor.checkpointRelevant(), descriptor.typeName());
             assertEquals(expected.playbackScope(), descriptor.playbackScope(), descriptor.typeName());
@@ -225,7 +231,7 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.CONTROL,
-                true,
+                false,
                 false,
                 false,
                 PacketDescriptor.PlaybackScope.UNSAFE);
@@ -237,10 +243,32 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.STATEFUL,
-                true,
+                scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 true,
                 scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 scope);
+    }
+
+    private static ExpectedPacket recipientState(int packetId, String identifier) {
+        return new ExpectedPacket(
+                packetId,
+                typeName(identifier),
+                PacketDisposition.STATEFUL,
+                true,
+                true,
+                false,
+                PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
+    }
+
+    private static ExpectedPacket localDistributionStateful(int packetId, String identifier) {
+        return new ExpectedPacket(
+                packetId,
+                typeName(identifier),
+                PacketDisposition.STATEFUL,
+                false,
+                true,
+                true,
+                PacketDescriptor.PlaybackScope.SAFE);
     }
 
     private static ExpectedPacket ephemeral(
@@ -249,7 +277,7 @@ class PacketCoverageTest {
                 packetId,
                 typeName(identifier),
                 PacketDisposition.EPHEMERAL,
-                true,
+                scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
                 true,
                 false,
                 scope);
@@ -275,7 +303,7 @@ class PacketCoverageTest {
             int packetId,
             String typeName,
             PacketDisposition disposition,
-            boolean captureByDefault,
+            boolean capturedFromTraffic,
             boolean replayable,
             boolean checkpointRelevant,
             PacketDescriptor.PlaybackScope playbackScope) {}

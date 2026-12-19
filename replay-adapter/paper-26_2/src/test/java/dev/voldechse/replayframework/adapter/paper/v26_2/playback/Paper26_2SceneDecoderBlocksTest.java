@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.IdentityHashMap;
@@ -68,7 +69,7 @@ class Paper26_2SceneDecoderBlocksTest {
     }
 
     private void observe(String type, Object packet) {
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, packets.size(), PacketPhase.PLAY, 1, new byte[0],
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, packets.size(), PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]),
                 Optional.of(OVERWORLD));
         packets.put(frame, packet);
         scene.observe(frame, "play.clientbound.minecraft:" + type);

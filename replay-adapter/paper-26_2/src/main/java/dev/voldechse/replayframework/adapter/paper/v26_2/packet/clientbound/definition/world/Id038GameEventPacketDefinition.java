@@ -30,8 +30,16 @@ final class Id038GameEventPacketDefinition extends RebuildingPacketDefinition<
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE),
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
                 ClientboundGameEventPacket.class);
+    }
+
+    /** Only the weather reaches a replay, and it is state of the world. */
+    @Override
+    public java.util.Optional<
+            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily> checkpointFamily() {
+        return java.util.Optional.of(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE);
     }
 
     @Override

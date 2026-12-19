@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -83,7 +84,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
                 Id099SetDefaultSpawnPositionPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE,
@@ -103,7 +104,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertTrue(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
@@ -191,7 +192,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
         assertRespawnDataEquals(original.respawnData(), rebuilt.respawnData());
         var encoded = definition.encode(rebuilt, descriptor(), codec);
         assertEquals(PACKET_ID, encoded.packetId());
-        assertArrayEquals(payload, encoded.payload());
+        assertArrayEquals(payload, encoded.payload().toByteArray());
     }
 
     @Test
@@ -364,7 +365,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(wire));
+                            PacketPayload.copyOf(bytes(wire)));
                 } finally {
                     wire.release();
                 }
@@ -375,7 +376,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
                 ByteBuf wire = Unpooled.buffer();
                 try {
                     VarInt.write(wire, PACKET_ID);
-                    wire.writeBytes(frame.payload());
+                    wire.writeBytes(frame.payload().toByteArray());
                     return decodePacket(protocol, wire);
                 } finally {
                     wire.release();
@@ -446,7 +447,7 @@ final class Id099SetDefaultSpawnPositionPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -75,7 +76,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
                 Id135UpdateMobEffectPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertTrue(definition.classification().checkpointRelevant());
         assertEquals(
@@ -101,7 +102,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
         assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
         assertTrue(descriptor.checkpointRelevant());
         assertEquals(
@@ -201,11 +202,11 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
 
             ClientboundUpdateMobEffectPacket decoded = assertInstanceOf(
                     ClientboundUpdateMobEffectPacket.class,
-                    decodePayload(protocol, encoded.payload()));
+                    decodePayload(protocol, encoded.payload().toByteArray()));
             int playbackEntityId = context.mapEntityId(recordedEntityId);
             assertNotEquals(recordedEntityId, playbackEntityId);
             assertPacketFields(decoded, playbackEntityId, effect, amplifier, duration, flags);
-            assertEquals(flags, Byte.toUnsignedInt(encoded.payload()[encoded.payload().length - 1]));
+            assertEquals(flags, Byte.toUnsignedInt(encoded.payload().toByteArray()[encoded.payload().length() - 1]));
         }
     }
 
@@ -230,7 +231,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
                             result.packet().orElseThrow(), descriptor(), codec);
                     ClientboundUpdateMobEffectPacket decoded = assertInstanceOf(
                             ClientboundUpdateMobEffectPacket.class,
-                            decodePayload(protocol, encoded.payload()));
+                            decodePayload(protocol, encoded.payload().toByteArray()));
 
                     assertPacketFields(
                             decoded,
@@ -439,7 +440,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> codec(ProtocolInfo<?> protocol) {
@@ -456,7 +457,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
                             PacketPhase.PLAY,
                             PacketDescriptor.Direction.CLIENTBOUND,
                             PACKET_ID,
-                            bytes(fields));
+                            PacketPayload.copyOf(bytes(fields)));
                 } finally {
                     wire.release();
                 }
@@ -464,7 +465,7 @@ final class Id135UpdateMobEffectPacketDefinitionTest {
 
             @Override
             public Object decode(RawPacketFrame frame) {
-                return decodePayload(protocol, frame.payload());
+                return decodePayload(protocol, frame.payload().toByteArray());
             }
         };
     }

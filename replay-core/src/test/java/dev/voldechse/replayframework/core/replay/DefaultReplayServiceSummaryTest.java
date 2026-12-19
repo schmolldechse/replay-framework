@@ -1,12 +1,16 @@
 package dev.voldechse.replayframework.core.replay;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
+import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
+import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
@@ -21,6 +25,7 @@ import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultReplayServiceSummaryTest {
 
@@ -39,6 +44,7 @@ class DefaultReplayServiceSummaryTest {
                 "paper-26_2",
                 782,
                 1,
+                1,
                 ReplayStorageBackend.LOCAL,
                 "replays/" + replayId,
                 2_500_000_000L,
@@ -46,15 +52,18 @@ class DefaultReplayServiceSummaryTest {
                 12,
                 1,
                 1,
+                Optional.of("0".repeat(64)),
                 createdAt,
                 Optional.of(createdAt),
                 Optional.of(createdAt.plusSeconds(125)),
-                new JsonObject(),
+                Document.empty(),
                 0,
                 1);
         StubRepository repository = new StubRepository(new ReplayPage<>(List.of(row), Optional.of("next")));
 
-        ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage())
+        ReplaySummary summary = new DefaultReplayService(repository, new NoopStorage(),
+                () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
+                new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())))
                 .querySummaries(ReplayQuery.builder().status(RecordingStatus.AVAILABLE).build())
                 .toCompletableFuture()
                 .join()
@@ -67,6 +76,7 @@ class DefaultReplayServiceSummaryTest {
         assertEquals(java.time.Duration.ofNanos(2_500_000_000L), summary.duration());
         assertEquals(createdAt, summary.createdAt());
         assertEquals(4096L, summary.totalBytes());
+        assertTrue(summary.compatibility().playable());
         assertEquals(Optional.of("next"), repository.lastPage.nextCursor());
     }
 
@@ -85,6 +95,12 @@ class DefaultReplayServiceSummaryTest {
 
         @Override
         public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public CompletionStage<java.util.List<String>> metadataValues(
+                net.kyori.adventure.key.Key key, int limit) {
             throw new UnsupportedOperationException();
         }
 

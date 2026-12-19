@@ -1,0 +1,10 @@
+.git
+.svelte-kit
+build
+storybook-static
+.storybook
+node_modules
+.env*
+*.md
+docs
+testing

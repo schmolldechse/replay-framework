@@ -186,28 +186,9 @@ final class Id036ExplodePacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** Places the effect in the world so that a region recording can accept it. */
-    @Override
-    public dev.voldechse.replayframework.adapter.CaptureContext captureContext(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        var base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        var packet = net.minecraft.network.protocol.game.ClientboundExplodePacket.class.cast(decodedPacket);
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atBlockPosition(
-                base,
-                new dev.voldechse.replayframework.api.recording.BlockPosition(
-                        (int) Math.floor(packet.center().x), (int) Math.floor(packet.center().y), (int) Math.floor(packet.center().z)));
-    }
-
-    /** Built per recipient with its own knockback; center, radius and block count name the explosion. */
+    /** The hook takes it where the server sends it; a player's copy is their view. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.keyedBy(
-                net.minecraft.network.protocol.game.ClientboundExplodePacket.class,
-                packet -> java.util.List.of(packet.center(), packet.radius(), packet.blockCount()));
+        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.sentByServer();
     }
 }

@@ -3,10 +3,11 @@ package dev.voldechse.replayframework.core.playback;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import java.time.Duration;
 import java.util.Objects;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 /** Core playback adapter for the shared recording/playback event dispatcher. */
 final class PlaybackEventDispatcher implements ReplayEventPublisher {
@@ -28,8 +30,8 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
     }
 
     @Override
-    public Subscription subscribe(Consumer<? super ReplayEvent> listener) {
-        return delegate.subscribe(listener);
+    public Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener) {
+        return delegate.subscribe(owner, listener);
     }
 
     void statusChanged(
@@ -93,12 +95,24 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
         delegate.playbackBlockInteracted(sessionId, replayId, viewerId, interaction);
     }
 
-    void completed(
+    void diagnostic(
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            PlaybackSnapshot snapshot,
-            Optional<ReplayFailureCode> failureCode) {
-        delegate.playbackCompleted(sessionId, replayId, viewerId, snapshot, failureCode);
+            ReplayEventPublisher.PlaybackDiagnostic.Kind kind,
+            Duration duration) {
+        delegate.playbackDiagnostic(sessionId, replayId, viewerId, kind, duration);
+    }
+
+    void opened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot) {
+        delegate.playbackOpened(sessionId, replayId, viewerId, snapshot);
+    }
+
+    void completed(ReplayEventPublisher.PlaybackCompleted completed) {
+        delegate.playbackCompleted(completed);
     }
 }

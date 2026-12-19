@@ -10,8 +10,8 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * contains the selected block's absolute position plus its position relative
  * to a particular test structure. A replay observer may not have that test
  * structure or its debug context, so these coordinates do not identify a
- * generally meaningful replay target. The raw packet remains available in
- * recordings, but playback is blocked before its payload is decoded.</p>
+ * generally meaningful replay target. The raw packet is discarded before
+ * capture, and playback is blocked before its payload is decoded.</p>
  */
 final class Id041GameTestHighlightPosPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_3ReplayPacketRewriter> {

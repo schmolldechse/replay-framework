@@ -4,11 +4,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Captured response to a client-originated block-entity or entity tag query.
+ * Discarded response to a client-originated block-entity or entity tag query.
  *
  * <p>The response transaction ID belongs to the requesting client connection. Replaying its
  * nullable NBT result to an observer has no matching request and could apply connection-specific
- * debug data to the wrong client, so this packet remains available only in the recording.</p>
+ * debug data to the wrong client, so this packet is discarded before capture.</p>
  */
 final class Id126TagQueryPacketDefinition
         extends AbstractBlockedPacketDefinition<Paper26_3ReplayPacketRewriter> {

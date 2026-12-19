@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -105,7 +106,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
         assertEquals(IDENTIFIER, Id018ContainerSetContentPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
         assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertFalse(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
         assertFalse(definition.classification().checkpointRelevant());
         assertEquals(
@@ -121,7 +122,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
                 .orElseThrow();
         assertEquals(TYPE_NAME, registered.typeName());
         assertEquals(PacketDisposition.STATEFUL, registered.disposition());
-        assertTrue(registered.captureByDefault());
+        assertFalse(registered.capturedFromTraffic());
         assertTrue(registered.replayable());
         assertFalse(registered.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.VIEWER_LOCAL, registered.playbackScope());
@@ -486,7 +487,7 @@ final class Id018ContainerSetContentPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, payload);
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static Paper26_2ReplayPacketRewriter rewriter() {

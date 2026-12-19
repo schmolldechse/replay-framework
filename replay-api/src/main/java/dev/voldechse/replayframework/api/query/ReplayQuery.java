@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.api.query;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,10 @@ public final class ReplayQuery {
     private final Instant createdFromInclusive;
     private final Instant createdToExclusive;
     private final String titleEquals;
+    private final String textContains;
+    private final Duration durationAtLeast;
+    private final Duration durationBelow;
+    private final boolean countTotal;
     private final List<MetadataCriterion> metadataCriteria;
     private final List<SortSpec> sort;
     private final String cursor;
@@ -31,6 +36,10 @@ public final class ReplayQuery {
         this.createdFromInclusive = builder.createdFromInclusive;
         this.createdToExclusive = builder.createdToExclusive;
         this.titleEquals = builder.titleEquals;
+        this.textContains = builder.textContains;
+        this.durationAtLeast = builder.durationAtLeast;
+        this.durationBelow = builder.durationBelow;
+        this.countTotal = builder.countTotal;
         this.metadataCriteria = List.copyOf(builder.metadataCriteria);
         this.sort = List.copyOf(builder.sort);
         this.cursor = builder.cursor;
@@ -92,6 +101,42 @@ public final class ReplayQuery {
     }
 
     /**
+     * Returns the optional text that title or description must contain, ignoring case.
+     *
+     * @return optional search text
+     */
+    public Optional<String> textContains() {
+        return Optional.ofNullable(textContains);
+    }
+
+    /**
+     * Returns the optional inclusive lower duration bound.
+     *
+     * @return optional shortest duration
+     */
+    public Optional<Duration> durationAtLeast() {
+        return Optional.ofNullable(durationAtLeast);
+    }
+
+    /**
+     * Returns the optional exclusive upper duration bound.
+     *
+     * @return optional duration that results stay below
+     */
+    public Optional<Duration> durationBelow() {
+        return Optional.ofNullable(durationBelow);
+    }
+
+    /**
+     * Returns whether the page also reports how many replays match.
+     *
+     * @return whether matches are counted
+     */
+    public boolean countTotal() {
+        return countTotal;
+    }
+
+    /**
      * Returns immutable metadata criteria in insertion order.
      *
      * @return metadata criteria
@@ -134,6 +179,10 @@ public final class ReplayQuery {
         private Instant createdFromInclusive;
         private Instant createdToExclusive;
         private String titleEquals;
+        private String textContains;
+        private Duration durationAtLeast;
+        private Duration durationBelow;
+        private boolean countTotal;
         private final List<MetadataCriterion> metadataCriteria = new ArrayList<>();
         private final List<SortSpec> sort = new ArrayList<>();
         private String cursor;
@@ -197,6 +246,61 @@ public final class ReplayQuery {
             }
             this.titleEquals = title;
             return this;
+        }
+
+        /**
+         * Keeps replays whose title or description contains a text, ignoring case.
+         *
+         * @param text search text, taken literally
+         * @return this builder
+         */
+        public Builder textContains(String text) {
+            Objects.requireNonNull(text, "text");
+            if (text.isBlank()) {
+                throw new IllegalArgumentException("text must not be blank");
+            }
+            this.textContains = text;
+            return this;
+        }
+
+        /**
+         * Keeps replays that are at least this long.
+         *
+         * @param duration shortest duration
+         * @return this builder
+         */
+        public Builder durationAtLeast(Duration duration) {
+            this.durationAtLeast = requireNotNegative(duration);
+            return this;
+        }
+
+        /**
+         * Keeps replays that are shorter than this.
+         *
+         * @param duration exclusive upper bound
+         * @return this builder
+         */
+        public Builder durationBelow(Duration duration) {
+            this.durationBelow = requireNotNegative(duration);
+            return this;
+        }
+
+        /**
+         * Asks for the number of all matching replays, which costs a second query.
+         *
+         * @return this builder
+         */
+        public Builder countTotal() {
+            this.countTotal = true;
+            return this;
+        }
+
+        private static Duration requireNotNegative(Duration duration) {
+            Objects.requireNonNull(duration, "duration");
+            if (duration.isNegative()) {
+                throw new IllegalArgumentException("duration must not be negative");
+            }
+            return duration;
         }
 
         /**

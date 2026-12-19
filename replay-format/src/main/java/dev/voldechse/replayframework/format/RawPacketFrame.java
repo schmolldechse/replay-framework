@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.format;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -26,7 +25,7 @@ public record RawPacketFrame(
         int sequence,
         PacketPhase phase,
         int packetId,
-        byte[] payload,
+        PacketPayload payload,
         Optional<String> world) {
 
     /** Longest world key in UTF-8 bytes. */
@@ -39,7 +38,7 @@ public record RawPacketFrame(
             int sequence,
             PacketPhase phase,
             int packetId,
-            byte[] payload) {
+            PacketPayload payload) {
         this(elapsedNanos, serverTick, sequence, phase, packetId, payload, Optional.empty());
     }
 
@@ -58,7 +57,6 @@ public record RawPacketFrame(
             throw new IllegalArgumentException("packetId must not be negative");
         }
         Objects.requireNonNull(payload, "payload");
-        payload = payload.clone();
         Objects.requireNonNull(world, "world");
         world.ifPresent(RawPacketFrame::requireWorldKey);
     }
@@ -70,7 +68,7 @@ public record RawPacketFrame(
      * @return the key
      * @throws IllegalArgumentException when it is blank or too long
      */
-    static String requireWorldKey(String key) {
+    public static String requireWorldKey(String key) {
         Objects.requireNonNull(key, "world");
         if (key.isBlank()) {
             throw new IllegalArgumentException("world must not be blank");
@@ -79,16 +77,6 @@ public record RawPacketFrame(
             throw new IllegalArgumentException("world key is too long");
         }
         return key;
-    }
-
-    /**
-     * Returns a defensive copy of the raw payload.
-     *
-     * @return copied payload bytes
-     */
-    @Override
-    public byte[] payload() {
-        return payload.clone();
     }
 
     /** Whether a client in the given world applies this frame. */
@@ -111,13 +99,13 @@ public record RawPacketFrame(
                 && phase == that.phase
                 && packetId == that.packetId
                 && world.equals(that.world)
-                && Arrays.equals(payload, that.payload);
+                && payload.equals(that.payload);
     }
 
     @Override
     public int hashCode() {
         int result = Objects.hash(elapsedNanos, serverTick, sequence, phase, packetId, world);
-        return 31 * result + Arrays.hashCode(payload);
+        return 31 * result + payload.hashCode();
     }
 
     @Override
@@ -128,7 +116,7 @@ public record RawPacketFrame(
                 + ", phase=" + phase
                 + ", packetId=" + packetId
                 + ", world=" + world.orElse("-")
-                + ", payloadLength=" + payload.length
+                + ", payloadLength=" + payload.length()
                 + "]";
     }
 }

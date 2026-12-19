@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
@@ -72,17 +73,20 @@ final class Id038GameEventPacketDefinitionTest {
     }
 
     @Test
-    void classifiesGameEventsAsReplayableEphemeralSafeData() {
+    void classifiesGameEventsAsCheckpointedSafeState() {
         var definition = new Id038GameEventPacketDefinition();
 
         assertEquals(PACKET_ID, definition.packetId());
         assertEquals(0x26, Id038GameEventPacketDefinition.PACKET_ID);
         assertEquals("minecraft:game_event", Id038GameEventPacketDefinition.IDENTIFIER);
         assertEquals(TYPE_NAME, definition.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, definition.classification().disposition());
-        assertTrue(definition.classification().captureByDefault());
+        assertEquals(PacketDisposition.STATEFUL, definition.classification().disposition());
+        assertTrue(definition.captureDisposition().captures());
         assertTrue(definition.classification().replayable());
-        assertFalse(definition.classification().checkpointRelevant());
+        assertTrue(definition.classification().checkpointRelevant());
+        assertEquals(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily.GLOBAL_STATE,
+                definition.checkpointFamily().orElseThrow());
         assertEquals(
                 PacketDescriptor.PlaybackScope.SAFE,
                 definition.classification().playbackScope());
@@ -106,10 +110,10 @@ final class Id038GameEventPacketDefinitionTest {
                 .find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, PACKET_ID)
                 .orElseThrow();
         assertEquals(TYPE_NAME, descriptor.typeName());
-        assertEquals(PacketDisposition.EPHEMERAL, descriptor.disposition());
-        assertTrue(descriptor.captureByDefault());
+        assertEquals(PacketDisposition.STATEFUL, descriptor.disposition());
+        assertTrue(descriptor.capturedFromTraffic());
         assertTrue(descriptor.replayable());
-        assertFalse(descriptor.checkpointRelevant());
+        assertTrue(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
     }
 
@@ -306,7 +310,7 @@ final class Id038GameEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, new byte[] {1});
+        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static Paper26_2ReplayPacketRewriter rewriter() {
@@ -325,7 +329,7 @@ final class Id038GameEventPacketDefinitionTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         PACKET_ID,
-                        new byte[0]);
+                        PacketPayload.copyOf(new byte[0]));
             }
 
             @Override

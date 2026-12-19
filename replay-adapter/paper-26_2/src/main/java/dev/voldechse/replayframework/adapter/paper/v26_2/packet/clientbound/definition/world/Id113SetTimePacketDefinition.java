@@ -52,6 +52,8 @@ final class Id113SetTimePacketDefinition extends RebuildingPacketDefinition<
     protected ValueRewriteResult<Value> rewrite(
             Value value,
             Paper26_2ReplayPacketRewriter context) {
+        // The clocks keep the recorded rate: the client counts them on with its own
+        // ticking, which the playback owns, so they stand with a pause.
         return ValueRewriteResult.send(value);
     }
 

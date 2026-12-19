@@ -15,7 +15,7 @@ another world is read only when someone asks for it.
 | Kind | Keyed by | Role | Contents | Read during playback |
 |---|---|---|---|---|
 | `GLOBAL` | nothing | scene | world-wide packets: chat, tab list, player profiles | always |
-| `WORLD` | world | scene | the scene of one world: chunks, blocks, entities, effects, time, weather, border | the viewed world always; other worlds when players there are queried |
+| `WORLD` | world | scene | the scene of one world: chunks, blocks, entities, effects, boss bars, time, weather, border | the viewed world always; other worlds when players there are queried |
 | `STATE` | subject | state | the state of one subject that the scene does not show | when the subject's state is queried |
 | `BLOCK_STATE` | world | state | the contents of the containers of one world: chests, barrels, furnaces and more | when a container's contents are queried |
 
@@ -65,8 +65,9 @@ A later route replaces an earlier one, so a packet can never claim two
 tracks.
 
 - A packet names a subject when its definition declares it as the
-  recipient's own state (`RecipientState`), or when Argus sampled it for an
-  entity.
+  recipient's own state (`RecipientState`), when it is a configured
+  viewer-local payload that is kept as perspective data, or when Argus
+  sampled it for an entity.
 - A packet is block state when Argus read it from a container block; see
   [containers](#containers).
 - A packet is world-wide when its definition says so: public chat, system
@@ -79,7 +80,11 @@ independently under the recording's `ReplayBudget`.
 ## Subjects
 
 A subject is anything with state of its own. It is identified by kind and
-UUID; the label in the manifest is for display only.
+UUID. The manifest also keeps what a person reads: the `label` is the name
+someone gave the subject (a player's name or an entity's custom name, empty
+when nobody named it), and an entity track has a `type` such as
+`minecraft:donkey`. Reports and the inspector build the text from these
+([naming](diagnostics.md#privacy-of-diagnostics)).
 
 | Subject kind | Identity | State recorded |
 |---|---|---|
@@ -105,7 +110,9 @@ is packet-based like every other track.
   experience. The player's own `set_health` and `set_experience` describe
   their recipient and go to its state track.
 - **Sampled.** The adapter's `SubjectStates` (Argus) reads the state on the server thread
-  and emits packets when its signature changed:
+  and emits packets when its signature changed. They are recorded although
+  capture takes none of these types from network traffic (see
+  [capture source policy](capture-source-policy.md)):
   - a player's inventory and selected slot **every tick**, as
     `container_set_slot` for each changed slot of window 0 and
     `set_held_slot`; more than 12 changed slots become one
@@ -120,7 +127,9 @@ is packet-based like every other track.
 
 When a subject comes into a watch's coverage, its complete state is
 published. A subject that leaves the coverage keeps its track, which
-receives empty checkpoints until the subject returns.
+has no checkpoint content at the barriers while the subject is away, so
+those barriers have an anchor without a checkpoint file (see
+[checkpoints](#checkpoints-across-tracks)).
 
 ## Containers
 
@@ -153,32 +162,52 @@ block.
 ## Checkpoints across tracks
 
 At every checkpoint barrier, every track writes a checkpoint: the packets a
-client needs to start that track at that moment.
+client needs to start that track at that moment. The
+checkpoint is read over a window of ticks and describes where the window
+closes: the frames the stream wrote meanwhile are folded into it (see
+[checkpoints](recording.md#checkpoints)).
 
 | Track | Checkpoint contents |
 |---|---|
-| `WORLD` | the scene of that world within the watch's coverage |
-| `GLOBAL` | the tab list |
-| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject |
+| `WORLD` | the scene of that world within the watch's coverage, including the boss bars with a player in the coverage |
+| `GLOBAL` | the tab list and all online player profiles |
+| `STATE` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
 | `BLOCK_STATE` | the contents of every container of that world within the coverage |
 
-All tracks share the barrier's ordinal and time. A track created later
-writes empty checkpoints for the barriers before it, so every track has one
-checkpoint per barrier and every index starts at ordinal 0. The figure under
-[playback](#playback) shows a nether track with empty checkpoints before its
-first packet.
+All tracks share the barrier's ordinal and time. Every track's index holds
+one anchor per barrier, the position of the barrier in the track: the time,
+the segment and the offset in it from which the frames after the barrier
+start. A checkpoint file exists only for a barrier at which the track had
+content, and the anchor says so (`checkpointStored`). A track that had no
+content, such as one created later than the barrier or a subject outside the
+coverage, has the anchor and no file, and playback reads that as an empty
+checkpoint without fetching anything. A track created later gets the
+anchors of the barriers before it, so every index starts at ordinal 0 and
+every track has the same number of anchors. The figure under
+[playback](#playback) shows a nether track without checkpoint files before
+its first packet.
 
-Playback answers barrier *n* with checkpoint *n* of every track it reads.
-The global track always exists as track 0, and playback seeks on its index.
+Playback answers barrier *n* with the checkpoint of ordinal *n* of every
+track it reads, or an empty one where the anchor stores none. The global
+track always exists as track 0, and playback seeks on its index.
 
-A barrier is allocated on the server thread through the same ordering as
-captured packets. Every packet ordered before the barrier belongs to the
-time before the checkpoint, every later packet to the frames after it, so a
-checkpoint and its following frames never overlap.
+The index holds nothing else about frames: no entry per frame, only the
+anchors and, for every segment, the time window and the number of frames it
+covers. A seek finds its barrier by binary search over the anchors, and the
+windows decide which segments a time range needs. The size of the index
+follows the number of barriers and segments, not the number of frames.
+
+A barrier lies where its checkpoint's window closes, a point allocated on the
+server thread through the same ordering as captured packets. Every packet
+ordered up to it belongs to the time before the barrier, every later packet to
+the frames after it, so a checkpoint and its following frames never overlap;
+the frames of the window are in both the stream and the checkpoint (see
+[checkpoints](recording.md#checkpoints)).
 
 ## Frame format
 
-Frames are written in format revision 5:
+Frames are written in segment and checkpoint format version 1 (see
+[format versioning](format-versioning.md)):
 
 | Field | Encoding |
 |---|---|
@@ -201,6 +230,7 @@ several tracks merge into one exact order by time, tick and sequence.
 
 ```text
 manifest.json
+diagnostics.json            optional feature "diagnostics", see diagnostics.md
 tracks/<track-id>/index.bin
 tracks/<track-id>/segments/<n>.segment
 tracks/<track-id>/checkpoints/<n>.checkpoint
@@ -214,17 +244,21 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
 {
+  "format": 1,
+  "requiredFeatures": [],
+  "optionalFeatures": [],
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
   "adapterId": "paper-<version>",
   "protocolVersion": 776,
   "registryFingerprint": "d0fc878c...",
-  "formatRevision": 5,
+  "payloadVersion": 1,
   "durationNanos": 235472855100,
   "tracks": [
     { "id": 0, "kind": "GLOBAL" },
-    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "minecraft:overworld" },
+    { "id": 1, "kind": "WORLD", "world": "minecraft:overworld", "label": "",
+      "dimension": { "type": "minecraft:overworld", "minY": -64, "height": 384 } },
     { "id": 8, "kind": "STATE", "subjectKind": "ENTITY",
-      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "minecraft:donkey" }
+      "subjectId": "f5b00f08-9d7b-4a1e-bece-bf486047152f", "label": "Rudi", "type": "minecraft:donkey" }
   ],
   "files": [
     { "type": "CHECKPOINT", "path": "tracks/0/checkpoints/00000000.checkpoint",
@@ -233,21 +267,33 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 }
 ```
 
-Track IDs are small integers assigned in order of creation. Recordings of
-earlier format revisions are not read.
+A `WORLD` track also stores the dimension its world was in (`type`, `minY`,
+`height`), read from the server when the track is created. A client applies
+chunks with the height of its own dimension, so playback shows a world only
+to a viewer in a world of the same height. No other kind has a dimension; a
+`WORLD` track without one is not a valid replay. A recording fails when the
+server knows no dimension for a world it captures.
+
+Track IDs are small integers assigned in order of creation. How the
+manifest, the binary files and the adapter payload are versioned, and which
+versions a framework reads, is described in
+[format versioning](format-versioning.md).
 
 ## Playback
 
 ![Five tracks with checkpoints every 30 seconds. A viewer in the nether seeks to 1:45: the timeline reads checkpoint 3 and the following frames of the global and the nether track. The overworld track is read only for the player list, player A's state track only for a state query, and the donkey's state track is not read.](images/recording-tracks-playback.svg)
 
-- **Opening.** Playback reads the index of every track. Segments are read
+- **Opening.** Playback reads the index of every track and checks it against
+  the manifest: the segments of its windows and the checkpoint files of its
+  anchors must be exactly the files the manifest lists. Segments are read
   only when their frames are requested, through the shared segment cache.
 - **Timeline.** `MergedTrackData` merges the global track and the viewed
   world's track into one stream. A seek starts at the global track's floor
-  checkpoint and the checkpoint of the same ordinal in the world track.
-- **World switch.** `PlaybackSession.viewWorld(...)` replaces the world
-  track of the timeline and rebuilds the scene at the current position,
-  like a seek.
+  barrier and the checkpoint of the same ordinal in the world track.
+- **World switch.** `PlaybackSession.switchWorld(...)` lets the integration
+  move the viewer, replaces the world track of the timeline and rebuilds the
+  scene at the current position, like a seek. The viewer's world must have
+  the build limits of the recorded dimension (see below).
 - **Other worlds.** `PlaybackSession.recordedPlayers()` reads, for every
   world the viewer does not watch, that world's checkpoint at the floor
   barrier and its frames up to the current position. The adapter scans them
@@ -279,25 +325,42 @@ Queries that may read a track outside the timeline return a
 RecordedSubject subject = RecordedSubject.player(playerId);
 
 session.state(subject).thenAccept(state -> state.ifPresent(found -> {
-    ItemStack helmet = found.equipment().get(EquipmentSlot.HEAD);
-    found.section(SubjectState.HOTBAR).ifPresent(hotbar ->
+    found.aspect(SubjectState.EQUIPMENT).ifPresent(worn -> {
+        ItemStack helmet = worn.items().get(EquipmentSlot.HEAD);
+    });
+    found.aspect(SubjectState.HOTBAR).ifPresent(hotbar ->
             hotbar.selected().ifPresent(slot -> { /* held slot 0-8 */ }));
-    found.vitals().ifPresent(vitals -> { /* health, food, saturation */ });
-    found.experience().ifPresent(xp -> { /* level, progress, total */ });
+    found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food, saturation */ });
+    found.aspect(SubjectState.EXPERIENCE).ifPresent(xp -> { /* level, progress, total */ });
 }));
 ```
 
-`SubjectState` holds the equipment by `EquipmentSlot` and a list of item
-sections named by keys. Which sections exist depends on the subject:
+`SubjectState` is made of aspects. An aspect is one kind of state with one
+value type, read with `aspect(...)`; a subject has the aspects that were
+recorded for it:
 
-| Section | Subjects | Contents |
-|---|---|---|
-| `SubjectState.HOTBAR` | players | nine slots; `selected()` is the held slot |
-| `SubjectState.INVENTORY` | players, villagers, piglins, allays | the main inventory or the items a mob carries |
-| `SubjectState.CONTAINER` | minecarts, chest boats, chested animals | the container's content |
+| Aspect | Value | Subjects | Contents |
+|---|---|---|---|
+| `SubjectState.EQUIPMENT` | `Equipment` | players | worn and held items by `EquipmentSlot` |
+| `SubjectState.HOTBAR` | `Section` | players | nine slots; `selected()` is the held slot |
+| `SubjectState.INVENTORY` | `Section` | players | the main inventory |
+| `SubjectState.CONTAINER` | `Section` | villagers, piglins, allays, minecarts, chest boats, chested animals | the items the subject carries |
+| `SubjectState.VITALS` | `Vitals` | players | health, food and saturation |
+| `SubjectState.EXPERIENCE` | `Experience` | players | level, progress and total |
+| `SubjectState.EFFECTS` | `Effects` | players | active status effects; the server tells only the player about them, so they are sampled every tick |
 
-Vitals and experience exist for players. The result is empty when the
-subject is not part of the recording at the current position.
+The scene's entity effects come from the same `update_mob_effect`/`remove_mob_effect`
+packets the server sends to the affected player or a vehicle's passengers. The
+checkpoint writes the active effects; removals remain delta-only, so an early
+removal survives a seek.
+
+`sections()` lists the item sections the subject has, in order. The result
+is empty when the subject is not part of the recording at the current
+position.
+
+An adapter adds an aspect with one class that reads it from the server when
+recording and rebuilds it from its packets when playing back, and an entry
+in the aspects of its version.
 
 ### Entities of the scene
 
@@ -322,14 +385,14 @@ reads the viewer's serverbound `interact` or `attack` packet before the
 server's packet handler, consumes it, and publishes an event:
 
 ```java
-framework.events().subscribe(event -> {
+framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.PlaybackEntityInteracted clicked && !clicked.attack()) {
         // clicked.entity() is what the scene shows; schedule Bukkit work on the server thread
     }
 });
 ```
 
-Packets aimed at live entities pass unchanged. The example plugin opens an
+Packets aimed at live entities pass unchanged. Replay Studio opens an
 inventory view of the clicked subject this way.
 
 ### Containers
@@ -337,7 +400,7 @@ inventory view of the clicked subject this way.
 ```java
 session.container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
         .thenAccept(state -> state
-                .flatMap(found -> found.section(SubjectState.CONTAINER))
+                .flatMap(found -> found.aspect(SubjectState.CONTAINER))
                 .ifPresent(chest -> { /* chest.items(): 27 slots, or 54 for a double chest */ }));
 ```
 
@@ -353,7 +416,7 @@ packets it plays, and consumes the viewer's `use_item_on` packet for such a
 block before the server's packet handler; clicks on other blocks pass.
 
 ```java
-framework.events().subscribe(event -> {
+framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.PlaybackBlockInteracted clicked) {
         // clicked.world(), clicked.position(), clicked.block(); query session.container(...)
     }

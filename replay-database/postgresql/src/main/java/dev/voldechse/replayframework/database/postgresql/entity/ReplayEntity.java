@@ -3,10 +3,10 @@ package dev.voldechse.replayframework.database.postgresql.entity;
 import java.time.Instant;
 import java.util.UUID;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -66,8 +66,11 @@ public class ReplayEntity {
     @Column(name = "protocol_version", nullable = false)
     private int protocolVersion;
 
-    @Column(name = "format_revision", nullable = false)
-    private int formatRevision;
+    @Column(name = "format_version", nullable = false)
+    private int formatVersion;
+
+    @Column(name = "payload_version", nullable = false)
+    private int payloadVersion;
 
     /** Native PostgreSQL enum identifying the selected artifact backend. */
     @Enumerated(EnumType.STRING)
@@ -93,6 +96,9 @@ public class ReplayEntity {
     @Column(name = "checkpoint_count", nullable = false)
     private long checkpointCount;
 
+    @Column(name = "manifest_sha256")
+    private String manifestSha256;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -102,10 +108,10 @@ public class ReplayEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    /** Gson JSON object containing the current custom metadata values. */
+    /** The current custom metadata values. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", nullable = false, columnDefinition = "jsonb")
-    private JsonObject metadata;
+    private Document metadata;
 
     @Column(name = "metadata_revision", nullable = false)
     private long metadataRevision;
@@ -196,12 +202,20 @@ public class ReplayEntity {
         this.protocolVersion = protocolVersion;
     }
 
-    public int getFormatRevision() {
-        return formatRevision;
+    public int getFormatVersion() {
+        return formatVersion;
     }
 
-    public void setFormatRevision(int formatRevision) {
-        this.formatRevision = formatRevision;
+    public void setFormatVersion(int formatVersion) {
+        this.formatVersion = formatVersion;
+    }
+
+    public int getPayloadVersion() {
+        return payloadVersion;
+    }
+
+    public void setPayloadVersion(int payloadVersion) {
+        this.payloadVersion = payloadVersion;
     }
 
     public ReplayStorageBackend getStorageBackend() {
@@ -260,6 +274,14 @@ public class ReplayEntity {
         this.checkpointCount = checkpointCount;
     }
 
+    public String getManifestSha256() {
+        return manifestSha256;
+    }
+
+    public void setManifestSha256(String manifestSha256) {
+        this.manifestSha256 = manifestSha256;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -284,11 +306,11 @@ public class ReplayEntity {
         this.completedAt = completedAt;
     }
 
-    public JsonObject getMetadata() {
+    public Document getMetadata() {
         return metadata;
     }
 
-    public void setMetadata(JsonObject metadata) {
+    public void setMetadata(Document metadata) {
         this.metadata = metadata;
     }
 

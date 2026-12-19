@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.capture;
 
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -33,6 +34,8 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
             new AtomicReference<>(List.of());
     private final AtomicBoolean adapterFailureReported = new AtomicBoolean();
     private final Object registrationLock = new Object();
+    private volatile Consumer<Throwable> abortObserver = cause -> {
+    };
 
     /**
      * Creates an open router with required failure channels.
@@ -50,6 +53,11 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                 adapterFailureHandler, "adapterFailureHandler");
         this.sinkFailureHandler = Objects.requireNonNull(
                 sinkFailureHandler, "sinkFailureHandler");
+    }
+
+    /** Reports every packet error that fails the active recordings; set once while the runtime is assembled. */
+    public void observeAborts(Consumer<Throwable> observer) {
+        this.abortObserver = Objects.requireNonNull(observer, "observer");
     }
 
     /** Registers one unique session sink while the router is open. */
@@ -112,13 +120,18 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                     "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
             return;
         }
-        if (!registry.captureAllowed(packet.phase(), CLIENTBOUND, packet.packetId())) {
+        // Which packets are taken from network traffic is decided where they
+        // are taken. State an adapter reads itself is built from packet types
+        // no traffic source takes, so only what can never be replay data is
+        // refused here.
+        PacketDisposition disposition = descriptor.get().disposition();
+        if (disposition == PacketDisposition.CONTROL || disposition == PacketDisposition.UNSUPPORTED) {
             return;
         }
 
-        final CapturedPacket captured;
+        final CaptureBridge.CapturePacket captured;
         try {
-            captured = CapturedPacket.from(packet);
+            captured = packet;
         } catch (Throwable failure) {
             reportAdapterFailure(failure);
             return;
@@ -139,6 +152,16 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
     @Override
     public boolean hasActiveSinks() {
         return !closed() && !sinks.get().isEmpty();
+    }
+
+    @Override
+    public void abortActive(Throwable cause) {
+        Objects.requireNonNull(cause, "cause");
+        abortObserver.accept(cause);
+        for (CaptureSink sink : sinks.get()) {
+            removeSinkInstance(sink);
+            reportSinkFailure(sink, cause);
+        }
     }
 
     /**

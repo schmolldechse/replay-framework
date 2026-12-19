@@ -1,17 +1,19 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.scoreboard;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 
 /**
- * Viewer-local contract for {@code minecraft:set_player_team}.
+ * Contract for {@code minecraft:set_player_team}.
  *
- * <p>The packet creates, changes or removes teams in the receiving client's
- * scoreboard and applies team presentation to its members. Those teams belong
- * to the recorded connection, so replay keeps the packet but drops it before
- * decoding or forwarding it to preserve the observer's scoreboard.</p>
+ * <p>Argus reads the scoreboard of the scene and the packet is replayed with
+ * the names of the playback session; see {@code ScoreboardRewrites}.</p>
  */
 final class Id111SetPlayerTeamPacketDefinition
         extends ClientboundPacketDefinition<Paper26_3ReplayPacketRewriter> {
@@ -23,7 +25,29 @@ final class Id111SetPlayerTeamPacketDefinition
         super(
                 PACKET_ID,
                 IDENTIFIER,
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES));
     }
 
+    @Override
+    public java.util.Optional<PacketCheckpointFamily> checkpointFamily() {
+        return java.util.Optional.of(PacketCheckpointFamily.SCOREBOARD);
+    }
+
+    /** A scoreboard is not a place. */
+    @Override
+    public boolean worldWide() {
+        return true;
+    }
+
+    /** Argus reads the scoreboard of the scene itself. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+
+    @Override
+    protected PacketRewriteResult rewriteIdentities(Object decodedPacket, Paper26_3ReplayPacketRewriter context) {
+        return PacketRewriteResult.send(ScoreboardRewrites.team(
+                ClientboundSetPlayerTeamPacket.class.cast(decodedPacket), context));
+    }
 }

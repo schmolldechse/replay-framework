@@ -23,7 +23,7 @@ final class Id026DebugBlockValuePacketDefinitionTest {
     }
 
     @Test
-    void registersAsCapturedBlockedControlData() {
+    void registersAsDiscardedBlockedControlData() {
         DiagnosticPacketDefinitionTestSupport.assertDefinition(
                 new Id026DebugBlockValuePacketDefinition(),
                 DiagnosticPacketDefinitions.definitions(),

@@ -1,17 +1,18 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.TestContexts;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.core.capture.CapturedPacket;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.TrackDescriptor;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -68,7 +69,7 @@ final class RecordingBudgetAndRotationTest {
     }
 
     @Test
-    void rotatesWithoutDroppingFramesAndPublishesTheInitialCheckpoint(@TempDir Path workspace)
+    void rotatesWithoutDroppingFramesAndIndexesEverySegment(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(0L, 0, new byte[] {1, 2, 3, 4}));
@@ -95,9 +96,12 @@ final class RecordingBudgetAndRotationTest {
         }
         assertEquals(3, frames.size());
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
-        assertEquals(1, artifacts.tracks().getFirst().checkpointFiles().size());
-        assertEquals(0, new ReplayCheckpointReader()
-                .read(artifacts.tracks().getFirst().checkpointFiles().get(0), GLOBAL).ordinal());
+        TrackWriter.TrackArtifacts track = artifacts.tracks().getFirst();
+        // The initial checkpoint is empty: its barrier is an anchor, not a file.
+        assertEquals(0, track.checkpointFiles().size());
+        assertEquals(List.of(false), track.index().points().stream().map(point -> point.checkpointStored()).toList());
+        assertEquals(track.segmentFiles().size(), track.index().segments().size());
+        assertTrue(track.segmentFiles().size() > 1, "the segment limit rotated");
     }
 
     @Test
@@ -124,39 +128,70 @@ final class RecordingBudgetAndRotationTest {
     }
 
     @Test
-    void persistsPeriodicCheckpointWithCoreOwnedOrdinal(@TempDir Path workspace) throws Exception {
+    void aRecordingThatEndsDoesNotWaitForeverForACheckpointTheServerCannotTake(@TempDir Path workspace)
+            throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 10, new byte[] {1}));
         queue.closeForEnqueue();
-
-        CheckpointEncoder encoder = request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ReplayCheckpoint(
-                        1,
-                        request.elapsedNanos(),
-                        List.of(new RawPacketFrame(
-                                request.elapsedNanos(), request.serverTick(), 0,
-                                PacketPhase.PLAY, 2, new byte[] {9}))));
-        CheckpointScheduler scheduler = new CheckpointScheduler(
-                Duration.ofNanos(10),
-                encoder,
-                dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                        elapsedNanos, serverTick, kind));
+        // The capture needs the server thread; a server that is shutting down never answers.
+        java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+        CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
+                ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())
+                : new java.util.concurrent.CompletableFuture<>();
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(Duration.ofNanos(10), encoder);
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
-                ReplayBudget.builder().maxSegmentBytes(1).build(),
-                scheduler,
+                ReplayBudget.builder().maxSegmentBytes(1024).build(),
+                scheduler,
                 reason -> {
                 },
                 (code, cause) -> {
                     throw new AssertionError("unexpected writer failure: " + code, cause);
                 },
                 artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                start -> {
+                });
+
+        appender.runWriterLoop();
+        RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
+
+        assertEquals(1L, artifacts.checkpointCount(), "only the initial barrier");
+        assertEquals(1L, artifacts.packetCount(), "the queued packet is still written");
+    }
+
+    @Test
+    void persistsPeriodicCheckpointWithCoreOwnedOrdinal(@TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.enqueue(packet(10L, 10, new byte[] {1}));
+        queue.closeForEnqueue();
+
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
+                Duration.ofNanos(10),
+                CheckpointCaptures.encoder(
+                        CheckpointCaptures.first(),
+                        CheckpointCaptures.at(10L, 10L, List.of(new RawPacketFrame(
+                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace,
+                "test-adapter",
+                0L,
+                queue,
+                ReplayBudget.builder().maxSegmentBytes(1).build(),
+                scheduler,
+                reason -> {
+                },
+                (code, cause) -> {
+                    throw new AssertionError("unexpected writer failure: " + code, cause);
+                },
+                artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                start -> {
                 });
 
         appender.runWriterLoop();
@@ -164,70 +199,49 @@ final class RecordingBudgetAndRotationTest {
 
         assertEquals(2L, artifacts.checkpointCount());
         assertEquals(2L, artifacts.packetCount());
-        assertEquals(List.of(0, 1), artifacts.tracks().getFirst().checkpointFiles().stream()
-                .map(path -> {
-                    try {
-                        return new ReplayCheckpointReader().read(path, GLOBAL).ordinal();
-                    } catch (Exception failure) {
-                        throw new AssertionError(failure);
-                    }
-                }).toList());
-        assertEquals(0, artifacts.tracks().getFirst().seekPoints().get(artifacts.tracks().getFirst().seekPoints().size() - 1).segmentOrdinal());
-        assertTrue(artifacts.tracks().getFirst().seekPoints().get(artifacts.tracks().getFirst().seekPoints().size() - 1).frameOffset() > 0L);
+        TrackWriter.TrackArtifacts track = artifacts.tracks().getFirst();
+        assertEquals(2, track.index().points().size());
+        // The initial barrier had no content, so only the periodic one has a file.
+        assertEquals(List.of(1), List.copyOf(track.checkpointFiles().keySet()));
+        assertEquals(1, new ReplayCheckpointReader().read(track.checkpointFiles().get(1), GLOBAL).ordinal());
+        assertEquals(List.of(false, true),
+                track.index().points().stream().map(point -> point.checkpointStored()).toList());
     }
 
     @Test
     void advancesDeltasToTheActualCheckpointCaptureBarrier(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
-        queue.enqueue(new CapturedPacket(
-                10L, 10L, 0, PacketPhase.PLAY, 1, new byte[] {1}, TestContexts.plain()));
-        queue.enqueue(new CapturedPacket(
-                12L, 12L, 0, PacketPhase.PLAY, 1, new byte[] {2}, TestContexts.plain()));
-        queue.enqueue(new CapturedPacket(
-                18L, 18L, 0, PacketPhase.PLAY, 1, new byte[] {3}, TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                10L, 10L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {1}), TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                12L, 12L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {2}), TestContexts.plain()));
+        queue.enqueue(new CaptureBridge.CapturePacket(
+                18L, 18L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {3}), TestContexts.plain()));
         queue.closeForEnqueue();
 
-        CheckpointEncoder encoder = new CheckpointEncoder() {
-            @Override
-            public java.util.concurrent.CompletionStage<ReplayCheckpoint> encode(
-                    CheckpointRequest request) {
-                return java.util.concurrent.CompletableFuture.completedFuture(
-                        new ReplayCheckpoint(1, request.elapsedNanos(), List.of()));
-            }
-
-            @Override
-            public java.util.concurrent.CompletionStage<CheckpointCapture> capture(
-                    CheckpointRequest request) {
-                return java.util.concurrent.CompletableFuture.completedFuture(
-                        new CheckpointCapture(
-                                new CapturePoint(15L, 15L, 0),
-                                List.of(new RawPacketFrame(
-                                        15L, 15L, 0, PacketPhase.PLAY, 2,
-                                        new byte[] {9}))));
-            }
-        };
-        var scope = dev.voldechse.replayframework.api.recording.RecordingScope.builder().build();
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofNanos(10),
-                encoder,
-                scope,
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        scope, elapsedNanos, serverTick, kind, 0L));
+                CheckpointCaptures.encoder(
+                        CheckpointCaptures.first(),
+                        CheckpointCaptures.at(15L, 15L, List.of(new RawPacketFrame(
+                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 ReplayBudget.builder().maxSegmentBytes(1024).build(),
-                scheduler,
+                scheduler,
                 reason -> {
                 },
                 (code, cause) -> {
                     throw new AssertionError("unexpected writer failure: " + code, cause);
                 },
                 artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                start -> {
                 });
 
         appender.runWriterLoop();
@@ -236,16 +250,15 @@ final class RecordingBudgetAndRotationTest {
                 .read(artifacts.tracks().getFirst().checkpointFiles().get(1), GLOBAL);
         assertEquals(15L, checkpoint.elapsedNanos());
 
-        var checkpointPoint = artifacts.tracks().getFirst().seekPoints().stream()
-                .filter(point -> point.checkpointOrdinal() == 1 && point.elapsedNanos() == 15L)
-                .findFirst()
-                .orElseThrow();
-        var firstPostCheckpointDelta = artifacts.tracks().getFirst().seekPoints().stream()
-                .filter(point -> point.checkpointOrdinal() == 1 && point.elapsedNanos() == 18L)
-                .findFirst()
-                .orElseThrow();
-        assertEquals(checkpointPoint.segmentOrdinal(), firstPostCheckpointDelta.segmentOrdinal());
-        assertEquals(checkpointPoint.frameOffset(), firstPostCheckpointDelta.frameOffset());
+        var track = artifacts.tracks().getFirst();
+        var anchor = track.index().points().get(1);
+        assertEquals(15L, anchor.elapsedNanos());
+        assertTrue(anchor.checkpointStored());
+        // The barrier lies between the frames at 12 and 18, so the anchor is
+        // after the first two frames of the segment and before the third.
+        assertEquals(0, anchor.segmentOrdinal());
+        assertTrue(anchor.frameOffset() > 0L);
+        assertEquals(3L, track.index().segments().getFirst().frameCount());
     }
 
     @Test
@@ -272,7 +285,7 @@ final class RecordingBudgetAndRotationTest {
         RawPacketFrame decoded = new ReplaySegmentReader()
                 .read(appender.finishForFinalization().tracks().getFirst().segmentFiles().get(0), GLOBAL)
                 .frames().get(0);
-        assertArrayEquals(payload, decoded.payload());
+        assertArrayEquals(payload, decoded.payload().toByteArray());
     }
 
     @Test
@@ -301,39 +314,33 @@ final class RecordingBudgetAndRotationTest {
             ReplayBudget budget,
             java.util.function.Consumer<ReplayCompletionReason> budgetStop,
             java.util.function.BiConsumer<ReplayFailureCode, Throwable> failure) {
-        CheckpointEncoder encoder = request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ReplayCheckpoint(0, request.elapsedNanos(), List.of()));
-        CheckpointScheduler scheduler = new CheckpointScheduler(
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1),
-                encoder,
-                dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                (elapsedNanos, serverTick, kind) -> new CheckpointEncoder.CheckpointRequest(
-                        dev.voldechse.replayframework.api.recording.RecordingScope.builder().build(),
-                        elapsedNanos,
-                        serverTick,
-                        kind));
+                CheckpointCaptures.encoder(CheckpointCaptures.at(-1L, 0L, List.of())));
         return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 0L,
                 queue,
-                new ReplayCheckpoint(0, 0L, List.of()),
                 budget,
-                scheduler,
+                scheduler,
                 budgetStop,
                 failure,
                 artifacts -> {
+                },
+                TestWorldDimensions.ANY,
+                start -> {
                 });
     }
 
-    private static CapturedPacket packet(long captureTimeNanos, int sequence, byte[] payload) {
-        return new CapturedPacket(
+    private static CaptureBridge.CapturePacket packet(long captureTimeNanos, int sequence, byte[] payload) {
+        return new CaptureBridge.CapturePacket(
                 captureTimeNanos, sequence, sequence,
-                PacketPhase.PLAY, 1, payload, TestContexts.plain());
+                PacketPhase.PLAY, 1, PacketPayload.copyOf(payload), TestContexts.plain());
     }
 
     private static RawPacketFrame frame(long elapsedNanos, byte[] payload) {
-        return new RawPacketFrame(elapsedNanos, 1L, 0, PacketPhase.PLAY, 1, payload);
+        return new RawPacketFrame(elapsedNanos, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload));
     }
 
 }

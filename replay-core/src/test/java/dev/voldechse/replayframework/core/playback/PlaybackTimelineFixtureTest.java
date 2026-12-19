@@ -6,10 +6,11 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,8 +68,10 @@ final class PlaybackTimelineFixtureTest {
     void seekResetsViewBeforeCheckpointAndDeltaFrames() {
         Duration duration = Duration.ofSeconds(20L);
         ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L),
-                new SeekPoint(5_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(5_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 4_000_000_000L, 2L),
+                        new dev.voldechse.replayframework.format.index.SegmentWindow(5_000_000_000L, 9_000_000_000L, 3L)));
         RawPacketFrame checkpointFrame = frame(0L, 1, 1);
         RawPacketFrame deltaFrame = frame(6_000_000_000L, 2, 2);
         FakePlaybackData data = new FakePlaybackData(
@@ -89,7 +92,7 @@ final class PlaybackTimelineFixtureTest {
 
         assertEquals(6_000_000_000L, result.positionNanos());
         assertEquals(List.of("reset", checkpointFrame, deltaFrame), bridge.calls);
-        assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L), data.requestedBoundary);
+        assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L, true), data.requestedBoundary);
         assertTrue(result.paused());
         assertTrue(result.fullRebuild());
         assertEquals(
@@ -102,10 +105,11 @@ final class PlaybackTimelineFixtureTest {
     @Test
     void forwardSeekWithinCheckpointLineageUsesOnlyFramesAfterCursor() {
         Duration duration = Duration.ofSeconds(20L);
-        SeekPoint checkpoint = new SeekPoint(0L, 0, 0, 0L);
+        SeekPoint checkpoint = new SeekPoint(0L, 0, 0, 0L, true);
         ReplayIndex index = ReplayIndex.of(List.of(
                 checkpoint,
-                new SeekPoint(10_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(10_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 9_000_000_000L, 2L), new dev.voldechse.replayframework.format.index.SegmentWindow(10_000_000_000L, 12_000_000_000L, 1L)));
         RawPacketFrame alreadyApplied = frame(2_000_000_000L, 2L, 1);
         RawPacketFrame required = frame(4_000_000_000L, 3L, 2);
         FakePlaybackData data = new FakePlaybackData(
@@ -140,8 +144,10 @@ final class PlaybackTimelineFixtureTest {
     void forwardSeekAcrossCheckpointLineageFallsBackToFullRebuild() {
         Duration duration = Duration.ofSeconds(20L);
         ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L),
-                new SeekPoint(5_000_000_000L, 1, 1, 16L)));
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(5_000_000_000L, 1, 1, 16L, true)),
+                List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 4_000_000_000L, 2L),
+                        new dev.voldechse.replayframework.format.index.SegmentWindow(5_000_000_000L, 9_000_000_000L, 3L)));
         RawPacketFrame checkpointFrame = frame(5_000_000_000L, 5L, 0);
         FakePlaybackData data = new FakePlaybackData(
                 List.of(checkpointFrame),
@@ -178,7 +184,7 @@ final class PlaybackTimelineFixtureTest {
         FakePlaybackData data = new FakePlaybackData(checkpointFrames, List.of());
         RecordingBridge bridge = new RecordingBridge();
         SeekEngine engine = new SeekEngine(
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 Duration.ofSeconds(1L),
                 data,
                 bridge,
@@ -194,7 +200,7 @@ final class PlaybackTimelineFixtureTest {
     @Test
     void seekWaitsForAvailabilityAndClampsTargetToDuration() {
         Duration duration = Duration.ofSeconds(20L);
-        ReplayIndex index = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)));
+        ReplayIndex index = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of());
         CompletableFuture<PlaybackTimeline.BufferProgress> availability = new CompletableFuture<>();
         FakePlaybackData data = new FakePlaybackData(
                 List.of(),
@@ -255,6 +261,179 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void incrementalSeekWithoutFramesKeepsTheCursor() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame alreadyApplied = frame(2_000_000_000L, 2L, 1);
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of()),
+                new RecordingBridge(),
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(alreadyApplied), 0L, true);
+        PacketScheduler.Cursor before = scheduler.cursor();
+
+        scheduler.resetCursor(List.of(), 0L, false);
+
+        assertEquals(before, scheduler.cursor());
+    }
+
+    @Test
+    void incrementalSeekWithoutFramesDoesNotReplayAlreadyAppliedFrames() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame applied = frame(2_000_000_000L, 2L, 1);
+        RawPacketFrame next = frame(3_000_000_000L, 3L, 1);
+        RecordingBridge bridge = new RecordingBridge();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of(applied, next)),
+                bridge,
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(applied), 0L, true);
+        scheduler.resetCursor(List.of(), 0L, false);
+        clock.play(0L);
+
+        scheduler.runOnce(3_000_000_000L);
+
+        assertEquals(List.of(next), bridge.frames());
+    }
+
+    @Test
+    void fullRebuildWithoutDeltasDoesNotReplayFramesAtTheCheckpointTime() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(
+                20_000_000_000L,
+                PlaybackSpeed.NORMAL,
+                nowNanos::get);
+        RawPacketFrame checkpointTime = frame(5_000_000_000L, 5L, 1);
+        RawPacketFrame later = frame(6_000_000_000L, 6L, 1);
+        RecordingBridge bridge = new RecordingBridge();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                new FakePlaybackData(List.of(), List.of(checkpointTime, later)),
+                bridge,
+                new NoopSchedulerListener());
+        scheduler.resetCursor(List.of(), 5_000_000_000L, true);
+        clock.play(0L);
+
+        scheduler.runOnce(6_000_000_000L);
+
+        assertEquals(List.of(later), bridge.frames());
+    }
+
+    @Test
+    void schedulerReportsQueriesAndEmissionToTheMeasurements() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        clock.play(nowNanos.get());
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(frame(0L, 1, 1), frame(500_000_000L, 1, 2), frame(3_000_000_000L, 3, 1)));
+        List<String> reports = new java.util.ArrayList<>();
+        PacketScheduler scheduler = new PacketScheduler(
+                clock,
+                data,
+                new RecordingBridge(),
+                new NoopSchedulerListener(),
+                PlaybackBufferOptions.builder().build(),
+                new dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver() {
+                    @Override
+                    public void framesQueried(long nanos, int frames) {
+                        reports.add("query " + frames);
+                    }
+
+                    @Override
+                    public void framesEmitted(int count, long lagNanos) {
+                        reports.add("sent " + count + " lag " + lagNanos);
+                    }
+                });
+
+        scheduler.runOnce(2_000_000_000L);
+
+        assertEquals(List.of("query 2", "sent 2 lag 1500000000"), reports);
+    }
+
+    @Test
+    void bufferingEndsOnceTheBufferHoldsEnoughEvenAfterAnOlderPrefetchSaidNo() {
+        // #16: the last prefetch result said "not enough ahead", the loads
+        // completed afterwards, and the position stands still while
+        // buffering, so no new prefetch was asked for and playback hung.
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(frame(0L, 1, 1)),
+                CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
+                        Duration.ZERO, Duration.ofMillis(500L), false)));
+        java.util.concurrent.atomic.AtomicInteger ready = new java.util.concurrent.atomic.AtomicInteger();
+        PacketScheduler scheduler = new PacketScheduler(clock, data, new RecordingBridge(), new NoopSchedulerListener() {
+            @Override
+            public void onBufferReady() {
+                ready.incrementAndGet();
+            }
+        });
+
+        scheduler.runOnce(1_000_000_000L);
+
+        assertEquals(1, ready.get(), "the buffer reports enough ahead, so playing resumes");
+    }
+
+    @Test
+    void aViewerBehindTheTimelineBuffersAndResumesOnlyOnceItCaughtUp() {
+        AtomicLong nowNanos = new AtomicLong();
+        PlaybackClock clock = new PlaybackClock(20_000_000_000L, PlaybackSpeed.NORMAL, nowNanos::get);
+        clock.play(nowNanos.get());
+        RawPacketFrame due = frame(500_000_000L, 1, 1);
+        FakePlaybackData data = new FakePlaybackData(
+                List.of(),
+                List.of(due),
+                CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
+                        Duration.ZERO, Duration.ofSeconds(3L), true)));
+        java.util.concurrent.atomic.AtomicReference<dev.voldechse.replayframework.adapter.playback.OutboundBacklog>
+                backlog = new java.util.concurrent.atomic.AtomicReference<>(
+                        new dev.voldechse.replayframework.adapter.playback.OutboundBacklog(40, Duration.ofMillis(1_200L)));
+        RecordingBridge bridge = new RecordingBridge() {
+            @Override
+            public dev.voldechse.replayframework.adapter.playback.OutboundBacklog outboundBacklog() {
+                return backlog.get();
+            }
+        };
+        List<String> events = new ArrayList<>();
+        PacketScheduler scheduler = new PacketScheduler(clock, data, bridge, new NoopSchedulerListener() {
+            @Override
+            public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
+                events.add("buffering " + cause);
+                clock.pause(nowNanos.get());
+            }
+
+            @Override
+            public void onBufferReady() {
+                events.add("ready");
+            }
+        }, PlaybackBufferOptions.builder().maximumOutboundDelay(Duration.ofSeconds(1L)).build(),
+                dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.NONE);
+
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER"), events, "the viewer's oldest packet waited 1.2 s");
+        assertEquals(List.of(), bridge.frames(), "nothing more is sent to a viewer that is behind");
+
+        backlog.set(new dev.voldechse.replayframework.adapter.playback.OutboundBacklog(3, Duration.ofMillis(100L)));
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER"), events, "the data is there, but the viewer still has a backlog");
+
+        backlog.set(dev.voldechse.replayframework.adapter.playback.OutboundBacklog.EMPTY);
+        scheduler.runOnce(1_000_000_000L);
+        assertEquals(List.of("buffering VIEWER", "ready"), events);
+    }
+
+    @Test
     void schedulerDoesNotSendFramesBeforeTheirRangeLoads() {
         AtomicLong nowNanos = new AtomicLong();
         PlaybackClock clock = new PlaybackClock(
@@ -295,7 +474,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder()
@@ -318,6 +497,42 @@ final class PlaybackTimelineFixtureTest {
     }
 
     @Test
+    void theViewersClientRunsOnlyWhileThePlaybackPlaysAndAtItsSpeed() {
+        AtomicLong nowNanos = new AtomicLong();
+        FakePlaybackData data = new FakePlaybackData(List.of(frame(0L, 0L, 0)), List.of());
+        RecordingBridge bridge = new RecordingBridge();
+        PlaybackTimeline timeline = new PlaybackTimeline(
+                Duration.ofSeconds(20L),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                data,
+                bridge,
+                PlaybackBufferOptions.builder().minimumResumeBuffer(Duration.ofSeconds(1L)).build(),
+                Runnable::run,
+                nowNanos::get);
+
+        timeline.prepare().toCompletableFuture().join();
+        assertEquals(List.of("false@NORMAL"), bridge.distinctSimulations());
+
+        timeline.play();
+        nowNanos.set(1_000_000_000L);
+        timeline.runSchedulerOnce(nowNanos.get());
+        assertEquals("true@NORMAL", bridge.lastSimulation());
+
+        timeline.speed(PlaybackSpeed.DOUBLE);
+        assertEquals("true@DOUBLE", bridge.lastSimulation());
+
+        timeline.pause();
+        assertEquals("false@DOUBLE", bridge.lastSimulation());
+
+        timeline.seekTo(Duration.ofSeconds(2L)).toCompletableFuture().join();
+        assertEquals("false@DOUBLE", bridge.lastSimulation());
+
+        int before = bridge.simulations.size();
+        timeline.closeAsync().toCompletableFuture().join();
+        assertEquals(before, bridge.simulations.size());
+    }
+
+    @Test
     void preparedTimelineUsesIncrementalForwardSeekWithoutSecondReset() {
         AtomicLong nowNanos = new AtomicLong();
         Duration duration = Duration.ofSeconds(20L);
@@ -327,7 +542,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -352,7 +567,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -384,7 +599,7 @@ final class PlaybackTimelineFixtureTest {
         RecordingBridge bridge = new RecordingBridge();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 duration,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L))),
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -420,16 +635,30 @@ final class PlaybackTimelineFixtureTest {
                 sequence,
                 PacketPhase.PLAY,
                 1,
-                new byte[] {(byte) sequence});
+                PacketPayload.copyOf(new byte[] {(byte) sequence}));
     }
 
-    private static final class RecordingBridge extends StubPlaybackBridge {
+    private static class RecordingBridge extends StubPlaybackBridge {
         private final List<Object> calls = new ArrayList<>();
         private final List<PlaybackEmissionMode> batchModes = new ArrayList<>();
         private final List<Integer> batchSizes = new ArrayList<>();
         private CompletableFuture<Void> heldIdle;
         private CompletableFuture<Void> activeIdle;
         private int discardCount;
+        private final List<String> simulations = new ArrayList<>();
+
+        @Override
+        public void simulate(boolean running, PlaybackSpeed speed) {
+            simulations.add(running + "@" + speed);
+        }
+
+        String lastSimulation() {
+            return simulations.getLast();
+        }
+
+        List<String> distinctSimulations() {
+            return simulations.stream().distinct().toList();
+        }
 
         @Override
 
@@ -498,9 +727,9 @@ final class PlaybackTimelineFixtureTest {
         }
     }
 
-    private static final class NoopSchedulerListener implements PacketScheduler.Listener {
+    private static class NoopSchedulerListener implements PacketScheduler.Listener {
         @Override
-        public void onBuffering() {
+        public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
         }
 
         @Override

@@ -4,10 +4,9 @@ import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointRequest
 import java.util.concurrent.CompletionStage;
 
 /**
- * The version's access to the world for checkpoints: detaches the state of a
- * request's coverage, usually on the server thread, as native packets.
+ * Detaches the state of a request's coverage as native packets, spread over
+ * server ticks.
  */
-@FunctionalInterface
 public interface SnapshotSource {
 
     /**
@@ -15,4 +14,7 @@ public interface SnapshotSource {
      * @return the detached state; the stage may complete on any thread
      */
     CompletionStage<CheckpointSnapshot> snapshot(CheckpointRequest request);
+
+    /** The checkpoint descriptors this source can generate. */
+    CheckpointCoverage coverage();
 }

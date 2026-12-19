@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
+import java.util.List;
+import java.util.function.Consumer;
 import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
 
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -26,6 +28,18 @@ public interface ViewerParts {
 
     /** Creates the rewriter of the playback session's identity space. */
     ViewerRewriter rewriter(PlaybackIdentityContext context, int observerEntityId);
+
+    /**
+     * Takes the live teams and objectives away from the viewer's client. The
+     * packets for that are passed to {@code write}, on the server thread.
+     */
+    void hideLiveScoreboard(Consumer<List<Object>> write);
+
+    /** Sends the viewer the live scoreboard in full again, on the server thread. */
+    void restoreLiveScoreboard();
+
+    /** The native packet that sets the ticking of the viewer's client. */
+    Object tickingState(ViewerSimulation.State state);
 
     /** The resetter of the viewer's client. */
     ViewResetter resetter();

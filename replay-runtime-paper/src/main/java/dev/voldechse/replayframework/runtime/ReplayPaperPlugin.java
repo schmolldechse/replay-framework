@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.runtime;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import java.util.List;
+import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.Key;
@@ -13,9 +14,10 @@ import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.api.ReplayFrameworkProvider;
+import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
+import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.replay.ReplayService;
@@ -24,8 +26,11 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeLifecycle;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingLeaseManager;
+import dev.voldechse.replayframework.core.recording.RecordingMaintenance;
+import dev.voldechse.replayframework.core.recording.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeLifecycle;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
+import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
@@ -52,14 +57,23 @@ public final class ReplayPaperPlugin extends JavaPlugin {
     private CompletableFuture<RuntimeState> bootstrapFuture;
     private volatile PaperAdapterHandle adapterHandle;
     private volatile RuntimeState runtimeState;
+    private volatile ViewerDisconnectListener disconnectListener;
+    private volatile PluginOwnershipListener ownershipListener;
 
     @Override
     public void onEnable() {
+        if (!serverIsHooked()) {
+            disableAfterBootstrapFailure();
+            return;
+        }
         final ReplayAdapter adapter;
+        final ReplayRuntimeConfiguration configuration;
         try {
+            configuration = new ReplayConfigurationLoader().load(getDataFolder().toPath());
             // Paper-bound protocol and world ports are created before the
             // bootstrap worker starts so no NMS factory runs off-thread.
-            adapterHandle = PaperAdapterSelector.open(this, failure -> getLogger().warning(
+            adapterHandle = PaperAdapterSelector.open(
+                    this, configuration.recording().checkpointTickBudget(), failure -> getLogger().warning(
                     "Paper playback bridge failed: " + failure.getClass().getSimpleName()));
             adapter = adapterHandle.adapter();
             getLogger().info("Selected replay adapter " + adapter.descriptor().adapterId());
@@ -77,22 +91,54 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         bootstrapExecutor = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("replay-bootstrap-", 0).factory());
         bootstrapFuture = CompletableFuture.supplyAsync(
-                () -> createRuntimeState(adapter),
+                () -> createRuntimeState(adapter, configuration),
                 bootstrapExecutor);
         bootstrapFuture.whenComplete((state, failure) -> getServer().getScheduler().runTask(
                 this,
                 () -> completeBootstrap(state, failure)));
     }
 
+    /**
+     * The server hook is the only source of sounds, level events and
+     * block-breaking progress, so the framework does not run without it.
+     */
+    private boolean serverIsHooked() {
+        try {
+            ServerHook.requireHooked(getServer().getClass().getClassLoader());
+            return true;
+        } catch (NoClassDefFoundError absent) {
+            getLogger().severe("Replay Framework needs its Java agent. Start the server with"
+                    + " -javaagent:replay-server-hook.jar before -jar");
+        } catch (IllegalStateException unhooked) {
+            getLogger().severe("Replay Framework does not fit this server: "
+                    + safeFailureSummary(unhooked));
+        }
+        return false;
+    }
+
     @Override
     public void onDisable() {
         shutdownRequested.set(true);
-        ReplayFrameworkProvider.clear();
         unregisterService();
+
+        PluginOwnershipListener ownership = ownershipListener;
+        if (ownership != null) {
+            ownershipListener = null;
+            ownership.unregister();
+        }
+
+        ViewerDisconnectListener disconnects = disconnectListener;
+        if (disconnects != null) {
+            disconnectListener = null;
+            disconnects.unregister();
+        }
 
         RuntimeState current = runtimeState;
         if (current != null) {
             runtimeState = null;
+            // On the server thread, so integrations still enabled learn of
+            // the ended playbacks (RUNTIME_SHUTDOWN) before players are saved.
+            current.closePlaybacksNow();
             // Paper may close the plugin classloader immediately after this
             // callback returns, so the owned graph must be resolved and
             // closed while the loader is still available.
@@ -125,15 +171,11 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         }
     }
 
-    private RuntimeState createRuntimeState(ReplayAdapter adapter) {
-        Gson gson = new GsonBuilder().create();
-        ReplayRuntimeConfiguration configuration = new ReplayConfigurationLoader(gson)
-                .load(getDataFolder().toPath());
+    private RuntimeState createRuntimeState(ReplayAdapter adapter, ReplayRuntimeConfiguration configuration) {
         ReplayRuntimeModule module = new ReplayRuntimeModule(
                 this,
                 configuration,
                 adapter,
-                gson,
                 message -> getLogger().warning(message));
         try {
             Injector injector = Guice.createInjector(module);
@@ -164,21 +206,68 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             disableAfterBootstrapFailure();
             return;
         }
+        final RecordingMaintenance maintenance;
+        try {
+            maintenance = state.injector().getInstance(RecordingMaintenance.class);
+        } catch (Throwable bootstrapFailure) {
+            state.close(getLogger()::warning);
+            getLogger().severe("Replay Framework recovery wiring failed: "
+                    + safeFailureSummary(bootstrapFailure));
+            disableAfterBootstrapFailure();
+            return;
+        }
+        try {
+            maintenance.recoverNow().whenComplete((report, recoveryFailure) ->
+                    getServer().getScheduler().runTask(this, () ->
+                            finishBootstrap(state, maintenance, report, recoveryFailure)));
+        } catch (Throwable recoveryFailure) {
+            finishBootstrap(state, maintenance, null, recoveryFailure);
+        }
+    }
+
+    private void finishBootstrap(
+            RuntimeState state,
+            RecordingMaintenance maintenance,
+            RecordingRecoveryService.RecoveryReport report,
+            Throwable recoveryFailure) {
+        if (shutdownRequested.get()) {
+            state.close(getLogger()::warning);
+            return;
+        }
+        if (recoveryFailure != null) {
+            getLogger().warning("Recording recovery failed; the periodic pass will retry: "
+                    + safeFailureSummary(recoveryFailure));
+        } else if (report != null) {
+            getLogger().info("Recording recovery completed");
+        }
         try {
             RecordingRuntimeLifecycle recording = state.injector()
                     .getInstance(RecordingRuntimeLifecycle.class);
             recording.start();
             state.installShutdownCoordinator();
+            ViewerDisconnectListener disconnects = new ViewerDisconnectListener(
+                    state.injector().getInstance(PlaybackRuntimeLifecycle.class));
+            getServer().getPluginManager().registerEvents(disconnects, this);
+            disconnectListener = disconnects;
             DefaultReplayFramework framework = new DefaultReplayFramework(
                     state.injector().getInstance(RecordingService.class),
                     runtimeDefaults(state.injector().getInstance(ReplayRuntimeConfiguration.class)),
                     state.injector().getInstance(PlaybackService.class),
                     state.injector().getInstance(ReplayService.class),
                     state.injector().getInstance(ReplayMetadataService.class),
+                    state.injector().getInstance(MarkerRegistry.class),
+                    state.injector().getInstance(MetadataEditorService.class),
                     state.injector().getInstance(ReplayEventPublisher.class),
+                    state.injector().getInstance(ReplayDiagnosticsService.class),
                     () -> state.startShutdown());
             state.installFramework(framework);
-            ReplayFrameworkProvider.install(framework);
+            // Before the service is published, so no registration goes unseen.
+            PluginOwnershipListener ownership = new PluginOwnershipListener(this, List.of(
+                    state.injector().getInstance(MetadataRegistry.class),
+                    state.injector().getInstance(MarkerRegistry.class),
+                    state.injector().getInstance(ReplayEventDispatcher.class)));
+            getServer().getPluginManager().registerEvents(ownership, this);
+            ownershipListener = ownership;
             getServer().getServicesManager().register(
                     ReplayFramework.class,
                     framework,
@@ -186,10 +275,10 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     ServicePriority.Normal);
             serviceRegistered.set(true);
             runtimeState = state;
+            maintenance.startPeriodic();
             getLogger().info("Replay Framework enabled on Java "
                     + Runtime.version().feature());
         } catch (Throwable bootstrapFailure) {
-            ReplayFrameworkProvider.clear();
             state.close(getLogger()::warning);
             getLogger().severe("Replay Framework publication failed: "
                     + safeFailureSummary(bootstrapFailure));
@@ -213,6 +302,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                         .preloadAhead(playback.preloadAhead())
                         .retainBehind(playback.retainBehind())
                         .minimumResumeBuffer(playback.minimumResumeBuffer())
+                        .maximumOutboundDelay(playback.maximumOutboundDelay())
                         .memoryBudgetBytes(playback.memoryBudgetBytes())
                         .diskBudgetBytes(playback.diskBudgetBytes())
                         .maxParallelFetches(playback.maxParallelFetches())
@@ -376,6 +466,16 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     diagnostics::snapshot);
         }
 
+        /** Starts closing every playback; the shutdown coordinator later awaits the same stage. */
+        private void closePlaybacksNow() {
+            try {
+                injector.getInstance(PlaybackRuntimeLifecycle.class).shutdownForRuntime();
+            } catch (RuntimeException failure) {
+                logger.accept("Replay Framework could not close playbacks: "
+                        + safeFailureSummary(failure));
+            }
+        }
+
         private boolean hasShutdownCoordinator() {
             return shutdownCoordinator != null;
         }
@@ -427,6 +527,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeStep("paper adapter resources", adapterResourcesCloser, logger);
             closeStep("storage", () -> closeStorage(injector.getInstance(ReplayStorage.class)), logger);
             closeStep("database", () -> injector.getInstance(HibernateSessionFactory.class).close(), logger);
+            closeStep("recording maintenance",
+                    () -> injector.getInstance(RecordingMaintenance.class).close(), logger);
             closeStep("recording scheduler", () -> injector.getInstance(
                     Key.get(ScheduledExecutorService.class,
                             Names.named("replay-recording-scheduler"))).shutdown(), logger);

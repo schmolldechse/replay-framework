@@ -5,10 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,16 +23,16 @@ class MergedTrackDataTest {
     void answersACheckpointWithTheSameOrdinalOfEveryTrack() {
         FakeTrack global = new FakeTrack(List.of(frame(0L, 1)), List.of());
         FakeTrack world = new FakeTrack(List.of(frame(0L, 0), frame(0L, 2)), List.of());
-        SeekPoint worldAnchor = new SeekPoint(5L, 1, 3, 40L);
+        SeekPoint worldAnchor = new SeekPoint(5L, 1, 3, 40L, true);
         MergedTrackData data = new MergedTrackData(List.of(
                 MergedTrackData.Track.of(global, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L), new SeekPoint(5L, 1, 0, 0L)))),
+                        new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(5L, 1, 0, 0L, true)), windows(1))),
                 MergedTrackData.Track.of(world, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L), worldAnchor, new SeekPoint(6L, 1, 3, 40L))))));
+                        new SeekPoint(0L, 0, 0, 0L, true), worldAnchor), windows(4)))));
 
-        List<RawPacketFrame> frames = data.checkpointFrames(new SeekPoint(5L, 1, 0, 0L))
+        List<RawPacketFrame> frames = data.checkpointFrames(new SeekPoint(5L, 1, 0, 0L, true))
                 .toCompletableFuture().join();
-        data.framesAfter(new SeekPoint(5L, 1, 0, 0L), Duration.ofNanos(10L)).toCompletableFuture().join();
+        data.framesAfter(new SeekPoint(5L, 1, 0, 0L, true), Duration.ofNanos(10L)).toCompletableFuture().join();
 
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
         assertEquals(worldAnchor, world.requestedCheckpoint);
@@ -66,17 +67,25 @@ class MergedTrackDataTest {
         assertFalse(progress.minimumResumeSatisfied());
     }
 
+    private static List<dev.voldechse.replayframework.format.index.SegmentWindow> windows(int count) {
+        List<dev.voldechse.replayframework.format.index.SegmentWindow> windows = new ArrayList<>();
+        for (int ordinal = 0; ordinal < count; ordinal++) {
+            windows.add(new dev.voldechse.replayframework.format.index.SegmentWindow(ordinal, ordinal + 1L, 1L));
+        }
+        return windows;
+    }
+
     private static MergedTrackData data(FakeTrack... tracks) {
         List<MergedTrackData.Track> merged = new ArrayList<>();
         for (FakeTrack track : tracks) {
             merged.add(MergedTrackData.Track.of(
-                    track, ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)))));
+                    track, ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of())));
         }
         return new MergedTrackData(merged);
     }
 
     private static RawPacketFrame frame(long elapsedNanos, int sequence) {
-        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, new byte[0]);
+        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     private static final class FakeTrack implements PlaybackTimeline.PlaybackData {

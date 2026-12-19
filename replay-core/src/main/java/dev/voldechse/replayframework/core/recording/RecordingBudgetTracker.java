@@ -31,7 +31,7 @@ final class RecordingBudgetTracker {
     BudgetObservation afterFrame(RawPacketFrame frame, UnitKind unitKind) {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(unitKind, "unitKind");
-        payloadBytes = add(payloadBytes, frame.payload().length, "payloadBytes");
+        payloadBytes = add(payloadBytes, frame.payload().length(), "payloadBytes");
         packetCount = add(packetCount, 1L, "packetCount");
         lastElapsedNanos = Math.max(lastElapsedNanos, frame.elapsedNanos());
         evaluateFrameBudgets();

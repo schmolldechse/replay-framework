@@ -1,0 +1,230 @@
+/* Fonts are served by the viewer itself: the content security policy allows nothing else. */
+@import "@fontsource-variable/outfit/wght.css";
+@import "@fontsource-variable/source-sans-3/wght.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+@import "tailwindcss";
+@import "layerchart/core.css";
+@import "./styles/charts.css";
+
+/* The viewer is dark only. These are the values; components read them as
+   var(--name), and `@theme` offers the same ones to Tailwind. The track colors
+   are a categorical palette checked for color vision deficiency on neighbours
+   in this order: GLOBAL, WORLD, STATE, BLOCK_STATE. */
+:root {
+	color-scheme: dark;
+
+	--surface-page: #0e0e10;
+	--surface-raised: #18181b;
+	--surface-sunken: #09090b;
+	--surface-hover: rgb(255 255 255 / 5%);
+	--surface-selected: rgb(165 160 245 / 12%);
+
+	--ink: #f0efec;
+	--ink-secondary: #c3c2b7;
+	--ink-muted: #98968f;
+	--ink-on-accent: #0e0e10;
+
+	--line: rgb(255 255 255 / 10%);
+	--line-strong: #3a3a37;
+	/* Outlines of controls: 3 : 1 against both surfaces. */
+	--line-control: #6b6a64;
+	--grid: #2c2c2a;
+
+	--accent: #a5a0f5;
+	--accent-hover: #bcb8f8;
+	--accent-subtle: #26244a;
+	/* The lower edge of an accent-filled key. */
+	--accent-edge: #6a64bd;
+
+	/* Status colors are reserved; the -text variants are readable as text. */
+	--healthy: #0ca30c;
+	--healthy-text: #3fc23f;
+	--warning: #fab219;
+	--stall: #ec835a;
+	--failure: #d03b3b;
+	--failure-text: #f08080;
+
+	--track-global: #3987e5;
+	--track-world: #d95926;
+	--track-state: #199e70;
+	--track-block-state: #c98500;
+	--burst: rgb(236 131 90 / 20%);
+
+	--panel-shadow: 0 1px 2px rgb(0 0 0 / 50%);
+	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 60%);
+}
+
+@theme inline {
+	--color-surface-page: var(--surface-page);
+	--color-surface-raised: var(--surface-raised);
+	--color-surface-sunken: var(--surface-sunken);
+	--color-surface-hover: var(--surface-hover);
+	--color-surface-selected: var(--surface-selected);
+	--color-ink: var(--ink);
+	--color-ink-secondary: var(--ink-secondary);
+	--color-ink-muted: var(--ink-muted);
+	--color-ink-on-accent: var(--ink-on-accent);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-line-control: var(--line-control);
+	--color-grid: var(--grid);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-subtle: var(--accent-subtle);
+	--color-accent-edge: var(--accent-edge);
+	--color-healthy: var(--healthy);
+	--color-healthy-text: var(--healthy-text);
+	--color-warning: var(--warning);
+	--color-stall: var(--stall);
+	--color-failure: var(--failure);
+	--color-failure-text: var(--failure-text);
+	--color-track-global: var(--track-global);
+	--color-track-world: var(--track-world);
+	--color-track-state: var(--track-state);
+	--color-track-block-state: var(--track-block-state);
+	--shadow-panel: var(--panel-shadow);
+	--shadow-overlay: var(--overlay-shadow);
+}
+
+/* `static`: components use these with var(), so all of them are always emitted. */
+@theme static {
+	--font-sans: "Source Sans 3 Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-display: "Outfit Variable", var(--font-sans);
+	--font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+	--radius-mark: 2px;
+	--radius-control: 6px;
+	--radius-panel: 10px;
+}
+
+@layer base {
+	* {
+		border-color: var(--line);
+	}
+
+	html {
+		background: var(--surface-page);
+		color: var(--ink);
+		font-synthesis: none;
+		text-rendering: optimizeLegibility;
+	}
+
+	body {
+		font-family: var(--font-sans);
+		font-size: 0.875rem;
+		line-height: 1.5;
+		-webkit-font-smoothing: antialiased;
+	}
+
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+	}
+
+	h1 {
+		margin: 0 0 8px;
+		font-size: 1.75rem;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	h2 {
+		margin: 0 0 4px;
+		font-size: 1.25rem;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	h3 {
+		margin: 0 0 12px;
+		font-size: 0.9375rem;
+		font-weight: 600;
+	}
+
+	p {
+		max-width: 80ch;
+		margin: 0 0 12px;
+		color: var(--ink-secondary);
+	}
+
+	a {
+		color: var(--accent);
+		text-decoration-line: underline;
+		text-decoration-thickness: 0.08em;
+		text-underline-offset: 0.16em;
+	}
+
+	a:hover {
+		color: var(--accent-hover);
+	}
+
+	button,
+	a {
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	button:not(:disabled) {
+		cursor: pointer;
+	}
+
+	::selection {
+		background: var(--accent);
+		color: var(--ink-on-accent);
+	}
+
+	:focus-visible {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	code {
+		font-family: var(--font-mono);
+		font-size: 0.92em;
+	}
+}
+
+@layer utilities {
+	/* Numbers, ids and packet names. */
+	.record-value {
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+
+	.mono {
+		font-family: var(--font-mono);
+		font-size: 0.92em;
+	}
+
+	.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.muted {
+		color: var(--ink-muted);
+	}
+
+	.secondary {
+		color: var(--ink-secondary);
+	}
+
+	.error {
+		color: var(--failure-text);
+		font-weight: 500;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+	}
+}

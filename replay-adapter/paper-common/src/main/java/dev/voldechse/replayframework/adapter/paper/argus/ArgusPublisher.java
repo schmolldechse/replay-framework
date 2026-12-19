@@ -19,6 +19,15 @@ public interface ArgusPublisher {
     void publish(UUID observationId, UUID sceneId, String world, Object packet);
 
     /**
+     * Publishes one native packet that belongs to no world, such as the
+     * player list, on the server thread.
+     *
+     * @param observationId identity of the watch the packet belongs to
+     * @param packet native packet object
+     */
+    void publishGlobal(UUID observationId, Object packet);
+
+    /**
      * Publishes one native packet of a subject's state on the server thread.
      *
      * @param observationId identity of the watch the subject belongs to

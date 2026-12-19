@@ -9,10 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,7 +27,7 @@ import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class SceneTracksTest {
-    private static final ReplayIndex INDEX = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L)));
+    private static final ReplayIndex INDEX = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of());
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
@@ -66,7 +67,7 @@ class SceneTracksTest {
 
         assertEquals(List.of(List.of(3)), bridge.scanned);
         assertNull(overworld.requestedAfter);
-        assertEquals(new SeekPoint(0L, 0, 0, 0L), nether.requestedAfter);
+        assertEquals(new SeekPoint(0L, 0, 0, 0L, true), nether.requestedAfter);
         assertEquals(List.of("Alex", "Steve"), players.stream().map(RecordedPlayer::name).toList());
         assertEquals(Key.key("minecraft:the_nether"), players.get(1).location().orElseThrow().world());
     }
@@ -99,7 +100,7 @@ class SceneTracksTest {
     }
 
     private static RawPacketFrame frame(long elapsedNanos, int sequence) {
-        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, new byte[0]);
+        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     private static final class FakeBridge implements SceneQueries {

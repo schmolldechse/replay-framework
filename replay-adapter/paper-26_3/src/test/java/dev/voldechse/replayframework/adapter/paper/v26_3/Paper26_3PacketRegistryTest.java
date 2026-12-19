@@ -110,7 +110,7 @@ final class Paper26_3PacketRegistryTest {
     }
 
     @Test
-    void controlAndUnsupportedPacketsAreCapturedButNeverReplayed() {
+    void controlAndUnsupportedPacketsAreNeverCapturedOrReplayed() {
         ProtocolSnapshot snapshot =
                 new Paper26_3ProtocolIntrospector().inspect();
         PaperPacketRegistry registry = Paper26_3PacketRegistry.fromSnapshot(snapshot);
@@ -122,10 +122,10 @@ final class Paper26_3PacketRegistryTest {
 
         assertFalse(blocked.isEmpty());
         for (PacketDescriptor descriptor : blocked) {
-            assertTrue(descriptor.captureByDefault());
+            assertFalse(descriptor.capturedFromTraffic());
             assertFalse(descriptor.replayable());
             assertFalse(descriptor.checkpointRelevant());
-            assertTrue(registry.captureAllowed(
+            assertFalse(registry.capturedFromTraffic(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));
             assertFalse(registry.replayAllowed(
                     descriptor.phase(), descriptor.direction(), descriptor.packetId()));
@@ -165,10 +165,19 @@ final class Paper26_3PacketRegistryTest {
 
         assertEquals("paper-26.3", adapter.descriptor().adapterId());
         assertEquals(snapshot.protocolVersion(), adapter.descriptor().protocolVersion());
-        assertEquals(5, adapter.descriptor().adapterFormatRevision());
+        assertEquals(1, adapter.descriptor().payloadVersion());
         assertEquals(registry.fingerprint(), adapter.descriptor().registryFingerprint());
         assertEquals(registry.fingerprint(), adapter.packetRegistry().fingerprint());
         adapter.verifyDescriptorAndRegistry();
+    }
+
+    @Test
+    void providerDeclaresTheVersionAndProtocolOfItsSnapshot() {
+        ProtocolSnapshot snapshot = new Paper26_3ProtocolIntrospector().inspect();
+        Paper26_3AdapterProvider provider = new Paper26_3AdapterProvider();
+
+        assertEquals(snapshot.minecraftVersion(), provider.minecraftVersion());
+        assertEquals(snapshot.protocolVersion(), provider.protocolVersion());
     }
 
     private static CaptureBridge noOpCaptureBridge() {

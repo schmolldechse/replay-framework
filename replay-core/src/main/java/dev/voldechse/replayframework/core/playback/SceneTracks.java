@@ -4,8 +4,8 @@ import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.ReplayIndex;
-import dev.voldechse.replayframework.format.SeekPoint;
+import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -87,7 +87,7 @@ final class SceneTracks implements AutoCloseable {
      */
     CompletionStage<List<RecordedPlayer>> players(Duration position) {
         List<RecordedPlayer> played = bridge.recordedPlayers();
-        SeekPoint barrier = reference.seekCheckpointFloor(position)
+        SeekPoint barrier = reference.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();

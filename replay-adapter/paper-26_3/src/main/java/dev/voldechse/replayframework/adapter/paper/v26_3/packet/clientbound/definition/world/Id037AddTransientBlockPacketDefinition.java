@@ -1,18 +1,13 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.world;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Objects;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundAddTransientBlockPacket;
 import net.minecraft.world.level.block.Block;
@@ -41,20 +36,6 @@ final class Id037AddTransientBlockPacketDefinition extends RebuildingPacketDefin
                 IDENTIFIER,
                 PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE),
                 ClientboundAddTransientBlockPacket.class);
-    }
-
-    @Override
-    public CaptureContext captureContext(
-            Object decodedPacket,
-            PacketDescriptor descriptor,
-            UUID connectionId,
-            PacketCaptureState state,
-            long serverTick) {
-        CaptureContext base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        BlockPos position = ClientboundAddTransientBlockPacket.class.cast(decodedPacket).getPos();
-        return CaptureContexts.atBlockPosition(
-                base, new BlockPosition(position.getX(), position.getY(), position.getZ()));
     }
 
     @Override

@@ -21,7 +21,8 @@ class RecordingRuntimeModuleTest {
         RecordingRuntimeModule module = new RecordingRuntimeModule(
                 adapter,
                 ReplayStorageBackend.LOCAL,
-                temporaryDirectory.resolve("recording-work"));
+                temporaryDirectory.resolve("recording-work"),
+                java.time.Duration.ofHours(1));
 
         Path workspace = module.provideRecordingTarget()
                 .stagingDirectoryFactory()

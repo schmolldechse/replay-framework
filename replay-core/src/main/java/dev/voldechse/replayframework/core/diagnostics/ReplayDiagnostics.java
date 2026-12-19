@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.core.diagnostics;
 
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
@@ -10,7 +12,9 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Thread-safe, passive runtime diagnostics collector.
@@ -38,6 +44,36 @@ public final class ReplayDiagnostics implements AutoCloseable {
     private final AtomicLong pendingUploadBytes = new AtomicLong();
     private final AtomicReference<Duration> lastStorageLatency = new AtomicReference<>();
     private final AtomicReference<RateWindow> previousRateWindow = new AtomicReference<>();
+    private final Map<RecordingIncidents.Kind, LongAdder> incidents = Arrays.stream(RecordingIncidents.Kind.values())
+            .collect(Collectors.toUnmodifiableMap(Function.identity(), kind -> new LongAdder()));
+    private final AtomicReference<RecordingIncidents.Incident> lastIncident = new AtomicReference<>();
+
+    /**
+     * Counts one retry or isolated error of recording. Only the class of the
+     * cause is kept: its message can name players or paths.
+     *
+     * @param replayId the replay concerned, or {@code null} when none or several are
+     */
+    public void recordingIncident(RecordingIncidents.Kind kind, ReplayId replayId, Throwable cause) {
+        if (phase.get() == Phase.CLOSED) {
+            return;
+        }
+        incidents.get(kind).increment();
+        lastIncident.set(new RecordingIncidents.Incident(
+                Instant.now(),
+                kind,
+                (replayId == null ? "" : "replay " + replayId + ": ") + cause.getClass().getSimpleName()));
+    }
+
+    /** @return the incidents counted so far */
+    public RecordingIncidents recordingIncidents() {
+        return new RecordingIncidents(
+                incidents.get(RecordingIncidents.Kind.LEASE_RENEWAL_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.MARKER_WRITE_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.PUBLICATION_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.CAPTURE_FAILURE).sum(),
+                Optional.ofNullable(lastIncident.get()));
+    }
 
     /** Registers or refreshes one recording observation. */
     public void recordingStarted(RecordingSession session) {
@@ -46,14 +82,18 @@ public final class ReplayDiagnostics implements AutoCloseable {
         }
     }
 
-    /** Refreshes one recording observation, including its current queue size. */
+    /**
+     * Refreshes one recording observation, including its current queue size.
+     * Terminal recordings are ignored; removing them is the job of
+     * {@link #recordingFinished(RecordingSessionId)}.
+     */
     public void recordingUpdated(RecordingSession session, long queuedBytes) {
-        if (queuedBytes < 0L) {
+        if (session == null || queuedBytes < 0L || isTerminal(session.status())) {
             return;
         }
         if (acceptsRegistrations()) {
             putRecording(session, queuedBytes);
-        } else if (session != null) {
+        } else {
             RecordingEntry existing = recordings.get(session.id());
             if (existing != null) {
                 existing.queuedBytes.set(queuedBytes);
@@ -66,6 +106,16 @@ public final class ReplayDiagnostics implements AutoCloseable {
         if (sessionId != null) {
             recordings.remove(sessionId);
         }
+    }
+
+    /**
+     * Returns the number of retained recording entries, including terminal
+     * entries that a late update may have left behind. Intended for tests.
+     *
+     * @return retained recording entry count
+     */
+    public int retainedRecordingCount() {
+        return recordings.size();
     }
 
     /** Registers one playback observation. */
@@ -197,19 +247,29 @@ public final class ReplayDiagnostics implements AutoCloseable {
     }
 
     private void putRecording(RecordingSession session, long queuedBytes) {
-        if (session != null) {
-            recordings.compute(session.id(), (ignored, existing) -> {
-                if (existing == null || existing.session != session) {
-                    return new RecordingEntry(session, queuedBytes);
-                }
-                existing.queuedBytes.set(queuedBytes);
-                return existing;
-            });
+        if (session == null) {
+            return;
         }
+        recordings.compute(session.id(), (ignored, existing) -> {
+            if (isTerminal(session.status())) {
+                return existing;
+            }
+            if (existing == null || existing.session != session) {
+                return new RecordingEntry(session, queuedBytes);
+            }
+            existing.queuedBytes.set(queuedBytes);
+            return existing;
+        });
     }
 
     private boolean acceptsRegistrations() {
         return phase.get() == Phase.ACTIVE;
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private long packetsPerSecond() {

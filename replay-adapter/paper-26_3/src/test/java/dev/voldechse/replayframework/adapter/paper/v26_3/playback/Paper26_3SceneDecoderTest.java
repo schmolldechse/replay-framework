@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.mojang.authlib.GameProfile;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.io.ByteArrayOutputStream;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
@@ -61,6 +63,16 @@ class Paper26_3SceneDecoderTest {
         assertEquals(2, moved.x(), 1.0e-9);
         assertEquals(63, moved.y(), 1.0e-9);
         assertEquals(0.5, moved.z(), 1.0e-9);
+    }
+
+    @Test
+    void removesTheNameWhenTheProfileIsRemoved() {
+        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
+
+        observe("player_info_remove", 0,
+                new ClientboundPlayerInfoRemovePacket(List.of(ALEX)), Optional.empty());
+
+        assertTrue(scene.players().isEmpty());
     }
 
     @Test
@@ -156,7 +168,7 @@ class Paper26_3SceneDecoderTest {
 
     private void observe(String type, int entityId, Object packet, Optional<String> world) {
         RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 1, varInt(entityId), world);
+                0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(varInt(entityId)), world);
         packets.put(frame, packet);
         scene.observe(frame, PREFIX + type);
     }

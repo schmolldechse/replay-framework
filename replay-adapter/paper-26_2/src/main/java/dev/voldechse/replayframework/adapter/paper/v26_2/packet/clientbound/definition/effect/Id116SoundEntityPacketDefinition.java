@@ -121,23 +121,9 @@ final class Id116SoundEntityPacketDefinition extends RebuildingPacketDefinition<
         }
     }
 
-    /** Places the sound at its entity so that a region recording can accept it. */
-    @Override
-    public dev.voldechse.replayframework.adapter.CaptureContext captureContext(
-            Object decodedPacket,
-            dev.voldechse.replayframework.adapter.PacketDescriptor descriptor,
-            java.util.UUID connectionId,
-            dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState state,
-            long serverTick) {
-        var base = super.captureContext(
-                decodedPacket, descriptor, connectionId, state, serverTick);
-        var packet = net.minecraft.network.protocol.game.ClientboundSoundEntityPacket.class.cast(decodedPacket);
-        return dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts.atEntity(base, state, connectionId, packet.getId());
-    }
-
-    /** One packet object for every recipient in range. */
+    /** The server hands it to a path the hook watches; the hook is the source. */
     @Override
     public RecipientCopies recipientCopies() {
-        return RecipientCopies.identicalPayload();
+        return RecipientCopies.sentByServer();
     }
 }
