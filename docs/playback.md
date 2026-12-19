@@ -219,8 +219,8 @@ coalesces concurrent fetches of the same digest, and gives sessions leases so
 active segments cannot be evicted.
 
 Decoded frames enter a session-local buffer. The virtual scheduler orders them
-by elapsed time, server tick, and sequence, emits only frames beyond its
-cursor, and sends them through the Paper viewer bridge. A buffer miss pauses
+by elapsed time, server tick, and sequence, emits only frames beyond the
+viewer's shown position, and sends them through the Paper viewer bridge. A buffer miss pauses
 the virtual clock rather than advancing the timeline without packets. The
 bridge applies the version-specific rewrite and outbound gating required to
 keep replay packets confined to the intended viewer.
@@ -348,11 +348,11 @@ Seek to a marker by reading the markers of the replay
 
 A recording can span several worlds, each stored in a
 [track](recording-tracks.md) of its own. A session shows one of them at a
-time: `viewedWorld()` names it. It starts as the world of the placement
+time: `scene().world()` names it. It starts as the world of the placement
 anchor.
 
 ```java
-session.recordedPlayers().thenAccept(players -> {
+session.scene().players().thenAccept(players -> {
     for (RecordedPlayer player : players) {
         player.location().ifPresent(location -> {
             // location.world(), x, y, z, yaw, pitch
@@ -361,7 +361,7 @@ session.recordedPlayers().thenAccept(players -> {
 });
 ```
 
-`recordedPlayers()` lists every player the replay knows at the current
+`players()` of the scene lists every player the replay knows at the scene's
 position, sorted by name, in every world. A player who is not part of the
 scene right now, for example after logging out, has no location. Players in
 the viewed world are known from the frames already played; for every other
@@ -403,15 +403,19 @@ inventory.
 
 ## Entities, state and interactions
 
-The session answers questions about the scene at the current position:
+`PlaybackSession.scene()` returns what the viewer was shown as one immutable
+copy. Its `position()`, `world()`, entities, players and states all belong to
+that one position, however the playback moves on; ask `scene()` again for a
+newer one. While a seek runs, the scene is the one shown before it; when the
+seek completes, `scene()` shows the target position. The scene answers:
 
-| Method | Returns | I/O |
+| Method of `PlaybackScene` | Returns | I/O |
 |---|---|---|
 | `entities()` | every entity of the viewed world with type, position, name, health, equipment, effects and flags | none |
 | `entity(int)` | the entity a viewer's client knows by this ID | none |
 | `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity | reads the subject's state track |
 | `container(Key, BlockPosition)` | the contents of a chest, barrel, furnace or other container block | reads the world's block state track |
-| `recordedPlayers()` | every player in every world | reads other world tracks |
+| `players()` | every player in every world | reads other world tracks |
 
 A viewer clicking a replay entity produces a `PlaybackEntityInteracted`
 event, a click on a recorded container a `PlaybackBlockInteracted` event.
@@ -480,11 +484,12 @@ bridge and applies the complete checkpoint plus its required deltas.
 A forward seek can use an incremental path when the current scene is valid and
 the current and target positions share the same floor checkpoint. In that case
 the runtime retains the loaded chunks and replay entities and applies only
-frames after the scheduler's last accepted cursor through the target. This is
+frames after the viewer's shown cursor through the target. This is
 the common path for a short forward control such as `+10s`. The conservative
 full rebuild remains the fallback whenever those invariants cannot be proven.
 
-Both paths emit reconstruction data in batches. Versioned adapters retain only
+Both paths hand their reconstruction data to the bridge in one call; the
+viewer's connection paces it. Versioned adapters retain only
 packet descriptors marked as checkpoint-relevant during reconstruction, so
 historical sounds, particles, animations, chat-style presentation, and other
 transient frames are not replayed as a burst. Normal timeline playback still
@@ -493,8 +498,8 @@ at most their existing bounded number of outbound operations per event-loop
 turn, flush once per turn, and stop while the viewer's connection is not
 writable.
 
-The timeline updates its clock and scheduler cursor only after the bridge
-reports its replay output idle: everything was accepted by the connection and
+The timeline completes a seek only after the bridge reports its replay output
+idle: everything was accepted by the connection and
 the connection is writable again. A newer seek discards an older operation's
 queued output, marks the partially reconstructed scene invalid, and forces the
 new operation through a full rebuild. Integrations must therefore handle a
@@ -508,13 +513,20 @@ when several frames and a checkpoint share the same nanosecond timestamp; their
 recording order remains deterministic without applying a frame twice or
 silently omitting it.
 
-The scheduler cursor is the last delta frame handed to the bridge, not the
-checkpoint time. An incremental seek that finds no new frames therefore leaves
-the cursor unchanged; resetting it to the checkpoint would replay frames the
-viewer already received. A full rebuild that finds no delta frames advances the
-cursor past every frame at the checkpoint timestamp, because the checkpoint
-body already represents them. Only a full rebuild with delta frames moves the
-cursor to its last emitted delta. The path-independence tests compare the
+The viewer's shown position is one value, owned by the bridge: the time up to
+which every frame was handed over, and the last frame that was. The scheduler
+and the seek engine read it; there is no second cursor. A seek hands its frames
+over together with the position it serves up to, and the bridge changes the
+scene it shows and that position in one step. An incremental seek that finds
+no new frames therefore leaves the cursor unchanged; resetting it to the
+checkpoint would replay frames the viewer already received. A full rebuild
+that finds no delta frames moves the cursor past every frame at the checkpoint
+timestamp, because the checkpoint body already represents them. A full rebuild
+builds its new scene aside, so `PlaybackSession.scene()` keeps answering with
+the old scene and its position until the rebuilt one replaces it. The playback
+clock is one immutable state behind a volatile reference; a scheduler pass
+reads it once and decides everything on that one state.
+The path-independence tests compare the
 client state of linear playback, direct and backward seeks, random seek
 sequences and a restart at the same replay time.
 

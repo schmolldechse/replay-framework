@@ -36,8 +36,8 @@ import org.bukkit.potion.PotionEffectType;
  * {@link SceneChange changes} and decodes packets of an entity only when the
  * model knows it.</p>
  *
- * <p>A seek resets the view and replays checkpoint and frames, so the model
- * is cleared together with the view and rebuilds itself.</p>
+ * <p>A seek that resets the view builds a new model from the checkpoint and
+ * frames; the playback shows it in place of the old one in one step.</p>
  */
 public final class SceneModel {
 
@@ -88,13 +88,6 @@ public final class SceneModel {
         }
     }
 
-    /** Forgets everything; the frames after a view reset rebuild it. */
-    public synchronized void clear() {
-        names.clear();
-        entities.clear();
-        containers.clear();
-    }
-
     /** Every known player, sorted by name, with its location when it is in the scene. */
     public synchronized List<RecordedPlayer> players() {
         Map<UUID, RecordedPlayer.Location> locations = new HashMap<>();
@@ -115,6 +108,13 @@ public final class SceneModel {
     /** What the scene shows of the entity with this recorded ID. */
     public synchronized Optional<RecordedEntity> entity(int entityId) {
         return Optional.ofNullable(entities.get(entityId)).map(Entity::view);
+    }
+
+    /** What the scene shows of every entity, by recorded entity ID, in every world. */
+    public synchronized Map<Integer, RecordedEntity> views() {
+        Map<Integer, RecordedEntity> views = new HashMap<>();
+        entities.forEach((id, entity) -> views.put(id, entity.view()));
+        return Map.copyOf(views);
     }
 
     /** Every entity of one recorded world. */

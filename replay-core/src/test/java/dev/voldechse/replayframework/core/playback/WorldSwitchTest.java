@@ -186,18 +186,24 @@ final class WorldSwitchTest {
                 viewed = recordedWorld;
             }
 
-            @Override
-            public Optional<String> viewedWorld() {
+            Optional<String> viewedWorld() {
                 return Optional.ofNullable(viewed);
             }
 
             @Override
-            public void resetView() {
+            protected void resetView() {
                 events.add("reset");
             }
 
             @Override
-            public void send(RawPacketFrame frame) {
+            protected void deliver(java.util.List<RawPacketFrame> frames,
+                    dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+                for (RawPacketFrame frame : frames) {
+                    send(frame);
+                }
+            }
+
+            private void send(RawPacketFrame frame) {
                 String world = frame.world().orElseThrow();
                 events.add("send:" + world);
                 if (!world.equals(viewerWorld)) {

@@ -1,5 +1,8 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
 import dev.voldechse.replayframework.adapter.playback.ViewerStream;
 
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
@@ -28,38 +31,6 @@ import java.util.concurrent.locks.LockSupport;
  * scene the viewer sees never falls further behind the timeline.</p>
  */
 final class PacketScheduler {
-
-    /** Last segment frame accepted by the observer bridge. */
-    record Cursor(long elapsedNanos, long serverTick, int sequence) {
-        Cursor {
-            if (elapsedNanos < -1L || serverTick < -1L || sequence < -1) {
-                throw new IllegalArgumentException("cursor coordinates must be at least -1");
-            }
-        }
-
-        boolean isBefore(RawPacketFrame frame) {
-            Objects.requireNonNull(frame, "frame");
-            if (elapsedNanos < 0L || frame.elapsedNanos() != elapsedNanos) {
-                return elapsedNanos < 0L || frame.elapsedNanos() > elapsedNanos;
-            }
-            if (frame.serverTick() != serverTick) {
-                return frame.serverTick() > serverTick;
-            }
-            return frame.sequence() > sequence;
-        }
-
-        /**
-         * A cursor after every frame at one replay time.
-         *
-         * <p>A full rebuild without delta frames has already applied the
-         * checkpoint body for that time. The segment may still contain frames
-         * at the same timestamp before the checkpoint body offset; this cursor
-         * keeps them out of the next scheduler pass.</p>
-         */
-        static Cursor afterAllAt(long elapsedNanos) {
-            return new Cursor(elapsedNanos, Long.MAX_VALUE, Integer.MAX_VALUE);
-        }
-    }
 
     interface Listener {
         void onBuffering(BufferingCause cause);
@@ -94,15 +65,11 @@ final class PacketScheduler {
     private final AtomicBoolean failureReported = new AtomicBoolean();
     private final AtomicBoolean endedReported = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
-    private final Object cursorLock = new Object();
     private volatile boolean stopped;
     private volatile boolean emissionSuspended;
     private volatile Thread worker;
     private volatile long nextPrefetchPositionNanos = Long.MIN_VALUE;
     private CompletableFuture<Void> stopCompletion = new CompletableFuture<>();
-    private long cursorElapsedNanos = -1L;
-    private long cursorServerTick = -1L;
-    private int cursorSequence = -1;
 
     PacketScheduler(
             PlaybackClock clock,
@@ -172,51 +139,18 @@ final class PacketScheduler {
         return stopCompletion;
     }
 
-    void resetCursor(
-            List<RawPacketFrame> emittedDeltaFrames,
-            long checkpointNanos,
-            boolean fullRebuild) {
-        Objects.requireNonNull(emittedDeltaFrames, "emittedDeltaFrames");
-        if (checkpointNanos < 0L) {
-            throw new IllegalArgumentException("checkpointNanos must not be negative");
-        }
+    /** Lets the next pass ask again for a viewer whose scene was rebuilt. */
+    void sceneRebuilt() {
         endedReported.set(false);
         invalidatePrefetch();
-        RawPacketFrame last = emittedDeltaFrames.stream()
-                .max(FRAME_ORDER)
-                .orElse(null);
-        synchronized (cursorLock) {
-            if (last != null) {
-                cursorElapsedNanos = last.elapsedNanos();
-                cursorServerTick = last.serverTick();
-                cursorSequence = last.sequence();
-                return;
-            }
-            if (fullRebuild) {
-                // The checkpoint body already represents every frame at this
-                // timestamp. Skip them instead of replaying the segment frames
-                // that precede the checkpoint body offset.
-                Cursor afterCheckpoint = Cursor.afterAllAt(checkpointNanos);
-                cursorElapsedNanos = afterCheckpoint.elapsedNanos();
-                cursorServerTick = afterCheckpoint.serverTick();
-                cursorSequence = afterCheckpoint.sequence();
-            }
-            // An incremental seek without new frames keeps the previous
-            // cursor: resetting it to the checkpoint would replay frames that
-            // the viewer already received.
-        }
-    }
-
-    Cursor cursor() {
-        synchronized (cursorLock) {
-            return new Cursor(cursorElapsedNanos, cursorServerTick, cursorSequence);
-        }
     }
 
     void runOnce(long nowNanos) {
         if (stopped || emissionSuspended) {
             return;
         }
+        // One read of the clock decides the whole pass.
+        PlaybackClock.State clock = this.clock.state();
         if (clock.playing()) {
             bufferReadyPending.set(false);
             if (viewerBehind()) {
@@ -243,7 +177,7 @@ final class PacketScheduler {
             // position would never ask again: ask until enough is loaded.
             nextPrefetchPositionNanos = Long.MIN_VALUE;
         }
-        requestPrefetch(position);
+        requestPrefetch(position, clock);
         if (stopped) {
             return;
         }
@@ -257,7 +191,7 @@ final class PacketScheduler {
             frames = Objects.requireNonNull(
                     data.framesBetween(
                             cursorStart(),
-                            Duration.ofNanos(inclusiveEnd(positionNanos))),
+                            Duration.ofNanos(inclusiveEnd(positionNanos, clock.durationNanos()))),
                     "framesBetween result");
         } catch (RuntimeException exception) {
             framesPending.set(false);
@@ -328,7 +262,7 @@ final class PacketScheduler {
         wake();
     }
 
-    private void requestPrefetch(Duration position) {
+    private void requestPrefetch(Duration position, PlaybackClock.State clock) {
         long positionNanos = position.toNanos();
         if (positionNanos < nextPrefetchPositionNanos) {
             return;
@@ -356,7 +290,7 @@ final class PacketScheduler {
                 reportFailure(unwrap(failure));
             } else {
                 minimumResumeSatisfied.set(progress.minimumResumeSatisfied());
-                if (!clock.playing()
+                if (!this.clock.playing()
                         && shouldContinueBuffering()
                         && progress.minimumResumeSatisfied()) {
                     signalBufferReady();
@@ -407,64 +341,45 @@ final class PacketScheduler {
 
     private boolean emit(List<RawPacketFrame> frames, long positionNanos) {
         Objects.requireNonNull(frames, "frames");
-        List<RawPacketFrame> ordered = frames.stream()
+        if (stopped || emissionSuspended) {
+            return false;
+        }
+        ShownPosition shown = bridge.shownPosition();
+        FrameCursor cursor = shown.cursor();
+        List<RawPacketFrame> due = frames.stream()
                 .map(frame -> Objects.requireNonNull(frame, "frames contains null"))
+                .filter(frame -> frame.elapsedNanos() <= positionNanos)
+                .filter(cursor::isBefore)
                 .sorted(FRAME_ORDER)
                 .toList();
-        int emitted = 0;
-        for (RawPacketFrame frame : ordered) {
-            if (stopped || emissionSuspended) {
-                return false;
+        boolean complete = due.size() <= MAX_FRAMES_PER_BATCH;
+        List<RawPacketFrame> batch = complete ? due : due.subList(0, MAX_FRAMES_PER_BATCH);
+        long throughNanos = positionNanos;
+        FrameCursor through = cursor;
+        if (!batch.isEmpty()) {
+            RawPacketFrame last = batch.get(batch.size() - 1);
+            through = FrameCursor.at(last);
+            if (!complete) {
+                // Frames at the last one's time may still follow; only those before it were all handed over.
+                throughNanos = Math.max(shown.positionNanos(), last.elapsedNanos() - 1L);
             }
-            if (frame.elapsedNanos() > positionNanos) {
-                continue;
-            }
-            if (!isAfterCursor(frame)) {
-                continue;
-            }
-            if (emitted == MAX_FRAMES_PER_BATCH) {
-                reportEmitted(emitted, positionNanos);
-                return false;
-            }
-            bridge.send(frame);
-            synchronized (cursorLock) {
-                cursorElapsedNanos = frame.elapsedNanos();
-                cursorServerTick = frame.serverTick();
-                cursorSequence = frame.sequence();
-            }
-            emitted++;
         }
-        reportEmitted(emitted, positionNanos);
-        return true;
-    }
-
-    private void reportEmitted(int emitted, long positionNanos) {
-        if (emitted > 0) {
-            observer.framesEmitted(emitted, positionNanos - cursor().elapsedNanos());
+        bridge.show(batch, PlaybackEmissionMode.LIVE, new ShownPosition(throughNanos, through));
+        if (!batch.isEmpty()) {
+            observer.framesEmitted(batch.size(), positionNanos - through.elapsedNanos());
         }
-    }
-
-    private boolean isAfterCursor(RawPacketFrame frame) {
-        synchronized (cursorLock) {
-            if (cursorElapsedNanos < 0L || frame.elapsedNanos() != cursorElapsedNanos) {
-                return cursorElapsedNanos < 0L || frame.elapsedNanos() > cursorElapsedNanos;
-            }
-            if (frame.serverTick() != cursorServerTick) {
-                return frame.serverTick() > cursorServerTick;
-            }
-            return frame.sequence() > cursorSequence;
-        }
+        return complete;
     }
 
     private Duration cursorStart() {
-        long elapsedNanos = cursor().elapsedNanos();
+        long elapsedNanos = bridge.shownPosition().cursor().elapsedNanos();
         return elapsedNanos < 0L
                 ? Duration.ZERO
                 : Duration.ofNanos(elapsedNanos);
     }
 
-    private long inclusiveEnd(long positionNanos) {
-        if (positionNanos >= clock.durationNanos()) {
+    private static long inclusiveEnd(long positionNanos, long durationNanos) {
+        if (positionNanos >= durationNanos) {
             return positionNanos;
         }
         return positionNanos + 1L;

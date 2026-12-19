@@ -379,22 +379,9 @@ final class PlaybackTimeline implements AutoCloseable {
         return seek(Duration.ZERO);
     }
 
-    java.util.Optional<dev.voldechse.replayframework.api.playback.RecordedEntity> entity(int clientEntityId) {
-        return bridge.entity(clientEntityId);
-    }
-
-    java.util.List<dev.voldechse.replayframework.api.playback.RecordedEntity> entities() {
-        return bridge.entities();
-    }
-
-    java.util.List<dev.voldechse.replayframework.api.playback.RecordedPlayer> recordedPlayers() {
-        return bridge.recordedPlayers();
-    }
-
-    net.kyori.adventure.key.Key viewedWorld() {
-        return bridge.viewedWorld()
-                .map(net.kyori.adventure.key.Key::key)
-                .orElseThrow(() -> new IllegalStateException("playback has no viewed world"));
+    /** What the viewer's scene shows, as one consistent copy. */
+    dev.voldechse.replayframework.adapter.playback.ShownScene shownScene() {
+        return bridge.shown();
     }
 
     /**
@@ -576,7 +563,6 @@ final class PlaybackTimeline implements AutoCloseable {
             WorldChange change) {
         long generation = operation.generation();
         final boolean resume;
-        final long currentPositionNanos;
         final Duration requestedPosition = normalizeRequestedPosition(target);
         StatusTransition bufferingTransition;
         synchronized (stateLock) {
@@ -589,9 +575,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 return failedTerminal();
             }
             resume = desiredPlaying;
-            long now = nowNanos.getAsLong();
-            currentPositionNanos = clock.positionNanos(now);
-            clock.pause(now);
+            clock.pause(nowNanos.getAsLong());
             bufferingTransition = setStatusLocked(PlaybackStatus.BUFFERING);
         }
         notifyStatus(bufferingTransition);
@@ -613,8 +597,6 @@ final class PlaybackTimeline implements AutoCloseable {
                                 target,
                                 clock.speed(),
                                 resume,
-                                Duration.ofNanos(currentPositionNanos),
-                                scheduler.cursor(),
                                 operation.incrementalEligible(),
                                 () -> isCurrentOperation(generation)),
                         commandExecutor)
@@ -693,10 +675,7 @@ final class PlaybackTimeline implements AutoCloseable {
     private BufferProgress applySeekResult(SeekEngine.SeekResult result) {
         BufferProgress previousProgress = lastProgress;
         clock.seekTo(result.positionNanos(), nowNanos.getAsLong());
-        scheduler.resetCursor(
-                result.emittedDeltaFrames(),
-                result.checkpoint().elapsedNanos(),
-                result.fullRebuild());
+        scheduler.sceneRebuilt();
         lastProgress = data.progress(Duration.ofNanos(result.positionNanos()));
         return previousProgress;
     }

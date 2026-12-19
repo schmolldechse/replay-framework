@@ -170,20 +170,6 @@ class SceneModelTest {
         assertEquals(List.of(false, false, true), asked);
     }
 
-    @Test
-    void clearForgetsEverything() {
-        scene.apply(new SceneChange.PlayerName(ALEX, "Alex"));
-        scene.apply(spawn(7, ALEX, PLAYER, OVERWORLD, 0, 0, 0));
-        BlockPosition chest = new BlockPosition(4, 64, 9);
-        scene.apply(new SceneChange.BlockChanged(OVERWORLD, chest, Optional.of(Key.key("minecraft:chest"))));
-
-        scene.clear();
-
-        assertTrue(scene.players().isEmpty());
-        assertTrue(scene.entity(7).isEmpty());
-        assertEquals(Optional.empty(), scene.container(OVERWORLD, chest));
-    }
-
     private RecordedPlayer.Location alexLocation() {
         return scene.players().getFirst().location().orElseThrow();
     }

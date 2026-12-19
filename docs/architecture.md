@@ -189,9 +189,9 @@ interfaces, each used by the part of the core that needs it:
 
 | Role | Methods | Used by |
 |---|---|---|
-| `ViewerStream` | frames, batches, view reset, isolation, the outbound queue | `PacketScheduler`, `SeekEngine` |
-| `ViewerWorld` | the recorded world the viewer watches | `PlaybackTimeline` |
-| `SceneQueries` | entities, players, observer anchors | `SceneTracks`, `PlaybackTimeline` |
+| `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, isolation, the outbound queue | `PacketScheduler`, `SeekEngine` |
+| `ViewerWorld` | choosing the recorded world the viewer watches | `PlaybackTimeline` |
+| `SceneQueries` | the shown scene (`ShownScene`), players of other worlds, observer anchors | `SceneTracks`, `PlaybackTimeline` |
 | `StateDecoder` | subject and block state | `StateTracks` |
 | `ViewerInteractions` | the viewer's clicks on entities and blocks | `SessionAssembly` |
 
@@ -233,7 +233,7 @@ cannot keep an unrelated continuation, such as a finalization step, from running
 
 Frame emission is driven by a virtual scheduler. It obtains decoded ranges from
 the session-local buffer, orders frames by elapsed time, server tick, and
-sequence number, and sends only frames after its cursor. If a needed range is
+sequence number, and sends only frames after the position the bridge reports it served up to. If a needed range is
 not immediately available, it pauses the clock and enters `BUFFERING`; when
 the minimum resume window is available, it resumes only if the viewer still has
 play intent. This separates the user's requested state from transient storage

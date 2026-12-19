@@ -205,11 +205,7 @@ final class Paper26_3PacketRegistryTest {
             }
 
             @Override
-            public void send(dev.voldechse.replayframework.format.RawPacketFrame frame) {
-            }
-
-            @Override
-            public void resetView() {
+            protected void resetView() {
             }
 
             @Override

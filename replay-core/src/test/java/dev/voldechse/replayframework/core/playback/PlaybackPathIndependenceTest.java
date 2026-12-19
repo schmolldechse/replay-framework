@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.playback.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
@@ -140,13 +142,12 @@ final class PlaybackPathIndependenceTest {
                 PlaybackSpeed.NORMAL,
                 nowNanos::get);
         ClientStateProbe probe = new ClientStateProbe();
-        CHECKPOINT.forEach(probe::send);
+        probe.rebuild(CHECKPOINT, new ShownPosition(0L, FrameCursor.afterAllAt(0L)));
         PacketScheduler scheduler = new PacketScheduler(
                 clock,
                 new PathData(),
                 probe,
                 new NoopSchedulerListener());
-        scheduler.resetCursor(List.of(), 0L, true);
         clock.play(0L);
 
         scheduler.runOnce(targetNanos);

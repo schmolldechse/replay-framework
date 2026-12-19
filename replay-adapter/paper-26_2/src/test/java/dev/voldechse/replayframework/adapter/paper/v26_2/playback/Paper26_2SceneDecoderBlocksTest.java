@@ -60,14 +60,6 @@ class Paper26_2SceneDecoderBlocksTest {
         assertEquals(Optional.empty(), scene.container(OVERWORLD, CHEST));
     }
 
-    @Test
-    void forgetsEverythingWithTheView() {
-        observe("block_update", new ClientboundBlockUpdatePacket(CHEST_POS, Blocks.HOPPER.defaultBlockState()));
-        scene.clear();
-
-        assertEquals(Optional.empty(), scene.container(OVERWORLD, CHEST));
-    }
-
     private void observe(String type, Object packet) {
         RawPacketFrame frame = new RawPacketFrame(0L, 0L, packets.size(), PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]),
                 Optional.of(OVERWORLD));

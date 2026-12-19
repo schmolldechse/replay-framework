@@ -63,7 +63,9 @@ class SceneTracksTest {
         SceneTracks scene = scene(global, worlds, bridge);
         scene.view("minecraft:overworld");
 
-        List<RecordedPlayer> players = scene.players(Duration.ofNanos(40L)).toCompletableFuture().join();
+        List<RecordedPlayer> players = scene
+                .players(Duration.ofNanos(40L), bridge.played, Optional.of("minecraft:overworld"))
+                .toCompletableFuture().join();
 
         assertEquals(List.of(List.of(3)), bridge.scanned);
         assertNull(overworld.requestedAfter);
@@ -115,18 +117,8 @@ class SceneTracksTest {
         }
 
         @Override
-        public java.util.Optional<dev.voldechse.replayframework.api.playback.RecordedEntity> entity(int clientEntityId) {
-            return java.util.Optional.empty();
-        }
-
-        @Override
-        public List<dev.voldechse.replayframework.api.playback.RecordedEntity> entities() {
-            return List.of();
-        }
-
-        @Override
-        public List<RecordedPlayer> recordedPlayers() {
-            return played;
+        public dev.voldechse.replayframework.adapter.playback.ShownScene shown() {
+            return dev.voldechse.replayframework.adapter.playback.ShownScene.EMPTY;
         }
 
         @Override

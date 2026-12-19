@@ -282,11 +282,18 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
-            public void send(RawPacketFrame frame) {
+            protected void deliver(java.util.List<RawPacketFrame> frames,
+                    dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+                for (RawPacketFrame frame : frames) {
+                    send(frame);
+                }
+            }
+
+            private void send(RawPacketFrame frame) {
             }
 
             @Override
-            public void resetView() {
+            protected void resetView() {
             }
 
             @Override
@@ -558,37 +565,8 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
-            public CompletionStage<List<dev.voldechse.replayframework.api.playback.RecordedPlayer>> recordedPlayers() {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public CompletionStage<java.util.Optional<dev.voldechse.replayframework.api.playback.SubjectState>> state(
-                    dev.voldechse.replayframework.api.playback.RecordedSubject subject) {
-                return CompletableFuture.completedFuture(java.util.Optional.empty());
-            }
-
-            @Override
-            public CompletionStage<java.util.Optional<dev.voldechse.replayframework.api.playback.SubjectState>> container(
-                    net.kyori.adventure.key.Key world,
-                    dev.voldechse.replayframework.api.recording.BlockPosition position) {
-                return CompletableFuture.completedFuture(java.util.Optional.empty());
-            }
-
-            @Override
-            public java.util.Optional<dev.voldechse.replayframework.api.playback.RecordedEntity> entity(
-                    int clientEntityId) {
-                return java.util.Optional.empty();
-            }
-
-            @Override
-            public List<dev.voldechse.replayframework.api.playback.RecordedEntity> entities() {
-                return List.of();
-            }
-
-            @Override
-            public net.kyori.adventure.key.Key viewedWorld() {
-                return net.kyori.adventure.key.Key.key("minecraft:overworld");
+            public dev.voldechse.replayframework.api.playback.PlaybackScene scene() {
+                throw new UnsupportedOperationException("no scene in this test");
             }
 
             @Override
@@ -896,11 +874,6 @@ final class PlaybackSessionIsolationTest {
         }
 
         @Override
-        public java.util.Optional<String> viewedWorld() {
-            return java.util.Optional.ofNullable(viewedWorld);
-        }
-
-        @Override
 
         public void setIdentityContext(dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext context) {
 
@@ -911,12 +884,18 @@ final class PlaybackSessionIsolationTest {
 
 
         @Override
+        protected void deliver(java.util.List<RawPacketFrame> frames,
+                dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+            for (RawPacketFrame frame : frames) {
+                send(frame);
+            }
+        }
 
-        public void send(RawPacketFrame frame) {
+        private void send(RawPacketFrame frame) {
         }
 
         @Override
-        public void resetView() {
+        protected void resetView() {
             resetCount.incrementAndGet();
         }
 

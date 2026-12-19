@@ -1,7 +1,5 @@
 package dev.voldechse.replayframework.adapter.playback;
 
-import java.util.Optional;
-
 /**
  * The recorded world a viewer watches. A recording can span several worlds,
  * and a client can only apply the frames of one: a chunk of another
@@ -16,7 +14,4 @@ public interface ViewerWorld {
      * viewer in a world of its own.
      */
     void viewWorld(String recordedWorld);
-
-    /** The recorded world the viewer watches, when one was chosen. */
-    Optional<String> viewedWorld();
 }

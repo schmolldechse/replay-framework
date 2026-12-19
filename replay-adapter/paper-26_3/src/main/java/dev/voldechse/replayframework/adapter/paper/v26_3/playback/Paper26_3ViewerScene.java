@@ -31,52 +31,25 @@ final class Paper26_3ViewerScene implements ViewerScene {
 
     private final PacketRegistry registry;
     private final PacketCodec<Object> codec;
-    private final SceneModel scene;
 
     Paper26_3ViewerScene(PacketRegistry registry, PacketCodec<Object> codec) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.codec = Objects.requireNonNull(codec, "codec");
-        this.scene = new SceneModel(new Paper26_3SceneDecoder(codec::decode));
     }
 
     @Override
-    public void observe(RawPacketFrame frame, String typeName) {
-        scene.observe(frame, typeName);
-    }
-
-    @Override
-    public void clear() {
-        scene.clear();
-    }
-
-    @Override
-    public List<RecordedPlayer> players() {
-        return scene.players();
+    public SceneModel newModel() {
+        return new SceneModel(new Paper26_3SceneDecoder(codec::decode));
     }
 
     /** Reads the players of frames that are not played, with a scene of their own. */
     @Override
     public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
-        SceneModel own = new SceneModel(new Paper26_3SceneDecoder(codec::decode));
+        SceneModel own = newModel();
         for (RawPacketFrame frame : frames) {
             typeName(frame).ifPresent(typeName -> own.observe(frame, typeName));
         }
         return own.players();
-    }
-
-    @Override
-    public Optional<RecordedEntity> entity(int recordedEntityId) {
-        return scene.entity(recordedEntityId);
-    }
-
-    @Override
-    public List<RecordedEntity> entities(String world) {
-        return scene.entities(world);
-    }
-
-    @Override
-    public Optional<Key> container(String world, BlockPosition position) {
-        return scene.container(world, position);
     }
 
     @Override

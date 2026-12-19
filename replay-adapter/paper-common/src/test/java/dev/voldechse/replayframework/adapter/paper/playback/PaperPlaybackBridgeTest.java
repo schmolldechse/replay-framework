@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
+import dev.voldechse.replayframework.adapter.playback.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.ShownScene;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
@@ -17,7 +22,10 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -44,7 +52,8 @@ class PaperPlaybackBridgeTest {
         assertNoReplayHandlers();
         assertEquals(1, reported.size());
         assertSame(failure, reported.getFirst());
-        assertThrows(IllegalStateException.class, bridge::resetView);
+        assertThrows(IllegalStateException.class,
+                () -> bridge.rebuild(List.of(), dev.voldechse.replayframework.adapter.playback.ShownPosition.START));
     }
 
     @Test
@@ -97,6 +106,53 @@ class PaperPlaybackBridgeTest {
         assertFalse(channel.pipeline().get(INTERACTIONS) == null);
     }
 
+    @Test
+    void theShownSceneChangesAsAWholeWhenTheViewIsRebuilt() throws Exception {
+        PaperPlaybackBridge bridge = open();
+        AtomicBoolean stop = new AtomicBoolean();
+        AtomicLong torn = new AtomicLong();
+        AtomicLong reads = new AtomicLong();
+        Thread reader = new Thread(() -> {
+            while (!stop.get()) {
+                ShownScene scene = bridge.shown();
+                reads.incrementAndGet();
+                // Each rebuild shows world "w<n>" at position n: a scene of two rebuilds is torn.
+                long position = scene.position().positionNanos();
+                if (position != 0L && !scene.world().equals(Optional.of("w" + position))) {
+                    torn.incrementAndGet();
+                }
+            }
+        });
+        reader.start();
+        for (long n = 1; n <= 20_000; n++) {
+            bridge.viewWorld("w" + n);
+            bridge.rebuild(List.of(), new ShownPosition(n, FrameCursor.START));
+        }
+        stop.set(true);
+        reader.join();
+
+        assertEquals(0L, torn.get());
+        assertEquals(20_000L, bridge.shownPosition().positionNanos());
+        assertEquals(Optional.of("w20000"), bridge.shown().world());
+        assertEquals(true, reads.get() > 0L);
+    }
+
+    @Test
+    void theOldSceneStaysShownUntilTheRebuiltOneReplacesIt() {
+        PaperPlaybackBridge bridge = open();
+        bridge.viewWorld("overworld");
+        bridge.rebuild(List.of(), new ShownPosition(5L, FrameCursor.START));
+
+        bridge.viewWorld("nether");
+
+        // The world of the next view is chosen, but the scene still shows the old one.
+        assertEquals(Optional.of("overworld"), bridge.shown().world());
+        assertEquals(5L, bridge.shown().position().positionNanos());
+        bridge.show(List.of(), PlaybackEmissionMode.LIVE, new ShownPosition(9L, FrameCursor.START));
+        assertEquals(9L, bridge.shown().position().positionNanos());
+        assertEquals(Optional.of("overworld"), bridge.shown().world());
+    }
+
     private PaperPlaybackBridge open() {
         PaperPlaybackBridge bridge = construct();
         bridge.setIdentityContext(new PlaybackIdentityContext(UUID.randomUUID(), UUID.randomUUID()));
@@ -114,7 +170,8 @@ class PaperPlaybackBridgeTest {
                 Map.of("clear", arguments -> events.add("clear-rewriter")));
         ViewerParts parts = stub(ViewerParts.class, Map.of(
                 "resetter", arguments -> resetter,
-                "scene", arguments -> stub(ViewerScene.class, Map.of()),
+                "scene", arguments -> stub(ViewerScene.class, Map.of(
+                        "newModel", ignored -> new SceneModel((frame, typeName, known) -> List.of()))),
                 "codec", arguments -> stub(PacketCodec.class, Map.of()),
                 "rewriter", arguments -> rewriter,
                 "installInteractions", arguments -> channel.pipeline().get(INTERACTIONS) != null

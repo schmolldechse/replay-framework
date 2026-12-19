@@ -294,7 +294,7 @@ versions a framework reads, is described in
   move the viewer, replaces the world track of the timeline and rebuilds the
   scene at the current position, like a seek. The viewer's world must have
   the build limits of the recorded dimension (see below).
-- **Other worlds.** `PlaybackSession.recordedPlayers()` reads, for every
+- **Other worlds.** `PlaybackScene.players()` reads, for every
   world the viewer does not watch, that world's checkpoint at the floor
   barrier and its frames up to the current position. The adapter scans them
   for players and their positions (`SceneQueries.players(frames)`).
@@ -324,7 +324,7 @@ Queries that may read a track outside the timeline return a
 ```java
 RecordedSubject subject = RecordedSubject.player(playerId);
 
-session.state(subject).thenAccept(state -> state.ifPresent(found -> {
+session.scene().state(subject).thenAccept(state -> state.ifPresent(found -> {
     found.aspect(SubjectState.EQUIPMENT).ifPresent(worn -> {
         ItemStack helmet = worn.items().get(EquipmentSlot.HEAD);
     });
@@ -365,11 +365,12 @@ in the aspects of its version.
 ### Entities of the scene
 
 ```java
-for (RecordedEntity entity : session.entities()) {
+PlaybackScene scene = session.scene();   // entities and states below belong to its position
+for (RecordedEntity entity : scene.entities()) {
     entity.location();          // world, x, y, z, yaw, pitch
     entity.health();            // when the scene shows it
     entity.flags();             // ON_FIRE, SNEAKING, GLIDING, ...
-    entity.subject().ifPresent(subject -> session.state(subject));
+    entity.subject().ifPresent(subject -> scene.state(subject));
 }
 ```
 
@@ -398,7 +399,7 @@ inventory view of the clicked subject this way.
 ### Containers
 
 ```java
-session.container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
+session.scene().container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
         .thenAccept(state -> state
                 .flatMap(found -> found.aspect(SubjectState.CONTAINER))
                 .ifPresent(chest -> { /* chest.items(): 27 slots, or 54 for a double chest */ }));

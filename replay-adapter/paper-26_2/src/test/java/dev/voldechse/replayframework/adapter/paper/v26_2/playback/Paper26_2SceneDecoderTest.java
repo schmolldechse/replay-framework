@@ -137,16 +137,6 @@ class Paper26_2SceneDecoderTest {
         return ((net.minecraft.network.syncher.EntityDataAccessor<?>) declared.get(null)).id();
     }
 
-    @Test
-    void clearForgetsEverything() {
-        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
-        observe("add_entity", 7, spawn(7, ALEX, 0, 0, 0), Optional.of("minecraft:overworld"));
-
-        scene.clear();
-
-        assertTrue(scene.players().isEmpty());
-    }
-
     private void observe(String type, int entityId, Object packet, Optional<String> world) {
         RawPacketFrame frame = new RawPacketFrame(
                 0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(varInt(entityId)), world);

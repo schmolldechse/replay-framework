@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.playback.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
 import dev.voldechse.replayframework.adapter.playback.ViewerStream;
 
 import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
@@ -21,8 +23,6 @@ import java.util.function.BooleanSupplier;
 
 /** Reconstructs one viewer view from a floor checkpoint and replay deltas. */
 final class SeekEngine {
-
-    private static final int MAX_EMISSION_BATCH_SIZE = 1024;
 
     private final ReplayIndex index;
     private final long durationNanos;
@@ -53,40 +53,14 @@ final class SeekEngine {
             PlaybackSpeed speed,
             boolean resumeAfterSeek,
             BooleanSupplier operationCurrent) {
-        return seekTo(
-                target,
-                speed,
-                resumeAfterSeek,
-                null,
-                operationCurrent);
+        return seekTo(target, speed, resumeAfterSeek, false, operationCurrent);
     }
 
     CompletionStage<SeekResult> seekTo(
             Duration target,
             PlaybackSpeed speed,
             boolean resumeAfterSeek,
-            Duration currentPosition,
-            PacketScheduler.Cursor cursor,
             boolean allowIncremental,
-            BooleanSupplier operationCurrent) {
-        Objects.requireNonNull(currentPosition, "currentPosition");
-        Objects.requireNonNull(cursor, "cursor");
-        long currentNanos = toNanos(currentPosition, "currentPosition");
-        if (currentNanos < 0L || currentNanos > durationNanos) {
-            return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("currentPosition is outside replay duration"));
-        }
-        IncrementalContext context = allowIncremental
-                ? new IncrementalContext(currentNanos, cursor)
-                : null;
-        return seekTo(target, speed, resumeAfterSeek, context, operationCurrent);
-    }
-
-    private CompletionStage<SeekResult> seekTo(
-            Duration target,
-            PlaybackSpeed speed,
-            boolean resumeAfterSeek,
-            IncrementalContext incrementalContext,
             BooleanSupplier operationCurrent) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(speed, "speed");
@@ -107,8 +81,8 @@ final class SeekEngine {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("replay index has no floor checkpoint"));
         }
-        boolean incremental = canSeekIncrementally(
-                point, targetNanos, incrementalContext);
+        ShownPosition shown = bridge.shownPosition();
+        boolean incremental = allowIncremental && canSeekIncrementally(point, targetNanos, shown);
 
         CompletionStage<PlaybackTimeline.BufferProgress> availability;
         try {
@@ -127,7 +101,7 @@ final class SeekEngine {
                     return incremental
                             ? loadIncrementalFrames(
                                     targetNanos,
-                                    incrementalContext.cursor())
+                                    shown.cursor())
                             : loadFrames(point, targetNanos);
                 })
                 .thenComposeAsync(
@@ -168,7 +142,7 @@ final class SeekEngine {
 
     private CompletionStage<LoadedFrames> loadIncrementalFrames(
             long targetNanos,
-            PacketScheduler.Cursor cursor) {
+            FrameCursor cursor) {
         Duration start = Duration.ofNanos(Math.max(0L, cursor.elapsedNanos()));
         Duration targetEnd = Duration.ofNanos(inclusiveEnd(targetNanos));
         CompletionStage<List<RawPacketFrame>> deltaFrames = Objects.requireNonNull(
@@ -191,48 +165,48 @@ final class SeekEngine {
             boolean resumeAfterSeek,
             BooleanSupplier operationCurrent) {
         requireCurrent(operationCurrent);
-        if (loadedFrames.fullRebuild()) {
-            bridge.resetView();
+        FrameCursor cursor = loadedFrames.fullRebuild()
+                ? FrameCursor.START
+                : bridge.shownPosition().cursor();
+        FrameCursor last = cursor;
+        for (RawPacketFrame frame : loadedFrames.deltaFrames()) {
+            if (last.isBefore(frame)) {
+                last = FrameCursor.at(frame);
+            }
         }
-        emitBatches(loadedFrames.checkpointFrames(), operationCurrent);
-        emitBatches(loadedFrames.deltaFrames(), operationCurrent);
+        if (loadedFrames.fullRebuild() && loadedFrames.deltaFrames().isEmpty()) {
+            // The checkpoint body already represents every frame at this
+            // timestamp. Skip them instead of replaying the segment frames
+            // that precede the checkpoint body offset.
+            last = FrameCursor.afterAllAt(point.elapsedNanos());
+        }
+        ShownPosition through = new ShownPosition(targetNanos, last);
+        if (loadedFrames.fullRebuild()) {
+            bridge.rebuild(loadedFrames.frames(), through);
+        } else {
+            // An incremental seek without new frames keeps the previous cursor:
+            // resetting it to the checkpoint would replay frames that the
+            // viewer already received.
+            bridge.show(loadedFrames.deltaFrames(), PlaybackEmissionMode.RECONSTRUCTION, through);
+        }
         return bridge.awaitOutboundIdle().thenApply(ignored -> {
             requireCurrent(operationCurrent);
             boolean atEnd = targetNanos >= durationNanos;
-            return new SeekResult(
-                    targetNanos,
-                    atEnd || !resumeAfterSeek,
-                    loadedFrames.frames(),
-                    loadedFrames.deltaFrames(),
-                    point,
-                    loadedFrames.fullRebuild());
+            return new SeekResult(targetNanos, atEnd || !resumeAfterSeek);
         });
-    }
-
-    private void emitBatches(
-            List<RawPacketFrame> frames,
-            BooleanSupplier operationCurrent) {
-        for (int start = 0; start < frames.size(); start += MAX_EMISSION_BATCH_SIZE) {
-            requireCurrent(operationCurrent);
-            int end = Math.min(frames.size(), start + MAX_EMISSION_BATCH_SIZE);
-            bridge.sendBatch(
-                    frames.subList(start, end),
-                    PlaybackEmissionMode.RECONSTRUCTION);
-        }
     }
 
     private boolean canSeekIncrementally(
             SeekPoint targetCheckpoint,
             long targetNanos,
-            IncrementalContext context) {
-        if (context == null
-                || targetNanos <= context.positionNanos()
-                || context.cursor().elapsedNanos() < 0L
-                || context.cursor().elapsedNanos() > context.positionNanos()) {
+            ShownPosition shown) {
+        if (targetNanos <= shown.positionNanos()
+                || shown.cursor().elapsedNanos() < 0L
+                || shown.cursor().elapsedNanos() > shown.positionNanos()) {
             return false;
         }
         SeekPoint currentCheckpoint = index.seekFloor(
-                        Duration.ofNanos(context.positionNanos()))
+                        Duration.ofNanos(shown.positionNanos()))
                 .orElse(null);
         return targetCheckpoint.equals(currentCheckpoint);
     }
@@ -254,23 +228,12 @@ final class SeekEngine {
         }
     }
 
-    record SeekResult(
-            long positionNanos,
-            boolean paused,
-            List<RawPacketFrame> emittedFrames,
-            List<RawPacketFrame> emittedDeltaFrames,
-            SeekPoint checkpoint,
-            boolean fullRebuild) {
+    record SeekResult(long positionNanos, boolean paused) {
 
         SeekResult {
             if (positionNanos < 0L) {
                 throw new IllegalArgumentException("positionNanos must not be negative");
             }
-            Objects.requireNonNull(emittedFrames, "emittedFrames");
-            emittedFrames = List.copyOf(emittedFrames);
-            Objects.requireNonNull(emittedDeltaFrames, "emittedDeltaFrames");
-            emittedDeltaFrames = List.copyOf(emittedDeltaFrames);
-            Objects.requireNonNull(checkpoint, "checkpoint");
         }
     }
 
@@ -295,18 +258,6 @@ final class SeekEngine {
             Objects.requireNonNull(checkpointFrames, "checkpointFrames");
             Objects.requireNonNull(deltaFrames, "deltaFrames");
             Objects.requireNonNull(frames, "frames");
-        }
-    }
-
-    private record IncrementalContext(
-            long positionNanos,
-            PacketScheduler.Cursor cursor) {
-
-        private IncrementalContext {
-            if (positionNanos < 0L) {
-                throw new IllegalArgumentException("positionNanos must not be negative");
-            }
-            Objects.requireNonNull(cursor, "cursor");
         }
     }
 }

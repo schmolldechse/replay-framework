@@ -13,29 +13,37 @@ public interface ViewerStream {
     void activateReplayIsolation();
 
     /**
-     * Sends one validated clientbound replay frame during playback.
-     *
-     * @param frame raw frame from the matching adapter format
-     * @throws IncompatibleAdapterException when the frame is unknown or blocked
-     * @throws IllegalStateException after the bridge was closed
-     */
-    void send(RawPacketFrame frame);
-
-    /**
-     * Enqueues an ordered batch for one emission purpose. During
-     * reconstruction only packets that restore state are sent.
+     * Hands frames to the viewer as the playback reaches them and moves the
+     * viewer's scene on by them. The scene and {@code through} change
+     * together; every frame up to {@code through.positionNanos()} was handed
+     * over after the call.
      *
      * @param frames ordered frames from the matching adapter format
      * @param mode live playback or state reconstruction
-     */
-    void sendBatch(List<RawPacketFrame> frames, PlaybackEmissionMode mode);
-
-    /**
-     * Clears the current replay view using adapter-valid clientbound packets.
-     *
+     * @param through how far the viewer is served once the frames are handed over
+     * @throws IncompatibleAdapterException when a frame is unknown or blocked
      * @throws IllegalStateException after the bridge was closed
      */
-    void resetView();
+    void show(List<RawPacketFrame> frames, PlaybackEmissionMode mode, ShownPosition through);
+
+    /**
+     * Replaces the viewer's view: clears it with adapter-valid clientbound
+     * packets and hands the frames that rebuild it. Until the call returns,
+     * {@link #shown()} still describes the old view; afterwards it describes
+     * the new one.
+     *
+     * @param frames ordered checkpoint and delta frames
+     * @param through how far the rebuilt view is served
+     * @throws IllegalStateException after the bridge was closed
+     */
+    void rebuild(List<RawPacketFrame> frames, ShownPosition through);
+
+    /**
+     * How far the viewer was served; cheap to read.
+     *
+     * @return the position now
+     */
+    ShownPosition shownPosition();
 
     /**
      * Completes once every view packet queued before was accepted by the

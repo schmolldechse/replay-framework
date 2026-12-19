@@ -238,7 +238,7 @@ public final class ViewerLifecycle {
                     .filter(candidate -> candidate.playback() != null)
                     .orElseThrow(() -> new IllegalStateException("Viewer has no active playback"));
             PlaybackSession session = entry.playback();
-            if (location.world().equals(session.viewedWorld())) {
+            if (location.world().equals(session.scene().world())) {
                 return teleport(entry.player(), entry.player().getWorld(), location);
             }
             return session.switchWorld(location.world(), recorded -> onMain(

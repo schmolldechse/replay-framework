@@ -36,7 +36,6 @@ final class SceneTracks implements AutoCloseable {
     private final long durationNanos;
     private final SceneQueries bridge;
     private final MergedTrackData timeline;
-    private volatile String viewed;
 
     /**
      * @param global the global track
@@ -76,23 +75,26 @@ final class SceneTracks implements AutoCloseable {
     void view(String world) {
         Objects.requireNonNull(world, "world");
         MergedTrackData.Track track = worlds.get(world);
-        viewed = world;
         timeline.tracks(track == null ? List.of(global) : List.of(global, track));
     }
 
     /**
      * Every player at a position: names and the viewed world's players from
-     * the frames played, the players of the other worlds read from their
-     * tracks.
+     * the scene that was shown, the players of the other worlds read from
+     * their tracks.
+     *
+     * @param position the position the scene shows
+     * @param played the players the scene shows
+     * @param viewedWorld the world the scene shows
      */
-    CompletionStage<List<RecordedPlayer>> players(Duration position) {
-        List<RecordedPlayer> played = bridge.recordedPlayers();
+    CompletionStage<List<RecordedPlayer>> players(
+            Duration position, List<RecordedPlayer> played, Optional<String> viewedWorld) {
         SeekPoint barrier = reference.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();
         for (Map.Entry<String, MergedTrackData.Track> world : worlds.entrySet()) {
-            if (world.getKey().equals(viewed)) {
+            if (viewedWorld.filter(world.getKey()::equals).isPresent()) {
                 continue;
             }
             MergedTrackData.Track track = world.getValue();
@@ -136,10 +138,5 @@ final class SceneTracks implements AutoCloseable {
         List<RecordedPlayer> result = new ArrayList<>(players.values());
         result.sort(Comparator.comparing(RecordedPlayer::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(result);
-    }
-
-    /** The viewed world, once one is chosen. */
-    Optional<String> viewed() {
-        return Optional.ofNullable(viewed);
     }
 }

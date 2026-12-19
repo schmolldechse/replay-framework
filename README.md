@@ -114,7 +114,7 @@ RecordingRequest request = RecordingRequest.builder(framework.defaults())
 framework.recordings().start(request);
 
 // later, in a playback session
-session.state(RecordedSubject.player(runnerId)).thenAccept(state ->
+session.scene().state(RecordedSubject.player(runnerId)).thenAccept(state ->
         state.ifPresent(found -> found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food */ })));
 ```
 

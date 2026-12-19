@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
+import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
@@ -80,38 +81,8 @@ final class DefaultPlaybackSession implements PlaybackSession {
     }
 
     @Override
-    public CompletionStage<java.util.Optional<dev.voldechse.replayframework.api.playback.SubjectState>> state(
-            dev.voldechse.replayframework.api.playback.RecordedSubject subject) {
-        if (stateTracks == null) {
-            return java.util.concurrent.CompletableFuture.completedFuture(java.util.Optional.empty());
-        }
-        return translated(stateTracks.state(subject, timeline.snapshot().position()));
-    }
-
-    @Override
-    public CompletionStage<java.util.Optional<dev.voldechse.replayframework.api.playback.SubjectState>> container(
-            net.kyori.adventure.key.Key world, dev.voldechse.replayframework.api.recording.BlockPosition position) {
-        java.util.Objects.requireNonNull(world, "world");
-        java.util.Objects.requireNonNull(position, "position");
-        if (stateTracks == null) {
-            return java.util.concurrent.CompletableFuture.completedFuture(java.util.Optional.empty());
-        }
-        return stateTracks.block(world.asString(), position, timeline.snapshot().position());
-    }
-
-    @Override
-    public java.util.Optional<dev.voldechse.replayframework.api.playback.RecordedEntity> entity(int clientEntityId) {
-        return timeline.entity(clientEntityId).map(this::withSubject);
-    }
-
-    private dev.voldechse.replayframework.api.playback.RecordedEntity withSubject(
-            dev.voldechse.replayframework.api.playback.RecordedEntity entity) {
-        return stateTracks == null ? entity : stateTracks.withSubject(entity);
-    }
-
-    @Override
-    public java.util.List<dev.voldechse.replayframework.api.playback.RecordedEntity> entities() {
-        return timeline.entities().stream().map(this::withSubject).toList();
+    public PlaybackScene scene() {
+        return new ShownPlaybackScene(replayId, timeline.shownScene(), stateTracks, sceneTracks);
     }
 
     @Override
@@ -167,19 +138,6 @@ final class DefaultPlaybackSession implements PlaybackSession {
     @Override
     public CompletionStage<PlaybackSnapshot> seekBy(Duration delta) {
         return translated(timeline.seekBy(Objects.requireNonNull(delta, "delta")));
-    }
-
-    @Override
-    public CompletionStage<java.util.List<dev.voldechse.replayframework.api.playback.RecordedPlayer>> recordedPlayers() {
-        if (sceneTracks == null) {
-            return java.util.concurrent.CompletableFuture.completedFuture(timeline.recordedPlayers());
-        }
-        return translated(sceneTracks.players(timeline.snapshot().position()));
-    }
-
-    @Override
-    public net.kyori.adventure.key.Key viewedWorld() {
-        return timeline.viewedWorld();
     }
 
     @Override

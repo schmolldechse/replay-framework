@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.studio.ui;
 
 import net.kyori.adventure.translation.GlobalTranslator;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
@@ -64,7 +65,7 @@ public final class SubjectMenu implements AutoCloseable {
                             .orElseGet(() -> typeName("entity", entity.type())));
             return;
         }
-        session.recordedPlayers().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (!viewer.isOnline()) {
                 return;
             }
@@ -157,16 +158,18 @@ public final class SubjectMenu implements AutoCloseable {
             // The previous query has not answered yet; it shows the newer state anyway.
             return;
         }
+        // One scene answers both, so the entity and the state belong to the same position.
+        PlaybackScene scene = holder.session.scene();
         Optional<RecordedEntity> entity = holder.entityId == null
                 ? Optional.empty()
-                : holder.session.entities().stream()
+                : scene.entities().stream()
                         .filter(candidate -> candidate.id().equals(holder.entityId))
                         .findFirst();
         java.util.concurrent.CompletionStage<Optional<SubjectState>> query;
         if (holder.block != null) {
-            query = holder.session.container(holder.block.world(), holder.block.position());
+            query = scene.container(holder.block.world(), holder.block.position());
         } else if (holder.subject.isPresent()) {
-            query = holder.session.state(holder.subject.get());
+            query = scene.state(holder.subject.get());
         } else {
             then.accept(entity, Optional.empty());
             return;

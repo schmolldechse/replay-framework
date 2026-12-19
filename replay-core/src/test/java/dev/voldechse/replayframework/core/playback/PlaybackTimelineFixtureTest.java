@@ -6,6 +6,8 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -94,12 +96,11 @@ final class PlaybackTimelineFixtureTest {
         assertEquals(List.of("reset", checkpointFrame, deltaFrame), bridge.calls);
         assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L, true), data.requestedBoundary);
         assertTrue(result.paused());
-        assertTrue(result.fullRebuild());
         assertEquals(
-                List.of(
-                        PlaybackEmissionMode.RECONSTRUCTION,
-                        PlaybackEmissionMode.RECONSTRUCTION),
-                bridge.batchModes);
+                new ShownPosition(6_000_000_000L, FrameCursor.at(deltaFrame)),
+                bridge.shownPosition());
+        assertEquals(List.of(PlaybackEmissionMode.RECONSTRUCTION), bridge.batchModes);
+        assertEquals(List.of(2), bridge.batchSizes);
     }
 
     @Test
@@ -123,20 +124,21 @@ final class PlaybackTimelineFixtureTest {
                 bridge,
                 Runnable::run);
 
-        SeekEngine.SeekResult result = engine.seekTo(
+        bridge.shownAt(new ShownPosition(2_000_000_000L, FrameCursor.at(alreadyApplied)));
+
+        engine.seekTo(
                         Duration.ofSeconds(6L),
                         PlaybackSpeed.NORMAL,
                         false,
-                        Duration.ofSeconds(2L),
-                        new PacketScheduler.Cursor(2_000_000_000L, 2L, 1),
                         true,
                         () -> true)
                 .toCompletableFuture()
                 .join();
 
-        assertFalse(result.fullRebuild());
-        assertEquals(List.of(required), result.emittedDeltaFrames());
         assertEquals(List.of(required), bridge.calls);
+        assertEquals(
+                new ShownPosition(6_000_000_000L, FrameCursor.at(required)),
+                bridge.shownPosition());
         assertEquals(List.of(PlaybackEmissionMode.RECONSTRUCTION), bridge.batchModes);
     }
 
@@ -160,23 +162,26 @@ final class PlaybackTimelineFixtureTest {
                 bridge,
                 Runnable::run);
 
-        SeekEngine.SeekResult result = engine.seekTo(
+        bridge.shownAt(new ShownPosition(2_000_000_000L, new FrameCursor(2_000_000_000L, 2L, 1)));
+
+        engine.seekTo(
                         Duration.ofSeconds(6L),
                         PlaybackSpeed.NORMAL,
                         false,
-                        Duration.ofSeconds(2L),
-                        new PacketScheduler.Cursor(2_000_000_000L, 2L, 1),
                         true,
                         () -> true)
                 .toCompletableFuture()
                 .join();
 
-        assertTrue(result.fullRebuild());
         assertEquals(List.of("reset", checkpointFrame), bridge.calls);
+        // The checkpoint body stands for every frame at its time; none of them is replayed.
+        assertEquals(
+                new ShownPosition(6_000_000_000L, FrameCursor.afterAllAt(5_000_000_000L)),
+                bridge.shownPosition());
     }
 
     @Test
-    void reconstructionSplitsLargeFrameSetsIntoBoundedBatches() {
+    void aLargeRebuildIsOneHandoverAndTheViewersConnectionPacesIt() {
         List<RawPacketFrame> checkpointFrames = new ArrayList<>();
         for (int sequence = 0; sequence < 2_050; sequence++) {
             checkpointFrames.add(frame(0L, 0L, sequence));
@@ -194,7 +199,7 @@ final class PlaybackTimelineFixtureTest {
                 .toCompletableFuture()
                 .join();
 
-        assertEquals(List.of(1_024, 1_024, 2), bridge.batchSizes);
+        assertEquals(List.of(2_050), bridge.batchSizes);
     }
 
     @Test
@@ -262,23 +267,24 @@ final class PlaybackTimelineFixtureTest {
 
     @Test
     void incrementalSeekWithoutFramesKeepsTheCursor() {
-        AtomicLong nowNanos = new AtomicLong();
-        PlaybackClock clock = new PlaybackClock(
-                20_000_000_000L,
-                PlaybackSpeed.NORMAL,
-                nowNanos::get);
         RawPacketFrame alreadyApplied = frame(2_000_000_000L, 2L, 1);
-        PacketScheduler scheduler = new PacketScheduler(
-                clock,
-                new FakePlaybackData(List.of(), List.of()),
-                new RecordingBridge(),
-                new NoopSchedulerListener());
-        scheduler.resetCursor(List.of(alreadyApplied), 0L, true);
-        PacketScheduler.Cursor before = scheduler.cursor();
+        RecordingBridge bridge = new RecordingBridge();
+        bridge.shownAt(new ShownPosition(2_000_000_000L, FrameCursor.at(alreadyApplied)));
+        SeekEngine engine = new SeekEngine(
+                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                Duration.ofSeconds(20L),
+                new FakePlaybackData(List.of(), List.of(alreadyApplied)),
+                bridge,
+                Runnable::run);
 
-        scheduler.resetCursor(List.of(), 0L, false);
+        engine.seekTo(Duration.ofSeconds(3L), PlaybackSpeed.NORMAL, false, true, () -> true)
+                .toCompletableFuture()
+                .join();
 
-        assertEquals(before, scheduler.cursor());
+        assertEquals(
+                new ShownPosition(3_000_000_000L, FrameCursor.at(alreadyApplied)),
+                bridge.shownPosition());
+        assertEquals(List.of(), bridge.calls);
     }
 
     @Test
@@ -296,8 +302,7 @@ final class PlaybackTimelineFixtureTest {
                 new FakePlaybackData(List.of(), List.of(applied, next)),
                 bridge,
                 new NoopSchedulerListener());
-        scheduler.resetCursor(List.of(applied), 0L, true);
-        scheduler.resetCursor(List.of(), 0L, false);
+        bridge.shownAt(new ShownPosition(2_000_000_000L, FrameCursor.at(applied)));
         clock.play(0L);
 
         scheduler.runOnce(3_000_000_000L);
@@ -320,7 +325,7 @@ final class PlaybackTimelineFixtureTest {
                 new FakePlaybackData(List.of(), List.of(checkpointTime, later)),
                 bridge,
                 new NoopSchedulerListener());
-        scheduler.resetCursor(List.of(), 5_000_000_000L, true);
+        bridge.shownAt(new ShownPosition(5_000_000_000L, FrameCursor.afterAllAt(5_000_000_000L)));
         clock.play(0L);
 
         scheduler.runOnce(6_000_000_000L);
@@ -671,22 +676,16 @@ final class PlaybackTimelineFixtureTest {
 
 
         @Override
-
-        public void send(RawPacketFrame frame) {
-            calls.add(frame);
+        protected void deliver(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
+            if (mode == PlaybackEmissionMode.RECONSTRUCTION && !frames.isEmpty()) {
+                batchModes.add(mode);
+                batchSizes.add(frames.size());
+            }
+            calls.addAll(frames);
         }
 
         @Override
-        public void sendBatch(
-                List<RawPacketFrame> frames,
-                PlaybackEmissionMode mode) {
-            batchModes.add(mode);
-            batchSizes.add(frames.size());
-            frames.forEach(this::send);
-        }
-
-        @Override
-        public void resetView() {
+        protected void resetView() {
             calls.add("reset");
         }
 

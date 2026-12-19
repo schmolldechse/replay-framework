@@ -5,15 +5,55 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
-/** Session-local monotone playback clock. */
+/**
+ * Session-local monotone playback clock.
+ *
+ * <p>The clock is one immutable {@link State} behind a volatile reference.
+ * Changes are made by one thread at a time (the timeline holds its lock);
+ * any thread reads a state that was published whole, so a reader never sees
+ * a new position with an old time base.</p>
+ */
 final class PlaybackClock {
 
-    private final long durationNanos;
+    /** One state of the clock; every change replaces it. */
+    record State(
+            long durationNanos,
+            long positionAtLastChangeNanos,
+            long timeAtLastChangeNanos,
+            PlaybackSpeed speed,
+            boolean playing) {
+
+        /** The position at a time. */
+        long positionNanos(long nowNanos) {
+            if (!playing) {
+                return positionAtLastChangeNanos;
+            }
+            long elapsedNanos = nowNanos <= timeAtLastChangeNanos ? 0L : nowNanos - timeAtLastChangeNanos;
+            long scaledNanos = scale(elapsedNanos, speed);
+            return clamp(saturatingAdd(positionAtLastChangeNanos, scaledNanos), durationNanos);
+        }
+
+        private State playedAt(long nowNanos) {
+            long position = positionNanos(nowNanos);
+            return new State(durationNanos, position, nowNanos, speed, position < durationNanos);
+        }
+
+        private State pausedAt(long nowNanos) {
+            return new State(durationNanos, positionNanos(nowNanos), nowNanos, speed, false);
+        }
+
+        private State withSpeed(PlaybackSpeed next, long nowNanos) {
+            return new State(durationNanos, positionNanos(nowNanos), nowNanos, next, playing);
+        }
+
+        private State seekedTo(long targetNanos, long nowNanos) {
+            long position = clamp(targetNanos, durationNanos);
+            return new State(durationNanos, position, nowNanos, speed, playing && position < durationNanos);
+        }
+    }
+
     private final LongSupplier nowNanos;
-    private long positionAtLastChangeNanos;
-    private long timeAtLastChangeNanos;
-    private PlaybackSpeed speed;
-    private boolean playing;
+    private volatile State state;
 
     PlaybackClock(long durationNanos, PlaybackSpeed speed) {
         this(durationNanos, speed, System::nanoTime);
@@ -23,14 +63,18 @@ final class PlaybackClock {
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("durationNanos must not be negative");
         }
-        this.durationNanos = durationNanos;
-        this.speed = Objects.requireNonNull(speed, "speed");
+        Objects.requireNonNull(speed, "speed");
         this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
-        this.timeAtLastChangeNanos = nowNanos.getAsLong();
+        this.state = new State(durationNanos, 0L, nowNanos.getAsLong(), speed, false);
+    }
+
+    /** The state now; a pass that decides several things reads it once. */
+    State state() {
+        return state;
     }
 
     long positionNanos() {
-        return positionNanos(nowNanos.getAsLong());
+        return state.positionNanos(nowNanos.getAsLong());
     }
 
     long nowNanos() {
@@ -38,59 +82,35 @@ final class PlaybackClock {
     }
 
     long positionNanos(long nowNanos) {
-        if (!playing) {
-            return positionAtLastChangeNanos;
-        }
-        long elapsedNanos = elapsedSinceLastChange(nowNanos);
-        long scaledNanos = scale(elapsedNanos, speed);
-        return clamp(saturatingAdd(positionAtLastChangeNanos, scaledNanos));
+        return state.positionNanos(nowNanos);
     }
 
     void play(long nowNanos) {
-        long position = positionNanos(nowNanos);
-        positionAtLastChangeNanos = position;
-        timeAtLastChangeNanos = nowNanos;
-        playing = position < durationNanos;
+        state = state.playedAt(nowNanos);
     }
 
     void pause(long nowNanos) {
-        positionAtLastChangeNanos = positionNanos(nowNanos);
-        timeAtLastChangeNanos = nowNanos;
-        playing = false;
+        state = state.pausedAt(nowNanos);
     }
 
     void setSpeed(PlaybackSpeed speed, long nowNanos) {
-        Objects.requireNonNull(speed, "speed");
-        positionAtLastChangeNanos = positionNanos(nowNanos);
-        timeAtLastChangeNanos = nowNanos;
-        this.speed = speed;
+        state = state.withSpeed(Objects.requireNonNull(speed, "speed"), nowNanos);
     }
 
     void seekTo(long targetNanos, long nowNanos) {
-        positionAtLastChangeNanos = clamp(targetNanos);
-        timeAtLastChangeNanos = nowNanos;
-        if (positionAtLastChangeNanos >= durationNanos) {
-            playing = false;
-        }
+        state = state.seekedTo(targetNanos, nowNanos);
     }
 
     long durationNanos() {
-        return durationNanos;
+        return state.durationNanos();
     }
 
     PlaybackSpeed speed() {
-        return speed;
+        return state.speed();
     }
 
     boolean playing() {
-        return playing;
-    }
-
-    private long elapsedSinceLastChange(long nowNanos) {
-        if (nowNanos <= timeAtLastChangeNanos) {
-            return 0L;
-        }
-        return nowNanos - timeAtLastChangeNanos;
+        return state.playing();
     }
 
     private static long scale(long elapsedNanos, PlaybackSpeed speed) {
@@ -103,7 +123,7 @@ final class PlaybackClock {
         };
     }
 
-    private long clamp(long value) {
+    private static long clamp(long value, long durationNanos) {
         return Math.max(0L, Math.min(durationNanos, value));
     }
 

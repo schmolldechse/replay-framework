@@ -3,8 +3,9 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.adapter.playback.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
@@ -22,6 +23,8 @@ import java.util.function.Consumer;
  */
 public class StubPlaybackBridge implements PlaybackBridge {
 
+    private volatile ShownPosition position = ShownPosition.START;
+
     @Override
     public void setIdentityContext(PlaybackIdentityContext context) {
     }
@@ -35,18 +38,34 @@ public class StubPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public void send(RawPacketFrame frame) {
+    public final void show(List<RawPacketFrame> frames, PlaybackEmissionMode mode, ShownPosition through) {
+        deliver(List.copyOf(frames), mode);
+        position = through;
     }
 
     @Override
-    public void sendBatch(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
-        for (RawPacketFrame frame : List.copyOf(frames)) {
-            send(frame);
-        }
+    public final void rebuild(List<RawPacketFrame> frames, ShownPosition through) {
+        resetView();
+        deliver(List.copyOf(frames), PlaybackEmissionMode.RECONSTRUCTION);
+        position = through;
     }
 
     @Override
-    public void resetView() {
+    public ShownPosition shownPosition() {
+        return position;
+    }
+
+    /** Sets how far the viewer was served, as if frames up to there were shown. */
+    public final void shownAt(ShownPosition shown) {
+        position = shown;
+    }
+
+    /** What tests observe: the frames handed over, in order. */
+    protected void deliver(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
+    }
+
+    /** What tests observe: the view was cleared for a rebuild. */
+    protected void resetView() {
     }
 
     @Override
@@ -68,11 +87,6 @@ public class StubPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public Optional<String> viewedWorld() {
-        return Optional.empty();
-    }
-
-    @Override
     public void simulate(boolean running, PlaybackSpeed speed) {
     }
 
@@ -82,18 +96,8 @@ public class StubPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public Optional<RecordedEntity> entity(int clientEntityId) {
-        return Optional.empty();
-    }
-
-    @Override
-    public List<RecordedEntity> entities() {
-        return List.of();
-    }
-
-    @Override
-    public List<RecordedPlayer> recordedPlayers() {
-        return List.of();
+    public ShownScene shown() {
+        return new ShownScene(position, Optional.empty(), List.of(), List.of(), id -> Optional.empty());
     }
 
     @Override

@@ -35,7 +35,14 @@ final class ClientStateProbe extends StubPlaybackBridge {
     private final Set<Integer> present = new TreeSet<>();
 
     @Override
-    public void send(RawPacketFrame frame) {
+    protected void deliver(java.util.List<RawPacketFrame> frames,
+            dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+        for (RawPacketFrame frame : frames) {
+            send(frame);
+        }
+    }
+
+    void send(RawPacketFrame frame) {
         ByteBuffer buffer = ByteBuffer.wrap(frame.payload().toByteArray());
         switch (frame.packetId()) {
             case SPAWN -> {
@@ -68,7 +75,7 @@ final class ClientStateProbe extends StubPlaybackBridge {
     }
 
     @Override
-    public void resetView() {
+    protected void resetView() {
         positions.clear();
         names.clear();
         present.clear();

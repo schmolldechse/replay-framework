@@ -53,7 +53,7 @@ public final class RecordedPlayerMenu {
     /** Opens the menu with the players of a session at its current position. */
     void open(Player viewer, PlaybackSession session) {
         // Players in other worlds are read from those worlds' recordings.
-        session.recordedPlayers().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (failure != null || !viewer.isOnline()) {
                 return;
             }
@@ -87,7 +87,7 @@ public final class RecordedPlayerMenu {
         }
         // The position of the player is read again: playback went on since
         // the menu opened.
-        session.recordedPlayers().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (failure == null && viewer.isOnline()) {
                 handle(viewer, session, players.stream()
                         .filter(player -> player.id().equals(playerId))
