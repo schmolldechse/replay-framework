@@ -42,7 +42,7 @@ the replay analysis needs nothing else.
   "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL", "capturedFromTraffic": true } ],
   "tracks": [
     {
-      "id": 1, "kind": "WORLD", "label": "minecraft:overworld",
+      "id": 1, "kind": "replay:world", "label": "minecraft:overworld",
       "frames": 0, "payloadBytes": 0, "peakFramesPerTick": 0, "checkpoints": 0,
       "segments": [
         { "ordinal": 0, "startNanos": 0, "endNanos": 0, "frames": 0,
@@ -74,7 +74,9 @@ the replay analysis needs nothing else.
   builds their packets from what it reads itself.
 - **`tracks`**: frames, payload bytes and the peak frames per server tick per
   track and per segment, the stored size of every segment file, the number
-  of checkpoints, and the ten packet types with the most frames.
+  of checkpoints, and the ten packet types with the most frames. `kind` is
+  the namespaced `TrackTypeId` (`replay:global`, `replay:world`,
+  `replay:subject_state`, `replay:block_state`).
 - **`timeline`** uses fixed windows of 10 seconds of recording time instead
   of segments, because each track rotates its segments independently. The
   last window ends with the last frame.

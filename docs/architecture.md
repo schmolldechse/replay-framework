@@ -41,7 +41,7 @@ packet definitions, the codec of its protocol and its access to the server.
 
 | `paper-common` package | Owns | Hook a version implements |
 |---|---|---|
-| `argus` | virtual observers, scene merge, sampled state and block states | the eye and the platform queries |
+| `argus` | virtual observers, scene merge, sampled state and block states; `GlobalValues`, `WorldScene`, `SubjectStates` and `BlockStates` publish through their own typed sinks | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
 | `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
@@ -74,7 +74,7 @@ flowchart TD
     first -->|yes| capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
-    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, barrier anchors per track"]
+    queue --> writer["Single virtual writer thread<br/>routes typed targets to tracks; segments,<br/>shared barrier timeline, per-track anchors"]
 
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]
@@ -138,7 +138,10 @@ the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps its
 tracks in a `TrackSet`, where a track created late gets empty checkpoints
 for the earlier barriers, and writes each checkpoint barrier through a
 `CheckpointBarrierWriter`, which checks the adapter's capture against its
-capture point before it reaches the tracks.
+capture point before it reaches the tracks. The typed 
+`CheckpointPlanner` builds the barrier's tasks through `TrackTypeRegistry`,
+and the writer records one shared `BarrierTimeline` in the manifest while
+each track keeps only its own segment anchor per barrier.
 
 ## Playback data flow
 
@@ -192,7 +195,8 @@ interfaces, each used by the part of the core that needs it:
 | `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, isolation, the outbound queue | `PacketScheduler`, `SeekEngine` |
 | `ViewerWorld` | choosing the recorded world the viewer watches | `PlaybackTimeline` |
 | `SceneQueries` | the shown scene (`ShownScene`), players of other worlds, observer anchors | `SceneTracks`, `PlaybackTimeline` |
-| `StateDecoder` | subject and block state | `StateTracks` |
+| `SubjectStateDecoder` | subject state | `SubjectStateTracks` |
+| `BlockStateDecoder` | block container state | `BlockStateTracks` |
 | `ViewerInteractions` | the viewer's clicks on entities and blocks | `SessionAssembly` |
 
 The roles have no default methods, so an adapter states every capability
@@ -207,8 +211,10 @@ reservation together.
 
 `DefaultPlaybackService` reserves, loads and verifies; a `SessionAssembly`
 builds the session in named steps: prepare and open the scene tracks, open
-the bridge, build the timeline, wire up state tracks and interactions, place
-the viewer, register. Every track is opened by one `TrackOpener`, which
+the bridge, build the timeline from the shared `BarrierTimeline`, wire up
+`SubjectStateTracks`, `BlockStateTracks` and interactions, place the viewer,
+register. State tracks are opened on demand and never use the global index
+as a seek reference. Every track is opened by one `TrackOpener`, which
 checks its index, segments and checkpoints before it builds a buffer; the
 scene prepares all its tracks before opening any, and state tracks open on
 demand through the same opener.

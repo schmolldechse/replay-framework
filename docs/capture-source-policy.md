@@ -33,6 +33,15 @@ through the watch that covers it:
 Serverbound packets are never recorded or read: whatever they change reaches
 the recording through an eye.
 
+Every captured packet carries one typed `CaptureTarget`: `GlobalScene` writes
+only the global track, `WorldScene` the world track, `SubjectState` the
+subject state track, `BlockState` the block state track, and `SubjectPresence`
+carries subject presence without a packet. Argus publishes through four typed
+sinks (`GlobalSceneSink`, `WorldSceneSink`, `SubjectStateSink`,
+`BlockStateSink`), so a source cannot write another type's track. In
+particular the scoreboard, teams and player list are global scene values and
+never enter a subject state track.
+
 Packets a player's connection receives that an eye receives as well, such as
 chunks or entity movement, are not published: the scene comes from the eyes
 only. Neither are packets that describe one player's own view, such as its
@@ -216,7 +225,8 @@ Every definition declares whether its packet describes its recipient
 | `when(...)` | only copies that match a condition do | none so far |
 
 A packet that describes its recipient names the recipient as its subject.
-The core then writes it to that player's state track instead of the scene;
+The core then writes it to that player's typed `SubjectState` target instead
+of the scene;
 see [recording tracks](recording-tracks.md#subjects). Copies of other
 players are irrelevant here, because each player receives only its own
 state. A configured viewer-local payload is also kept as perspective data in

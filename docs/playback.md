@@ -208,7 +208,9 @@ resume a viewer who paused.
 The timeline plays two [tracks](recording-tracks.md): the global track and the
 track of the viewed world. Each has its own buffer, and the timeline merges
 their frames by elapsed time, server tick and sequence. The least buffered of
-the two decides when playback may resume.
+the two decides when playback may resume. Seeking scans the shared
+`BarrierTimeline` from the manifest, and each played track resolves its own
+anchor for that barrier ordinal.
 
 The prefetch planner selects immutable segments around the current position.
 For forward playback it retains the configured history and preloads ahead; for

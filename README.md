@@ -81,7 +81,7 @@ How it is built:
 |---|---|
 | [Architecture](docs/architecture.md) | modules and the data flow from capture to playback |
 | [Argus: virtual observers](docs/virtual-observer.md) | eyes, their placement, scene merging and ambient sources |
-| [Recording tracks](docs/recording-tracks.md) | track kinds, subjects, checkpoints, file format and the state API |
+| [Recording tracks](docs/recording-tracks.md) | track types, subjects, checkpoints, file format and the state API |
 | [Capture source policy](docs/capture-source-policy.md) | which packet comes from which source, and how copies are merged |
 | [Packet definition layout](docs/packet-definition-layout.md) | naming and placement of per-packet definitions |
 | [Version adapters](docs/adapters/README.md) | the supported versions, what an adapter implements, and one document per adapter with the policy of every packet |

@@ -54,7 +54,7 @@ flowchart LR
     end
 
     eyes --> merge["Scene merge<br/>reference counts and identity"]
-    merge --> route["Capture route"]
+    merge --> route["Typed capture targets"]
     sampled --> route
     subjects --> route
     sends --> route
@@ -63,9 +63,12 @@ flowchart LR
     route --> tracks["Tracks of the recording"]
 ```
 
-Each source covers what the others cannot. The capture route tags every
-packet with its `CaptureOrigin` and accepts each kind of packet from exactly
-one source, so no scene change is recorded twice.
+Each source covers what the others cannot. Every captured packet carries
+one typed `CaptureTarget` naming the track type that receives it
+(`GlobalScene`, `WorldScene`, `SubjectState`, `BlockState` or the
+presence event `SubjectPresence`), so each kind of packet has exactly one
+source and no scene change is recorded twice. Scoreboard and player-list
+values are global scene values and can only enter the global track.
 
 | Source | Delivers |
 |---|---|
@@ -478,17 +481,18 @@ Everything except the eye itself is shared by all adapters.
 |---|---|---|
 | `SceneObservation` | `replay-adapter:api` | core boundary: open and close a watch per recording |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
-| `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
-| `WatchValueSource`, `BossBarValue`, `PlayerListValue`, `BossBarRegistry` | `paper-common` | writes the values no eye receives when they change |
+| `ArgusScene`, `WorldScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `GlobalValues`, `WatchValueSource`, `BossBarValue`, `PlayerListValue`, `BossBarRegistry` | `paper-common` | writes the values no eye receives when they change; `GlobalValues` publishes only to `GlobalSceneSink` |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
-| `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
+| `SubjectSample`, `SubjectStates`, `BlockStates` | `paper-common` | sampled subject state and block state; each publishes only to its own typed sink |
+| `ArgusSinks` | `paper-common` | collects `GlobalSceneSink`, `WorldSceneSink`, `SubjectStateSink` and `BlockStateSink` |
 | `ArgusPlatform`, `ArgusEye`, `WatchValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
 | `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
-the recording leaves the capture route. Eyes open on the next server tick.
+the recording leaves the active set. Eyes open on the next server tick.
 Closing an eye publishes the unloads of whatever only it was holding.
 
 ## Version contract
