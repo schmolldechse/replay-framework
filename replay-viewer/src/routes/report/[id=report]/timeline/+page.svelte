@@ -5,6 +5,7 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import {
 		bursts,
+		KIND_LABELS,
 		KINDS,
 		kindColor,
 		slowestTick,
@@ -23,7 +24,6 @@
 	/** The shortest stretch one can zoom to, and the room shown around a burst. */
 	const SHORTEST = 10;
 	const AROUND = 15;
-	const NAMES = { GLOBAL: "Global", WORLD: "World", STATE: "State", BLOCK_STATE: "Block state" };
 
 	const open = getReportContext();
 	// A drag on a touch screen scrolls the page; there the bursts do the zooming.
@@ -61,7 +61,7 @@
 	});
 
 	const kinds = $derived(KINDS.filter((kind) => report.tracks.some((track) => track.kind === kind)));
-	const series = $derived(kinds.map((kind) => ({ key: kind, label: NAMES[kind], value: kind, color: kindColor(kind) })));
+	const series = $derived(kinds.map((kind) => ({ key: kind, label: KIND_LABELS[kind], value: kind, color: kindColor(kind) })));
 	const TICK_SERIES = [
 		{ key: "max", label: "max", value: "max", color: "var(--ink-muted)" },
 		{ key: "p95", label: "95th percentile", value: "p95", color: "var(--ink-secondary)" },

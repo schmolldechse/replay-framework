@@ -37,7 +37,7 @@
 	const options = $derived.by(() => {
 		const named = tracks.map((track) => ({
 			value: String(track.id),
-			label: `${trackName(track)}${track.kind === "BLOCK_STATE" ? " (block state)" : ""}`
+			label: `${trackName(track)}${track.kind === "replay:block_state" ? " (block state)" : ""}`
 		}));
 		const taken = (label: string) => named.filter((option) => option.label === label).length > 1;
 		return [

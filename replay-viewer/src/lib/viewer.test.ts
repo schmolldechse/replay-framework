@@ -33,7 +33,7 @@ describe("load", () => {
 		expect(() => parse("x", "[]")).toThrow("JSON object");
 		expect(() => parse("x", "{}")).toThrow("neither");
 		expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
-		expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow("tracks[0].id");
+		expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "replay:world" }] }))).toThrow("tracks[0].id");
 	});
 });
 
@@ -77,7 +77,12 @@ describe("load refuses incomplete documents", () => {
 describe("analysis of the #16 reference recording", () => {
 	test("track kinds add up to the replay", () => {
 		const sums = kindTotals(fixture);
-		expect(sums.map((kind) => kind.kind)).toEqual(["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"]);
+		expect(sums.map((kind) => kind.kind)).toEqual([
+			"replay:global",
+			"replay:world",
+			"replay:subject_state",
+			"replay:block_state"
+		]);
 		expect(sums.reduce((all, kind) => all + kind.frames, 0)).toBe(totals(fixture).frames);
 		expect(sums.reduce((all, kind) => all + kind.tracks, 0)).toBe(fixture.tracks.length);
 	});
@@ -86,7 +91,12 @@ describe("analysis of the #16 reference recording", () => {
 		const rows = timeline(fixture, "frames");
 		expect(rows.reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
 		for (const row of rows) {
-			expect(row.GLOBAL + row.WORLD + row.STATE + row.BLOCK_STATE).toBe(row.total);
+			expect(
+				row["replay:global"] +
+					row["replay:world"] +
+					row["replay:subject_state"] +
+					row["replay:block_state"]
+			).toBe(row.total);
 		}
 	});
 
@@ -163,10 +173,10 @@ describe("segment lanes", () => {
 
 	test("put the state of all subjects into one lane, worlds first", () => {
 		const lanes = segmentLanes([
-			row("0:0", "GLOBAL", "Global"),
-			row("1:0", "STATE", "Player"),
-			row("2:0", "STATE", "minecraft:piglin"),
-			row("3:0", "WORLD", "minecraft:overworld")
+			row("0:0", "replay:global", "Global"),
+			row("1:0", "replay:subject_state", "Player"),
+			row("2:0", "replay:subject_state", "minecraft:piglin"),
+			row("3:0", "replay:world", "minecraft:overworld")
 		]);
 		expect(lanes.map((lane) => [lane.name, lane.tracks])).toEqual([
 			["minecraft:overworld", 1],
@@ -176,7 +186,10 @@ describe("segment lanes", () => {
 	});
 
 	test("draw slow segments on top and keep the name of a single state track", () => {
-		const [lane] = segmentLanes([row("1:0", "STATE", "Player", true), row("1:1", "STATE", "Player")]);
+		const [lane] = segmentLanes([
+			row("1:0", "replay:subject_state", "Player", true),
+			row("1:1", "replay:subject_state", "Player")
+		]);
 		expect(lane?.name).toBe("Player");
 		expect(lane?.segments.map((segment) => segment.key)).toEqual(["1:1", "1:0"]);
 	});

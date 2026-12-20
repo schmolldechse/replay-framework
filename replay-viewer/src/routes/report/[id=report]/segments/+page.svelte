@@ -4,6 +4,7 @@
 	import { tick } from "svelte";
 	import {
 		DENSE_FRAMES_PER_TICK,
+		KIND_LABELS,
 		KINDS,
 		kindColor,
 		segmentLanes,
@@ -17,8 +18,6 @@
 	import { createDataTableState, DataTable, type DataTableColumn } from "#lib/components/ui/table/index.ts";
 	import { ToggleGroupItem, ToggleGroupRoot } from "#lib/components/ui/toggle-group/index.ts";
 	import { bytes, clock, count, duration } from "#lib/format.ts";
-
-	const NAMES = { GLOBAL: "Global", WORLD: "World", STATE: "State", BLOCK_STATE: "Block state" };
 
 	const open = getReportContext();
 
@@ -70,7 +69,7 @@
 			label: "Kind",
 			getValue: (s) => s.kind,
 			sort: "text",
-			filter: { type: "select", options: KINDS.map((kind) => ({ value: kind, label: NAMES[kind] })) },
+			filter: { type: "select", options: KINDS.map((kind) => ({ value: kind, label: KIND_LABELS[kind] })) },
 			cell: kindCell
 		},
 		{ id: "ordinal", label: "#", align: "end", getValue: (s) => s.ordinal, sort: "number" },
@@ -107,7 +106,7 @@
 		{segment.track}<span data-ordinal>#{segment.ordinal}</span>
 	</span>
 {/snippet}
-{#snippet kindCell(segment: SegmentRow)}{NAMES[segment.kind]}{/snippet}
+{#snippet kindCell(segment: SegmentRow)}{KIND_LABELS[segment.kind]}{/snippet}
 {#snippet startCell(segment: SegmentRow)}{clock(segment.startNanos)}{/snippet}
 {#snippet lengthCell(segment: SegmentRow)}{duration(segment.durationNanos)}{/snippet}
 {#snippet framesCell(segment: SegmentRow)}{count(segment.frames)}{/snippet}
@@ -147,7 +146,7 @@
 							{lane.name}
 							{#if lane.tracks > 1}
 								<small>{plural(lane.tracks, "track")}</small>
-							{:else if lane.kind === "BLOCK_STATE"}
+							{:else if lane.kind === "replay:block_state"}
 								<small>block state</small>
 							{/if}
 						</span>

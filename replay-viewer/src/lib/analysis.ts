@@ -4,14 +4,36 @@
 import type { ReplayReport, SegmentReport, TrackKind, TrackReport, SessionDump } from "./model";
 
 /** Track kinds in palette order; the order is part of the color assignment. */
-export const KINDS: readonly TrackKind[] = ["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"];
+export const KINDS: readonly TrackKind[] = [
+	"replay:global",
+	"replay:world",
+	"replay:subject_state",
+	"replay:block_state"
+];
 
-export const kindColor = (kind: TrackKind) => `var(--track-${kind.toLowerCase().replace("_", "-")})`;
+/** The readable name of every track kind. */
+export const KIND_LABELS: Record<TrackKind, string> = {
+	"replay:global": "Global",
+	"replay:world": "World",
+	"replay:subject_state": "State",
+	"replay:block_state": "Block state"
+};
+
+export const kindLabel = (kind: string) => KIND_LABELS[kind as TrackKind] ?? kind;
+
+const KIND_COLORS: Record<TrackKind, string> = {
+	"replay:global": "var(--track-global)",
+	"replay:world": "var(--track-world)",
+	"replay:subject_state": "var(--track-state)",
+	"replay:block_state": "var(--track-block-state)"
+};
+
+export const kindColor = (kind: TrackKind) => KIND_COLORS[kind];
 
 /** What names a track, in a report or in an inspection. */
 export function trackName(track: { id: number; kind: string; label?: string | null; world?: string | null }): string {
-	if (track.kind === "GLOBAL") return "Global";
-	return track.label || track.world || `${track.kind} ${track.id}`;
+	if (track.kind === "replay:global") return "Global";
+	return track.label || track.world || `${kindLabel(track.kind)} ${track.id}`;
 }
 
 export interface KindTotal {
@@ -49,10 +71,10 @@ export function timeline(report: ReplayReport, metric: TimelineMetric): Timeline
 	const rows: TimelineRow[] = Array.from({ length }, (_, index) => ({
 		seconds: (index * width) / 1e9,
 		total: 0,
-		GLOBAL: 0,
-		WORLD: 0,
-		STATE: 0,
-		BLOCK_STATE: 0
+		"replay:global": 0,
+		"replay:world": 0,
+		"replay:subject_state": 0,
+		"replay:block_state": 0
 	}));
 	for (const track of report.tracks) {
 		for (const bucket of track.density) {
@@ -176,7 +198,12 @@ export interface SegmentLane {
 	segments: SegmentRow[];
 }
 
-const LANE_ORDER: readonly TrackKind[] = ["WORLD", "BLOCK_STATE", "STATE", "GLOBAL"];
+const LANE_ORDER: readonly TrackKind[] = [
+	"replay:world",
+	"replay:block_state",
+	"replay:subject_state",
+	"replay:global"
+];
 
 /**
  * The lanes of the segments, worlds first. A recording has a state track per
@@ -187,7 +214,7 @@ export function segmentLanes(rows: SegmentRow[]): SegmentLane[] {
 	const lanes = new Map<string, SegmentLane & { ids: Set<string> }>();
 	for (const row of rows) {
 		const id = row.key.slice(0, row.key.indexOf(":"));
-		const key = row.kind === "STATE" ? "STATE" : id;
+		const key = row.kind === "replay:subject_state" ? "replay:subject_state" : id;
 		const lane = lanes.get(key) ?? { key, name: row.track, kind: row.kind, tracks: 0, segments: [], ids: new Set<string>() };
 		lane.ids.add(id);
 		lane.segments.push(row);

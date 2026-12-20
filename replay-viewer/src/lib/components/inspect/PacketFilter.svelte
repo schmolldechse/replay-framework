@@ -4,7 +4,7 @@
 	import Clock from "@lucide/svelte/icons/clock";
 	import Layers from "@lucide/svelte/icons/layers";
 	import Search from "@lucide/svelte/icons/search";
-	import { trackName } from "#lib/analysis.ts";
+	import { kindLabel, trackName } from "#lib/analysis.ts";
 	import Button from "#lib/components/ui/Button.svelte";
 	import {
 		ComboboxContent,
@@ -35,8 +35,6 @@
 	}: { overview: InspectionOverview; filter: Filter; disabled: boolean; onapply: (filter: Filter) => void } = $props();
 
 	const MINUTE = 60e9;
-	const KINDS: Record<string, string> = { GLOBAL: "Global", WORLD: "World", STATE: "State", BLOCK_STATE: "Block state" };
-
 	const id = $props.id();
 
 	const tracks = $derived(
@@ -45,7 +43,7 @@
 			.map((track) => ({
 				value: String(track.id),
 				label: trackName(track),
-				detail: `${KINDS[track.kind] ?? track.kind} · ${count(track.segments)} ${track.segments === 1 ? "segment" : "segments"}`
+				detail: `${kindLabel(track.kind)} · ${count(track.segments)} ${track.segments === 1 ? "segment" : "segments"}`
 			}))
 	);
 	const track = $derived(tracks.find((entry) => entry.value === String(filter.track))?.label ?? "Track");

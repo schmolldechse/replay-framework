@@ -4,7 +4,7 @@
  * This interface was referenced by `ReplayReport`'s JSON-Schema
  * via the `definition` "TrackKind".
  */
-export type TrackKind = "GLOBAL" | "WORLD" | "STATE" | "BLOCK_STATE";
+export type TrackKind = "replay:global" | "replay:world" | "replay:subject_state" | "replay:block_state";
 
 /**
  * report.json of replay-analysis. Times are nanoseconds, sizes bytes.
