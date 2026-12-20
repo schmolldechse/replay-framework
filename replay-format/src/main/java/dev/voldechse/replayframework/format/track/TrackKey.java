@@ -10,6 +10,16 @@ import java.util.Optional;
  */
 public sealed interface TrackKey permits TrackKey.Global, TrackKey.World, TrackKey.Subject, TrackKey.BlockState {
 
+    /** The stable namespaced type identifier that owns this key variant. */
+    default TrackTypeId type() {
+        return switch (this) {
+            case Global ignored -> TrackTypeId.GLOBAL;
+            case World ignored -> TrackTypeId.WORLD;
+            case Subject ignored -> TrackTypeId.SUBJECT_STATE;
+            case BlockState ignored -> TrackTypeId.BLOCK_STATE;
+        };
+    }
+
     /** The key of the single global scene track. */
     record Global() implements TrackKey {
         /** The single instance of this key. */

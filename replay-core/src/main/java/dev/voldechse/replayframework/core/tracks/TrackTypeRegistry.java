@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.tracks;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackTypeId;
 import java.util.LinkedHashMap;
@@ -12,8 +13,8 @@ import java.util.Optional;
 
 /**
  * The built-in track types by stable identifier. Runtime code looks up the
- * implementation of a specification here instead of switching over a closed
- * enum across modules.
+ * implementation of a specification or key here instead of switching over a
+ * closed enum across modules.
  */
 public final class TrackTypeRegistry {
 
@@ -46,7 +47,15 @@ public final class TrackTypeRegistry {
     /** The implementation for a specification; unknown types are a programming error here. */
     public TrackType<?> typeOf(TrackSpec spec) {
         Objects.requireNonNull(spec, "spec");
-        return byId.get(spec.type());
+        TrackType<?> type = byId.get(spec.type());
+        if (type == null) {
+            throw new IllegalArgumentException("unknown track type: " + spec.type());
+        }
+        if (!type.specType().isInstance(spec)) {
+            throw new IllegalArgumentException(
+                    "track " + spec.key() + " is not handled by " + spec.type());
+        }
+        return type;
     }
 
     /** The display name of a track through its type implementation. */
@@ -56,15 +65,22 @@ public final class TrackTypeRegistry {
 
     @SuppressWarnings("unchecked")
     private <S extends TrackSpec> String displayNameUnchecked(S spec) {
-        TrackType<S> type = (TrackType<S>) byId.get(spec.type());
-        if (type == null) {
-            throw new IllegalArgumentException("unknown track type: " + spec.type());
-        }
+        TrackType<S> type = (TrackType<S>) typeOf(spec);
         return type.displayName(spec);
     }
 
-    /** Builds the checkpoint request of all active tracks at one barrier. */
+    /** Builds the checkpoint request of the given track keys at one barrier. */
     public BarrierCheckpointRequest checkpointRequest(
+            List<TrackKey> keys, TrackType.CheckpointInputs inputs) {
+        List<CheckpointTask> tasks = keys.stream()
+                .map(key -> checkpointTask(key, inputs))
+                .flatMap(Optional::stream)
+                .toList();
+        return new BarrierCheckpointRequest(tasks);
+    }
+
+    /** Builds the checkpoint request of the given existing track specifications. */
+    public BarrierCheckpointRequest checkpointRequestForTracks(
             List<? extends TrackSpec> tracks, TrackType.CheckpointInputs inputs) {
         List<CheckpointTask> tasks = tracks.stream()
                 .map(track -> checkpointTask(track, inputs))
@@ -73,12 +89,17 @@ public final class TrackTypeRegistry {
         return new BarrierCheckpointRequest(tasks);
     }
 
-    @SuppressWarnings("unchecked")
-    private <S extends TrackSpec> Optional<CheckpointTask> checkpointTask(S spec, TrackType.CheckpointInputs inputs) {
-        TrackType<S> type = (TrackType<S>) byId.get(spec.type());
+    /** The checkpoint contribution of one existing track specification. */
+    public Optional<CheckpointTask> checkpointTask(TrackSpec spec, TrackType.CheckpointInputs inputs) {
+        TrackType<?> type = typeOf(spec);
+        return type.checkpointTask(spec.key(), inputs);
+    }
+
+    private Optional<CheckpointTask> checkpointTask(TrackKey key, TrackType.CheckpointInputs inputs) {
+        TrackType<?> type = byId.get(key.type());
         if (type == null) {
-            throw new IllegalArgumentException("unknown track type: " + spec.type());
+            throw new IllegalArgumentException("unknown track type: " + key.type());
         }
-        return type.checkpointTask(spec, inputs);
+        return type.checkpointTask(key, inputs);
     }
 }

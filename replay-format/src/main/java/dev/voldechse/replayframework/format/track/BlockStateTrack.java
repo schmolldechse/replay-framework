@@ -32,4 +32,9 @@ public record BlockStateTrack(TrackId id, String world) implements TrackSpec {
     public WorldScope worldScope() {
         return new WorldScope.WorldBound(world);
     }
+
+    @Override
+    public String displayName() {
+        return TrackNames.world(world) + " blocks";
+    }
 }

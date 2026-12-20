@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.core.tracks;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -15,9 +15,9 @@ import java.util.function.Supplier;
 
 /**
  * Builds the checkpoint tasks of one barrier from the recording's watch
- * coverage and kept subjects. The resulting tasks are typed per track area;
- * the adapter receives only the inputs of each task and returns separate
- * contributions per track key.
+ * coverage and kept subjects. Each task is produced by the track type that
+ * owns its key; the adapter receives only the inputs of each task and returns
+ * separate contributions per track key.
  */
 public final class CheckpointPlanner {
 
@@ -36,23 +36,34 @@ public final class CheckpointPlanner {
      */
     public static BarrierCheckpointRequest request(
             RecordingScope scope, ScoreboardSource scoreboard, Supplier<Set<TrackSubject>> subjects) {
+        return request(TrackTypeRegistry.builtIns(), scope, scoreboard, subjects);
+    }
+
+    /** Like {@link #request(RecordingScope, ScoreboardSource, Supplier)} with an explicit registry. */
+    public static BarrierCheckpointRequest request(
+            TrackTypeRegistry registry,
+            RecordingScope scope,
+            ScoreboardSource scoreboard,
+            Supplier<Set<TrackSubject>> subjects) {
+        Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(scoreboard, "scoreboard");
         Objects.requireNonNull(subjects, "subjects");
-        List<CheckpointTask> tasks = new ArrayList<>();
-        tasks.add(new CheckpointTask.Global(scope, scoreboard));
+        List<TrackKey> keys = new ArrayList<>();
+        keys.add(TrackKey.global());
         Set<String> worlds = new LinkedHashSet<>();
         scope.worlds().forEach(key -> worlds.add(key.asString()));
         for (CuboidRegion region : scope.regions()) {
             worlds.add(region.world().asString());
         }
         for (String world : worlds) {
-            tasks.add(new CheckpointTask.World(world, scope));
-            tasks.add(new CheckpointTask.BlockState(world, scope));
+            keys.add(TrackKey.world(world));
+            keys.add(TrackKey.blockState(world));
         }
         for (TrackSubject subject : subjects.get()) {
-            tasks.add(new CheckpointTask.Subject(subject, scope, subjects));
+            keys.add(TrackKey.subject(subject));
         }
-        return new BarrierCheckpointRequest(tasks);
+        return registry.checkpointRequest(
+                keys, new TrackType.CheckpointInputs(scope, scoreboard, subjects));
     }
 }

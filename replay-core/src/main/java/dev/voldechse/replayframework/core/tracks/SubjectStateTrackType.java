@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.tracks;
 
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.format.track.SubjectStateTrack;
-import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackTypeId;
 import java.util.Optional;
 
@@ -21,12 +21,15 @@ final class SubjectStateTrackType implements TrackType<SubjectStateTrack> {
 
     @Override
     public String displayName(SubjectStateTrack spec) {
-        return TrackNames.name(spec);
+        return spec.displayName();
     }
 
     @Override
-    public Optional<CheckpointTask> checkpointTask(SubjectStateTrack spec, CheckpointInputs inputs) {
+    public Optional<CheckpointTask> checkpointTask(TrackKey key, CheckpointInputs inputs) {
+        if (!(key instanceof TrackKey.Subject subject)) {
+            throw new IllegalArgumentException("subject track type needs a subject key: " + key);
+        }
         return Optional.of(new CheckpointTask.Subject(
-                spec.subject().id(), inputs.scope(), inputs.subjects()));
+                subject.subject(), inputs.scope(), inputs.subjects()));
     }
 }

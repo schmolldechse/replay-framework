@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.tracks;
 
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.format.track.BlockStateTrack;
-import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackTypeId;
 import java.util.Optional;
 
@@ -21,11 +21,14 @@ final class BlockStateTrackType implements TrackType<BlockStateTrack> {
 
     @Override
     public String displayName(BlockStateTrack spec) {
-        return TrackNames.name(spec);
+        return spec.displayName();
     }
 
     @Override
-    public Optional<CheckpointTask> checkpointTask(BlockStateTrack spec, CheckpointInputs inputs) {
-        return Optional.of(new CheckpointTask.BlockState(spec.world(), inputs.scope()));
+    public Optional<CheckpointTask> checkpointTask(TrackKey key, CheckpointInputs inputs) {
+        if (!(key instanceof TrackKey.BlockState block)) {
+            throw new IllegalArgumentException("block state track type needs a block state key: " + key);
+        }
+        return Optional.of(new CheckpointTask.BlockState(block.world(), inputs.scope()));
     }
 }

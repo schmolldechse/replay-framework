@@ -30,4 +30,9 @@ public record GlobalTrack(TrackId id) implements TrackSpec {
     public WorldScope worldScope() {
         return WorldScope.GlobalScene.INSTANCE;
     }
+
+    @Override
+    public String displayName() {
+        return "Global";
+    }
 }

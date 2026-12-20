@@ -34,4 +34,9 @@ public record WorldTrack(TrackId id, String world, WorldDimension dimension) imp
     public WorldScope worldScope() {
         return new WorldScope.WorldBound(world);
     }
+
+    @Override
+    public String displayName() {
+        return TrackNames.world(world);
+    }
 }

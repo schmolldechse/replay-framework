@@ -27,6 +27,9 @@ public sealed interface TrackSpec permits GlobalTrack, WorldTrack, SubjectStateT
         return id().directory();
     }
 
+    /** The human-readable name of this track, before duplicate numbering. */
+    String displayName();
+
     /**
      * The world every frame of this track belongs to; empty for global scene
      * and subject state tracks.

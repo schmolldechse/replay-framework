@@ -45,6 +45,11 @@ public record SubjectStateTrack(TrackId id, SubjectSpec subject, List<Presence> 
         return WorldScope.NoWorld.INSTANCE;
     }
 
+    @Override
+    public String displayName() {
+        return TrackNames.subject(subject);
+    }
+
     /** The interval of the presence that contains a replay time, when there is one. */
     public Optional<Presence> presenceAt(long nanos) {
         return presence.stream().filter(interval -> interval.contains(nanos)).findFirst();

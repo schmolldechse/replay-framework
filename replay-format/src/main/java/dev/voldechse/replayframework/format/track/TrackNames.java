@@ -43,7 +43,7 @@ public final class TrackNames {
         Map<String, Integer> unnamedByType = new HashMap<>();
         for (TrackSpec track : tracks) {
             if (isUnnamedEntity(track)) {
-                SubjectSpec.Entity entity = (SubjectSpec.Entity) subject(track);
+                SubjectSpec.Entity entity = (SubjectSpec.Entity) subjectOf(track);
                 unnamedByType.merge(entity.type(), 1, Integer::sum);
             }
         }
@@ -52,7 +52,7 @@ public final class TrackNames {
         for (TrackSpec track : tracks) {
             String name = name(track);
             if (isUnnamedEntity(track)) {
-                SubjectSpec.Entity entity = (SubjectSpec.Entity) subject(track);
+                SubjectSpec.Entity entity = (SubjectSpec.Entity) subjectOf(track);
                 if (unnamedByType.get(entity.type()) > 1) {
                     name = name + " " + counters.merge(entity.type(), 1, Integer::sum);
                 }
@@ -64,12 +64,7 @@ public final class TrackNames {
 
     /** The name of one track. */
     public static String name(TrackSpec track) {
-        return switch (track) {
-            case GlobalTrack ignored -> "Global";
-            case WorldTrack world -> world(world.world());
-            case BlockStateTrack blocks -> world(blocks.world()) + " blocks";
-            case SubjectStateTrack subject -> subject(subject.subject());
-        };
+        return track.displayName();
     }
 
     private static boolean isUnnamedEntity(TrackSpec track) {
@@ -78,14 +73,15 @@ public final class TrackNames {
                 && entity.name().isBlank();
     }
 
-    private static SubjectSpec subject(TrackSpec track) {
+    private static SubjectSpec subjectOf(TrackSpec track) {
         if (track instanceof SubjectStateTrack state) {
             return state.subject();
         }
         return null;
     }
 
-    private static String subject(SubjectSpec subject) {
+    /** The name of one subject before duplicate numbering. */
+    public static String subject(SubjectSpec subject) {
         return switch (subject) {
             case SubjectSpec.Player player -> player.name().isBlank() ? "Player" : player.name();
             case SubjectSpec.Entity entity -> {

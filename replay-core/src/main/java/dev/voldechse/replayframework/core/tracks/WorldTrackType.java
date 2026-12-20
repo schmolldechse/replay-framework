@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.tracks;
 
 import dev.voldechse.replayframework.adapter.CheckpointTask;
-import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackTypeId;
 import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.util.Optional;
@@ -21,11 +21,14 @@ final class WorldTrackType implements TrackType<WorldTrack> {
 
     @Override
     public String displayName(WorldTrack spec) {
-        return TrackNames.name(spec);
+        return spec.displayName();
     }
 
     @Override
-    public Optional<CheckpointTask> checkpointTask(WorldTrack spec, CheckpointInputs inputs) {
-        return Optional.of(new CheckpointTask.World(spec.world(), inputs.scope()));
+    public Optional<CheckpointTask> checkpointTask(TrackKey key, CheckpointInputs inputs) {
+        if (!(key instanceof TrackKey.World world)) {
+            throw new IllegalArgumentException("world track type needs a world key: " + key);
+        }
+        return Optional.of(new CheckpointTask.World(world.world(), inputs.scope()));
     }
 }
