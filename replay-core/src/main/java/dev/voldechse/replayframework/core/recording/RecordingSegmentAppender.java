@@ -46,6 +46,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private final Consumer<ReplayCompletionReason> budgetStop;
     private final BiConsumer<ReplayFailureCode, Throwable> failure;
     private final Consumer<RecordingArtifacts> completion;
+    private final java.util.concurrent.CompletionStage<Void> watchReady;
     private final Optional<RecordingDiagnosticsCollector> diagnostics;
     private final AtomicBoolean loopStarted = new AtomicBoolean();
     private final AtomicBoolean failureReported = new AtomicBoolean();
@@ -91,7 +92,27 @@ final class RecordingSegmentAppender implements AutoCloseable {
             WorldDimensions dimensions,
             LongConsumer started,
             Optional<RecordingDiagnosticsCollector> diagnostics) {
+        this(workspace, adapterId, recordingStartCaptureTimeNanos, queue, budget, checkpointScheduler,
+                budgetStop, failure, completion, dimensions, started,
+                java.util.concurrent.CompletableFuture.completedFuture(null), diagnostics);
+    }
+
+    RecordingSegmentAppender(
+            Path workspace,
+            String adapterId,
+            long recordingStartCaptureTimeNanos,
+            SessionPacketQueue queue,
+            ReplayBudget budget,
+            CheckpointScheduler checkpointScheduler,
+            Consumer<ReplayCompletionReason> budgetStop,
+            BiConsumer<ReplayFailureCode, Throwable> failure,
+            Consumer<RecordingArtifacts> completion,
+            WorldDimensions dimensions,
+            LongConsumer started,
+            java.util.concurrent.CompletionStage<Void> watchReady,
+            Optional<RecordingDiagnosticsCollector> diagnostics) {
         this.started = Objects.requireNonNull(started, "started");
+        this.watchReady = Objects.requireNonNull(watchReady, "watchReady");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.workspace = requireWorkspace(workspace);
         this.recordingStartCaptureTimeNanos = recordingStartCaptureTimeNanos;
@@ -172,6 +193,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private void initializeArtifacts() throws IOException {
+        // Wait until the watch observed its first tick, so the first
+        // checkpoint plans the subjects the watch actually keeps.
+        awaitWatchReady();
         // The global track always exists, so every recording has track 0.
         tracks.track(new TrackDraft.Global());
         try {
@@ -180,6 +204,10 @@ final class RecordingSegmentAppender implements AutoCloseable {
             throw new IllegalStateException("the recording ended before its first checkpoint", abandoned);
         }
         started.accept(recordingStartCaptureTimeNanos);
+    }
+
+    private void awaitWatchReady() {
+        watchReady.toCompletableFuture().join();
     }
 
     private void processPacket(CaptureBridge.CapturePacket captured) throws IOException {

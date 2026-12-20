@@ -7,6 +7,8 @@ import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Adapter boundary for observing a recording scope independently of the
@@ -80,6 +82,19 @@ public interface SceneObservation {
          * called from any thread.
          */
         Set<TrackSubject> subjects();
+
+        /**
+         * Completes after the watch observed its first server tick, when its
+         * observers and subjects are populated. The first checkpoint waits
+         * for this so the recording starts with the subjects the watch
+         * actually keeps. May be called from any thread.
+         *
+         * @return stage completed when the watch is ready, or failed when it
+         *         closed before its first tick
+         */
+        default CompletionStage<Void> ready() {
+            return CompletableFuture.completedFuture(null);
+        }
 
         @Override
         void close();

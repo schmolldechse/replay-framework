@@ -15,7 +15,10 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
+import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
@@ -36,6 +39,9 @@ import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -43,12 +49,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.entity.Player;
@@ -108,6 +116,73 @@ final class RecordingCoordinatorTest {
         router.accept(packet(session.id()));
         assertEquals(1L, session.metrics().packetCount());
         assertEquals(List.of("create", "scope", "transition", "checkpoint"), repository.events);
+    }
+
+    @Test
+    void startWaitsForTheWatchBeforePlanningSubjectsInTheFirstCheckpoint() throws Exception {
+        TestRepository repository = new TestRepository();
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        CompletableFuture<Void> ready = new CompletableFuture<>();
+        TrackSubject subject = TrackSubject.player(UUID.randomUUID());
+        CaptureSubject captured = new CaptureSubject(subject, "Alex");
+        AtomicReference<List<CheckpointTask>> firstTasks = new AtomicReference<>();
+        CheckpointEncoder encoder = request -> {
+            firstTasks.compareAndSet(null, request.tasks());
+            TrackKey key = TrackKey.subject(subject);
+            RawPacketFrame frame = new RawPacketFrame(
+                    0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {1}));
+            return CompletableFuture.completedFuture(CheckpointCaptures.at(
+                    0L, 0L, Map.of(key, new BarrierCheckpointResult.Subject(key, captured, List.of(frame)))));
+        };
+        dev.voldechse.replayframework.adapter.SceneObservation observation = request ->
+                new dev.voldechse.replayframework.adapter.SceneObservation.Watch() {
+                    @Override
+                    public RecordingScope coverage() {
+                        return request.scope();
+                    }
+
+                    @Override
+                    public Set<TrackSubject> subjects() {
+                        return ready.isDone() ? Set.of(subject) : Set.of();
+                    }
+
+                    @Override
+                    public CompletionStage<Void> ready() {
+                        return ready;
+                    }
+
+                    @Override
+                    public void close() {
+                    }
+                };
+        RecordingCoordinator coordinator = coordinator(
+                router,
+                registry,
+                repository,
+                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
+                (session, reason) -> CompletableFuture.completedFuture(session),
+                encoder,
+                new ReplayDiagnostics(),
+                observation);
+        coordinatorRef.set(coordinator);
+
+        CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
+        assertFalse(start.toCompletableFuture().isDone(), "start must wait for the watch");
+        assertTrue(firstTasks.get() == null, "no checkpoint may be planned before the watch is ready");
+
+        ready.complete(null);
+
+        RecordingSession session = start.toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+        assertEquals(RecordingStatus.RECORDING, session.status());
+        assertTrue(firstTasks.get().stream().anyMatch(task ->
+                task instanceof CheckpointTask.Subject subjectTask
+                        && subjectTask.subject().equals(subject)));
+        session.stop().toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
     }
 
     @Test
@@ -293,8 +368,21 @@ final class RecordingCoordinatorTest {
             RecordingCoordinator.FinalizationHandler finalizationHandler,
             CheckpointEncoder checkpointEncoder,
             ReplayDiagnostics diagnostics) {
+        return coordinator(router, registry, repository, scopeResolver, finalizationHandler,
+                checkpointEncoder, diagnostics, new dev.voldechse.replayframework.core.FakeSceneObservation());
+    }
+
+    private static RecordingCoordinator coordinator(
+            CaptureRouter router,
+            PacketRegistry registry,
+            TestRepository repository,
+            RecordingCoordinator.ScopeResolver scopeResolver,
+            RecordingCoordinator.FinalizationHandler finalizationHandler,
+            CheckpointEncoder checkpointEncoder,
+            ReplayDiagnostics diagnostics,
+            dev.voldechse.replayframework.adapter.SceneObservation observation) {
         return new RecordingCoordinator(
-                adapter(registry, checkpointEncoder),
+                adapter(registry, checkpointEncoder, observation),
                 router,
                 repository,
                 scopeResolver,
@@ -381,6 +469,14 @@ final class RecordingCoordinatorTest {
     }
 
     private static ReplayAdapter adapter(PacketRegistry registry, CheckpointEncoder checkpointEncoder) {
+        return adapter(registry, checkpointEncoder,
+                new dev.voldechse.replayframework.core.FakeSceneObservation());
+    }
+
+    private static ReplayAdapter adapter(
+            PacketRegistry registry,
+            CheckpointEncoder checkpointEncoder,
+            dev.voldechse.replayframework.adapter.SceneObservation observation) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
                 "paper-26.2-test", 0, 0, registry.fingerprint());
         CaptureBridge bridge = new CaptureBridge() {
@@ -400,7 +496,7 @@ final class RecordingCoordinatorTest {
         return new ReplayAdapter() {
             @Override
             public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
-                return new dev.voldechse.replayframework.core.FakeSceneObservation();
+                return observation;
             }
 
             @Override

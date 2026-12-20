@@ -141,7 +141,9 @@ for the earlier barriers, and writes each checkpoint barrier through a
 capture point before it reaches the tracks. The typed 
 `CheckpointPlanner` builds the barrier's tasks through `TrackTypeRegistry`,
 and the writer records one shared `BarrierTimeline` in the manifest while
-each track keeps only its own segment anchor per barrier.
+each track keeps only its own segment anchor per barrier. Before the first
+checkpoint the writer waits for the scene watch to observe its first tick,
+so the first barrier already contains the watch's subjects.
 
 ## Playback data flow
 

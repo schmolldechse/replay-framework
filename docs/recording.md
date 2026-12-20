@@ -410,7 +410,10 @@ backdate world state or let a relative delta straddle both sides of a
 checkpoint.
 
 The first checkpoint is taken the same way when the recording starts, once
-its watch is open. Its window is not part of the recording: the frames of
+its watch is open. The writer waits for the watch to finish its first server
+tick before it builds the first barrier request, so the first checkpoint
+already plans the subjects the watch keeps and their presence begins at replay
+time zero. Its window is not part of the recording: the frames of
 the window are folded into the checkpoint and not written to the stream, and
 the recording starts, at replay time zero, where the window closes.
 `start()` completes then, so a recording that is

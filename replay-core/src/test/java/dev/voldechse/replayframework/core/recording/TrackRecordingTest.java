@@ -28,6 +28,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -276,6 +279,35 @@ class TrackRecordingTest {
                 .findFirst()
                 .orElseThrow()));
         assertEquals(new SeekPoint(0L, 0, 0, 0L, false), blockTrack.index().points().getFirst());
+    }
+
+    @Test
+    void waitsForTheWatchBeforeWritingTheFirstCheckpoint(@TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024);
+        queue.closeForEnqueue();
+        CompletableFuture<Void> watchReady = new CompletableFuture<>();
+        CountDownLatch firstCapture = new CountDownLatch(1);
+        CheckpointEncoder encoder = request -> {
+            firstCapture.countDown();
+            return CompletableFuture.completedFuture(CheckpointCaptures.first());
+        };
+        CheckpointScheduler scheduler = CheckpointCaptures.scheduler(Duration.ofHours(1), encoder);
+        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+                workspace, "test-adapter", 0L, queue,
+                ReplayBudget.builder().maxSegmentBytes(1024).build(), scheduler,
+                reason -> { }, (code, cause) -> {
+                    throw new AssertionError("unexpected writer failure: " + code, cause);
+                }, artifacts -> { }, TestWorldDimensions.ANY, start -> { },
+                watchReady, Optional.empty());
+        Thread writer = Thread.startVirtualThread(appender::runWriterLoop);
+
+        assertTrue(!firstCapture.await(100, TimeUnit.MILLISECONDS),
+                "the first checkpoint started before the watch was ready");
+        watchReady.complete(null);
+        assertTrue(firstCapture.await(5, TimeUnit.SECONDS));
+        writer.join(5_000L);
+        assertTrue(!writer.isAlive());
+        assertTrue(appender.finishForFinalization().tracks().size() == 1);
     }
 
     private static List<Integer> sequences(TrackWriter.TrackArtifacts track) throws Exception {

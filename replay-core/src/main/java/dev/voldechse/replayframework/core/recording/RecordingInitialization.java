@@ -319,6 +319,7 @@ final class RecordingInitialization {
                     session.start(recordingStartNanos);
                     result.complete(session);
                 },
+                services.sceneWatches().ready(session.id()),
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();
