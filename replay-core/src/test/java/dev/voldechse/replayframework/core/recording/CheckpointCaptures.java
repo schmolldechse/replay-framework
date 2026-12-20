@@ -1,12 +1,15 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointCapture;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -19,15 +22,31 @@ final class CheckpointCaptures {
     private CheckpointCaptures() {
     }
 
-    /** A capture of the given frames over a window that opens and closes at one point. */
-    static CheckpointCapture at(long captureTimeNanos, long serverTick, List<RawPacketFrame> frames) {
+    /** A capture of scene frames over a window that opens and closes at one point. */
+    static BarrierCheckpointResult at(long captureTimeNanos, long serverTick, List<RawPacketFrame> frames) {
         CapturePoint point = new CapturePoint(captureTimeNanos, serverTick, 0);
-        return new CheckpointCapture(point, point, frames, List.of(), List.of());
+        Map<TrackKey, List<RawPacketFrame>> grouped = new LinkedHashMap<>();
+        for (RawPacketFrame frame : frames) {
+            TrackKey key = TrackKey.scene(frame.world());
+            grouped.computeIfAbsent(key, ignored -> new java.util.ArrayList<>()).add(frame);
+        }
+        Map<TrackKey, BarrierCheckpointResult.Contribution> contributions = new LinkedHashMap<>();
+        grouped.forEach((key, list) -> contributions.put(key, new BarrierCheckpointResult.Scene(key, list)));
+        return new BarrierCheckpointResult(point, point, contributions);
+    }
+
+    /** A capture of explicit contributions over a window that opens and closes at one point. */
+    static BarrierCheckpointResult at(
+            long captureTimeNanos,
+            long serverTick,
+            Map<TrackKey, BarrierCheckpointResult.Contribution> contributions) {
+        CapturePoint point = new CapturePoint(captureTimeNanos, serverTick, 0);
+        return new BarrierCheckpointResult(point, point, contributions);
     }
 
     /** A capture of nothing at the origin. */
-    static CheckpointCapture first() {
-        return new CheckpointCapture(ORIGIN, ORIGIN, List.of(), List.of(), List.of());
+    static BarrierCheckpointResult first() {
+        return new BarrierCheckpointResult(ORIGIN, ORIGIN, Map.of());
     }
 
     /**
@@ -35,7 +54,7 @@ final class CheckpointCaptures {
      * and every later one with the next of the given captures; the last
      * repeats.
      */
-    static CheckpointEncoder encoder(CheckpointCapture first, CheckpointCapture... later) {
+    static CheckpointEncoder encoder(BarrierCheckpointResult first, BarrierCheckpointResult... later) {
         AtomicInteger calls = new AtomicInteger();
         return request -> {
             int call = calls.getAndIncrement();
@@ -54,6 +73,6 @@ final class CheckpointCaptures {
     static CheckpointScheduler scheduler(Duration interval, CheckpointEncoder encoder) {
         return new CheckpointScheduler(
                 interval, encoder,
-                () -> new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()));
+                tracks -> new BarrierCheckpointRequest(List.of()));
     }
 }

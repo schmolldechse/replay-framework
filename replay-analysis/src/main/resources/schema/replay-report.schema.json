@@ -115,10 +115,10 @@
       "title": "TrackKind",
       "type": "string",
       "enum": [
-        "GLOBAL",
-        "WORLD",
-        "STATE",
-        "BLOCK_STATE"
+        "replay:global",
+        "replay:world",
+        "replay:subject_state",
+        "replay:block_state"
       ]
     },
     "TrackReport": {

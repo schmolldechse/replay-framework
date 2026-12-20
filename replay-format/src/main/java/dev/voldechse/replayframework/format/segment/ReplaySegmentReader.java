@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.format.segment;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.internal.FrameBody;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,7 +28,7 @@ public final class ReplaySegmentReader {
      * @throws IOException when the source cannot be opened or read
      * @throws CorruptReplayArtifactException when the source is not a valid segment
      */
-    public DecodedSegment read(Path source, TrackDescriptor track)
+    public DecodedSegment read(Path source, TrackSpec track)
             throws IOException, CorruptReplayArtifactException {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(track, "track");

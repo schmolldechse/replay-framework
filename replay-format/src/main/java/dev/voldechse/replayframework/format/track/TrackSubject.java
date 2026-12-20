@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Something with state of its own that a {@link TrackKind#STATE} track
+ * Something with state of its own that a {@link SubjectStateTrack}
  * records: a player, or an entity with an inventory.
  *
  * @param kind what the subject is

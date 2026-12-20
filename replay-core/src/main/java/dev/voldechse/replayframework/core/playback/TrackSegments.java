@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.playback;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.util.List;
 
 /** The segments of a track with their time windows, checked against its index. */
@@ -22,7 +22,7 @@ public final class TrackSegments {
      * @throws java.util.concurrent.CompletionException when index and manifest disagree
      */
     public static List<SegmentCache.SegmentRef> of(
-            ReplayManifest manifest, TrackDescriptor track, ReplayIndex index) {
+            ReplayManifest manifest, TrackSpec track, ReplayIndex index) {
         return TrackOpener.buildSegmentRefs(manifest, track, index);
     }
 }

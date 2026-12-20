@@ -2,15 +2,17 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.TrackRoute;
-import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.adapter.CaptureTarget;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Optional;
 import net.kyori.adventure.key.Key;
 
 /**
- * Where a captured packet goes: the track its route names and the world a
- * playback client must be in to apply it. This is the one place that maps
- * a {@link TrackRoute} to a {@link TrackKey}; a new route is added here.
+ * Maps typed capture targets to the draft of the track that receives them and
+ * derives the frame world from the target. The mapping is exhaustive over the
+ * sealed target variants; there is no mutable route that can override another
+ * destination.
  */
 final class TrackKeys {
 
@@ -18,59 +20,67 @@ final class TrackKeys {
     }
 
     /**
-     * The track of a packet.
+     * The draft of the track a packet target belongs to.
      *
-     * @param route the packet's route
-     * @param frameWorld the packet's frame world, from {@link #frameWorld}
+     * @param context the packet context
+     * @param frameWorld the frame world derived by {@link #frameWorld(CaptureContext)}
      */
-    static Track of(TrackRoute route, Optional<String> frameWorld) {
-        return switch (route) {
-            case TrackRoute.Scene ignored -> scene(frameWorld);
-            case TrackRoute.WorldWide ignored -> scene(frameWorld);
-            case TrackRoute.BlockState ignored -> blockState(frameWorld.orElseThrow());
-            case TrackRoute.Subject subject -> subject(subject.subject());
-            case TrackRoute.Presence presence -> subject(presence.subject());
+    static TrackDraft draft(CaptureContext context, Optional<String> frameWorld) {
+        return switch (context.target()) {
+            case CaptureTarget.GlobalScene ignored -> new TrackDraft.Global();
+            case CaptureTarget.WorldScene ignored -> scene(frameWorld);
+            case CaptureTarget.SubjectState state -> subject(state.subject());
+            case CaptureTarget.BlockState ignored -> blockState(frameWorld.orElseThrow(
+                    () -> new IllegalArgumentException("block state frame has no world")));
+            case CaptureTarget.SubjectPresence presence -> subject(presence.subject());
         };
     }
 
-    /** The scene track of a frame world: the world's track, or the global track for none. */
-    static Track scene(Optional<String> frameWorld) {
-        return new Track(TrackKey.scene(frameWorld), "", Optional.empty());
+    /** The scene track draft of a frame world; the global track when no world is present. */
+    static TrackDraft scene(Optional<String> frameWorld) {
+        return frameWorld.<TrackDraft>map(TrackDraft.World::new).orElseGet(TrackDraft.Global::new);
     }
 
-    /** The state track of a subject. */
-    static Track subject(CaptureSubject subject) {
-        return new Track(TrackKey.state(subject.subject()), subject.label(), subject.type());
+    /** The subject state track draft of a concrete capture subject. */
+    static TrackDraft.Subject subject(CaptureSubject captured) {
+        TrackSubject subject = captured.subject();
+        SubjectSpec spec = switch (subject.kind()) {
+            case PLAYER -> SubjectSpec.player(subject, captured.label());
+            case ENTITY -> SubjectSpec.entity(
+                    subject,
+                    captured.type().orElseThrow(() -> new IllegalArgumentException(
+                            "entity subject " + subject.id() + " has no entity type")),
+                    captured.label());
+        };
+        return new TrackDraft.Subject(spec);
     }
 
-    /** The block state track of a world. */
-    static Track blockState(String world) {
-        return new Track(TrackKey.blockState(world), "", Optional.empty());
+    /** The subject state track draft of a subject identity with empty display metadata. */
+    static TrackDraft.Subject subject(TrackSubject subject) {
+        SubjectSpec spec = switch (subject.kind()) {
+            case PLAYER -> SubjectSpec.player(subject, "");
+            case ENTITY -> SubjectSpec.entity(subject, "minecraft:unknown", "");
+        };
+        return new TrackDraft.Subject(spec);
+    }
+
+    /** The block state track draft of a world. */
+    static TrackDraft blockState(String world) {
+        return new TrackDraft.BlockState(world);
     }
 
     /**
-     * The world a playback client must be in to apply a packet. Packets that
-     * concern no place, such as chat or the tab list, apply in every world.
-     * The state of a subject belongs to no world; the state of a block to its
-     * world.
+     * The world a playback client must be in to apply a packet. Global scene
+     * and subject state frames concern no world; block state frames belong to
+     * the block's world.
      */
     static Optional<String> frameWorld(CaptureContext context) {
-        return switch (context.route()) {
-            case TrackRoute.Scene ignored -> context.world().map(Key::asString);
-            case TrackRoute.BlockState ignored -> context.world().map(Key::asString);
-            case TrackRoute.WorldWide ignored -> Optional.empty();
-            case TrackRoute.Subject ignored -> Optional.empty();
-            case TrackRoute.Presence ignored -> Optional.empty();
+        return switch (context.target()) {
+            case CaptureTarget.GlobalScene ignored -> Optional.empty();
+            case CaptureTarget.WorldScene ignored -> context.world().map(Key::asString);
+            case CaptureTarget.SubjectState ignored -> Optional.empty();
+            case CaptureTarget.BlockState ignored -> context.world().map(Key::asString);
+            case CaptureTarget.SubjectPresence ignored -> Optional.empty();
         };
-    }
-
-    /**
-     * A track the recording writes to.
-     *
-     * @param key what identifies the track
-     * @param label the name a person gave the subject, when the track is created
-     * @param type the type of the entity, if the subject is one
-     */
-    record Track(TrackKey key, String label, Optional<String> type) {
     }
 }

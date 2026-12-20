@@ -12,7 +12,8 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RecordingBudgetAndRotationTest {
 
-    private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
+    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
 
     @Test
     void selectsTheFirstMatchingSessionBudgetAfterTheCompleteUnit() {

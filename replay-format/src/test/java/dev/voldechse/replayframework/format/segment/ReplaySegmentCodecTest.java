@@ -6,7 +6,8 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReplaySegmentCodecTest {
 
-    private static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    private static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
 
     @TempDir
     Path temporaryDirectory;

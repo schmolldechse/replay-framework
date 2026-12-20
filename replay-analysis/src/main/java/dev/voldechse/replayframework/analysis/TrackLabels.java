@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackNames;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +19,7 @@ final class TrackLabels {
         this.labels = labels;
     }
 
-    static TrackLabels of(List<TrackDescriptor> tracks) {
+    static TrackLabels of(List<TrackSpec> tracks) {
         return new TrackLabels(TrackNames.of(tracks));
     }
 

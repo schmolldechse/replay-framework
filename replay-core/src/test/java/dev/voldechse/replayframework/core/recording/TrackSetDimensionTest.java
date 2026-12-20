@@ -23,11 +23,11 @@ class TrackSetDimensionTest {
                         ? Optional.of(NETHER)
                         : Optional.of(TestWorldDimensions.OVERWORLD));
 
-        TrackWriter nether = tracks.track(TrackKeys.scene(Optional.of("minecraft:the_nether")));
-        TrackWriter overworld = tracks.track(TrackKeys.scene(Optional.of("minecraft:overworld")));
+        TrackWriter nether = tracks.track(new TrackDraft.World("minecraft:the_nether"));
+        TrackWriter overworld = tracks.track(new TrackDraft.World("minecraft:overworld"));
 
-        assertEquals(Optional.of(NETHER), nether.descriptor().dimension());
-        assertEquals(Optional.of(TestWorldDimensions.OVERWORLD), overworld.descriptor().dimension());
+        assertEquals(NETHER, ((dev.voldechse.replayframework.format.track.WorldTrack) nether.spec()).dimension());
+        assertEquals(TestWorldDimensions.OVERWORLD, ((dev.voldechse.replayframework.format.track.WorldTrack) overworld.spec()).dimension());
     }
 
     @Test
@@ -36,6 +36,6 @@ class TrackSetDimensionTest {
                 world -> Optional.empty());
 
         assertThrows(CorruptWriterException.class,
-                () -> tracks.track(TrackKeys.scene(Optional.of("minecraft:the_nether"))));
+                () -> tracks.track(new TrackDraft.World("minecraft:the_nether")));
     }
 }

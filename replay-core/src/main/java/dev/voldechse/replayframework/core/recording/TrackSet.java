@@ -1,15 +1,19 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
-import dev.voldechse.replayframework.format.track.TrackKind;
-import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -43,31 +47,34 @@ final class TrackSet {
     }
 
     /**
-     * The track of a key, created on first use. A track created after
-     * the first barrier gets seek points for the earlier barriers, so
-     * all tracks share their checkpoint ordinals.
+     * Builds the typed specification of a draft. Each variant owns the
+     * metadata and validation of its track type.
      */
-    private TrackDescriptor descriptor(TrackKeys.Track track, int id) {
-        if (track.key().kind() == TrackKind.WORLD) {
-            String world = track.key().world().orElseThrow();
-            WorldDimension dimension = dimensions.of(world).orElseThrow(() -> new CorruptWriterException(
-                    new IllegalStateException("the server knows no dimension for the world " + world)));
-            return track.key().describe(id, dimension);
-        }
-        return track.type()
-                .map(type -> track.key().describe(id, track.label(), type))
-                .orElseGet(() -> track.key().describe(id, track.label()));
+    private TrackSpec spec(TrackDraft draft, int id) {
+        TrackId trackId = new TrackId(id);
+        return switch (draft) {
+            case TrackDraft.Global ignored -> new GlobalTrack(trackId);
+            case TrackDraft.World world -> new WorldTrack(
+                    trackId,
+                    world.world(),
+                    dimensions.of(world.world()).orElseThrow(() -> new CorruptWriterException(
+                            new IllegalStateException(
+                                    "the server knows no dimension for the world " + world.world()))));
+            case TrackDraft.Subject subject -> new SubjectStateTrack(trackId, subject.subject(), List.of());
+            case TrackDraft.BlockState block -> new BlockStateTrack(trackId, block.world());
+        };
     }
 
-    TrackWriter track(TrackKeys.Track track) throws IOException {
-        TrackWriter existing = tracks.get(track.key());
+    TrackWriter track(TrackDraft draft) throws IOException {
+        TrackKey key = draft.key();
+        TrackWriter existing = tracks.get(key);
         if (existing != null) {
             return existing;
         }
         int id = tracks.size();
         TrackWriter created;
         try {
-            created = new TrackWriter(descriptor(track, id), workspace, adapterId, budget);
+            created = new TrackWriter(spec(draft, id), workspace, adapterId, budget);
             for (int ordinal = 0; ordinal < barrierTimes.size(); ordinal++) {
                 created.writeBarrier(new ReplayCheckpoint(
                         ordinal, barrierTimes.get(ordinal), List.of()));
@@ -75,20 +82,16 @@ final class TrackSet {
         } catch (IllegalArgumentException formatFailure) {
             throw new CorruptWriterException(formatFailure);
         }
-        tracks.put(track.key(), created);
+        tracks.put(key, created);
         return created;
     }
 
     /**
-     * Writes one checkpoint barrier. Each world track gets the scene frames
-     * of its world, each state track the state of its subject, each block
-     * state track the state of its world's blocks, and every other track a seek
-     * point without a checkpoint. The frames the stream held in the barrier's
-     * window follow the state they were captured over, so a checkpoint
-     * describes its barrier and not the moment its state was read.
-     *
-     * <p>Every frame is stamped with the barrier's time and tick and numbered
-     * within its track.</p>
+     * Writes one checkpoint barrier. Each track receives its own frames; a
+     * track without content at the barrier still gets its seek point. The
+     * frames the stream held in the barrier's window follow the state they
+     * were captured over, so a checkpoint describes its barrier and not the
+     * moment its state was read.
      *
      * @return every frame that was written to a checkpoint
      */
@@ -96,34 +99,36 @@ final class TrackSet {
             int ordinal,
             long elapsedNanos,
             long serverTick,
-            List<RawPacketFrame> scene,
-            List<CheckpointEncoder.SubjectState> subjects,
-            List<CheckpointEncoder.BlockStates> blockStates,
+            Map<TrackKey, BarrierCheckpointResult.Contribution> contributions,
             List<Folded> folded)
             throws IOException {
         Map<TrackKey, List<RawPacketFrame>> byTrack = new LinkedHashMap<>();
-        for (RawPacketFrame frame : scene) {
-            TrackKeys.Track track = TrackKeys.scene(frame.world());
-            track(track);
-            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).add(frame);
-        }
-        for (CheckpointEncoder.SubjectState state : subjects) {
-            TrackKeys.Track track = TrackKeys.subject(state.subject());
-            // A subject in a barrier is part of the recording at the barrier.
-            track(track).enter(elapsedNanos);
-            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).addAll(state.frames());
-        }
-        for (CheckpointEncoder.BlockStates blocks : blockStates) {
-            if (blocks.frames().isEmpty()) {
-                continue;
+        for (Map.Entry<TrackKey, BarrierCheckpointResult.Contribution> entry : contributions.entrySet()) {
+            TrackKey key = entry.getKey();
+            BarrierCheckpointResult.Contribution contribution = entry.getValue();
+            List<RawPacketFrame> frames = switch (contribution) {
+                case BarrierCheckpointResult.Scene scene -> scene.frames();
+                case BarrierCheckpointResult.Subject subject -> subject.frames();
+                case BarrierCheckpointResult.BlockState blocks -> blocks.frames();
+            };
+            TrackWriter writer = tracks.get(key);
+            if (writer == null) {
+                if (frames.isEmpty()) {
+                    // A task without content does not create a track.
+                    continue;
+                }
+                writer = track(draftFor(contribution));
             }
-            TrackKeys.Track track = TrackKeys.blockState(blocks.world());
-            track(track);
-            byTrack.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).addAll(blocks.frames());
+            if (writer.spec() instanceof SubjectStateTrack && !frames.isEmpty()) {
+                // A subject with checkpoint content is part of the recording at the barrier.
+                writer.enter(elapsedNanos);
+            }
+            byTrack.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(frames);
         }
         for (Folded window : folded) {
-            track(window.track());
-            byTrack.computeIfAbsent(window.track().key(), ignored -> new ArrayList<>()).addAll(window.frames());
+            track(window.draft());
+            byTrack.computeIfAbsent(window.draft().key(), ignored -> new ArrayList<>())
+                    .addAll(window.frames());
         }
         List<RawPacketFrame> written = new ArrayList<>();
         try {
@@ -145,18 +150,40 @@ final class TrackSet {
         return written;
     }
 
+    private static TrackDraft draftFor(BarrierCheckpointResult.Contribution contribution) {
+        return switch (contribution) {
+            case BarrierCheckpointResult.Scene scene -> switch (scene.key()) {
+                case TrackKey.Global ignored -> new TrackDraft.Global();
+                case TrackKey.World world -> new TrackDraft.World(world.world());
+                default -> throw new IllegalArgumentException("scene contribution needs a scene key");
+            };
+            case BarrierCheckpointResult.Subject subject -> TrackKeys.subject(subject.subject());
+            case BarrierCheckpointResult.BlockState blocks -> {
+                if (blocks.key() instanceof TrackKey.BlockState key) {
+                    yield new TrackDraft.BlockState(key.world());
+                }
+                throw new IllegalArgumentException("block state contribution needs a block state key");
+            }
+        };
+    }
+
+    /** The specifications of all tracks created so far, in ID order. */
+    List<TrackSpec> specs() {
+        return tracks.values().stream().map(TrackWriter::spec).toList();
+    }
+
     /**
      * The frames a track's stream held in a barrier's window.
      *
-     * @param track the track
+     * @param draft the track draft
      * @param frames the frames, in capture order
      */
-    record Folded(TrackKeys.Track track, List<RawPacketFrame> frames) {
+    record Folded(TrackDraft draft, List<RawPacketFrame> frames) {
     }
 
     /** Notes that a subject became part of the recording or left it. */
-    void presence(TrackKeys.Track track, boolean present, long elapsedNanos) throws IOException {
-        TrackWriter writer = track(track);
+    void presence(TrackDraft.Subject subjectDraft, boolean present, long elapsedNanos) throws IOException {
+        TrackWriter writer = track(subjectDraft);
         if (present) {
             writer.enter(elapsedNanos);
         } else {

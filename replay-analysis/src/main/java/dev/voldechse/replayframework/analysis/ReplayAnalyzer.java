@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -72,12 +72,12 @@ public final class ReplayAnalyzer {
         List<ReplayReport.TrackReport> tracks = new ArrayList<>();
         Map<Integer, Integer> barrierCounts = new LinkedHashMap<>();
         TrackAnalysis.Totals totals = new TrackAnalysis.Totals();
-        for (TrackDescriptor track : manifest.tracks()) {
+        for (TrackSpec track : manifest.tracks()) {
             TrackAnalysis analysis = new TrackAnalysis(
-                    replay, track, labels.label(track.id()), names, bucketNanos, findings, totals);
+                    replay, track, labels.label(track.id().value()), names, bucketNanos, findings, totals);
             tracks.add(analysis.run());
             if (analysis.barriers() >= 0) {
-                barrierCounts.put(track.id(), analysis.barriers());
+                barrierCounts.put(track.id().value(), analysis.barriers());
             }
         }
         if (barrierCounts.values().stream().distinct().count() > 1) {

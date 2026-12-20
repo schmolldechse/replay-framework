@@ -21,7 +21,8 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -60,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PlaybackBufferCacheTest {
 
-    private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
+    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
 
     private static List<ArtifactFile> withIndex(List<ArtifactFile> artifacts) {
         List<ArtifactFile> files = new ArrayList<>(artifacts);

@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -55,12 +55,12 @@ public final class FrameCodec {
 
     /** Encodes the frames of one body in order. */
     public static final class Encoder {
-        private final TrackDescriptor track;
+        private final TrackSpec track;
         private long previousElapsedNanos;
         private long previousServerTick;
 
         /** Creates the encoder of one body of a track. */
-        public Encoder(TrackDescriptor track) {
+        public Encoder(TrackSpec track) {
             this.track = Objects.requireNonNull(track, "track");
         }
 
@@ -95,10 +95,10 @@ public final class FrameCodec {
             if (frame.phase() != PacketPhase.PLAY) {
                 throw new IllegalArgumentException("a track only holds PLAY frames");
             }
-            if (!frame.world().equals(track.frameWorld())) {
+            if (!belongsToTrack(frame.world(), track)) {
                 throw new IllegalArgumentException(
                         "frame world " + frame.world().orElse("-")
-                                + " does not belong to track " + track.id());
+                                + " does not belong to track " + track.id().value());
             }
             if (frame.elapsedNanos() < previousElapsedNanos) {
                 throw new IllegalArgumentException("frames must be ordered by elapsed time");
@@ -125,12 +125,12 @@ public final class FrameCodec {
 
     /** Decodes the frames of one body in order. */
     public static final class Decoder {
-        private final TrackDescriptor track;
+        private final TrackSpec track;
         private long previousElapsedNanos;
         private long previousServerTick;
 
         /** Creates the decoder of one body of a track. */
-        public Decoder(TrackDescriptor track) {
+        public Decoder(TrackSpec track) {
             this.track = Objects.requireNonNull(track, "track");
         }
 
@@ -171,7 +171,7 @@ public final class FrameCodec {
             try {
                 frame = new RawPacketFrame(
                         elapsedNanos, serverTick, sequence, PacketPhase.PLAY,
-                        packetId, payload, track.frameWorld());
+                        packetId, payload, frameWorld(track));
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw Wire.corrupt("decoded frame values are invalid", exception);
             }
@@ -179,5 +179,27 @@ public final class FrameCodec {
             previousServerTick = serverTick;
             return frame;
         }
+    }
+
+    static boolean belongsToTrack(java.util.Optional<String> world, TrackSpec track) {
+        return switch (track.worldScope()) {
+            case dev.voldechse.replayframework.format.track.WorldScope.GlobalScene ignored ->
+                    world.isEmpty();
+            case dev.voldechse.replayframework.format.track.WorldScope.NoWorld ignored ->
+                    world.isEmpty();
+            case dev.voldechse.replayframework.format.track.WorldScope.WorldBound bound ->
+                    world.equals(java.util.Optional.of(bound.world()));
+        };
+    }
+
+    static java.util.Optional<String> frameWorld(TrackSpec track) {
+        return switch (track.worldScope()) {
+            case dev.voldechse.replayframework.format.track.WorldScope.GlobalScene ignored ->
+                    java.util.Optional.empty();
+            case dev.voldechse.replayframework.format.track.WorldScope.NoWorld ignored ->
+                    java.util.Optional.empty();
+            case dev.voldechse.replayframework.format.track.WorldScope.WorldBound bound ->
+                    java.util.Optional.of(bound.world());
+        };
     }
 }

@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -10,15 +12,16 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
@@ -29,9 +32,8 @@ import java.util.concurrent.Executor;
  *
  * <p>Assembly is version-independent: packets are ordered by family, world
  * and target, each is checked against the registry and the definitions, and
- * the frames are numbered. Subject and block states are encoded per subject
- * and per world. The live world state stays behind the two hooks, so the
- * result is deterministic for a given snapshot.</p>
+ * the frames are numbered. Each track keeps its own encoded frame list; the
+ * global track never shares its list with subject or block state.</p>
  */
 public final class CheckpointAssembler implements CheckpointEncoder {
 
@@ -79,17 +81,12 @@ public final class CheckpointAssembler implements CheckpointEncoder {
      * time.
      */
     @Override
-    public CompletionStage<CheckpointCapture> capture(CheckpointRequest request) {
+    public CompletionStage<BarrierCheckpointResult> capture(BarrierCheckpointRequest request) {
+        Objects.requireNonNull(request, "request");
         try {
             return snapshot(request).thenApplyAsync(snapshot -> {
                 CheckpointSnapshot detached = Objects.requireNonNull(snapshot, "snapshot");
-                long tick = detached.closing().serverTick();
-                return new CheckpointCapture(
-                        detached.opening(),
-                        detached.closing(),
-                        encodeFrames(detached, 0L, tick),
-                        encodeSubjects(detached, 0L, tick),
-                        encodeBlockStates(detached, 0L, tick));
+                return encode(detached);
             }, executor);
         } catch (Throwable failure) {
             return CompletableFuture.failedFuture(failure);
@@ -104,8 +101,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
                 .orElseThrow(() -> incompatible("no checkpoint family for descriptor " + descriptorTypeName));
     }
 
-    private CompletionStage<CheckpointSnapshot> snapshot(CheckpointRequest request) {
-        Objects.requireNonNull(request, "request");
+    private CompletionStage<CheckpointSnapshot> snapshot(BarrierCheckpointRequest request) {
         try {
             validateGeneratorMatrix();
             return Objects.requireNonNull(snapshots.snapshot(request), "snapshot source returned null stage");
@@ -114,8 +110,30 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         }
     }
 
-    private List<RawPacketFrame> encodeFrames(CheckpointSnapshot snapshot, long elapsedNanos, long serverTick) {
-        List<PacketBlueprint> blueprints = new ArrayList<>(snapshot.packets());
+    private BarrierCheckpointResult encode(CheckpointSnapshot snapshot) {
+        long tick = snapshot.closing().serverTick();
+        Map<TrackKey, BarrierCheckpointResult.Contribution> contributions = new LinkedHashMap<>();
+        for (Map.Entry<TrackKey, CheckpointSnapshot.TaskResult> entry : snapshot.tracks().entrySet()) {
+            TrackKey key = entry.getKey();
+            BarrierCheckpointResult.Contribution contribution = switch (entry.getValue()) {
+                case CheckpointSnapshot.Scene scene -> new BarrierCheckpointResult.Scene(
+                        key, encodeFrames(scene.packets(), 0L, tick));
+                case CheckpointSnapshot.Subjects subjects -> new BarrierCheckpointResult.Subject(
+                        key,
+                        subjects.subject(),
+                        encodeStateFrames(subjects.packets(), 0L, tick, Optional.empty()));
+                case CheckpointSnapshot.Blocks blocks -> new BarrierCheckpointResult.BlockState(
+                        key,
+                        encodeStateFrames(blocks.packets(), 0L, tick, Optional.of(blocks.world())));
+            };
+            contributions.put(key, contribution);
+        }
+        return new BarrierCheckpointResult(snapshot.opening(), snapshot.closing(), contributions);
+    }
+
+    private List<RawPacketFrame> encodeFrames(
+            List<PacketBlueprint> source, long elapsedNanos, long serverTick) {
+        List<PacketBlueprint> blueprints = new ArrayList<>(source);
         // A snapshot may expose state that has no safe replay identity contract
         // yet. Such packets remain in the delta stream but cannot enter a
         // reconstructed checkpoint.
@@ -140,40 +158,24 @@ public final class CheckpointAssembler implements CheckpointEncoder {
     }
 
     /**
-     * Encodes the state of every subject. Its packets belong to no world and
-     * are numbered within each subject, like checkpoint frames.
+     * Encodes native state packets. Subject state packets belong to no world;
+     * block state packets belong to the task's world.
      */
-    private List<SubjectState> encodeSubjects(CheckpointSnapshot snapshot, long elapsedNanos, long serverTick) {
-        List<SubjectState> states = new ArrayList<>();
-        for (CheckpointSnapshot.Subject subject : snapshot.subjects()) {
-            List<RawPacketFrame> frames = new ArrayList<>(subject.packets().size());
-            for (Object packet : subject.packets()) {
-                CheckpointCodec.StatePacket encoded = codec.encodeStatePacket(packet);
-                frames.add(new RawPacketFrame(
-                        elapsedNanos, serverTick, frames.size(), PLAY, encoded.packetId(), encoded.payload()));
-            }
-            states.add(new SubjectState(subject.subject(), frames));
+    private List<RawPacketFrame> encodeStateFrames(
+            List<Object> packets, long elapsedNanos, long serverTick, Optional<String> world) {
+        List<RawPacketFrame> frames = new ArrayList<>(packets.size());
+        for (Object packet : packets) {
+            CheckpointCodec.StatePacket encoded = codec.encodeStatePacket(packet);
+            frames.add(new RawPacketFrame(
+                    elapsedNanos,
+                    serverTick,
+                    frames.size(),
+                    PLAY,
+                    encoded.packetId(),
+                    encoded.payload(),
+                    world));
         }
-        return List.copyOf(states);
-    }
-
-    /**
-     * Encodes the state of the recorded blocks of every world. Its packets
-     * belong to their world and are numbered within it.
-     */
-    private List<BlockStates> encodeBlockStates(CheckpointSnapshot snapshot, long elapsedNanos, long serverTick) {
-        List<BlockStates> states = new ArrayList<>();
-        for (Map.Entry<String, List<Object>> world : new TreeMap<>(snapshot.blockStates()).entrySet()) {
-            List<RawPacketFrame> frames = new ArrayList<>(world.getValue().size());
-            for (Object packet : world.getValue()) {
-                CheckpointCodec.StatePacket encoded = codec.encodeStatePacket(packet);
-                frames.add(new RawPacketFrame(
-                        elapsedNanos, serverTick, frames.size(), PLAY, encoded.packetId(), encoded.payload(),
-                        Optional.of(world.getKey())));
-            }
-            states.add(new BlockStates(world.getKey(), frames));
-        }
-        return List.copyOf(states);
+        return List.copyOf(frames);
     }
 
     /** Packets that concern no place, such as tab-list entries, apply in every world. */

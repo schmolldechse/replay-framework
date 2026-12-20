@@ -1,0 +1,46 @@
+package dev.voldechse.replayframework.format.track;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.regex.Pattern;
+
+/** Validation rules shared by track specifications and their manifest representation. */
+final class TrackValidation {
+
+    /** Longest display label in UTF-8 bytes. */
+    static final int MAX_LABEL_LENGTH = 256;
+    /** Longest world key in UTF-8 bytes. */
+    static final int MAX_WORLD_LENGTH = 256;
+
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+
+    private TrackValidation() {
+    }
+
+    static String requireWorldKey(String world) {
+        Objects.requireNonNull(world, "world");
+        if (world.isBlank()) {
+            throw new IllegalArgumentException("world must not be blank");
+        }
+        if (world.getBytes(StandardCharsets.UTF_8).length > MAX_WORLD_LENGTH) {
+            throw new IllegalArgumentException("world key is too long");
+        }
+        return world;
+    }
+
+    static String requireName(String name) {
+        Objects.requireNonNull(name, "name");
+        if (name.getBytes(StandardCharsets.UTF_8).length > MAX_LABEL_LENGTH) {
+            throw new IllegalArgumentException("track name is too long");
+        }
+        return name;
+    }
+
+    static String requireIdentifier(String value, String what) {
+        Objects.requireNonNull(value, what);
+        if (!IDENTIFIER.matcher(value).matches()) {
+            throw new IllegalArgumentException(what + " is not a namespaced identifier: " + value);
+        }
+        return value;
+    }
+}

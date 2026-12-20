@@ -2,10 +2,16 @@ package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackTypeId;
 import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -17,14 +23,15 @@ import java.util.UUID;
 import static dev.voldechse.replayframework.format.internal.Json.required;
 
 /**
- * The JSON layout of {@code manifest.json}. Field order is the order in
- * the file; {@code null} fields are left out. Mapping to and from
- * {@link ReplayManifest} lives here, so the manifest itself knows nothing
- * of JSON.
+ * The JSON layout of {@code manifest.json}. Field order is the order in the
+ * file; {@code null} fields are left out. Mapping to and from
+ * {@link ReplayManifest} lives here, so the manifest itself knows nothing of
+ * JSON.
  *
- * <p>Every scalar field reads an absent value as {@code null}, so that
- * {@link #toManifest()} reports which field is missing; the codec requires
- * the lists.</p>
+ * <p>Every track carries a namespaced {@code type} and only the fields that
+ * type defines: worlds have a dimension, subject tracks have a subject and
+ * presence, block state tracks have a world. Absent fields are {@code null}
+ * while reading so that validation can report which field is missing.</p>
  */
 record ManifestDocument(
         @DocumentNullable Integer format,
@@ -40,6 +47,8 @@ record ManifestDocument(
         List<File> files) {
 
     private static final String WHAT = "manifest";
+    private static final String PLAYER = "player";
+    private static final String ENTITY = "entity";
 
     /** The dimension of a world track's world. */
     record Dimension(@DocumentNullable String type, @DocumentNullable Integer minY,
@@ -60,70 +69,154 @@ record ManifestDocument(
     /** A stretch of time in which a subject was part of the recording; no {@code untilNanos} means to the end. */
     record Presence(@DocumentNullable Long fromNanos, @DocumentNullable Long untilNanos) {
 
-        static Presence of(TrackDescriptor.Presence presence) {
+        static Presence of(dev.voldechse.replayframework.format.track.Presence presence) {
             return new Presence(
                     presence.fromNanos(),
                     presence.untilNanos().isPresent() ? presence.untilNanos().getAsLong() : null);
         }
 
-        TrackDescriptor.Presence toPresence(String what) throws CorruptReplayArtifactException {
-            return new TrackDescriptor.Presence(
+        dev.voldechse.replayframework.format.track.Presence toPresence(String what)
+                throws CorruptReplayArtifactException {
+            return new dev.voldechse.replayframework.format.track.Presence(
                     required(fromNanos, what, "presence fromNanos"),
                     untilNanos == null ? OptionalLong.empty() : OptionalLong.of(untilNanos));
         }
     }
 
     /**
-     * One track. Subject kind and ID are present together or not at all; the
-     * presence is only on the track of a subject.
+     * The subject metadata of a subject state track. A player has a name; an
+     * entity has an entity type and may have a custom name.
      */
-    record Track(@DocumentNullable Integer id, @DocumentNullable String kind, @DocumentNullable String world,
-            @DocumentNullable String subjectKind, @DocumentNullable String subjectId, @DocumentNullable String label,
-            @DocumentNullable String type, @DocumentNullable Dimension dimension,
-            @DocumentNullable List<Presence> presence) {
+    record Subject(
+            @DocumentNullable String kind,
+            @DocumentNullable String id,
+            @DocumentNullable String type,
+            @DocumentNullable String name) {
 
-        static Track of(TrackDescriptor track) {
-            return new Track(
-                    track.id(),
-                    track.kind().name(),
-                    track.world().orElse(null),
-                    track.subject().map(subject -> subject.kind().name()).orElse(null),
-                    track.subject().map(subject -> subject.id().toString()).orElse(null),
-                    track.label(),
-                    track.type().orElse(null),
-                    track.dimension().map(Dimension::of).orElse(null),
-                    track.kind() == TrackKind.STATE ? track.presence().stream().map(Presence::of).toList() : null);
+        static Subject of(SubjectSpec subject) {
+            return switch (subject) {
+                case SubjectSpec.Player player -> new Subject(
+                        PLAYER, player.id().id().toString(), null, player.name());
+                case SubjectSpec.Entity entity -> new Subject(
+                        ENTITY, entity.id().id().toString(), entity.type(), entity.name());
+            };
         }
 
-        TrackDescriptor toDescriptor() throws CorruptReplayArtifactException {
-            String what = WHAT + " track";
-            Integer trackId = required(id, what, "id");
-            String trackKind = required(kind, what, "kind");
-            String trackLabel = required(label, what, "label");
-            if ((subjectKind == null) != (subjectId == null)) {
-                throw new CorruptReplayArtifactException(what + " needs both subjectKind and subjectId");
-            }
+        SubjectSpec toSpec(String what) throws CorruptReplayArtifactException {
+            String subjectKind = required(kind, what, "subject kind");
+            UUID subjectId = canonicalUuid(required(id, what, "subject id"));
+            String displayName = name == null ? "" : name;
             try {
-                Optional<TrackSubject> subject = subjectKind == null
-                        ? Optional.empty()
-                        : Optional.of(new TrackSubject(
-                                TrackSubject.Kind.valueOf(subjectKind), canonicalUuid(subjectId)));
-                return new TrackDescriptor(
-                        trackId, TrackKind.valueOf(trackKind), Optional.ofNullable(world), subject, trackLabel,
-                        Optional.ofNullable(type),
-                        dimension == null ? Optional.empty() : Optional.of(dimension.toDimension(what)),
-                        presenceIntervals(what));
+                return switch (subjectKind) {
+                    case PLAYER -> {
+                        if (type != null) {
+                            throw new IllegalArgumentException("a player subject has no entity type");
+                        }
+                        yield SubjectSpec.player(TrackSubject.player(subjectId), displayName);
+                    }
+                    case ENTITY -> SubjectSpec.entity(
+                            TrackSubject.entity(subjectId),
+                            required(type, what, "subject entity type"),
+                            displayName);
+                    default -> throw new IllegalArgumentException(
+                            "unknown subject kind: " + subjectKind);
+                };
+            } catch (IllegalArgumentException exception) {
+                throw new CorruptReplayArtifactException(what + " subject values are invalid", exception);
+            }
+        }
+    }
+
+    /**
+     * One track record. The namespaced {@code type} selects which of the
+     * optional fields are valid; validation happens in {@link #toSpec(String)}.
+     */
+    record Track(
+            @DocumentNullable Integer id,
+            @DocumentNullable String type,
+            @DocumentNullable String world,
+            @DocumentNullable Dimension dimension,
+            @DocumentNullable Subject subject,
+            @DocumentNullable List<Presence> presence) {
+
+        static Track of(TrackSpec track) {
+            return switch (track) {
+                case GlobalTrack global -> new Track(
+                        global.id().value(), global.type().value(), null, null, null, null);
+                case WorldTrack world -> new Track(
+                        world.id().value(), world.type().value(), world.world(),
+                        Dimension.of(world.dimension()), null, null);
+                case SubjectStateTrack subject -> new Track(
+                        subject.id().value(), subject.type().value(), null, null,
+                        Subject.of(subject.subject()),
+                        subject.presence().stream().map(Presence::of).toList());
+                case BlockStateTrack block -> new Track(
+                        block.id().value(), block.type().value(), block.world(), null, null, null);
+            };
+        }
+
+        TrackSpec toSpec(String what) throws CorruptReplayArtifactException {
+            Integer trackId = required(id, what, "id");
+            String trackType = required(type, what, "type");
+            try {
+                TrackTypeId typeId = new TrackTypeId(trackType);
+                boolean hasPresence = presence != null && !presence.isEmpty();
+                if (typeId.equals(TrackTypeId.GLOBAL)) {
+                    requireAbsent(world, dimension, subject, hasPresence ? presence : null, what, "global");
+                    return new GlobalTrack(new TrackId(trackId));
+                }
+                if (typeId.equals(TrackTypeId.WORLD)) {
+                    requireAbsent(subject, hasPresence ? presence : null, what, "world");
+                    if (dimension == null) {
+                        throw new IllegalArgumentException("a world track needs a dimension");
+                    }
+                    return new WorldTrack(
+                            new TrackId(trackId),
+                            required(world, what, "world"),
+                            dimension.toDimension(what));
+                }
+                if (typeId.equals(TrackTypeId.SUBJECT_STATE)) {
+                    requireAbsent(world, dimension, what, "subject state");
+                    if (subject == null) {
+                        throw new IllegalArgumentException("a subject state track needs a subject");
+                    }
+                    List<dev.voldechse.replayframework.format.track.Presence> intervals = new ArrayList<>();
+                    for (Presence interval : presence == null ? List.<Presence>of() : presence) {
+                        intervals.add(required(interval, what, "presence").toPresence(what));
+                    }
+                    return new SubjectStateTrack(new TrackId(trackId), subject.toSpec(what), intervals);
+                }
+                if (typeId.equals(TrackTypeId.BLOCK_STATE)) {
+                    requireAbsent(dimension, subject, hasPresence ? presence : null, what, "block state");
+                    return new BlockStateTrack(
+                            new TrackId(trackId),
+                            required(world, what, "world"));
+                }
+                throw new IllegalArgumentException("unknown track type: " + trackType);
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw new CorruptReplayArtifactException(what + " values are invalid", exception);
             }
         }
 
-        private List<TrackDescriptor.Presence> presenceIntervals(String what) throws CorruptReplayArtifactException {
-            List<TrackDescriptor.Presence> intervals = new ArrayList<>();
-            for (Presence interval : presence == null ? List.<Presence>of() : presence) {
-                intervals.add(required(interval, what, "presence").toPresence(what));
+        private static void requireAbsent(
+                Object a, Object b, String what, String trackName) {
+            if (a != null || b != null) {
+                throw new IllegalArgumentException("a " + trackName + " track has unexpected fields");
             }
-            return intervals;
+        }
+
+        private static void requireAbsent(
+                Object a, Object b, Object c, Object d, String what, String trackName) {
+            if (a != null || b != null || c != null || d != null) {
+                throw new IllegalArgumentException("a " + trackName + " track has unexpected fields");
+            }
+        }
+
+        private static void requireAbsent(
+                Object a, Object b, Object c, String what, String trackName) {
+            if (a != null || b != null || c != null) {
+                throw new IllegalArgumentException("a " + trackName + " track has unexpected fields");
+            }
         }
     }
 
@@ -136,8 +229,7 @@ record ManifestDocument(
                     file.type().name(), file.path(), file.sizeBytes(), file.sha256(), file.feature().orElse(null));
         }
 
-        ReplayManifest.ArtifactFile toArtifactFile() throws CorruptReplayArtifactException {
-            String what = WHAT + " file";
+        ReplayManifest.ArtifactFile toArtifactFile(String what) throws CorruptReplayArtifactException {
             try {
                 return new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.valueOf(required(type, what, "type")),
@@ -167,13 +259,13 @@ record ManifestDocument(
     }
 
     ReplayManifest toManifest() throws CorruptReplayArtifactException {
-        List<TrackDescriptor> trackDescriptors = new ArrayList<>();
+        List<TrackSpec> trackDescriptors = new ArrayList<>();
         for (Track track : required(tracks, WHAT, "tracks")) {
-            trackDescriptors.add(required(track, WHAT, "track").toDescriptor());
+            trackDescriptors.add(required(track, WHAT, "track").toSpec(WHAT + " track"));
         }
         List<ReplayManifest.ArtifactFile> artifactFiles = new ArrayList<>();
         for (File file : required(files, WHAT, "files")) {
-            artifactFiles.add(required(file, WHAT, "file").toArtifactFile());
+            artifactFiles.add(required(file, WHAT, "file").toArtifactFile(WHAT + " file"));
         }
         try {
             return new ReplayManifest(

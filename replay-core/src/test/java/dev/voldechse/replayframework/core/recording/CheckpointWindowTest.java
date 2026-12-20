@@ -3,22 +3,24 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointCapture;
+import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import net.kyori.adventure.key.Key;
@@ -44,19 +46,18 @@ class CheckpointWindowTest {
         queue.enqueue(packet(16L, 4)); // in the window
         queue.enqueue(packet(30L, 5)); // after the closing point
         queue.closeForEnqueue();
-        CheckpointCapture periodic = new CheckpointCapture(
+        TrackKey worldKey = TrackKey.world(OVERWORLD);
+        BarrierCheckpointResult periodic = new BarrierCheckpointResult(
                 new CapturePoint(13L, 1L, 0),
                 new CapturePoint(20L, 7L, 0),
-                List.of(snapshot(9)),
-                List.of(),
-                List.of());
+                Map.of(worldKey, new BarrierCheckpointResult.Scene(worldKey, List.of(snapshot(9)))));
 
         TrackWriter.TrackArtifacts track = overworld(record(
                 workspace, queue, 0L, CheckpointCaptures.first(), periodic, new AtomicLong()));
 
         assertEquals(List.of(1, 2, 3, 4, 5), streamSequences(track));
         List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(1), track.descriptor()).initializationFrames();
+                .read(track.checkpointFiles().get(1), track.spec()).initializationFrames();
         assertEquals(List.of(9, 3, 4), payloads(checkpoint), "the snapshot, then what the window captured");
         assertEquals(List.of(0, 1, 2), checkpoint.stream().map(RawPacketFrame::sequence).toList());
         for (RawPacketFrame frame : checkpoint) {
@@ -75,12 +76,11 @@ class CheckpointWindowTest {
         queue.enqueue(packet(80L, 2)); // in the window: part of the checkpoint only
         queue.enqueue(packet(150L, 3)); // after the window: the stream starts here
         queue.closeForEnqueue();
-        CheckpointCapture first = new CheckpointCapture(
+        TrackKey worldKey = TrackKey.world(OVERWORLD);
+        BarrierCheckpointResult first = new BarrierCheckpointResult(
                 new CapturePoint(50L, 1L, 0),
                 new CapturePoint(100L, 5L, 0),
-                List.of(snapshot(9)),
-                List.of(),
-                List.of());
+                Map.of(worldKey, new BarrierCheckpointResult.Scene(worldKey, List.of(snapshot(9)))));
         AtomicLong started = new AtomicLong(Long.MIN_VALUE);
 
         TrackWriter.TrackArtifacts track = overworld(record(
@@ -89,7 +89,7 @@ class CheckpointWindowTest {
         assertEquals(100L, started.get(), "replay time zero is where the window closed");
         assertEquals(List.of(3), streamSequences(track));
         List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(0), track.descriptor()).initializationFrames();
+                .read(track.checkpointFiles().get(0), track.spec()).initializationFrames();
         assertEquals(List.of(9, 2), payloads(checkpoint));
         assertEquals(0L, track.index().points().getFirst().elapsedNanos());
         assertEquals(50L, streamFrames(track).getFirst().elapsedNanos(), "later frames count from the start");
@@ -102,7 +102,7 @@ class CheckpointWindowTest {
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(12L, 1));
-        java.util.concurrent.CompletableFuture<CheckpointCapture> pending = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<BarrierCheckpointResult> pending = new java.util.concurrent.CompletableFuture<>();
         java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
         CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
                 ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())
@@ -150,8 +150,8 @@ class CheckpointWindowTest {
             Path workspace,
             SessionPacketQueue queue,
             long recordingStart,
-            CheckpointCapture first,
-            CheckpointCapture periodic,
+            BarrierCheckpointResult first,
+            BarrierCheckpointResult periodic,
             AtomicLong started) {
         java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
@@ -177,7 +177,7 @@ class CheckpointWindowTest {
 
     private static TrackWriter.TrackArtifacts overworld(RecordingSegmentAppender.RecordingArtifacts artifacts) {
         return artifacts.tracks().stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow();
     }
@@ -185,7 +185,7 @@ class CheckpointWindowTest {
     private static List<RawPacketFrame> streamFrames(TrackWriter.TrackArtifacts track) throws Exception {
         List<RawPacketFrame> frames = new ArrayList<>();
         for (Path segment : track.segmentFiles()) {
-            frames.addAll(new ReplaySegmentReader().read(segment, track.descriptor()).frames());
+            frames.addAll(new ReplaySegmentReader().read(segment, track.spec()).frames());
         }
         return frames;
     }

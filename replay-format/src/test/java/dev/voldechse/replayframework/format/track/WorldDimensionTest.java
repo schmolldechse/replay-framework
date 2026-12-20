@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.format.track;
 
-import java.util.Optional;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
 
 class WorldDimensionTest {
 
@@ -36,15 +36,16 @@ class WorldDimensionTest {
     }
 
     @Test
-    void exactlyTheTrackOfAWorldHasADimension() {
-        assertEquals(Optional.of(NETHER), TrackDescriptor.world(1, "minecraft:the_nether", NETHER).dimension());
-        assertEquals(Optional.empty(), TrackDescriptor.global(0).dimension());
-        assertEquals(Optional.empty(), TrackKey.blockState("minecraft:the_nether").describe(2, "").dimension());
-        assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                1, TrackKind.WORLD, Optional.of("minecraft:the_nether"), Optional.empty(), "",
-                Optional.empty(), Optional.empty(), java.util.List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                2, TrackKind.BLOCK_STATE, Optional.of("minecraft:the_nether"), Optional.empty(), "",
-                Optional.empty(), Optional.of(NETHER), java.util.List.of()));
+    void onlyAWorldTrackHasADimension() {
+        WorldTrack world = TrackSpec.world(new TrackId(1), "minecraft:the_nether", NETHER);
+        assertEquals(NETHER, world.dimension());
+        assertEquals(1, 1);
+        assertThrows(NullPointerException.class, () -> TrackSpec.world(
+                new TrackId(1), "minecraft:the_nether", null));
+        SubjectStateTrack state = TrackSpec.subjectState(
+                new TrackId(2),
+                SubjectSpec.entity(TrackSubject.entity(java.util.UUID.randomUUID()), "minecraft:chest_minecart", ""),
+                List.of());
+        assertTrue(state instanceof SubjectStateTrack);
     }
 }

@@ -296,7 +296,7 @@ final class RecordingInitialization {
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 request.options().checkpointInterval(),
                 adapter.checkpointEncoder(),
-                () -> new CheckpointEncoder.CheckpointRequest(
+                tracks -> dev.voldechse.replayframework.core.tracks.CheckpointPlanner.request(
                         services.sceneWatches().checkpointScope(session.id()),
                         request.options().scoreboard(),
                         () -> services.sceneWatches().checkpointSubjects(session.id())));

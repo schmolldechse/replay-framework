@@ -16,7 +16,7 @@ import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -77,11 +77,11 @@ final class SealedRecording {
         }
         List<ReplayManifest.ArtifactFile> indexes = new ArrayList<>();
         for (TrackWriter.TrackArtifacts track : artifacts.tracks()) {
-            Path index = workspace.resolve(track.descriptor().directory()).resolve("index.bin");
+            Path index = workspace.resolve(track.spec().directory()).resolve("index.bin");
             Files.deleteIfExists(index);
             indexWriter.write(index, track.index());
             indexes.add(VERIFIER.describe(
-                    ReplayManifest.ArtifactType.INDEX, track.descriptor().directory() + "/index.bin", index));
+                    ReplayManifest.ArtifactType.INDEX, track.spec().directory() + "/index.bin", index));
         }
         Path tracksFile = workspace.resolve(TRACKS_FILE);
         Files.deleteIfExists(tracksFile);
@@ -96,7 +96,7 @@ final class SealedRecording {
                 adapter.registryFingerprint(),
                 adapter.payloadVersion(),
                 artifacts.durationNanos(),
-                artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::descriptor).toList(),
+                artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::spec).toList(),
                 indexes));
         Document.Builder seal = Document.builder()
                 .put("version", VERSION)
@@ -120,7 +120,7 @@ final class SealedRecording {
         ReplayCompletionReason reason = ReplayCompletionReason.valueOf(seal.require("reason", Codecs.STRING));
         ReplayManifest tracksManifest = manifestCodec.read(workspace.resolve(TRACKS_FILE));
         List<TrackWriter.TrackArtifacts> tracks = new ArrayList<>();
-        for (TrackDescriptor descriptor : tracksManifest.tracks()) {
+        for (var descriptor : tracksManifest.tracks()) {
             Path directory = workspace.resolve(descriptor.directory()).normalize();
             if (!directory.startsWith(workspace)) {
                 throw new CorruptReplayArtifactException(WHAT + " names a track outside its workspace");

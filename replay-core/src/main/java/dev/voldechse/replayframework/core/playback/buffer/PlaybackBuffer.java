@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -32,7 +32,7 @@ public final class PlaybackBuffer implements AutoCloseable {
 
     private final ReplayArtifactReader.VerifiedReplay replay;
     private final List<SegmentCache.SegmentRef> segments;
-    private final TrackDescriptor track;
+    private final TrackSpec track;
     private final SegmentCache segmentCache;
     private final ReplaySegmentReader segmentReader;
     private final PlaybackBufferOptions options;
@@ -67,7 +67,7 @@ public final class PlaybackBuffer implements AutoCloseable {
     public PlaybackBuffer(
             ReplayArtifactReader.VerifiedReplay replay,
             List<SegmentCache.SegmentRef> segments,
-            TrackDescriptor track,
+            TrackSpec track,
             ReplayArtifactReader artifactReader,
             SegmentCache segmentCache,
             ReplaySegmentReader segmentReader,
@@ -86,7 +86,7 @@ public final class PlaybackBuffer implements AutoCloseable {
     public PlaybackBuffer(
             ReplayArtifactReader.VerifiedReplay replay,
             List<SegmentCache.SegmentRef> segments,
-            TrackDescriptor track,
+            TrackSpec track,
             ReplayArtifactReader artifactReader,
             SegmentCache segmentCache,
             ReplaySegmentReader segmentReader,
@@ -388,7 +388,7 @@ public final class PlaybackBuffer implements AutoCloseable {
                             ReplaySegmentReader.DecodedSegment published =
                                     publishDecoded(segment, requestGeneration, decoded);
                             observer.segmentLoaded(timing.finish(
-                                    track.id(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
+                                    track.id().value(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
                             return published;
                         },
                         ioExecutor)
@@ -494,7 +494,7 @@ public final class PlaybackBuffer implements AutoCloseable {
     private void synchronizeResidencyLocked(Set<Integer> residentSegments) {
         for (int ordinal : loadedSegments) {
             if (!residentSegments.contains(ordinal)) {
-                observer.segmentEvicted(track.id(), ordinal);
+                observer.segmentEvicted(track.id().value(), ordinal);
             }
         }
         loadedSegments.retainAll(residentSegments);

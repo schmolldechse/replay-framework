@@ -12,7 +12,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -129,13 +133,19 @@ final class Id113SetSimulationDistancePacketDefinitionTest {
                                 candidate.nativePacket()))),
                 Runnable::run);
 
-        var checkpoint = encoder.capture(new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
+        var checkpoint = encoder.capture(new BarrierCheckpointRequest(List.of(
+                new CheckpointTask.World("minecraft:world", RecordingScope.builder().build()))))
                 .toCompletableFuture()
                 .join();
 
-        assertEquals(1, checkpoint.initializationFrames().size());
-        assertEquals(PACKET_ID, checkpoint.initializationFrames().getFirst().packetId());
-        assertArrayEquals(nativePayload(packet), checkpoint.initializationFrames().getFirst().payload().toByteArray());
+        assertEquals(1, sceneFrames(checkpoint).size());
+        assertEquals(PACKET_ID, sceneFrames(checkpoint).getFirst().packetId());
+        assertArrayEquals(nativePayload(packet), sceneFrames(checkpoint).getFirst().payload().toByteArray());
+    }
+
+    private static List<dev.voldechse.replayframework.format.RawPacketFrame> sceneFrames(BarrierCheckpointResult result) {
+        var scene = (BarrierCheckpointResult.Scene) result.contributions().get(TrackKey.world("minecraft:world"));
+        return scene.frames();
     }
 
     @Test

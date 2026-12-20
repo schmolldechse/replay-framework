@@ -4,7 +4,7 @@ import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -51,7 +51,7 @@ public final class FrameBody {
          * @param target the final artifact path; must not exist
          * @param track the track of the frames
          */
-        public Writer(Path target, TrackDescriptor track) throws IOException {
+        public Writer(Path target, TrackSpec track) throws IOException {
             this.encoder = new FrameCodec.Encoder(Objects.requireNonNull(track, "track"));
             this.target = AtomicFiles.prepare(target);
             this.frames = AtomicFiles.temporary(this.target, ".frames");
@@ -183,7 +183,7 @@ public final class FrameBody {
      */
     public static Decoded read(
             InputStream file,
-            TrackDescriptor track,
+            TrackSpec track,
             long frameCount,
             long uncompressedLength) throws IOException, CorruptReplayArtifactException {
         FrameCodec.Decoder decoder = new FrameCodec.Decoder(track);

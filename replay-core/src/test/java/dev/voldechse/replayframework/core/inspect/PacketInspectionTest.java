@@ -42,7 +42,8 @@ import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
@@ -68,7 +69,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PacketInspectionTest {
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 4));
-    private static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    private static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
     private static final String ADAPTER = "paper-26.3";
     private static final PacketRegistry REGISTRY = PacketRegistry.of(List.of(descriptor(7), descriptor(9)));
     private static final int SEGMENTS = 6;

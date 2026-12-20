@@ -17,7 +17,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
@@ -109,7 +109,7 @@ final class DefaultPacketInspection implements PacketInspection {
     public CompletionStage<PacketPage> packets(PacketQuery query) {
         Objects.requireNonNull(query, "query");
         return enqueue(() -> {
-            TrackDescriptor track = track(query.track());
+            TrackSpec track = track(query.track());
             return segmentRefs(track).thenCompose(refs -> {
                 int first = 0;
                 int frame = 0;
@@ -131,7 +131,7 @@ final class DefaultPacketInspection implements PacketInspection {
     public CompletionStage<PacketDetail> packet(PacketRef ref) {
         Objects.requireNonNull(ref, "ref");
         return enqueue(() -> {
-            TrackDescriptor track = track(ref.track());
+            TrackSpec track = track(ref.track());
             return segmentRefs(track).thenCompose(refs -> {
                 SegmentCache.SegmentRef segment = refs.get(position(refs, ref.segment()));
                 return frames(track, segment).thenApplyAsync(frames -> {
@@ -171,7 +171,7 @@ final class DefaultPacketInspection implements PacketInspection {
 
     private CompletionStage<PacketPage> scan(
             PacketQuery query,
-            TrackDescriptor track,
+            TrackSpec track,
             List<SegmentCache.SegmentRef> refs,
             int index,
             int firstFrame,
@@ -183,7 +183,7 @@ final class DefaultPacketInspection implements PacketInspection {
         SegmentCache.SegmentRef segment = refs.get(index);
         if (segmentsLeft == 0) {
             return CompletableFuture.completedFuture(new PacketPage(
-                    found, Optional.of(new PacketRef(track.id(), segment.ordinal(), firstFrame))));
+                    found, Optional.of(new PacketRef(track.id().value(), segment.ordinal(), firstFrame))));
         }
         return frames(track, segment).thenComposeAsync(frames -> {
             for (int position = firstFrame; position < frames.size(); position++) {
@@ -197,7 +197,7 @@ final class DefaultPacketInspection implements PacketInspection {
                 if (!query.packetIds().isEmpty() && !query.packetIds().contains(frame.packetId())) {
                     continue;
                 }
-                PacketRef ref = new PacketRef(track.id(), segment.ordinal(), position);
+                PacketRef ref = new PacketRef(track.id().value(), segment.ordinal(), position);
                 if (found.size() == query.limit()) {
                     return CompletableFuture.completedFuture(new PacketPage(found, Optional.of(ref)));
                 }
@@ -237,7 +237,7 @@ final class DefaultPacketInspection implements PacketInspection {
         return new PacketDetail(summary(ref, frame), frame.world(), payload, fields, undecoded);
     }
 
-    private TrackDescriptor track(int id) {
+    private TrackSpec track(int id) {
         return replay.manifest().track(id)
                 .orElseThrow(() -> new IllegalArgumentException("the replay has no track " + id));
     }
@@ -251,8 +251,8 @@ final class DefaultPacketInspection implements PacketInspection {
         throw new IllegalArgumentException("the track has no segment " + ordinal);
     }
 
-    private CompletionStage<List<SegmentCache.SegmentRef>> segmentRefs(TrackDescriptor track) {
-        List<SegmentCache.SegmentRef> known = tracks.get(track.id());
+    private CompletionStage<List<SegmentCache.SegmentRef>> segmentRefs(TrackSpec track) {
+        List<SegmentCache.SegmentRef> known = tracks.get(track.id().value());
         if (known != null) {
             return CompletableFuture.completedFuture(known);
         }
@@ -260,28 +260,28 @@ final class DefaultPacketInspection implements PacketInspection {
                 .filter(candidate -> candidate.type() == ReplayManifest.ArtifactType.INDEX)
                 .findFirst()
                 .orElseThrow();
-        Path target = directory.resolve("index-" + track.id() + ".bin");
+        Path target = directory.resolve("index-" + track.id().value() + ".bin");
         return reader.fetchVerified(replay, file, target).thenApplyAsync(path -> {
             try {
                 ReplayIndex index = indexReader.read(path);
                 List<SegmentCache.SegmentRef> refs = TrackSegments.of(replay.manifest(), track, index);
                 Files.delete(path);
-                tracks.put(track.id(), refs);
+                tracks.put(track.id().value(), refs);
                 return refs;
             } catch (IOException exception) {
-                throw new UncheckedIOException("the index of track " + track.id() + " cannot be read", exception);
+                throw new UncheckedIOException("the index of track " + track.id().value() + " cannot be read", exception);
             }
         }, executor);
     }
 
     /** The frames of a segment; its file is removed as soon as it is decoded. */
-    private CompletionStage<List<RawPacketFrame>> frames(TrackDescriptor track, SegmentCache.SegmentRef segment) {
-        SegmentKey key = new SegmentKey(track.id(), segment.ordinal());
+    private CompletionStage<List<RawPacketFrame>> frames(TrackSpec track, SegmentCache.SegmentRef segment) {
+        SegmentKey key = new SegmentKey(track.id().value(), segment.ordinal());
         List<RawPacketFrame> cached = segments.get(key);
         if (cached != null) {
             return CompletableFuture.completedFuture(cached);
         }
-        Path target = directory.resolve("segment-" + track.id() + "-" + segment.ordinal());
+        Path target = directory.resolve("segment-" + track.id().value() + "-" + segment.ordinal());
         return reader.fetchVerified(replay, segment.artifact(), target).thenApplyAsync(path -> {
             try {
                 List<RawPacketFrame> frames = segmentReader.read(path, track).frames();

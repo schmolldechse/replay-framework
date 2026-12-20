@@ -8,7 +8,8 @@ import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.TrackRoute;
+import dev.voldechse.replayframework.adapter.CaptureTarget;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
@@ -104,10 +105,12 @@ class PaperCaptureBridgeTest {
         assertEquals(2, sink.packets.size());
         CaptureBridge.CapturePacket entered = sink.packets.get(0);
         assertEquals(keeper, entered.context().observation().orElseThrow());
-        assertTrue(entered.context().route() instanceof TrackRoute.Presence presence && presence.present());
+        CaptureTarget.SubjectPresence enteredPresence = (CaptureTarget.SubjectPresence) entered.context().target();
+        assertTrue(enteredPresence.present());
+        assertEquals(TrackSubject.player(RecipientStateHooks.PLAYER_ID), enteredPresence.subject().subject());
         CaptureBridge.CapturePacket captured = sink.packets.get(1);
         assertEquals(keeper, captured.context().observation().orElseThrow());
-        assertTrue(captured.context().route() instanceof TrackRoute.Subject);
+        assertTrue(captured.context().target() instanceof CaptureTarget.SubjectState);
     }
 
     @Test

@@ -17,7 +17,7 @@ public final class ReplayFormatVersions {
     /** Artifact kinds that carry their own format version. */
     public enum Artifact {
         /** The replay manifest, {@code manifest.json}: the container version. */
-        MANIFEST("manifest", 1, 1),
+        MANIFEST("manifest", 2, 2),
         /** A packet segment, {@code RFS1}. */
         SEGMENT("segment", 1, 1),
         /** A track index, {@code RFI1}. */

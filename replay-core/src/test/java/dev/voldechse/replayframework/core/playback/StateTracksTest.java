@@ -13,7 +13,11 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.Presence;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.List;
@@ -80,7 +84,7 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
                 List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
-        StateTracks states = states(track, List.of(new TrackDescriptor.Presence(
+        StateTracks states = states(track, List.of(new Presence(
                 0L, java.util.OptionalLong.of(2_500_000_000L))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_400)));
@@ -96,8 +100,8 @@ class StateTracksTest {
                 Map.of(0, List.of(frame(0L)), 1, List.of()),
                 List.of(frame(2_000_000_000L), frame(4_000_000_000L), frame(5_000_000_000L)));
         StateTracks states = states(track, List.of(
-                new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(3_000_000_000L)),
-                new TrackDescriptor.Presence(4_000_000_000L, java.util.OptionalLong.empty())));
+                new Presence(0L, java.util.OptionalLong.of(3_000_000_000L)),
+                new Presence(4_000_000_000L, java.util.OptionalLong.empty())));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_500)));
         assertEquals(Optional.empty(), frameCount(states, Duration.ofMillis(3_500)));
@@ -135,13 +139,17 @@ class StateTracksTest {
     }
 
     private StateTracks states(FakeTrack track) {
-        return states(track, List.of(new TrackDescriptor.Presence(0L, java.util.OptionalLong.empty())));
+        return states(track, List.of(new Presence(0L, java.util.OptionalLong.empty())));
     }
 
-    private StateTracks states(FakeTrack track, List<TrackDescriptor.Presence> presence) {
-        TrackDescriptor descriptor = TrackDescriptor.state(2, TrackSubject.player(ALEX), "Alex").withPresence(presence);
+    private StateTracks states(FakeTrack track, List<Presence> presence) {
+        SubjectStateTrack subject = TrackSpec.subjectState(
+                new TrackId(2), SubjectSpec.player(TrackSubject.player(ALEX), "Alex"), presence);
         return new StateTracks(
-                List.of(TrackDescriptor.global(0), descriptor, TrackDescriptor.blockState(3, "minecraft:overworld")),
+                List.of(
+                        TrackSpec.global(new TrackId(0)),
+                        subject,
+                        TrackSpec.blockState(new TrackId(3), "minecraft:overworld")),
                 REFERENCE,
                 20_000_000_000L,
                 new CountingBridge(),

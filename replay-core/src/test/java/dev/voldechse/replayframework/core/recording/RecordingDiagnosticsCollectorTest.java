@@ -9,7 +9,12 @@ import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
@@ -26,8 +31,8 @@ class RecordingDiagnosticsCollectorTest {
 
     private static final long SECOND = 1_000_000_000L;
     private static final long START = 5_000L;
-    private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
-    private static final TrackDescriptor WORLD = TrackDescriptor.world(1, "minecraft:overworld", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
+    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec WORLD = TrackSpec.world(new TrackId(1), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384));
 
     @Test
     void countsFramesPerTrackSegmentTickAndPacketType(@TempDir Path workspace) throws Exception {
@@ -61,11 +66,13 @@ class RecordingDiagnosticsCollectorTest {
 
     @Test
     void namesTheTracksLikeTheReportDoes() throws Exception {
-        TrackDescriptor player = TrackDescriptor.state(1, TrackSubject.player(UUID.randomUUID()), "Steve");
-        TrackDescriptor piglin = TrackDescriptor.state(
-                2, TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin", "");
-        TrackDescriptor named = TrackDescriptor.state(
-                3, TrackSubject.entity(UUID.randomUUID()), "minecraft:donkey", "Bank of Steve");
+        TrackSpec player = new SubjectStateTrack(new TrackId(1), SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Steve"), java.util.List.of());
+        TrackSpec piglin = new SubjectStateTrack(
+                new TrackId(2),
+                SubjectSpec.entity(TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin", ""), List.of());
+        TrackSpec named = new SubjectStateTrack(
+                new TrackId(3),
+                SubjectSpec.entity(TrackSubject.entity(UUID.randomUUID()), "minecraft:donkey", "Bank of Steve"), List.of());
 
         RecordingDiagnostics diagnostics = collector(ServerProbe.NONE).build(List.of(
                 artifacts(player, List.of()), artifacts(piglin, List.of()), artifacts(named, List.of())));
@@ -163,7 +170,7 @@ class RecordingDiagnosticsCollectorTest {
                 () -> START + sealedAfterNanos);
     }
 
-    private static TrackWriter.TrackArtifacts artifacts(TrackDescriptor track, List<Path> segments) {
+    private static TrackWriter.TrackArtifacts artifacts(TrackSpec track, List<Path> segments) {
         return new TrackWriter.TrackArtifacts(track, segments, java.util.Map.of(),
                 dev.voldechse.replayframework.format.index.ReplayIndex.of(
                         List.of(new dev.voldechse.replayframework.format.index.SeekPoint(0L, 0, 0, 0L, false)),

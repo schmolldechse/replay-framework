@@ -9,8 +9,10 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,7 +39,7 @@ final class TrackAnalysis {
     }
 
     private final ReplayDirectory replay;
-    private final TrackDescriptor track;
+    private final TrackSpec track;
     private final String label;
     private final PacketNames names;
     private final long bucketNanos;
@@ -54,7 +56,7 @@ final class TrackAnalysis {
 
     TrackAnalysis(
             ReplayDirectory replay,
-            TrackDescriptor track,
+            TrackSpec track,
             String label,
             PacketNames names,
             long bucketNanos,
@@ -73,7 +75,7 @@ final class TrackAnalysis {
         List<ReplayDirectory.ArtifactRef> segmentRefs = replay.segments(track);
         List<ReplayDirectory.ArtifactRef> checkpointRefs = replay.checkpoints(track);
         checkOrdinals(segmentRefs, "segment");
-        ReplayIndex index = readIndex(segmentRefs.size(), checkpointRefs);
+        ReplayIndex index = readIndex(track.id().value(), segmentRefs.size(), checkpointRefs);
 
         List<ReplayReport.SegmentReport> segments = new ArrayList<>();
         long previousEnd = -1L;
@@ -119,11 +121,11 @@ final class TrackAnalysis {
         }
 
         return new ReplayReport.TrackReport(
-                track.id(),
-                track.kind().name(),
+                track.id().value(),
+                track.type().value(),
                 label,
-                track.world().orElse(null),
-                track.subject().map(subject -> subject.kind().name()).orElse(null),
+                world(track),
+                subjectKind(track),
                 checkpointRefs.size(),
                 replay.manifest().files(track).stream().mapToLong(ReplayManifest.ArtifactFile::sizeBytes).sum(),
                 frames,
@@ -172,7 +174,7 @@ final class TrackAnalysis {
      *
      * @return the index, or {@code null} when it cannot be read
      */
-    private ReplayIndex readIndex(int segmentCount, List<ReplayDirectory.ArtifactRef> checkpointRefs) {
+    private ReplayIndex readIndex(int trackId, int segmentCount, List<ReplayDirectory.ArtifactRef> checkpointRefs) {
         String path = replay.index(track).path();
         ReplayIndex index;
         try {
@@ -262,12 +264,28 @@ final class TrackAnalysis {
      * unknown.
      */
     private void checkCaptureEligibility(int packetId, String path) {
-        if (track.kind().role() != TrackKind.Role.STATE
+        boolean stateTrack = track instanceof SubjectStateTrack || track instanceof BlockStateTrack;
+        if (!stateTrack
                 && names.capturedFromTraffic(packetId).filter(value -> !value).isPresent()
                 && reportedNonCapture.add(packetId)) {
             findings.warning(path, "contains " + names.of(packetId)
                     + " frames, but the adapter never captures this packet type");
         }
+    }
+
+    private static String world(TrackSpec track) {
+        return switch (track) {
+            case WorldTrack world -> world.world();
+            case BlockStateTrack blocks -> blocks.world();
+            case dev.voldechse.replayframework.format.track.GlobalTrack ignored -> null;
+            case SubjectStateTrack ignored -> null;
+        };
+    }
+
+    private static String subjectKind(TrackSpec track) {
+        return track instanceof SubjectStateTrack state
+                ? state.subject().id().kind().name()
+                : null;
     }
 
     private List<ReplayReport.PacketCount> packetCounts() {

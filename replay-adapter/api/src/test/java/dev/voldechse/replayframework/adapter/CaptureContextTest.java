@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.adapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,28 +18,33 @@ class CaptureContextTest {
     private static final CaptureSubject ALEX = new CaptureSubject(TrackSubject.player(UUID.randomUUID()), "Alex");
 
     @Test
-    void aNewContextBelongsToTheScene() {
-        CaptureContext context = context(Optional.of(OVERWORLD));
+    void aContextWithAWorldTargetsTheWorldSceneAndOneWithoutTargetsTheGlobalScene() {
+        CaptureContext world = context(Optional.of(OVERWORLD));
+        CaptureContext global = context(Optional.empty());
 
-        assertEquals(TrackRoute.SCENE, context.route());
-        assertFalse(context.worldWide());
+        assertEquals(CaptureTarget.worldScene(), world.target());
+        assertFalse(world.globalScene());
+        assertEquals(CaptureTarget.globalScene(), global.target());
+        assertTrue(global.globalScene());
     }
 
     @Test
-    void theLastRouteWins() {
-        CaptureContext context = context(Optional.of(OVERWORLD)).asWorldWide().withSubject(ALEX);
+    void theTargetCanBeReplacedByADomainTarget() {
+        CaptureContext context = context(Optional.of(OVERWORLD)).withSubject(ALEX);
 
-        assertEquals(TrackRoute.subject(ALEX), context.route());
-        assertFalse(context.worldWide());
+        assertEquals(CaptureTarget.subjectState(ALEX), context.target());
+        assertFalse(context.globalScene());
+        assertEquals(CaptureTarget.blockState(), context.asBlockState().target());
+        assertTrue(context.asGlobalScene().globalScene());
     }
 
     @Test
-    void otherChangesKeepTheRoute() {
+    void otherChangesKeepTheTarget() {
         CaptureContext context = context(Optional.of(OVERWORLD)).asBlockState()
                 .observedBy(UUID.randomUUID());
 
-        assertEquals(TrackRoute.BLOCK_STATE, context.route());
-        assertTrue(context.asWorldWide().worldWide());
+        assertEquals(CaptureTarget.blockState(), context.target());
+        assertTrue(context.observedBy(UUID.randomUUID()).target() instanceof CaptureTarget.BlockState);
     }
 
     @Test
@@ -46,11 +52,26 @@ class CaptureContextTest {
         CaptureContext context = context(Optional.empty());
 
         assertThrows(IllegalStateException.class, context::asBlockState);
-        assertThrows(IllegalArgumentException.class, () -> context.routedTo(TrackRoute.BLOCK_STATE));
+        assertThrows(IllegalArgumentException.class, () -> new CaptureContext(
+                Optional.of(PacketDisposition.STATEFUL),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                CaptureTarget.blockState()));
+    }
+
+    @Test
+    void presenceIsAnExplicitTarget() {
+        CaptureContext presence = CaptureContext.presence(ALEX, true, UUID.randomUUID());
+
+        assertTrue(presence.isPresence());
+        CaptureTarget.SubjectPresence target =
+                assertInstanceOf(CaptureTarget.SubjectPresence.class, presence.target());
+        assertEquals(ALEX, target.subject());
+        assertTrue(target.present());
     }
 
     private static CaptureContext context(Optional<Key> world) {
-        return new CaptureContext(
-                PacketDisposition.STATEFUL, world, Optional.empty());
+        return new CaptureContext(PacketDisposition.STATEFUL, world, Optional.empty());
     }
 }

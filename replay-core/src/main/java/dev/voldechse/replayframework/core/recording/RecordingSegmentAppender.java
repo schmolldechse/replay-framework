@@ -1,8 +1,9 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.TrackRoute;
+import dev.voldechse.replayframework.adapter.CaptureTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -172,7 +173,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
 
     private void initializeArtifacts() throws IOException {
         // The global track always exists, so every recording has track 0.
-        tracks.track(TrackKeys.scene(Optional.empty()));
+        tracks.track(new TrackDraft.Global());
         try {
             countCheckpointFrames(barriers.writeFirst(window));
         } catch (CheckpointBarrierWriter.Abandoned abandoned) {
@@ -191,7 +192,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             return;
         }
 
-        Optional<CheckpointEncoder.CheckpointRequest> periodic =
+        Optional<BarrierCheckpointRequest> periodic =
                 barriers.due(lastElapsedNanos, lastServerTick);
         periodic.ifPresent(this::writeCheckpointUnchecked);
     }
@@ -201,13 +202,13 @@ final class RecordingSegmentAppender implements AutoCloseable {
         if (predatesRecording(captured)) {
             return;
         }
-        if (captured.context().route() instanceof TrackRoute.Presence presence) {
+        if (captured.context().target() instanceof CaptureTarget.SubjectPresence presence) {
             tracks.presence(TrackKeys.subject(presence.subject()), presence.present(), elapsedNanos(captured));
             return;
         }
         RawPacketFrame frame = toFrame(captured);
         validateOrder(frame);
-        TrackWriter track = tracks.track(TrackKeys.of(captured.context().route(), frame.world()));
+        TrackWriter track = tracks.track(TrackKeys.draft(captured.context(), frame.world()));
         boolean rotate;
         try {
             rotate = track.segmentDurationReached(frame.elapsedNanos());
@@ -232,7 +233,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             throw new CorruptWriterException(formatFailure);
         }
         if (diagnostics.isPresent()) {
-            diagnostics.get().frame(track.descriptor(), frame, opened);
+            diagnostics.get().frame(track.spec(), frame, opened);
         }
         if (opened) {
             segmentCount++;
@@ -250,7 +251,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         }
     }
 
-    private void writeCheckpointUnchecked(CheckpointEncoder.CheckpointRequest request) {
+    private void writeCheckpointUnchecked(BarrierCheckpointRequest request) {
         try {
             countCheckpointFrames(barriers.write(request, window));
         } catch (CheckpointBarrierWriter.Abandoned abandoned) {
@@ -295,14 +296,14 @@ final class RecordingSegmentAppender implements AutoCloseable {
         public List<TrackSet.Folded> foldThrough(CheckpointEncoder.CapturePoint point, boolean stream)
                 throws IOException {
             Map<TrackKey, List<RawPacketFrame>> frames = new LinkedHashMap<>();
-            Map<TrackKey, TrackKeys.Track> byKey = new LinkedHashMap<>();
+            Map<TrackKey, TrackDraft> byKey = new LinkedHashMap<>();
             Optional<CaptureBridge.CapturePacket> next;
             while ((next = nextThrough(point)).isPresent()) {
                 CaptureBridge.CapturePacket packet = next.orElseThrow();
                 if (predatesRecording(packet)) {
                     continue;
                 }
-                if (packet.context().route() instanceof TrackRoute.Presence presence) {
+                if (packet.context().target() instanceof CaptureTarget.SubjectPresence presence) {
                     if (stream) {
                         appendPacket(packet);
                     } else {
@@ -313,9 +314,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
                     continue;
                 }
                 RawPacketFrame frame = toFrame(packet);
-                TrackKeys.Track track = TrackKeys.of(packet.context().route(), frame.world());
-                byKey.putIfAbsent(track.key(), track);
-                frames.computeIfAbsent(track.key(), ignored -> new ArrayList<>()).add(frame);
+                TrackDraft draft = TrackKeys.draft(packet.context(), frame.world());
+                byKey.putIfAbsent(draft.key(), draft);
+                frames.computeIfAbsent(draft.key(), ignored -> new ArrayList<>()).add(frame);
                 if (stream) {
                     appendPacket(packet);
                 }

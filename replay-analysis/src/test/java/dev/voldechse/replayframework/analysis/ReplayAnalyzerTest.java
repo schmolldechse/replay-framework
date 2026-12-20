@@ -12,7 +12,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -114,7 +119,7 @@ class ReplayAnalyzerTest {
 
     @Test
     void stateTracksMayHoldPacketTypesNotTakenFromTraffic() throws Exception {
-        TrackDescriptor state = TrackDescriptor.state(1, TrackSubject.player(UUID.randomUUID()), "Steve");
+        TrackSpec state = new SubjectStateTrack(new TrackId(1), SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Steve"), List.of());
         TestReplay.write(root, List.of(state));
         TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK, state), List.of(
                 new RecordingDiagnostics.PacketType(
@@ -163,7 +168,7 @@ class ReplayAnalyzerTest {
     @Test
     void findsAnIndexThatContradictsTheCheckpointFilesOrSegments() throws Exception {
         TestReplay.write(root);
-        TrackDescriptor track = TestReplay.TRACK;
+        TrackSpec track = TestReplay.TRACK;
         // The index says the second barrier has a checkpoint, and describes the
         // first segment with a window the segment does not have.
         Files.delete(root.resolve("tracks/0/index.bin"));
@@ -181,7 +186,7 @@ class ReplayAnalyzerTest {
                 .filter(finding -> finding.path().equals("tracks/0/index.bin"))
                 .toList();
 
-        assertEquals(track.id(), 0);
+        assertEquals(track.id().value(), 0);
         assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("barrier 1")), findings.toString());
         assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("segment 0")), findings.toString());
     }
@@ -211,12 +216,12 @@ class ReplayAnalyzerTest {
     private static final UUID PIGLIN_ID = UUID.fromString("4b18d5e9-df60-4459-8384-71a463e59d1f");
     private static final UUID NAMED_ID = UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65");
     private static final UUID SECOND_NAMED_ID = UUID.fromString("c7d964c6-ea9c-46ae-89bd-07adcba86e4d");
-    private static final List<TrackDescriptor> SUBJECTS = List.of(
-            TrackDescriptor.world(1, "myserver:arena", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)),
-            TrackDescriptor.state(2, TrackSubject.player(PLAYER_ID), "Steve"),
-            TrackDescriptor.state(3, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""),
-            TrackDescriptor.state(4, TrackSubject.entity(NAMED_ID), "minecraft:mule", "Steve's mule"),
-            TrackDescriptor.state(5, TrackSubject.entity(SECOND_NAMED_ID), "minecraft:donkey", "Bank of Steve"));
+    private static final List<TrackSpec> SUBJECTS = List.of(
+            new WorldTrack(new TrackId(1), "myserver:arena", new WorldDimension("minecraft:overworld", -64, 384)),
+            new SubjectStateTrack(new TrackId(2), SubjectSpec.player(TrackSubject.player(PLAYER_ID), "Steve"), List.of()),
+            new SubjectStateTrack(new TrackId(3), SubjectSpec.entity(TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""), List.of()),
+            new SubjectStateTrack(new TrackId(4), SubjectSpec.entity(TrackSubject.entity(NAMED_ID), "minecraft:mule", "Steve's mule"), List.of()),
+            new SubjectStateTrack(new TrackId(5), SubjectSpec.entity(TrackSubject.entity(SECOND_NAMED_ID), "minecraft:donkey", "Bank of Steve"), List.of()));
 
     @Test
     void namesTheTracksButNeverShowsAUuid() throws Exception {
@@ -239,9 +244,9 @@ class ReplayAnalyzerTest {
     @Test
     void numbersEntitiesOfOneTypeThatNobodyNamed() throws Exception {
         TestReplay.write(root, List.of(
-                TrackDescriptor.state(1, TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""),
-                TrackDescriptor.state(2, TrackSubject.entity(NAMED_ID), "minecraft:piglin", ""),
-                TrackDescriptor.state(3, TrackSubject.entity(SECOND_NAMED_ID), "minecraft:mule", "")));
+                new SubjectStateTrack(new TrackId(1), SubjectSpec.entity(TrackSubject.entity(PIGLIN_ID), "minecraft:piglin", ""), List.of()),
+                new SubjectStateTrack(new TrackId(2), SubjectSpec.entity(TrackSubject.entity(NAMED_ID), "minecraft:piglin", ""), List.of()),
+                new SubjectStateTrack(new TrackId(3), SubjectSpec.entity(TrackSubject.entity(SECOND_NAMED_ID), "minecraft:mule", ""), List.of())));
 
         assertEquals(List.of("Global", "Piglin 1", "Piglin 2", "Mule"),
                 analyze().tracks().stream().map(ReplayReport.TrackReport::label).toList());

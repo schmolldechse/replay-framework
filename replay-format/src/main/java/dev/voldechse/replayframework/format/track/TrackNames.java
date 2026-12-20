@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * The names a person reads for the tracks of a replay, in reports, in the
@@ -35,52 +34,68 @@ public final class TrackNames {
     }
 
     /**
-     * The name of every track.
+     * The name of every track of one replay, in track order.
      *
-     * @param tracks the tracks of one replay, in track order
+     * @param tracks the tracks of one replay
      * @return the name by track ID
      */
-    public static Map<Integer, String> of(List<TrackDescriptor> tracks) {
+    public static Map<Integer, String> of(List<? extends TrackSpec> tracks) {
         Map<String, Integer> unnamedByType = new HashMap<>();
-        for (TrackDescriptor track : tracks) {
+        for (TrackSpec track : tracks) {
             if (isUnnamedEntity(track)) {
-                unnamedByType.merge(track.type().get(), 1, Integer::sum);
+                SubjectSpec.Entity entity = (SubjectSpec.Entity) subject(track);
+                unnamedByType.merge(entity.type(), 1, Integer::sum);
             }
         }
         Map<String, Integer> counters = new HashMap<>();
         Map<Integer, String> names = new LinkedHashMap<>();
-        for (TrackDescriptor track : tracks) {
+        for (TrackSpec track : tracks) {
             String name = name(track);
-            if (isUnnamedEntity(track) && unnamedByType.get(track.type().get()) > 1) {
-                name = name + " " + counters.merge(track.type().get(), 1, Integer::sum);
+            if (isUnnamedEntity(track)) {
+                SubjectSpec.Entity entity = (SubjectSpec.Entity) subject(track);
+                if (unnamedByType.get(entity.type()) > 1) {
+                    name = name + " " + counters.merge(entity.type(), 1, Integer::sum);
+                }
             }
-            names.put(track.id(), name);
+            names.put(track.id().value(), name);
         }
         return names;
     }
 
-    private static boolean isUnnamedEntity(TrackDescriptor track) {
-        return track.type().isPresent() && track.label().isBlank();
-    }
-
-    private static String name(TrackDescriptor track) {
-        return switch (track.kind()) {
-            case GLOBAL -> "Global";
-            case WORLD -> world(track.world().orElse(""));
-            case BLOCK_STATE -> world(track.world().orElse("")) + " blocks";
-            case STATE -> subject(track);
+    /** The name of one track. */
+    public static String name(TrackSpec track) {
+        return switch (track) {
+            case GlobalTrack ignored -> "Global";
+            case WorldTrack world -> world(world.world());
+            case BlockStateTrack blocks -> world(blocks.world()) + " blocks";
+            case SubjectStateTrack subject -> subject(subject.subject());
         };
     }
 
-    private static String subject(TrackDescriptor track) {
-        Optional<String> type = track.type().map(TrackNames::type);
-        if (track.subject().map(subject -> subject.kind() == TrackSubject.Kind.PLAYER).orElse(false)) {
-            return track.label().isBlank() ? "Player" : track.label();
+    private static boolean isUnnamedEntity(TrackSpec track) {
+        return track instanceof SubjectStateTrack state
+                && state.subject() instanceof SubjectSpec.Entity entity
+                && entity.name().isBlank();
+    }
+
+    private static SubjectSpec subject(TrackSpec track) {
+        if (track instanceof SubjectStateTrack state) {
+            return state.subject();
         }
-        if (track.label().isBlank()) {
-            return type.orElse("Entity");
-        }
-        return type.map(name -> track.label() + " (" + name + ")").orElse(track.label());
+        return null;
+    }
+
+    private static String subject(SubjectSpec subject) {
+        return switch (subject) {
+            case SubjectSpec.Player player -> player.name().isBlank() ? "Player" : player.name();
+            case SubjectSpec.Entity entity -> {
+                String type = type(entity.type());
+                if (entity.name().isBlank()) {
+                    yield type;
+                }
+                yield entity.name() + " (" + type + ")";
+            }
+        };
     }
 
     /** The name of a world key. */

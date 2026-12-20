@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
 import dev.voldechse.replayframework.format.internal.Wire;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,7 +29,7 @@ public final class ReplayCheckpointReader {
      * @throws IOException when the source cannot be opened
      * @throws CorruptReplayArtifactException when the source is invalid
      */
-    public ReplayCheckpoint read(Path source, TrackDescriptor track)
+    public ReplayCheckpoint read(Path source, TrackSpec track)
             throws IOException, CorruptReplayArtifactException {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(track, "track");

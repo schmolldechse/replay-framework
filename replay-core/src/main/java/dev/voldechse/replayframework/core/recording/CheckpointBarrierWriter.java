@@ -1,5 +1,7 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.core.recording.WriterFailures.AdapterCheckpointException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
@@ -55,8 +57,8 @@ final class CheckpointBarrierWriter {
     }
 
     /** The barrier due after the last written packet, if any. */
-    Optional<CheckpointEncoder.CheckpointRequest> due(long lastElapsedNanos, long lastServerTick) {
-        return scheduler.dueForElapsed(lastElapsedNanos, lastServerTick);
+    Optional<BarrierCheckpointRequest> due(long lastElapsedNanos, long lastServerTick) {
+        return scheduler.dueForElapsed(lastElapsedNanos, lastServerTick, tracks.specs());
     }
 
     /**
@@ -66,7 +68,7 @@ final class CheckpointBarrierWriter {
      * @return the frames written to the checkpoints
      */
     List<RawPacketFrame> writeFirst(Window window) throws IOException {
-        CheckpointEncoder.CheckpointCapture capture = awaitCapture(scheduler.first());
+        BarrierCheckpointResult capture = awaitCapture(scheduler.first(tracks.specs()));
         requireWindow(capture);
         window.skipThrough(capture.opening());
         List<TrackSet.Folded> folded = window.foldThrough(capture.closing(), false);
@@ -81,9 +83,9 @@ final class CheckpointBarrierWriter {
      * @param window the stream the barrier's window lies in
      * @return the frames written to the checkpoints
      */
-    List<RawPacketFrame> write(CheckpointEncoder.CheckpointRequest request, Window window)
+    List<RawPacketFrame> write(BarrierCheckpointRequest request, Window window)
             throws IOException {
-        CheckpointEncoder.CheckpointCapture capture = awaitCapture(request);
+        BarrierCheckpointResult capture = awaitCapture(request);
         requireWindow(capture);
         long elapsedNanos;
         try {
@@ -99,7 +101,7 @@ final class CheckpointBarrierWriter {
     }
 
     private List<RawPacketFrame> writeBarrier(
-            CheckpointEncoder.CheckpointCapture capture, long elapsedNanos, List<TrackSet.Folded> folded)
+            BarrierCheckpointResult capture, long elapsedNanos, List<TrackSet.Folded> folded)
             throws IOException {
         int ordinal = scheduler.nextOrdinal();
         long serverTick = capture.closing().serverTick();
@@ -107,9 +109,7 @@ final class CheckpointBarrierWriter {
                 ordinal,
                 elapsedNanos,
                 serverTick,
-                capture.initializationFrames(),
-                capture.subjects(),
-                capture.blockStates(),
+                capture.contributions(),
                 folded);
         try {
             scheduler.markWritten(ordinal, elapsedNanos, serverTick);
@@ -119,7 +119,7 @@ final class CheckpointBarrierWriter {
         return written;
     }
 
-    private static void requireWindow(CheckpointEncoder.CheckpointCapture capture) {
+    private static void requireWindow(BarrierCheckpointResult capture) {
         if (capture == null) {
             throw new CorruptWriterException(
                     new IllegalArgumentException("checkpoint encoder returned null capture"));
@@ -147,8 +147,8 @@ final class CheckpointBarrierWriter {
      *
      * @throws Abandoned when the recording was stopped before the capture finished
      */
-    private CheckpointEncoder.CheckpointCapture awaitCapture(CheckpointEncoder.CheckpointRequest request) {
-        CompletableFuture<CheckpointEncoder.CheckpointCapture> capture =
+    private BarrierCheckpointResult awaitCapture(BarrierCheckpointRequest request) {
+        CompletableFuture<BarrierCheckpointResult> capture =
                 scheduler.capture(request).toCompletableFuture();
         long deadline = System.nanoTime() + CAPTURE_TIMEOUT.toNanos();
         long stoppedAt = 0L;

@@ -2,8 +2,8 @@ package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
 import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,7 +44,7 @@ public record ReplayManifest(
         String registryFingerprint,
         int payloadVersion,
         long durationNanos,
-        List<TrackDescriptor> tracks,
+        List<TrackSpec> tracks,
         List<ArtifactFile> files) {
 
     /** Validates and canonicalizes the replay manifest. */
@@ -76,7 +76,7 @@ public record ReplayManifest(
         Set<String> paths = new HashSet<>();
         Map<Integer, Integer> indexes = new HashMap<>();
         Set<Integer> trackIds = new HashSet<>();
-        tracks.forEach(track -> trackIds.add(track.id()));
+        tracks.forEach(track -> trackIds.add(track.id().value()));
         for (ArtifactFile file : files) {
             Objects.requireNonNull(file, "files contains null");
             if (!paths.add(file.path())) {
@@ -97,9 +97,9 @@ public record ReplayManifest(
                 indexes.merge(file.trackId(), 1, Integer::sum);
             }
         }
-        for (TrackDescriptor track : tracks) {
-            if (indexes.getOrDefault(track.id(), 0) != 1) {
-                throw new IllegalArgumentException("track " + track.id() + " needs exactly one index");
+        for (TrackSpec track : tracks) {
+            if (indexes.getOrDefault(track.id().value(), 0) != 1) {
+                throw new IllegalArgumentException("track " + track.id().value() + " needs exactly one index");
             }
         }
         files = files.stream()
@@ -127,7 +127,7 @@ public record ReplayManifest(
             String registryFingerprint,
             int payloadVersion,
             long durationNanos,
-            List<TrackDescriptor> tracks,
+            List<TrackSpec> tracks,
             List<ArtifactFile> files) {
         return new ReplayManifest(
                 ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), Set.of(),
@@ -154,32 +154,32 @@ public record ReplayManifest(
     }
 
     /** Returns the track with the given ID. */
-    public Optional<TrackDescriptor> track(int id) {
-        return tracks.stream().filter(track -> track.id() == id).findFirst();
+    public Optional<TrackSpec> track(int id) {
+        return tracks.stream().filter(track -> track.id().value() == id).findFirst();
     }
 
     /** Returns the files of one track, ordered by path. */
-    public List<ArtifactFile> files(TrackDescriptor track) {
+    public List<ArtifactFile> files(TrackSpec track) {
         Objects.requireNonNull(track, "track");
         return files.stream()
-                .filter(file -> file.feature().isEmpty() && file.trackId() == track.id())
+                .filter(file -> file.feature().isEmpty() && file.trackId() == track.id().value())
                 .toList();
     }
 
-    private static List<TrackDescriptor> validateTracks(List<TrackDescriptor> tracks) {
+    private static List<TrackSpec> validateTracks(List<TrackSpec> tracks) {
         Objects.requireNonNull(tracks, "tracks");
         Set<Integer> ids = new HashSet<>();
         Set<TrackKey> keys = new HashSet<>();
-        for (TrackDescriptor track : tracks) {
+        for (TrackSpec track : tracks) {
             Objects.requireNonNull(track, "tracks contains null");
-            if (!ids.add(track.id())) {
-                throw new IllegalArgumentException("duplicate track id: " + track.id());
+            if (!ids.add(track.id().value())) {
+                throw new IllegalArgumentException("duplicate track id: " + track.id().value());
             }
             if (!keys.add(track.key())) {
                 throw new IllegalArgumentException("duplicate track: " + track.key());
             }
         }
-        return tracks.stream().sorted(Comparator.comparingInt(TrackDescriptor::id)).toList();
+        return tracks.stream().sorted(Comparator.comparingInt(track -> track.id().value())).toList();
     }
 
     /** Artifact categories addressable by the manifest. */
@@ -234,7 +234,7 @@ public record ReplayManifest(
             this(type, path, sizeBytes, sha256, Optional.empty());
         }
 
-        /** Creates a file of a feature. */
+        /** Creates the file of a feature. */
         public static ArtifactFile ofFeature(String feature, String path, long sizeBytes, String sha256) {
             return new ArtifactFile(ArtifactType.FEATURE, path, sizeBytes, sha256, Optional.of(feature));
         }

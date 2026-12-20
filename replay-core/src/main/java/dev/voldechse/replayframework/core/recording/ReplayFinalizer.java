@@ -23,7 +23,6 @@ import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.track.TrackKind;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -406,7 +405,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
     private List<ReplayArtifactPublisher.TrackFiles> validate(Job job) {
         RecordingSegmentAppender.RecordingArtifacts artifacts = job.seal.artifacts();
         if (artifacts.tracks().isEmpty()
-                || artifacts.tracks().getFirst().descriptor().kind() != TrackKind.GLOBAL) {
+                || !(artifacts.tracks().getFirst().spec() instanceof dev.voldechse.replayframework.format.track.GlobalTrack)) {
             throw new ArtifactValidationException("a recording starts with its global track");
         }
         Path workspace = artifacts.workspace().toAbsolutePath().normalize();
@@ -414,14 +413,14 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         List<ReplayArtifactPublisher.TrackFiles> tracks = new ArrayList<>();
         for (int position = 0; position < artifacts.tracks().size(); position++) {
             TrackWriter.TrackArtifacts track = artifacts.tracks().get(position);
-            if (track.descriptor().id() != position) {
+            if (track.spec().id().value() != position) {
                 throw new ArtifactValidationException("track ids must follow their order");
             }
             ReplayIndex index = track.index();
             if (index.points().size() != artifacts.checkpointCount()) {
                 throw new ArtifactValidationException("seek point count is inconsistent");
             }
-            Path trackDirectory = workspace.resolve(track.descriptor().directory()).normalize();
+            Path trackDirectory = workspace.resolve(track.spec().directory()).normalize();
             if (!trackDirectory.startsWith(workspace)) {
                 throw new ArtifactValidationException("track directory escapes workspace");
             }
@@ -435,7 +434,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
                 throw new ArtifactValidationException("index.bin is missing");
             }
             tracks.add(new ReplayArtifactPublisher.TrackFiles(
-                    track.descriptor(), indexFile, track.segmentFiles(), track.checkpointFiles()));
+                    track.spec(), indexFile, track.segmentFiles(), track.checkpointFiles()));
         }
         if (segments != artifacts.segmentCount()) {
             throw new ArtifactValidationException("segment artifact count is inconsistent");

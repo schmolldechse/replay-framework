@@ -28,7 +28,9 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -184,7 +186,7 @@ final class SessionAssembly {
     private CompletionStage<List<TrackOpener.PreparedTrack>> prepareScene(
             ReplayArtifactReader.VerifiedReplay verified) {
         List<CompletableFuture<TrackOpener.PreparedTrack>> preparing = verified.manifest().tracks().stream()
-                .filter(track -> track.kind().role() == TrackKind.Role.SCENE)
+                .filter(track -> track instanceof GlobalTrack || track instanceof WorldTrack)
                 .map(track -> services.opener().prepare(verified, track).toCompletableFuture())
                 .toList();
         return CompletableFuture.allOf(preparing.toArray(CompletableFuture[]::new))
@@ -205,8 +207,10 @@ final class SessionAssembly {
             opened.add(open.buffer());
             if (isGlobal(track)) {
                 global = open.data();
+            } else if (track.track() instanceof WorldTrack world) {
+                worlds.put(world.world(), open.data());
             } else {
-                worlds.put(track.track().world().orElseThrow(), open.data());
+                throw corrupt("scene track is neither global nor a world track");
             }
         }
         buffers = List.copyOf(opened);
@@ -375,7 +379,7 @@ final class SessionAssembly {
     }
 
     private static boolean isGlobal(TrackOpener.PreparedTrack track) {
-        return track.track().kind().keyedBy() == TrackKind.KeyedBy.NOTHING;
+        return track.track() instanceof GlobalTrack;
     }
 
     private static CompletionException corrupt(String message) {

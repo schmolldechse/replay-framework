@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -273,7 +273,7 @@ public final class ReplayArtifactPublisher {
                     request.registryFingerprint(),
                     request.payloadVersion(),
                     request.durationNanos(),
-                    request.tracks().stream().map(TrackFiles::descriptor).toList(),
+                    request.tracks().stream().map(TrackFiles::spec).toList(),
                     files);
             try {
                 manifestCodec.write(work.resolve(MANIFEST_PATH), manifest);
@@ -337,7 +337,7 @@ public final class ReplayArtifactPublisher {
     private static List<ArtifactSpec> artifactSpecs(PublishRequest request) {
         List<ArtifactSpec> specs = new ArrayList<>();
         for (TrackFiles track : request.tracks()) {
-            String directory = track.descriptor().directory();
+            String directory = track.spec().directory();
             for (int index = 0; index < track.segmentFiles().size(); index++) {
                 specs.add(new ArtifactSpec(
                         ArtifactType.SEGMENT,
@@ -378,21 +378,21 @@ public final class ReplayArtifactPublisher {
     /**
      * The local files of one track.
      *
-     * @param descriptor the track
+     * @param spec the track
      * @param indexFile its index
      * @param segmentFiles its segments in playback order
      * @param checkpointFiles its checkpoint files by barrier ordinal; a barrier at which the track
      *     had no content has none
      */
     public record TrackFiles(
-            TrackDescriptor descriptor,
+            TrackSpec spec,
             Path indexFile,
             List<Path> segmentFiles,
             Map<Integer, Path> checkpointFiles) {
 
         /** Validates and snapshots the track's files. */
         public TrackFiles {
-            Objects.requireNonNull(descriptor, "descriptor");
+            Objects.requireNonNull(spec, "spec");
             indexFile = PublishRequest.normalizeSource(indexFile, "indexFile");
             segmentFiles = PublishRequest.normalizeSources(segmentFiles, "segmentFiles");
             Map<Integer, Path> normalized = new TreeMap<>();

@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.capture;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.CaptureTarget;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -33,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventPriority;
@@ -111,13 +111,13 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     @Override
                     public void publishGlobal(UUID observationId, Object packet) {
                         PaperCaptureBridge.this.publishState(
-                                observationId, packet, CaptureContext::asWorldWide, Optional.empty());
+                                observationId, packet, CaptureTarget.globalScene(), Optional.empty());
                     }
 
                     @Override
                     public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
                         PaperCaptureBridge.this.publishState(
-                                observationId, packet, context -> context.withSubject(subject), Optional.empty());
+                                observationId, packet, CaptureTarget.subjectState(subject), Optional.empty());
                     }
 
                     @Override
@@ -128,7 +128,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     @Override
                     public void publishBlockState(UUID observationId, String world, Object packet) {
                         PaperCaptureBridge.this.publishState(
-                                observationId, packet, CaptureContext::asBlockState, Optional.of(Key.key(world)));
+                                observationId, packet, CaptureTarget.blockState(), Optional.of(Key.key(world)));
                     }
 
                     @Override
@@ -247,7 +247,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                     return;
                 }
                 if (definition.worldWide()) {
-                    context = context.asWorldWide();
+                    context = context.asGlobalScene();
                 }
                 TrackSubject recipient = TrackSubject.player(connectionId);
                 if (decision.recipientState()) {
@@ -351,16 +351,17 @@ public final class PaperCaptureBridge implements CaptureBridge {
      * on the server thread. It belongs to the recording of the watch.
      */
     private void publishState(
-            UUID observationId, Object packet, UnaryOperator<CaptureContext> route, Optional<Key> world) {
+            UUID observationId, Object packet, CaptureTarget target, Optional<Key> world) {
         CaptureBridge.PacketSink currentSink = sink;
         if (state.get() != State.INSTALLED || currentSink == null || !currentSink.hasActiveSinks()) {
             return;
         }
         PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
         PacketDescriptor descriptor = descriptor(encoded.packetId());
-        CaptureContext context = route.apply(new CaptureContext(
+        CaptureContext context = new CaptureContext(
                 descriptor.disposition(), world, Optional.empty())
-                .observedBy(observationId));
+                .withTarget(target)
+                .observedBy(observationId);
         captureOrder.publish(point -> currentSink.accept(new CaptureBridge.CapturePacket(
                 point.captureTimeNanos(), point.serverTick(), point.sequence(),
                 PacketPhase.PLAY, encoded.packetId(), encoded.payload(), context)));
@@ -513,7 +514,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 new CaptureContext(descriptor.disposition(), Optional.empty(), Optional.empty()),
                 Key.key(world));
         boolean wholeWorld = worldWide || definition.worldWide();
-        CaptureContext context = wholeWorld ? sent.asWorldWide() : sent;
+        CaptureContext context = wholeWorld ? sent.asGlobalScene() : sent;
         BlockPosition position = wholeWorld ? null : blockAt(x, y, z);
         CaptureBridge.PacketSink currentSink = sink;
         captureOrder.publish(point -> publishCovered(
@@ -552,7 +553,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             CaptureContext context,
             BlockPosition position) {
         for (UUID observation : argus.covering(
-                context.world().map(Key::asString).orElse(null), context.worldWide() ? null : position)) {
+                context.world().map(Key::asString).orElse(null), context.globalScene() ? null : position)) {
             target.accept(new CaptureBridge.CapturePacket(
                     point.captureTimeNanos(), point.serverTick(), point.sequence(),
                     PacketPhase.PLAY, packetId, payload, context.observedBy(observation)));

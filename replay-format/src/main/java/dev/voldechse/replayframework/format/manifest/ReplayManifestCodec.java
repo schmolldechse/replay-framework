@@ -24,8 +24,8 @@ import java.util.TreeSet;
  * decides first whether this framework can read the replay at all: it checks
  * the format version and then the required features, before it looks at any
  * other field, because a newer format or a required feature may change them.
- * Past that gate, unknown fields are ignored, and an unknown value such as a
- * track kind is damage.</p>
+ * Past that gate, unknown fields are ignored; each track is validated
+ * according to its namespaced type.</p>
  */
 public final class ReplayManifestCodec {
 

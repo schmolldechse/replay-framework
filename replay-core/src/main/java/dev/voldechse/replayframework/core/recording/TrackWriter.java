@@ -9,7 +9,9 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.Presence;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -33,7 +35,7 @@ import java.util.TreeMap;
  */
 final class TrackWriter {
 
-    private final TrackDescriptor descriptor;
+    private final TrackSpec spec;
     private final Path directory;
     private final String adapterId;
     private final ReplayBudget budget;
@@ -49,37 +51,46 @@ final class TrackWriter {
     private long lastSealedSegmentLength;
     private long segmentStartElapsedNanos;
     private int activeCheckpointOrdinal = -1;
-    private final List<TrackDescriptor.Presence> presence = new ArrayList<>();
+    private final List<Presence> presence = new ArrayList<>();
     /** When the subject of this track entered the recording and has not left, or -1. */
     private long presentSince = -1L;
 
-    TrackWriter(TrackDescriptor descriptor, Path workspace, String adapterId, ReplayBudget budget)
+    TrackWriter(TrackSpec spec, Path workspace, String adapterId, ReplayBudget budget)
             throws IOException {
-        this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
+        this.spec = Objects.requireNonNull(spec, "spec");
         this.adapterId = Objects.requireNonNull(adapterId, "adapterId");
         this.budget = Objects.requireNonNull(budget, "budget");
-        this.directory = safeDirectory(Objects.requireNonNull(workspace, "workspace"), descriptor.directory());
+        this.directory = safeDirectory(
+                Objects.requireNonNull(workspace, "workspace"), spec.directory());
         Files.createDirectories(directory.resolve("segments"));
         Files.createDirectories(directory.resolve("checkpoints"));
     }
 
-    TrackDescriptor descriptor() {
-        return descriptor;
+    TrackSpec spec() {
+        return spec;
     }
 
-    /** The subject of this track became part of the recording, unless it already is. */
+    /** The subject of a subject state track became part of the recording, unless it already is. */
     void enter(long elapsedNanos) {
+        requireSubjectTrack();
         if (presentSince < 0L) {
             presentSince = elapsedNanos;
         }
     }
 
-    /** The subject of this track left the recording, if it was part of it. */
+    /** The subject of a subject state track left the recording, if it was part of it. */
     void leave(long elapsedNanos) {
+        requireSubjectTrack();
         if (presentSince >= 0L) {
-            presence.add(new TrackDescriptor.Presence(
+            presence.add(new Presence(
                     presentSince, java.util.OptionalLong.of(Math.max(elapsedNanos, presentSince))));
             presentSince = -1L;
+        }
+    }
+
+    private void requireSubjectTrack() {
+        if (!(spec instanceof SubjectStateTrack)) {
+            throw new IllegalStateException("only a subject state track has presence: " + spec.key());
         }
     }
 
@@ -96,7 +107,7 @@ final class TrackWriter {
         boolean stored = !checkpoint.initializationFrames().isEmpty();
         if (stored) {
             Path target = artifact("checkpoints", checkpoint.ordinal(), "checkpoint");
-            new ReplayCheckpointWriter(target, adapterId, descriptor).write(checkpoint);
+            new ReplayCheckpointWriter(target, adapterId, spec).write(checkpoint);
             checkpointFiles.put(checkpoint.ordinal(), target);
         }
         long offset = segmentWriter == null ? lastSealedSegmentLength : segmentWriter.uncompressedLength();
@@ -140,7 +151,7 @@ final class TrackWriter {
         if (segmentWriter == null) {
             int nextOrdinal = segmentOrdinal + 1;
             Path target = artifact("segments", nextOrdinal, "segment");
-            segmentWriter = new ReplaySegmentWriter(target, adapterId, descriptor);
+            segmentWriter = new ReplaySegmentWriter(target, adapterId, spec);
             segmentTarget = target;
             segmentOrdinal = nextOrdinal;
             segmentStartElapsedNanos = frame.elapsedNanos();
@@ -182,12 +193,18 @@ final class TrackWriter {
 
     /** The sealed artifacts of this track. */
     TrackArtifacts artifacts() {
-        List<TrackDescriptor.Presence> intervals = new ArrayList<>(presence);
+        List<Presence> intervals = new ArrayList<>(presence);
         if (presentSince >= 0L) {
-            intervals.add(new TrackDescriptor.Presence(presentSince, java.util.OptionalLong.empty()));
+            intervals.add(new Presence(presentSince, java.util.OptionalLong.empty()));
+        }
+        TrackSpec finished = spec;
+        if (spec instanceof SubjectStateTrack subject) {
+            finished = subject.withPresence(intervals);
+        } else if (!intervals.isEmpty()) {
+            throw new IllegalStateException("presence was recorded on a non-subject track");
         }
         return new TrackArtifacts(
-                descriptor.withPresence(intervals),
+                finished,
                 segmentFiles,
                 checkpointFiles,
                 ReplayIndex.of(seekPoints, segmentWindows));
@@ -218,19 +235,19 @@ final class TrackWriter {
     /**
      * The sealed artifacts of one track.
      *
-     * @param descriptor the track
+     * @param spec the track specification, including recorded presence
      * @param segmentFiles segments in order
      * @param checkpointFiles the checkpoint files by barrier ordinal; a barrier
      *     at which the track had no content has none
      * @param index the track's index
      */
     record TrackArtifacts(
-            TrackDescriptor descriptor,
+            TrackSpec spec,
             List<Path> segmentFiles,
             Map<Integer, Path> checkpointFiles,
             ReplayIndex index) {
         TrackArtifacts {
-            Objects.requireNonNull(descriptor, "descriptor");
+            Objects.requireNonNull(spec, "spec");
             segmentFiles = List.copyOf(segmentFiles);
             checkpointFiles = Map.copyOf(checkpointFiles);
             Objects.requireNonNull(index, "index");

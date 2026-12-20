@@ -73,36 +73,55 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
     }
 
     @Override
-    public Opening open(
-            RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks, Set<TrackSubject> held) {
-        Map<String, Set<ChunkCoordinate>> selectedByWorld = new HashMap<>();
-        for (ChunkRef chunk : chunks) {
-            selectedByWorld.computeIfAbsent(chunk.worldKey(), ignored -> new HashSet<>())
-                    .add(new ChunkCoordinate(chunk.x(), chunk.z()));
-        }
-
+    public List<PacketBlueprint> globalPackets(RecordingScope scope, ScoreboardSource scoreboard) {
         List<PacketBlueprint> packets = new ArrayList<>();
-        List<CheckpointSnapshot.Subject> subjects = new ArrayList<>();
-        for (Map.Entry<String, Set<ChunkCoordinate>> entry : selectedByWorld.entrySet()) {
-            String worldKey = entry.getKey();
-            ServerLevel level = handle(worldKey);
-            Set<ChunkCoordinate> selected = entry.getValue();
+        if (scope.worlds().isEmpty() && server.getWorlds().isEmpty()) {
+            return packets;
+        }
+        // The player list and scoreboard belong to no world; the blueprint
+        // carries a world key only for deterministic ordering before the frame
+        // encoder drops it for world-wide packets.
+        String listWorld = scope.worlds().stream()
+                .map(net.kyori.adventure.key.Key::asString)
+                .min(String::compareTo)
+                .orElseGet(() -> server.getWorlds().getFirst().getKey().toString());
+        addValue(packets, new Paper26_3PlayerList(), listWorld);
+        addValue(packets, new Paper26_3Scoreboard(() -> scope, scoreboard), listWorld);
+        return packets;
+    }
+
+    @Override
+    public List<PacketBlueprint> worldPackets(RecordingScope scope, String worldKey, List<ChunkRef> chunks) {
+        ServerLevel level = handle(worldKey);
+        Set<ChunkCoordinate> selected = new HashSet<>();
+        for (ChunkRef chunk : chunks) {
+            selected.add(new ChunkCoordinate(chunk.x(), chunk.z()));
+        }
+        List<PacketBlueprint> packets = new ArrayList<>();
+        addGlobalPackets(packets, level, worldKey, scope);
+        addEntityPackets(packets, level, worldKey, selected);
+        return packets;
+    }
+
+    @Override
+    public Map<TrackSubject, CheckpointSnapshot.Subject> subjectPackets(RecordingScope scope, Set<TrackSubject> held) {
+        Map<TrackSubject, CheckpointSnapshot.Subject> packets = new LinkedHashMap<>();
+        if (held.isEmpty()) {
+            return packets;
+        }
+        for (World world : server.getWorlds()) {
+            if (!scope.worlds().isEmpty()
+                    && scope.worlds().stream().noneMatch(key -> key.asString().equals(world.getKey().toString()))) {
+                continue;
+            }
+            ServerLevel level = handle(world.getKey().toString());
             Paper26_3SubjectStates
                     .snapshot(level, entity -> held.contains(Paper26_3SubjectStates.trackSubject(entity)))
-                    .forEach(subject -> subjects.add(new CheckpointSnapshot.Subject(
-                            subject.subject(), List.<Object>copyOf(subject.packets()))));
-            addGlobalPackets(packets, level, worldKey, scope);
-            addEntityPackets(packets, level, worldKey, selected);
+                    .forEach(subject -> packets.put(
+                            subject.subject().subject(),
+                            new CheckpointSnapshot.Subject(subject.subject(), List.copyOf(subject.packets()))));
         }
-        if (!selectedByWorld.isEmpty() || !server.getWorlds().isEmpty()) {
-            // The player list belongs to no world; a checkpoint files it under one.
-            String listWorld = selectedByWorld.isEmpty()
-                    ? server.getWorlds().getFirst().getKey().toString()
-                    : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
-            addValue(packets, new Paper26_3PlayerList(), listWorld);
-            addValue(packets, new Paper26_3Scoreboard(() -> scope, scoreboard), listWorld);
-        }
-        return new Opening(packets, subjects);
+        return packets;
     }
 
     @Override

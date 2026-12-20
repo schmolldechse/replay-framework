@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackNames;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
@@ -91,7 +91,7 @@ final class RecordingDiagnosticsCollector {
     }
 
     /** Records one frame written to a track. */
-    void frame(TrackDescriptor track, RawPacketFrame frame, boolean segmentOpened) {
+    void frame(TrackSpec track, RawPacketFrame frame, boolean segmentOpened) {
         long elapsed = frame.elapsedNanos();
         while (elapsed >= windowStart + WINDOW_NANOS) {
             closeWindow(windowStart + WINDOW_NANOS);
@@ -130,12 +130,12 @@ final class RecordingDiagnosticsCollector {
 
     RecordingDiagnostics build(List<TrackWriter.TrackArtifacts> artifacts) throws IOException {
         List<RecordingDiagnostics.TrackStatistics> trackStatistics = new ArrayList<>();
-        Map<Integer, String> names = TrackNames.of(artifacts.stream().map(TrackWriter.TrackArtifacts::descriptor).toList());
+        Map<Integer, String> names = TrackNames.of(artifacts.stream().map(TrackWriter.TrackArtifacts::spec).toList());
         for (TrackWriter.TrackArtifacts track : artifacts) {
-            TrackState state = track.descriptor().id() < tracks.size()
-                    ? tracks.get(track.descriptor().id())
+            TrackState state = track.spec().id().value() < tracks.size()
+                    ? tracks.get(track.spec().id().value())
                     : null;
-            trackStatistics.add(trackStatistics(track, state, names.get(track.descriptor().id())));
+            trackStatistics.add(trackStatistics(track, state, names.get(track.spec().id().value())));
         }
         return new RecordingDiagnostics(
                 RecordingDiagnostics.SCHEMA,
@@ -147,8 +147,8 @@ final class RecordingDiagnosticsCollector {
                 windows);
     }
 
-    private TrackState state(TrackDescriptor track) {
-        int id = track.id();
+    private TrackState state(TrackSpec track) {
+        int id = track.id().value();
         while (tracks.size() <= id) {
             tracks.add(null);
         }
@@ -176,7 +176,7 @@ final class RecordingDiagnosticsCollector {
 
     private static RecordingDiagnostics.TrackStatistics trackStatistics(
             TrackWriter.TrackArtifacts track, TrackState state, String name) throws IOException {
-        TrackDescriptor descriptor = track.descriptor();
+        TrackSpec descriptor = track.spec();
         List<RecordingDiagnostics.SegmentStatistics> segments = new ArrayList<>();
         List<SegmentState> segmentStates = state == null ? List.of() : state.segments;
         for (int ordinal = 0; ordinal < segmentStates.size(); ordinal++) {
@@ -189,8 +189,8 @@ final class RecordingDiagnosticsCollector {
                     segment.ticks.count, segment.ticks.peak));
         }
         return new RecordingDiagnostics.TrackStatistics(
-                descriptor.id(),
-                descriptor.kind().name(),
+                descriptor.id().value(),
+                descriptor.type().value(),
                 name,
                 state == null ? 0L : state.frames,
                 state == null ? 0L : state.bytes,

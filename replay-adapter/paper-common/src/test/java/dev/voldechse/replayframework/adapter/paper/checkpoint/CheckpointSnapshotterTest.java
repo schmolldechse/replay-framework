@@ -5,18 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CheckpointRequest;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -38,7 +43,7 @@ class CheckpointSnapshotterTest {
         server.loaded(10);
         CheckpointSnapshotter snapshotter = snapshotter(3);
 
-        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(request()).toCompletableFuture();
+        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(worldRequest()).toCompletableFuture();
 
         server.tick();
         assertFalse(snapshot.isDone());
@@ -53,7 +58,8 @@ class CheckpointSnapshotterTest {
         assertEquals(10, world.chunks.size());
         assertEquals(1, world.opened, "what cannot be spread is detached once");
         assertEquals(world.chunks.stream().sorted(ChunkRef.ORDER).toList(), world.chunks, "in checkpoint order");
-        assertEquals(10, done.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        CheckpointSnapshot.Scene scene = (CheckpointSnapshot.Scene) done.tracks().get(TrackKey.world(WORLD));
+        assertEquals(10, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
         assertTrue(done.opening().sequence() < done.closing().sequence(), "the window closes after it opened");
         assertEquals(0, server.pending(), "nothing is left to do, so nothing is scheduled");
     }
@@ -63,8 +69,8 @@ class CheckpointSnapshotterTest {
         server.loaded(6);
         CheckpointSnapshotter snapshotter = snapshotter(3);
 
-        CompletableFuture<CheckpointSnapshot> first = snapshotter.snapshot(request()).toCompletableFuture();
-        CompletableFuture<CheckpointSnapshot> second = snapshotter.snapshot(request()).toCompletableFuture();
+        CompletableFuture<CheckpointSnapshot> first = snapshotter.snapshot(worldRequest()).toCompletableFuture();
+        CompletableFuture<CheckpointSnapshot> second = snapshotter.snapshot(worldRequest()).toCompletableFuture();
 
         server.tick();
         server.tick();
@@ -86,11 +92,13 @@ class CheckpointSnapshotterTest {
         CheckpointSnapshotter snapshotter = snapshotter(100);
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new CheckpointRequest(scope)).toCompletableFuture();
+                snapshotter.snapshot(new BarrierCheckpointRequest(List.of(new CheckpointTask.World(WORLD, scope))))
+                        .toCompletableFuture();
         server.tick();
 
         assertEquals(List.of(new ChunkRef(WORLD, 0, 0), new ChunkRef(WORLD, 0, 1)), world.chunks);
-        assertEquals(2, snapshot.join().packets().size());
+        CheckpointSnapshot.Scene scene = (CheckpointSnapshot.Scene) snapshot.join().tracks().get(TrackKey.world(WORLD));
+        assertEquals(2, scene.packets().size());
     }
 
     @Test
@@ -100,7 +108,8 @@ class CheckpointSnapshotterTest {
 
         CheckpointSnapshot snapshot = run(snapshotter(100));
 
-        assertEquals(3, snapshot.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        CheckpointSnapshot.Scene scene = (CheckpointSnapshot.Scene) snapshot.tracks().get(TrackKey.world(WORLD));
+        assertEquals(3, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
     }
 
     @Test
@@ -114,7 +123,8 @@ class CheckpointSnapshotterTest {
         server.holdResult = loaded;
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new CheckpointRequest(scope)).toCompletableFuture();
+                snapshotter.snapshot(new BarrierCheckpointRequest(List.of(new CheckpointTask.World(WORLD, scope))))
+                        .toCompletableFuture();
         server.tick();
         server.tick();
 
@@ -125,7 +135,8 @@ class CheckpointSnapshotterTest {
         loaded.complete(null);
         server.tick();
 
-        assertEquals(2, snapshot.join().packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        CheckpointSnapshot.Scene scene = (CheckpointSnapshot.Scene) snapshot.join().tracks().get(TrackKey.world(WORLD));
+        assertEquals(2, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
         assertEquals(List.of(new ChunkRef(WORLD, 0, 0), new ChunkRef(WORLD, 1, 0)), server.released);
     }
 
@@ -139,7 +150,8 @@ class CheckpointSnapshotterTest {
         world.failOpening = true;
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new CheckpointRequest(scope)).toCompletableFuture();
+                snapshotter.snapshot(new BarrierCheckpointRequest(List.of(new CheckpointTask.World(WORLD, scope))))
+                        .toCompletableFuture();
         server.tick();
         server.tick();
 
@@ -152,17 +164,33 @@ class CheckpointSnapshotterTest {
     void closingFailsWhatIsStillBeingTaken() {
         server.loaded(10);
         CheckpointSnapshotter snapshotter = snapshotter(3);
-        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(request()).toCompletableFuture();
+        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(worldRequest()).toCompletableFuture();
         server.tick();
 
         snapshotter.close();
 
         assertThrows(CompletionException.class, snapshot::join);
-        assertThrows(CompletionException.class, () -> snapshotter.snapshot(request()).toCompletableFuture().join());
+        assertThrows(CompletionException.class, () -> snapshotter.snapshot(worldRequest()).toCompletableFuture().join());
+    }
+
+    @Test
+    void keepsGlobalAndSubjectContributionsSeparate() {
+        CheckpointSnapshotter snapshotter = snapshotter(100);
+        TrackSubject subject = TrackSubject.player(java.util.UUID.randomUUID());
+        BarrierCheckpointRequest request = new BarrierCheckpointRequest(List.of(
+                new CheckpointTask.Global(RecordingScope.builder().build(), ScoreboardSource.mainBoard()),
+                new CheckpointTask.Subject(subject, RecordingScope.builder().build(), () -> Set.of(subject))));
+        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(request).toCompletableFuture();
+        server.tick();
+
+        CheckpointSnapshot done = snapshot.join();
+        assertTrue(done.tracks().get(TrackKey.global()) instanceof CheckpointSnapshot.Scene);
+        assertTrue(done.tracks().get(TrackKey.subject(subject)) instanceof CheckpointSnapshot.Subjects);
+        assertFalse(done.tracks().containsKey(TrackKey.blockState(WORLD)));
     }
 
     private CheckpointSnapshot run(CheckpointSnapshotter snapshotter) {
-        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(request()).toCompletableFuture();
+        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter.snapshot(worldRequest()).toCompletableFuture();
         for (int tick = 0; tick < 50 && !snapshot.isDone(); tick++) {
             server.tick();
         }
@@ -179,8 +207,9 @@ class CheckpointSnapshotterTest {
                 world.clock::get);
     }
 
-    private static CheckpointRequest request() {
-        return new CheckpointRequest(RecordingScope.builder().build(), ScoreboardSource.mainBoard(), java.util.Set::of);
+    private static BarrierCheckpointRequest worldRequest() {
+        return new BarrierCheckpointRequest(List.of(
+                new CheckpointTask.World(WORLD, RecordingScope.builder().build())));
     }
 
     private static final class FakeServer implements SnapshotServer {
@@ -249,14 +278,29 @@ class CheckpointSnapshotterTest {
         }
 
         @Override
-        public Opening open(
-                RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks,
-                java.util.Set<dev.voldechse.replayframework.format.track.TrackSubject> subjects) {
+        public List<PacketBlueprint> globalPackets(RecordingScope scope, ScoreboardSource scoreboard) {
+            return List.of();
+        }
+
+        @Override
+        public List<PacketBlueprint> worldPackets(RecordingScope scope, String world, List<ChunkRef> chunks) {
             if (failOpening) {
                 throw new IllegalStateException("opening failed");
             }
             opened++;
-            return new Opening(List.of(), List.of());
+            return List.of();
+        }
+
+        @Override
+        public Map<TrackSubject, CheckpointSnapshot.Subject> subjectPackets(
+                RecordingScope scope, Set<TrackSubject> subjects) {
+            Map<TrackSubject, CheckpointSnapshot.Subject> result = new java.util.LinkedHashMap<>();
+            for (TrackSubject subject : subjects) {
+                result.put(subject, new CheckpointSnapshot.Subject(
+                        new dev.voldechse.replayframework.adapter.CaptureSubject(subject, ""),
+                        List.of("state")));
+            }
+            return result;
         }
 
         @Override

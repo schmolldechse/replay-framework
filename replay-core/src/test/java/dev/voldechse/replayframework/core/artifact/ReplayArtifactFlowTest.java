@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -71,7 +72,7 @@ class ReplayArtifactFlowTest {
                         12L,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                TrackDescriptor.global(0), index, List.of(segment), Map.of(0, checkpoint)))))
+                                TrackSpec.global(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint)))))
                 .toCompletableFuture()
                 .join();
 
@@ -115,9 +116,9 @@ class ReplayArtifactFlowTest {
                         REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
                         List.of(
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.global(0), index, List.of(), Map.of(3, checkpoint)),
+                                        TrackSpec.global(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.world(1, "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of()))))
+                                        TrackSpec.world(new TrackId(1), "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of()))))
                 .toCompletableFuture()
                 .join();
 
@@ -152,7 +153,7 @@ class ReplayArtifactFlowTest {
                         new ReplayArtifactPublisher.PublishRequest(
                                 REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.global(0), index, segments, Map.of()))))
+                                        TrackSpec.global(new TrackId(0)), index, segments, Map.of()))))
                 .toCompletableFuture();
         assertEquals(4, storage.pending.size(), "four uploads start at once");
 
@@ -174,7 +175,7 @@ class ReplayArtifactFlowTest {
                 .publish(new ReplayArtifactPublisher.PublishRequest(
                         REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
-                                TrackDescriptor.global(0), index, segments, Map.of()))))
+                                TrackSpec.global(new TrackId(0)), index, segments, Map.of()))))
                 .toCompletableFuture();
         failing.pending.removeFirst().completeExceptionally(new IOException("put failed"));
         while (!failing.pending.isEmpty()) {
@@ -212,7 +213,7 @@ class ReplayArtifactFlowTest {
                                 12L,
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                        TrackDescriptor.global(0), index, List.of(segment), Map.of(0, checkpoint)))))
+                                        TrackSpec.global(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint)))))
                         .toCompletableFuture()
                         .join());
 
@@ -351,7 +352,7 @@ class ReplayArtifactFlowTest {
                 "sha256:registry",
                 1,
                 0L,
-                List.of(TrackDescriptor.global(0)),
+                List.of(TrackSpec.global(new TrackId(0))),
                 List.of(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", bytes.length, sha256(bytes))));
     }
 

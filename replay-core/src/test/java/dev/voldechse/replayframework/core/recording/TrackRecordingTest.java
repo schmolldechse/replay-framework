@@ -15,9 +15,14 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
+import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.Presence;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackTypeId;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -49,10 +54,10 @@ class TrackRecordingTest {
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
 
         List<TrackWriter.TrackArtifacts> tracks = artifacts.tracks();
-        assertEquals(List.of(TrackKind.GLOBAL, TrackKind.WORLD, TrackKind.WORLD),
-                tracks.stream().map(track -> track.descriptor().kind()).toList());
-        assertEquals(Optional.of(OVERWORLD), tracks.get(1).descriptor().world());
-        assertEquals(Optional.of(NETHER), tracks.get(2).descriptor().world());
+        assertEquals(List.of(TrackTypeId.GLOBAL, TrackTypeId.WORLD, TrackTypeId.WORLD),
+                tracks.stream().map(track -> track.spec().type()).toList());
+        assertEquals(OVERWORLD, ((WorldTrack) tracks.get(1).spec()).world());
+        assertEquals(NETHER, ((WorldTrack) tracks.get(2).spec()).world());
 
         assertEquals(List.of(2), sequences(tracks.get(0)));
         assertEquals(List.of(0, 3), sequences(tracks.get(1)));
@@ -83,7 +88,7 @@ class TrackRecordingTest {
             assertEquals(0L, track.index().points().getFirst().elapsedNanos());
             assertEquals(track.checkpointFiles().containsKey(0), track.index().points().getFirst().checkpointStored());
             for (Path file : track.checkpointFiles().values()) {
-                assertTrue(file.startsWith(workspace.toRealPath().resolve(track.descriptor().directory())));
+                assertTrue(file.startsWith(workspace.toRealPath().resolve(track.spec().directory())));
             }
         }
     }
@@ -121,7 +126,7 @@ class TrackRecordingTest {
                 workspace, queue, new ReplayCheckpoint(0, 0L, List.of()), 0L, 256);
         appender.runWriterLoop();
         TrackWriter.TrackArtifacts world = appender.finishForFinalization().tracks().stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow();
 
@@ -129,7 +134,7 @@ class TrackRecordingTest {
         assertEquals(1, world.index().points().size(), "one anchor for the one barrier, none per frame");
         assertEquals(world.segmentFiles().size(), world.index().segments().size());
         for (int ordinal = 0; ordinal < world.segmentFiles().size(); ordinal++) {
-            var decoded = new ReplaySegmentReader().read(world.segmentFiles().get(ordinal), world.descriptor());
+            var decoded = new ReplaySegmentReader().read(world.segmentFiles().get(ordinal), world.spec());
             var window = world.index().segments().get(ordinal);
             assertEquals(decoded.header().startElapsedNanos(), window.startNanos());
             assertEquals(decoded.header().endElapsedNanos(), window.endNanos());
@@ -150,7 +155,7 @@ class TrackRecordingTest {
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
         assertEquals(List.of(1), sequences(tracks.stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow()));
     }
@@ -172,14 +177,15 @@ class TrackRecordingTest {
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
         TrackWriter.TrackArtifacts stateTrack = tracks.stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.STATE)
+                .filter(track -> track.spec() instanceof SubjectStateTrack)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(Optional.of(alex), stateTrack.descriptor().subject());
-        assertEquals("Alex", stateTrack.descriptor().label());
+        SubjectStateTrack stateSpec = (SubjectStateTrack) stateTrack.spec();
+        assertEquals(alex, stateSpec.subject().id());
+        assertEquals("Alex", stateSpec.subject().name());
         assertEquals(List.of(1, 2), sequences(stateTrack));
         assertEquals(List.of(0), sequences(tracks.stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow()));
         assertEquals(new SeekPoint(0L, 0, 0, 0L, false), stateTrack.index().points().getFirst());
@@ -202,16 +208,16 @@ class TrackRecordingTest {
         RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
         appender.runWriterLoop();
         TrackWriter.TrackArtifacts stateTrack = appender.finishForFinalization().tracks().stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.STATE)
+                .filter(track -> track.spec() instanceof SubjectStateTrack)
                 .findFirst()
                 .orElseThrow();
 
         // The events are no frames; the second leave changes nothing; the last stretch is open.
         assertEquals(List.of(1, 5), sequences(stateTrack));
         assertEquals(
-                List.of(new TrackDescriptor.Presence(20L, java.util.OptionalLong.of(30L)),
-                        new TrackDescriptor.Presence(40L, java.util.OptionalLong.empty())),
-                stateTrack.descriptor().presence());
+                List.of(new Presence(20L, java.util.OptionalLong.of(30L)),
+                        new Presence(40L, java.util.OptionalLong.empty())),
+                ((SubjectStateTrack) stateTrack.spec()).presence());
     }
 
     @Test
@@ -223,9 +229,10 @@ class TrackRecordingTest {
         queue.enqueue(presence(60L, 0, alex, false, observation));
         queue.closeForEnqueue();
         RawPacketFrame held = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {3}));
-        CheckpointEncoder.CheckpointCapture capture = new CheckpointEncoder.CheckpointCapture(
-                CheckpointCaptures.ORIGIN, CheckpointCaptures.ORIGIN, List.of(),
-                List.of(new CheckpointEncoder.SubjectState(alex, List.of(held))), List.of());
+        TrackKey alexKey = TrackKey.subject(alex.subject());
+        BarrierCheckpointResult capture = new BarrierCheckpointResult(
+                CheckpointCaptures.ORIGIN, CheckpointCaptures.ORIGIN,
+                java.util.Map.of(alexKey, new BarrierCheckpointResult.Subject(alexKey, alex, List.of(held))));
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1), CheckpointCaptures.encoder(capture));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
@@ -236,12 +243,12 @@ class TrackRecordingTest {
         appender.runWriterLoop();
 
         TrackWriter.TrackArtifacts stateTrack = appender.finishForFinalization().tracks().stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.STATE)
+                .filter(track -> track.spec() instanceof SubjectStateTrack)
                 .findFirst()
                 .orElseThrow();
 
-        assertEquals(List.of(new TrackDescriptor.Presence(0L, java.util.OptionalLong.of(60L))),
-                stateTrack.descriptor().presence());
+        assertEquals(List.of(new Presence(0L, java.util.OptionalLong.of(60L))),
+                ((SubjectStateTrack) stateTrack.spec()).presence());
     }
 
     @Test
@@ -259,13 +266,13 @@ class TrackRecordingTest {
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
         TrackWriter.TrackArtifacts blockTrack = tracks.stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.BLOCK_STATE)
+                .filter(track -> track.spec() instanceof BlockStateTrack)
                 .findFirst()
                 .orElseThrow();
-        assertEquals(Optional.of(OVERWORLD), blockTrack.descriptor().world());
+        assertEquals(OVERWORLD, ((BlockStateTrack) blockTrack.spec()).world());
         assertEquals(List.of(1), sequences(blockTrack));
         assertEquals(List.of(0), sequences(tracks.stream()
-                .filter(track -> track.descriptor().kind() == TrackKind.WORLD)
+                .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow()));
         assertEquals(new SeekPoint(0L, 0, 0, 0L, false), blockTrack.index().points().getFirst());
@@ -274,8 +281,8 @@ class TrackRecordingTest {
     private static List<Integer> sequences(TrackWriter.TrackArtifacts track) throws Exception {
         List<Integer> sequences = new ArrayList<>();
         for (Path segment : track.segmentFiles()) {
-            for (RawPacketFrame frame : new ReplaySegmentReader().read(segment, track.descriptor()).frames()) {
-                assertEquals(track.descriptor().frameWorld(), frame.world());
+            for (RawPacketFrame frame : new ReplaySegmentReader().read(segment, track.spec()).frames()) {
+                assertEquals(track.spec().frameWorld(), frame.world());
                 sequences.add(frame.sequence());
             }
         }
@@ -284,7 +291,7 @@ class TrackRecordingTest {
 
     private static List<Integer> checkpointSequences(TrackWriter.TrackArtifacts track) throws Exception {
         return new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(0), track.descriptor())
+                .read(track.checkpointFiles().get(0), track.spec())
                 .initializationFrames().stream()
                 .map(RawPacketFrame::sequence)
                 .toList();
@@ -309,7 +316,7 @@ class TrackRecordingTest {
         CaptureContext context = new CaptureContext(
                 Optional.empty(), world.map(Key::key), Optional.empty());
         if (worldWide) {
-            context = context.asWorldWide();
+            context = context.asGlobalScene();
         }
         return new CaptureBridge.CapturePacket(time, 1L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {7}), context);
     }

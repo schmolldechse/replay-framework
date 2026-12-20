@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
 import dev.voldechse.replayframework.format.internal.Wire;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -23,7 +23,7 @@ public final class ReplayCheckpointWriter {
 
     private final Path target;
     private final String adapterId;
-    private final TrackDescriptor track;
+    private final TrackSpec track;
     private boolean written;
 
     /**
@@ -34,7 +34,7 @@ public final class ReplayCheckpointWriter {
      * @param track the track the checkpoint belongs to
      * @throws IOException if the target directory cannot be created
      */
-    public ReplayCheckpointWriter(Path target, String adapterId, TrackDescriptor track)
+    public ReplayCheckpointWriter(Path target, String adapterId, TrackSpec track)
             throws IOException {
         this.track = Objects.requireNonNull(track, "track");
         this.adapterId = BinaryArtifact.requireAdapterId(adapterId);

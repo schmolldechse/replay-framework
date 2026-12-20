@@ -13,7 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.serialization.Lifecycle;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -232,12 +236,13 @@ final class Id113SetTimePacketDefinitionTest {
                         PacketPayload.copyOf(nativePayload((ClientboundSetTimePacket) candidate.nativePacket()))),
                 Runnable::run);
 
-        var checkpoint = encoder.capture(new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
+        var checkpoint = encoder.capture(new BarrierCheckpointRequest(List.of(
+                new CheckpointTask.World("minecraft:world", RecordingScope.builder().build()))))
                 .toCompletableFuture()
                 .join();
 
-        assertEquals(1, checkpoint.initializationFrames().size());
-        RawPacketFrame frame = checkpoint.initializationFrames().getFirst();
+        assertEquals(1, sceneFrames(checkpoint).size());
+        RawPacketFrame frame = sceneFrames(checkpoint).getFirst();
         assertEquals(PACKET_ID, frame.packetId());
         ClientboundSetTimePacket restored = decode(protocol(), fullWire(frame.payload().toByteArray()));
         assertEquals(packet.gameTime(), restored.gameTime());
@@ -522,5 +527,9 @@ final class Id113SetTimePacketDefinitionTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void encode(ProtocolInfo<?> protocol, ByteBuf buffer, Packet<?> packet) {
         ((StreamCodec) protocol.codec()).encode(buffer, packet);
+    }
+    private static java.util.List<dev.voldechse.replayframework.format.RawPacketFrame> sceneFrames(BarrierCheckpointResult result) {
+        var scene = (BarrierCheckpointResult.Scene) result.contributions().get(TrackKey.world("minecraft:world"));
+        return scene.frames();
     }
 }

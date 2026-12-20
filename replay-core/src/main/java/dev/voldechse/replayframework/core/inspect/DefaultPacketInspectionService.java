@@ -21,6 +21,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -163,12 +164,18 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
                 replay.replayId(),
                 manifest.durationNanos(),
                 manifest.tracks().stream()
-                        .sorted(Comparator.comparingInt(track -> track.id()))
+                        .sorted(Comparator.comparingInt((TrackSpec track) -> track.id().value()))
                         .map(track -> new InspectionOverview.InspectedTrack(
-                                track.id(),
-                                track.kind().name(),
-                                track.world(),
-                                trackNames.get(track.id()),
+                                track.id().value(),
+                                track.type().value(),
+                                switch (track) {
+                                    case dev.voldechse.replayframework.format.track.WorldTrack world ->
+                                            java.util.Optional.of(world.world());
+                                    case dev.voldechse.replayframework.format.track.BlockStateTrack blocks ->
+                                            java.util.Optional.of(blocks.world());
+                                    default -> java.util.Optional.empty();
+                                },
+                                trackNames.get(track.id().value()),
                                 (int) manifest.files(track).stream()
                                         .filter(file -> file.type() == ReplayManifest.ArtifactType.SEGMENT)
                                         .count()))

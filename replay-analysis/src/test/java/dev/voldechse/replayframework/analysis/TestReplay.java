@@ -15,7 +15,10 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +41,7 @@ final class TestReplay {
 
     static final long SECOND = 1_000_000_000L;
     static final String ADAPTER = "paper-26.3";
-    static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
     /** The packet type only the checkpoints hold. */
     static final int CHECKPOINT_PACKET = 8;
 
@@ -50,12 +53,12 @@ final class TestReplay {
     }
 
     /** Like {@link #write(Path)}, with more tracks of the same layout. */
-    static Path write(Path root, List<TrackDescriptor> additional) throws IOException {
-        List<TrackDescriptor> tracks = new ArrayList<>();
+    static Path write(Path root, List<TrackSpec> additional) throws IOException {
+        List<TrackSpec> tracks = new ArrayList<>();
         tracks.add(TRACK);
         tracks.addAll(additional);
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
-        for (TrackDescriptor track : tracks) {
+        for (TrackSpec track : tracks) {
             writeTrack(root, track, files);
         }
         new ReplayManifestCodec().write(root.resolve("manifest.json"), ReplayManifest.of(
@@ -63,7 +66,7 @@ final class TestReplay {
         return root;
     }
 
-    private static void writeTrack(Path root, TrackDescriptor track, List<ReplayManifest.ArtifactFile> files)
+    private static void writeTrack(Path root, TrackSpec track, List<ReplayManifest.ArtifactFile> files)
             throws IOException {
         List<List<RawPacketFrame>> segments = List.of(
                 List.of(frame(0L, 1, 7, 10), frame(1_000L, 1, 7, 10), frame(2_000L, 1, 7, 10),
@@ -94,18 +97,18 @@ final class TestReplay {
     }
 
     /** Adds recording diagnostics that carry the labels of the tracks as they are. */
-    static void addDiagnostics(Path root, List<TrackDescriptor> tracks) throws IOException {
+    static void addDiagnostics(Path root, List<TrackSpec> tracks) throws IOException {
         addDiagnostics(root, tracks, List.of());
     }
 
     /** Adds recording diagnostics with the given packet table and the track labels. */
     static void addDiagnostics(
             Path root,
-            List<TrackDescriptor> tracks,
+            List<TrackSpec> tracks,
             List<RecordingDiagnostics.PacketType> packets) throws IOException {
         List<RecordingDiagnostics.TrackStatistics> statistics = tracks.stream()
                 .map(track -> new RecordingDiagnostics.TrackStatistics(
-                        track.id(), track.kind().name(), track.label(), 0L, 0L, 0, 0, List.of(), List.of()))
+                        track.id().value(), track.type().value(), TrackNames.name(track), 0L, 0L, 0, 0, List.of(), List.of()))
                 .toList();
         new RecordingDiagnosticsCodec().write(root.resolve(RecordingDiagnostics.PATH), new RecordingDiagnostics(
                 RecordingDiagnostics.SCHEMA,

@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
 import dev.voldechse.replayframework.format.internal.FrameCodec;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -41,7 +41,7 @@ public final class ReplaySegmentWriter implements AutoCloseable {
      * @param track the track the segment belongs to
      * @throws IOException if the temporary file cannot be created
      */
-    public ReplaySegmentWriter(Path target, String adapterId, TrackDescriptor track)
+    public ReplaySegmentWriter(Path target, String adapterId, TrackSpec track)
             throws IOException {
         this.adapterId = BinaryArtifact.requireAdapterId(adapterId);
         this.body = new FrameBody.Writer(target, Objects.requireNonNull(track, "track"));

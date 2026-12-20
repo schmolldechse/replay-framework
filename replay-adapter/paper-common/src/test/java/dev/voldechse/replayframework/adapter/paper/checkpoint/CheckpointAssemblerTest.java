@@ -1,11 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -15,9 +19,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -50,10 +56,12 @@ class CheckpointAssemblerTest {
                 blueprint(PLAYER_INFO, "player:1"),
                 blueprint(CHUNK, "chunk:0,0")));
 
-        CheckpointEncoder.CheckpointCapture capture = assembler(snapshot, CheckpointAssemblerTest::encode)
+        BarrierCheckpointResult capture = assembler(snapshot, CheckpointAssemblerTest::encode)
                 .capture(request()).toCompletableFuture().join();
 
-        List<RawPacketFrame> frames = capture.initializationFrames();
+        BarrierCheckpointResult.Scene scene = assertInstanceOf(
+                BarrierCheckpointResult.Scene.class, capture.contributions().get(TrackKey.world(WORLD)));
+        List<RawPacketFrame> frames = scene.frames();
         assertEquals(List.of("chunk:0,0", "player:1", "entity:9", "entity:10"),
                 frames.stream().map(frame -> new String(frame.payload().toByteArray(), StandardCharsets.UTF_8)).toList());
         assertEquals(List.of(0, 1, 2, 3), frames.stream().map(RawPacketFrame::sequence).toList());
@@ -67,14 +75,17 @@ class CheckpointAssemblerTest {
     }
 
     @Test
-    void encodesSubjectsAndBlockStatesNumberedOnTheirOwn() {
-        CaptureSubject subject = new CaptureSubject(TrackSubject.entity(UUID.randomUUID()), "minecraft:llama");
+    void encodesSubjectsAndBlockStatesAsSeparateContributions() {
+        CaptureSubject subject = new CaptureSubject(
+                TrackSubject.entity(UUID.randomUUID()), "", Optional.of("minecraft:llama"));
+        TrackKey subjectKey = TrackKey.subject(subject.subject());
+        TrackKey blockKey = TrackKey.blockState("minecraft:a");
         CheckpointSnapshot snapshot = new CheckpointSnapshot(
                 POINT,
                 POINT,
-                List.of(),
-                List.of(new CheckpointSnapshot.Subject(subject, List.of("a", "b"))),
-                Map.of("minecraft:z", List.of("z"), "minecraft:a", List.of("a")));
+                Map.of(
+                        subjectKey, new CheckpointSnapshot.Subjects(subject, List.of("a", "b")),
+                        blockKey, new CheckpointSnapshot.Blocks("minecraft:a", List.of("a"))));
         CheckpointCodec codec = new CheckpointCodec() {
             @Override
             public EncodedPacket encode(PacketBlueprint blueprint) {
@@ -87,16 +98,16 @@ class CheckpointAssemblerTest {
             }
         };
 
-        CheckpointEncoder.CheckpointCapture capture = assembler(snapshot, codec)
-                .capture(request()).toCompletableFuture().join();
+        BarrierCheckpointResult capture = assembler(snapshot, codec).capture(request()).toCompletableFuture().join();
 
-        assertEquals(1, capture.subjects().size());
-        assertEquals(subject, capture.subjects().getFirst().subject());
-        assertEquals(List.of(0, 1),
-                capture.subjects().getFirst().frames().stream().map(RawPacketFrame::sequence).toList());
-        assertEquals(List.of("minecraft:a", "minecraft:z"),
-                capture.blockStates().stream().map(CheckpointEncoder.BlockStates::world).toList());
-        assertEquals(Optional.of("minecraft:a"), capture.blockStates().getFirst().frames().getFirst().world());
+        BarrierCheckpointResult.Subject subjectResult = assertInstanceOf(
+                BarrierCheckpointResult.Subject.class, capture.contributions().get(subjectKey));
+        assertEquals(subject, subjectResult.subject());
+        assertEquals(List.of(0, 1), subjectResult.frames().stream().map(RawPacketFrame::sequence).toList());
+        assertTrue(subjectResult.frames().stream().allMatch(frame -> frame.world().isEmpty()));
+        BarrierCheckpointResult.BlockState blockResult = assertInstanceOf(
+                BarrierCheckpointResult.BlockState.class, capture.contributions().get(blockKey));
+        assertEquals(Optional.of("minecraft:a"), blockResult.frames().getFirst().world());
     }
 
     @Test
@@ -106,7 +117,7 @@ class CheckpointAssemblerTest {
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
                 SPAWN.packetId(), blueprint.family(), blueprint.worldKey(), "entity:10", PacketPayload.copyOf(new byte[0])));
 
-        CompletableFuture<CheckpointEncoder.CheckpointCapture> capture =
+        CompletableFuture<BarrierCheckpointResult> capture =
                 assembler.capture(request()).toCompletableFuture();
 
         Throwable failure = assertThrows(Exception.class, capture::join);
@@ -154,7 +165,9 @@ class CheckpointAssemblerTest {
                 Runnable::run);
 
         assertEquals(0, assembler.capture(request()).toCompletableFuture().join()
-                .initializationFrames().size());
+                .contributions().get(TrackKey.world(WORLD)) instanceof BarrierCheckpointResult.Scene scene
+                ? scene.frames().size()
+                : -1);
     }
 
     @Test
@@ -177,8 +190,7 @@ class CheckpointAssemblerTest {
     private static SnapshotSource source(CheckpointSnapshot snapshot, CheckpointCoverage coverage) {
         return new SnapshotSource() {
             @Override
-            public CompletionStage<CheckpointSnapshot> snapshot(
-                    CheckpointEncoder.CheckpointRequest request) {
+            public CompletionStage<CheckpointSnapshot> snapshot(BarrierCheckpointRequest request) {
                 return CompletableFuture.completedFuture(snapshot);
             }
 
@@ -217,12 +229,15 @@ class CheckpointAssemblerTest {
     private static final CheckpointEncoder.CapturePoint POINT = new CheckpointEncoder.CapturePoint(1L, 7L, 0);
 
     private static CheckpointSnapshot snapshot(List<PacketBlueprint> packets) {
-        return new CheckpointSnapshot(POINT, POINT, packets, List.of(), Map.of());
+        return new CheckpointSnapshot(POINT, POINT,
+                Map.of(TrackKey.world(WORLD), new CheckpointSnapshot.Scene(packets)));
     }
 
-    private static CheckpointEncoder.CheckpointRequest request() {
-        return new CheckpointEncoder.CheckpointRequest(
-                RecordingScope.builder().addWorld(net.kyori.adventure.key.Key.key(WORLD)).build());
+    private static BarrierCheckpointRequest request() {
+        return new BarrierCheckpointRequest(List.of(
+                new CheckpointTask.Global(
+                        RecordingScope.builder().addWorld(net.kyori.adventure.key.Key.key(WORLD)).build(),
+                        ScoreboardSource.mainBoard())));
     }
 
     /** A definition with nothing but its checkpoint family and placement. */

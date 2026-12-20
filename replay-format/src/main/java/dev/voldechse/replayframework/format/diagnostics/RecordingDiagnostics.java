@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.format.diagnostics;
 
 import dev.voldechse.replayframework.api.document.codec.reflect.DocumentNullable;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
 import java.util.Objects;
 

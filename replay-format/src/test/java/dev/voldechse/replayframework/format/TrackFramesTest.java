@@ -8,9 +8,12 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.SubjectSpec;
+import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.WorldDimension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,10 +30,13 @@ class TrackFramesTest {
 
     private static final String OVERWORLD = "minecraft:overworld";
     private static final String NETHER = "minecraft:the_nether";
-    private static final TrackDescriptor GLOBAL = TrackDescriptor.global(0);
-    private static final TrackDescriptor OVERWORLD_TRACK = TrackDescriptor.world(1, OVERWORLD, new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384));
-    private static final TrackDescriptor ALEX = TrackDescriptor.state(
-            2, TrackSubject.player(UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex");
+    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec OVERWORLD_TRACK = TrackSpec.world(
+            new TrackId(1), OVERWORLD, new WorldDimension("minecraft:overworld", -64, 384));
+    private static final TrackSpec ALEX = TrackSpec.subjectState(
+            new TrackId(2),
+            SubjectSpec.player(TrackSubject.player(UUID.fromString("00000000-0000-0000-0000-00000000000a")), "Alex"),
+            List.of());
 
     @TempDir
     Path directory;
@@ -112,14 +118,15 @@ class TrackFramesTest {
     }
 
     @Test
-    void descriptorsMatchTheirKind() {
-        assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.WORLD, Optional.empty(), Optional.empty(), "", Optional.empty(), Optional.of(new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), java.util.List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.GLOBAL, Optional.of(OVERWORLD), Optional.empty(), "", Optional.empty(), Optional.empty(), java.util.List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new TrackDescriptor(
-                0, TrackKind.STATE, Optional.of(OVERWORLD), ALEX.subject(), "", Optional.empty(), Optional.empty(), java.util.List.of()));
-        assertThrows(IllegalArgumentException.class, () -> TrackDescriptor.world(0, " ", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)));
+    void typedSpecificationsCarryOnlyTheirOwnMetadata() {
+        assertThrows(IllegalArgumentException.class, () -> new dev.voldechse.replayframework.format.track.WorldTrack(
+                new TrackId(0), " ", new WorldDimension("minecraft:overworld", -64, 384)));
+        assertThrows(IllegalArgumentException.class, () -> new SubjectStateTrack(
+                new TrackId(0),
+                SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Alex"),
+                List.of(
+                        new dev.voldechse.replayframework.format.track.Presence(10L, java.util.OptionalLong.empty()),
+                        new dev.voldechse.replayframework.format.track.Presence(0L, java.util.OptionalLong.empty()))));
         assertEquals("tracks/2", ALEX.directory());
     }
 
@@ -150,7 +157,7 @@ class TrackFramesTest {
                 () -> manifest(List.of(GLOBAL), List.of(index0,
                         file(ReplayManifest.ArtifactType.INDEX, "tracks/9/index.bin"))));
         assertThrows(IllegalArgumentException.class,
-                () -> manifest(List.of(GLOBAL, TrackDescriptor.global(1)), List.of(index0,
+                () -> manifest(List.of(GLOBAL, TrackSpec.global(new TrackId(1))), List.of(index0,
                         file(ReplayManifest.ArtifactType.INDEX, "tracks/1/index.bin"))));
         assertThrows(IllegalArgumentException.class,
                 () -> file(ReplayManifest.ArtifactType.INDEX, "index.bin"));
@@ -158,9 +165,9 @@ class TrackFramesTest {
                 () -> file(ReplayManifest.ArtifactType.SEGMENT, "tracks/01/segments/0.segment"));
     }
 
-    private List<RawPacketFrame> roundTrip(TrackDescriptor track, List<RawPacketFrame> frames)
+    private List<RawPacketFrame> roundTrip(TrackSpec track, List<RawPacketFrame> frames)
             throws Exception {
-        Path target = directory.resolve(track.id() + "-" + System.nanoTime() + ".segment");
+        Path target = directory.resolve(track.id().value() + "-" + System.nanoTime() + ".segment");
         try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", track)) {
             for (RawPacketFrame frame : frames) {
                 writer.append(frame);
@@ -171,7 +178,7 @@ class TrackFramesTest {
     }
 
     private static ReplayManifest manifest(
-            List<TrackDescriptor> tracks, List<ReplayManifest.ArtifactFile> files) {
+            List<TrackSpec> tracks, List<ReplayManifest.ArtifactFile> files) {
         return ReplayManifest.of(
                 "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, "registry",
                 1, 1_000L, tracks, files);

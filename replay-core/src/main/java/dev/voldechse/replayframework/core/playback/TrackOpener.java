@@ -14,7 +14,7 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,7 +73,7 @@ final class TrackOpener {
     /** Prepares and opens a track in one go, as for a state track read on demand. */
     CompletionStage<OpenedTrack> open(
             ReplayArtifactReader.VerifiedReplay verified,
-            TrackDescriptor track,
+            TrackSpec track,
             PlaybackBufferOptions options) {
         return open(verified, track, options, PlaybackBuffer.Shared.standalone(options));
     }
@@ -81,14 +81,14 @@ final class TrackOpener {
     /** Prepares and opens a track in one go, as a buffer of a session. */
     CompletionStage<OpenedTrack> open(
             ReplayArtifactReader.VerifiedReplay verified,
-            TrackDescriptor track,
+            TrackSpec track,
             PlaybackBufferOptions options,
             PlaybackBuffer.Shared shared) {
         return prepare(verified, track).thenApply(prepared -> open(prepared, options, shared));
     }
 
     /** Fetches and checks a track's index, segments and checkpoints without opening anything. */
-    CompletionStage<PreparedTrack> prepare(ReplayArtifactReader.VerifiedReplay verified, TrackDescriptor track) {
+    CompletionStage<PreparedTrack> prepare(ReplayArtifactReader.VerifiedReplay verified, TrackSpec track) {
         ReplayManifest manifest = verified.manifest();
         return fetchAndReadIndex(verified, track).thenApply(index -> new PreparedTrack(
                 verified,
@@ -109,7 +109,7 @@ final class TrackOpener {
      */
     record PreparedTrack(
             ReplayArtifactReader.VerifiedReplay verified,
-            TrackDescriptor track,
+            TrackSpec track,
             ReplayIndex index,
             List<SegmentCache.SegmentRef> segments,
             Map<Integer, ReplayManifest.ArtifactFile> checkpoints) {
@@ -124,7 +124,7 @@ final class TrackOpener {
      * @param data the track's frames and checkpoints for playback
      */
     record OpenedTrack(
-            TrackDescriptor descriptor,
+            TrackSpec descriptor,
             ReplayIndex index,
             PlaybackBuffer buffer,
             MergedTrackData.Track data) {
@@ -157,7 +157,7 @@ final class TrackOpener {
 
     private CompletionStage<ReplayIndex> fetchAndReadIndex(
             ReplayArtifactReader.VerifiedReplay verified,
-            TrackDescriptor track) {
+            TrackSpec track) {
         ReplayManifest.ArtifactFile indexArtifact = verified.manifest().files(track).stream()
                 .filter(file -> file.type() == ReplayManifest.ArtifactType.INDEX)
                 .findFirst()
@@ -226,7 +226,7 @@ final class TrackOpener {
 
     private List<RawPacketFrame> readCheckpoint(
             Path source,
-            TrackDescriptor track,
+            TrackSpec track,
             SeekPoint point) {
         try {
             ReplayCheckpoint checkpoint = checkpointReader.read(source, track);
@@ -248,7 +248,7 @@ final class TrackOpener {
      */
     static List<SegmentCache.SegmentRef> buildSegmentRefs(
             ReplayManifest manifest,
-            TrackDescriptor track,
+            TrackSpec track,
             ReplayIndex index) {
         for (SeekPoint point : index.points()) {
             if (point.elapsedNanos() > manifest.durationNanos()) {
@@ -287,7 +287,7 @@ final class TrackOpener {
     /** The checkpoint artifacts by barrier ordinal; they are exactly the barriers the index declares as stored. */
     private static Map<Integer, ReplayManifest.ArtifactFile> buildCheckpointFiles(
             ReplayManifest manifest,
-            TrackDescriptor track,
+            TrackSpec track,
             ReplayIndex index) {
         Map<Integer, ReplayManifest.ArtifactFile> result = new HashMap<>();
         for (ReplayManifest.ArtifactFile artifact : manifest.files(track)) {
