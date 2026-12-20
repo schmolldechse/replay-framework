@@ -420,6 +420,14 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
             if (index.points().size() != artifacts.checkpointCount()) {
                 throw new ArtifactValidationException("seek point count is inconsistent");
             }
+            if (index.points().size() != artifacts.barriers().size()) {
+                throw new ArtifactValidationException("barrier timeline count is inconsistent");
+            }
+            for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
+                if (index.points().get(ordinal).elapsedNanos() != artifacts.barriers().elapsedNanos(ordinal)) {
+                    throw new ArtifactValidationException("seek point time differs from the barrier timeline");
+                }
+            }
             Path trackDirectory = workspace.resolve(track.spec().directory()).normalize();
             if (!trackDirectory.startsWith(workspace)) {
                 throw new ArtifactValidationException("track directory escapes workspace");
@@ -456,6 +464,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
                     descriptor.registryFingerprint(),
                     descriptor.payloadVersion(),
                     artifacts.durationNanos(),
+                    artifacts.barriers(),
                     tracks,
                     artifacts.diagnosticsFile()
                             .map(file -> new ReplayArtifactPublisher.FeatureFile(

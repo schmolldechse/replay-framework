@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCode
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -62,7 +63,8 @@ final class TestReplay {
             writeTrack(root, track, files);
         }
         new ReplayManifestCodec().write(root.resolve("manifest.json"), ReplayManifest.of(
-                new UUID(0, 1).toString(), ADAPTER, 777, "f".repeat(64), 1, 3 * SECOND + 1, tracks, files));
+                new UUID(0, 1).toString(), ADAPTER, 777, "f".repeat(64), 1, 3 * SECOND + 1,
+                BarrierTimeline.ofTimes(List.of(0L, 3 * SECOND)), tracks, files));
         return root;
     }
 

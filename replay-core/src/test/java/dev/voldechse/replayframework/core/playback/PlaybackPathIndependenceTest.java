@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -221,7 +222,7 @@ final class PlaybackPathIndependenceTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+        public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
             return CompletableFuture.completedFuture(CHECKPOINT);
         }
 
@@ -239,7 +240,7 @@ final class PlaybackPathIndependenceTest {
 
         @Override
         public CompletionStage<List<RawPacketFrame>> framesAfter(
-                SeekPoint checkpoint,
+                BarrierTimeline.Barrier checkpoint,
                 Duration endExclusive) {
             long endNanos = endExclusive.toNanos();
             return CompletableFuture.completedFuture(DELTAS.stream()

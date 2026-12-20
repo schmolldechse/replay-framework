@@ -62,6 +62,27 @@ class ReplayManifestCodecTest {
     }
 
     @Test
+    void keepsTheSharedBarrierTimeline() throws Exception {
+        ReplayManifest.ArtifactFile index = new ReplayManifest.ArtifactFile(
+                ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 18L, SHA);
+        ReplayManifest manifest = ReplayManifest.of(
+                REPLAY_ID, "paper-26.2", 775, "registry", 1, 30_000_000_000L,
+                dev.voldechse.replayframework.format.index.BarrierTimeline.ofTimes(
+                        List.of(0L, 15_000_000_000L)),
+                List.of(new GlobalTrack(new TrackId(0))), List.of(index));
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+
+        byte[] bytes = codec.encode(manifest);
+        String json = new String(bytes, StandardCharsets.UTF_8);
+
+        assertTrue(json.contains("\"barriers\":[{\"elapsedNanos\":0},{\"elapsedNanos\":15000000000}]"));
+        ReplayManifest decoded = codec.decode(bytes);
+        assertEquals(manifest, decoded);
+        assertEquals(2, decoded.barriers().size());
+        assertEquals(15_000_000_000L, decoded.barriers().elapsedNanos(1));
+    }
+
+    @Test
     void keepsTheDimensionOfAWorldTrack() throws Exception {
         WorldDimension dimension = new WorldDimension("minecraft:the_nether", 0, 256);
         ReplayManifest manifest = manifest(List.of(
@@ -214,7 +235,7 @@ class ReplayManifestCodecTest {
         assertThrows(IllegalArgumentException.class, () -> new ReplayManifest(
                 2, java.util.Set.of(), java.util.Set.of(), base.replayId(), base.adapterId(),
                 base.protocolVersion(), base.registryFingerprint(), base.payloadVersion(),
-                base.durationNanos(), base.tracks(),
+                base.durationNanos(), base.barriers(), base.tracks(),
                 List.of(base.files().get(0), diagnostics)));
         assertThrows(IllegalArgumentException.class, () -> ReplayManifest.ArtifactFile.ofFeature(
                 ReplayFeatures.DIAGNOSTICS, "tracks/0/diagnostics.json", 12L, SHA));
@@ -300,6 +321,7 @@ class ReplayManifestCodecTest {
             + "\"registryFingerprint\":\"registry\","
             + "\"payloadVersion\":1,"
             + "\"durationNanos\":0,"
+            + "\"barriers\":[{\"elapsedNanos\":0}],"
             + "\"tracks\":[{\"id\":0,\"type\":\"replay:global\"}],"
             + "\"files\":[{\"type\":\"INDEX\",\"path\":\"tracks/0/index.bin\",\"sizeBytes\":1,"
             + "\"sha256\":\"" + SHA + "\"}]"

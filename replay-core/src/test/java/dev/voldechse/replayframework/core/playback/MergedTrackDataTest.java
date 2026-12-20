@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -30,9 +31,9 @@ class MergedTrackDataTest {
                 MergedTrackData.Track.of(world, ReplayIndex.of(List.of(
                         new SeekPoint(0L, 0, 0, 0L, true), worldAnchor), windows(4)))));
 
-        List<RawPacketFrame> frames = data.checkpointFrames(new SeekPoint(5L, 1, 0, 0L, true))
+        List<RawPacketFrame> frames = data.checkpointFrames(new BarrierTimeline.Barrier(1, 5L))
                 .toCompletableFuture().join();
-        data.framesAfter(new SeekPoint(5L, 1, 0, 0L, true), Duration.ofNanos(10L)).toCompletableFuture().join();
+        data.framesAfter(new BarrierTimeline.Barrier(1, 5L), Duration.ofNanos(10L)).toCompletableFuture().join();
 
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
         assertEquals(worldAnchor, world.requestedCheckpoint);
@@ -88,7 +89,7 @@ class MergedTrackDataTest {
         return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
     }
 
-    private static final class FakeTrack implements PlaybackTimeline.PlaybackData {
+    private static final class FakeTrack implements MergedTrackData.TrackData {
         private final List<RawPacketFrame> checkpoint;
         private final List<RawPacketFrame> frames;
         private PlaybackTimeline.BufferProgress progress =

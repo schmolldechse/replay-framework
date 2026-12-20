@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -220,7 +221,7 @@ final class WorldSwitchTest {
             }
 
             @Override
-            public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+            public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
                 return CompletableFuture.completedFuture(List.of(new RawPacketFrame(
                         0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]), Optional.of(sceneWorld))));
             }

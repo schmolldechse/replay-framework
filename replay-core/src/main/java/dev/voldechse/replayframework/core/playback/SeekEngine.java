@@ -8,8 +8,8 @@ import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -24,7 +24,7 @@ import java.util.function.BooleanSupplier;
 /** Reconstructs one viewer view from a floor checkpoint and replay deltas. */
 final class SeekEngine {
 
-    private final ReplayIndex index;
+    private final BarrierTimeline barriers;
     private final long durationNanos;
     private final PlaybackTimeline.PlaybackData data;
     private final ViewerStream bridge;
@@ -36,7 +36,16 @@ final class SeekEngine {
             PlaybackTimeline.PlaybackData data,
             ViewerStream bridge,
             Executor continuationExecutor) {
-        this.index = Objects.requireNonNull(index, "index");
+        this(BarrierTimeline.from(index), duration, data, bridge, continuationExecutor);
+    }
+
+    SeekEngine(
+            BarrierTimeline barriers,
+            Duration duration,
+            PlaybackTimeline.PlaybackData data,
+            ViewerStream bridge,
+            Executor continuationExecutor) {
+        this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.durationNanos = toNanos(duration, "duration");
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("duration must not be negative");
@@ -76,13 +85,14 @@ final class SeekEngine {
                     new IllegalArgumentException("target exceeds nanosecond range", exception));
         }
 
-        SeekPoint point = index.seekFloor(Duration.ofNanos(targetNanos)).orElse(null);
-        if (point == null) {
+        BarrierTimeline.Barrier barrier =
+                barriers.seekFloor(Duration.ofNanos(targetNanos)).orElse(null);
+        if (barrier == null) {
             return CompletableFuture.failedFuture(
-                    new IllegalStateException("replay index has no floor checkpoint"));
+                    new IllegalStateException("replay has no floor checkpoint"));
         }
         ShownPosition shown = bridge.shownPosition();
-        boolean incremental = allowIncremental && canSeekIncrementally(point, targetNanos, shown);
+        boolean incremental = allowIncremental && canSeekIncrementally(barrier, targetNanos, shown);
 
         CompletionStage<PlaybackTimeline.BufferProgress> availability;
         try {
@@ -102,11 +112,11 @@ final class SeekEngine {
                             ? loadIncrementalFrames(
                                     targetNanos,
                                     shown.cursor())
-                            : loadFrames(point, targetNanos);
+                            : loadFrames(barrier, targetNanos);
                 })
                 .thenComposeAsync(
                         frames -> apply(
-                                point,
+                                barrier,
                                 targetNanos,
                                 frames,
                                 resumeAfterSeek,
@@ -115,14 +125,14 @@ final class SeekEngine {
     }
 
     private CompletionStage<LoadedFrames> loadFrames(
-            SeekPoint point,
+            BarrierTimeline.Barrier barrier,
             long targetNanos) {
         Duration targetEnd = Duration.ofNanos(inclusiveEnd(targetNanos));
         CompletionStage<List<RawPacketFrame>> checkpointFrames = Objects.requireNonNull(
-                data.checkpointFrames(point),
+                data.checkpointFrames(barrier),
                 "checkpointFrames result");
         CompletionStage<List<RawPacketFrame>> deltaFrames = Objects.requireNonNull(
-                data.framesAfter(point, targetEnd),
+                data.framesAfter(barrier, targetEnd),
                 "framesAfter result");
         return checkpointFrames.thenCombineAsync(
                 deltaFrames,
@@ -159,7 +169,7 @@ final class SeekEngine {
     }
 
     private CompletionStage<SeekResult> apply(
-            SeekPoint point,
+            BarrierTimeline.Barrier barrier,
             long targetNanos,
             LoadedFrames loadedFrames,
             boolean resumeAfterSeek,
@@ -178,7 +188,7 @@ final class SeekEngine {
             // The checkpoint body already represents every frame at this
             // timestamp. Skip them instead of replaying the segment frames
             // that precede the checkpoint body offset.
-            last = FrameCursor.afterAllAt(point.elapsedNanos());
+            last = FrameCursor.afterAllAt(barrier.elapsedNanos());
         }
         ShownPosition through = new ShownPosition(targetNanos, last);
         if (loadedFrames.fullRebuild()) {
@@ -197,7 +207,7 @@ final class SeekEngine {
     }
 
     private boolean canSeekIncrementally(
-            SeekPoint targetCheckpoint,
+            BarrierTimeline.Barrier targetBarrier,
             long targetNanos,
             ShownPosition shown) {
         if (targetNanos <= shown.positionNanos()
@@ -205,10 +215,10 @@ final class SeekEngine {
                 || shown.cursor().elapsedNanos() > shown.positionNanos()) {
             return false;
         }
-        SeekPoint currentCheckpoint = index.seekFloor(
+        BarrierTimeline.Barrier currentBarrier = barriers.seekFloor(
                         Duration.ofNanos(shown.positionNanos()))
                 .orElse(null);
-        return targetCheckpoint.equals(currentCheckpoint);
+        return targetBarrier.equals(currentBarrier);
     }
 
     private long clamp(long value) {

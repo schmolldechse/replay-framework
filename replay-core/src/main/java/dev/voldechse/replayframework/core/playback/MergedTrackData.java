@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.playback;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -19,12 +20,11 @@ import java.util.function.Function;
 /**
  * The playback data of several tracks as one timeline.
  *
- * <p>All tracks of a replay share their checkpoint barriers: every track has
- * one checkpoint per barrier, with the same ordinal. The timeline seeks on
- * one track's index, the reference; a request for one of its checkpoints is
- * answered with the checkpoint of the same ordinal of every track. Frames of
- * all tracks are merged by time, server tick and sequence, which are unique
- * across tracks within a server tick.</p>
+ * <p>All tracks of a replay share the manifest's barrier timeline. The
+ * timeline seeks on that shared timeline and asks tracks for the checkpoint
+ * of the same ordinal; each track resolves the ordinal through its own
+ * anchors. Frames of all tracks are merged by time, server tick and
+ * sequence, which are unique across tracks within a server tick.</p>
  */
 final class MergedTrackData implements PlaybackTimeline.PlaybackData {
 
@@ -64,8 +64,8 @@ final class MergedTrackData implements PlaybackTimeline.PlaybackData {
     }
 
     @Override
-    public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
-        return merge(track -> track.data().checkpointFrames(track.anchor(point)));
+    public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier barrier) {
+        return merge(track -> track.data().checkpointFrames(track.anchor(barrier.ordinal())));
     }
 
     @Override
@@ -76,8 +76,9 @@ final class MergedTrackData implements PlaybackTimeline.PlaybackData {
 
     @Override
     public CompletionStage<List<RawPacketFrame>> framesAfter(
-            SeekPoint checkpoint, Duration endExclusive) {
-        return merge(track -> track.data().framesAfter(track.anchor(checkpoint), endExclusive));
+            BarrierTimeline.Barrier barrier, Duration endExclusive) {
+        return merge(track -> track.data().framesAfter(
+                track.anchor(barrier.ordinal()), endExclusive));
     }
 
     @Override
@@ -140,21 +141,46 @@ final class MergedTrackData implements PlaybackTimeline.PlaybackData {
         return new PlaybackTimeline.BufferProgress(behind, ahead, satisfied);
     }
 
+    /** One track's own playback data, addressed by its own seek anchors. */
+    interface TrackData {
+        CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
+                Duration position,
+                PlaybackSpeed speed,
+                PrefetchPlanner.Direction direction);
+
+        CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint anchor);
+
+        CompletionStage<List<RawPacketFrame>> framesBetween(
+                Duration startInclusive,
+                Duration endInclusive);
+
+        default CompletionStage<List<RawPacketFrame>> framesAfter(
+                SeekPoint anchor,
+                Duration endExclusive) {
+            return framesBetween(
+                    Duration.ofNanos(anchor.elapsedNanos()), endExclusive);
+        }
+
+        PlaybackTimeline.BufferProgress progress(Duration position);
+
+        void close();
+    }
+
     /**
      * One track of the timeline.
      *
      * @param data the track's own playback data
      * @param anchors the track's checkpoint seek point per checkpoint ordinal
      */
-    record Track(PlaybackTimeline.PlaybackData data, Map<Integer, SeekPoint> anchors) {
+    record Track(TrackData data, Map<Integer, SeekPoint> anchors) {
 
         Track {
             Objects.requireNonNull(data, "data");
             anchors = Map.copyOf(Objects.requireNonNull(anchors, "anchors"));
         }
 
-        /** Creates a track whose anchors are the first seek point of every checkpoint ordinal. */
-        static Track of(PlaybackTimeline.PlaybackData data, ReplayIndex index) {
+        /** Creates a track whose anchors are the seek points of its index. */
+        static Track of(TrackData data, ReplayIndex index) {
             Map<Integer, SeekPoint> anchors = new HashMap<>();
             for (SeekPoint point : index.points()) {
                 anchors.putIfAbsent(point.checkpointOrdinal(), point);
@@ -162,11 +188,14 @@ final class MergedTrackData implements PlaybackTimeline.PlaybackData {
             return new Track(data, anchors);
         }
 
-        SeekPoint anchor(SeekPoint reference) {
-            SeekPoint anchor = anchors.get(reference.checkpointOrdinal());
+        SeekPoint anchor(BarrierTimeline.Barrier barrier) {
+            return anchor(barrier.ordinal());
+        }
+
+        SeekPoint anchor(int ordinal) {
+            SeekPoint anchor = anchors.get(ordinal);
             if (anchor == null) {
-                throw new IllegalStateException(
-                        "track has no checkpoint " + reference.checkpointOrdinal());
+                throw new IllegalStateException("track has no checkpoint " + ordinal);
             }
             return anchor;
         }

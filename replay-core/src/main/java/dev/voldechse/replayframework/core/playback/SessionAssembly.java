@@ -25,8 +25,8 @@ import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSe
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -148,14 +148,14 @@ final class SessionAssembly {
         ReplayManifest manifest = verified.manifest();
         return prepareScene(verified)
                 .thenCompose(prepared -> {
-                    SceneParts parts = openScene(prepared);
+                    SceneParts parts = openScene(manifest, prepared);
                     openBridge();
                     dimensions = new ViewerDimensions(
                             ViewerDimensions.recordedWorlds(manifest), () -> request.viewer().getWorld());
                     scene = new SceneTracks(
-                            parts.global(), parts.worlds(), parts.reference(), manifest.durationNanos(), bridge);
-                    buildTimeline(manifest, parts.reference());
-                    wireStateAndInteractions(verified, parts.reference());
+                            parts.global(), parts.worlds(), parts.barriers(), manifest.durationNanos(), bridge);
+                    buildTimeline(manifest, parts.barriers());
+                    wireStateAndInteractions(verified, parts.barriers());
                     return placeViewer(parts);
                 })
                 .thenCompose(ignored -> timeline.prepare())
@@ -199,8 +199,8 @@ final class SessionAssembly {
     }
 
     /** Opens the prepared scene tracks: the global track and one per world. */
-    private SceneParts openScene(List<TrackOpener.PreparedTrack> prepared) {
-        TrackOpener.PreparedTrack reference = prepared.stream()
+    private SceneParts openScene(ReplayManifest manifest, List<TrackOpener.PreparedTrack> prepared) {
+        TrackOpener.PreparedTrack globalTrack = prepared.stream()
                 .filter(SessionAssembly::isGlobal)
                 .findFirst()
                 .orElseThrow(() -> corrupt("replay has no global track"));
@@ -219,7 +219,10 @@ final class SessionAssembly {
             }
         }
         buffers = List.copyOf(opened);
-        return new SceneParts(global, worlds, reference.index());
+        BarrierTimeline barriers = manifest.barriers().isEmpty()
+                ? BarrierTimeline.from(globalTrack.index())
+                : manifest.barriers();
+        return new SceneParts(global, worlds, barriers);
     }
 
     /** Opens the adapter's bridge for the viewer, bound to this session's identities. */
@@ -232,10 +235,10 @@ final class SessionAssembly {
         metrics.outbound(() -> opened.outboundBacklog().operations());
     }
 
-    private void buildTimeline(ReplayManifest manifest, ReplayIndex reference) {
+    private void buildTimeline(ReplayManifest manifest, BarrierTimeline barriers) {
         PlaybackTimeline built = new PlaybackTimeline(
                 Duration.ofNanos(manifest.durationNanos()),
-                reference,
+                barriers,
                 scene.timeline(),
                 bridge,
                 request.bufferOptions(),
@@ -248,14 +251,14 @@ final class SessionAssembly {
     }
 
     /** Opens state tracks on demand and reports the viewer's clicks on the replay. */
-    private void wireStateAndInteractions(ReplayArtifactReader.VerifiedReplay verified, ReplayIndex reference) {
+    private void wireStateAndInteractions(ReplayArtifactReader.VerifiedReplay verified, BarrierTimeline barriers) {
         java.util.function.Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener =
                 track -> services.opener().open(verified, track, request.bufferOptions(), shared)
                         .thenApply(TrackOpener.OpenedTrack::data);
         SubjectStateTracks subjects = new SubjectStateTracks(
-                verified.manifest().tracks(), reference, verified.manifest().durationNanos(), bridge, opener);
+                verified.manifest().tracks(), barriers, verified.manifest().durationNanos(), bridge, opener);
         BlockStateTracks containers = new BlockStateTracks(
-                verified.manifest().tracks(), reference, verified.manifest().durationNanos(), bridge, opener);
+                verified.manifest().tracks(), barriers, verified.manifest().durationNanos(), bridge, opener);
         subjectTracks = subjects;
         blockTracks = containers;
         PlaybackEventDispatcher events = services.eventDispatcher();
@@ -277,10 +280,10 @@ final class SessionAssembly {
      * dimension.
      */
     private CompletionStage<Void> placeViewer(SceneParts parts) {
-        SeekPoint initialPoint = parts.reference()
+        BarrierTimeline.Barrier initialBarrier = parts.barriers()
                 .seekFloor(Duration.ZERO)
                 .orElseThrow(() -> corrupt("replay has no initial checkpoint"));
-        return scene.all().checkpointFrames(initialPoint)
+        return scene.all().checkpointFrames(initialBarrier)
                 .thenCompose(this::placeObserver)
                 .thenRun(bridge::activateReplayIsolation);
     }
@@ -397,10 +400,10 @@ final class SessionAssembly {
      *
      * @param global the track that applies in every world
      * @param worlds the track of each world, in manifest order
-     * @param reference the index the timeline seeks on
+     * @param barriers the shared barrier timeline the session seeks on
      */
     private record SceneParts(
-            MergedTrackData.Track global, Map<String, MergedTrackData.Track> worlds, ReplayIndex reference) {
+            MergedTrackData.Track global, Map<String, MergedTrackData.Track> worlds, BarrierTimeline barriers) {
     }
 
     /**

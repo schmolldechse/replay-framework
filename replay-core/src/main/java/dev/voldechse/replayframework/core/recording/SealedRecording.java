@@ -96,6 +96,7 @@ final class SealedRecording {
                 adapter.registryFingerprint(),
                 adapter.payloadVersion(),
                 artifacts.durationNanos(),
+                artifacts.barriers(),
                 artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::spec).toList(),
                 indexes));
         Document.Builder seal = Document.builder()
@@ -148,6 +149,7 @@ final class SealedRecording {
                 workspace,
                 tracks,
                 tracksManifest.durationNanos(),
+                tracksManifest.barriers(),
                 seal.require("payloadBytes", Codecs.LONG),
                 seal.require("packetCount", Codecs.LONG),
                 seal.require("segmentCount", Codecs.LONG),

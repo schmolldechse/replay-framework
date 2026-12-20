@@ -255,6 +255,18 @@ final class TrackOpener {
                 throw corrupt("index point exceeds replay duration");
             }
         }
+        if (!manifest.barriers().isEmpty()) {
+            if (manifest.barriers().size() != index.points().size()) {
+                throw corrupt("index and manifest disagree on the number of barriers");
+            }
+            for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
+                if (index.points().get(ordinal).elapsedNanos()
+                        != manifest.barriers().elapsedNanos(ordinal)) {
+                    throw corrupt("index barrier " + ordinal
+                            + " differs from the shared barrier timeline");
+                }
+            }
+        }
         Map<Integer, ReplayManifest.ArtifactFile> filesByOrdinal = new HashMap<>();
         for (ReplayManifest.ArtifactFile artifact : manifest.files(track)) {
             if (artifact.type() != ReplayManifest.ArtifactType.SEGMENT) {

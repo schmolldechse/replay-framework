@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 
@@ -38,17 +39,17 @@ final class PlaybackTimeline implements AutoCloseable {
                 PlaybackSpeed speed,
                 PrefetchPlanner.Direction direction);
 
-        CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point);
+        CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier barrier);
 
         CompletionStage<List<RawPacketFrame>> framesBetween(
                 Duration startInclusive,
                 Duration endInclusive);
 
         default CompletionStage<List<RawPacketFrame>> framesAfter(
-                SeekPoint checkpoint,
+                BarrierTimeline.Barrier barrier,
                 Duration endExclusive) {
             return framesBetween(
-                    Duration.ofNanos(checkpoint.elapsedNanos()), endExclusive);
+                    Duration.ofNanos(barrier.elapsedNanos()), endExclusive);
         }
 
         BufferProgress progress(Duration position);
@@ -137,7 +138,7 @@ final class PlaybackTimeline implements AutoCloseable {
             LongSupplier nowNanos) {
         this(
                 duration,
-                index,
+                BarrierTimeline.from(index),
                 data,
                 bridge,
                 options,
@@ -155,12 +156,58 @@ final class PlaybackTimeline implements AutoCloseable {
             Executor commandExecutor,
             LongSupplier nowNanos,
             Listener listener) {
-        this(duration, index, data, bridge, options, commandExecutor, nowNanos, listener, PlaybackObserver.NONE);
+        this(duration, BarrierTimeline.from(index), data, bridge, options, commandExecutor, nowNanos,
+                listener, PlaybackObserver.NONE);
     }
 
     PlaybackTimeline(
             Duration duration,
             ReplayIndex index,
+            PlaybackData data,
+            PlaybackBridge bridge,
+            PlaybackBufferOptions options,
+            Executor commandExecutor,
+            LongSupplier nowNanos,
+            Listener listener,
+            PlaybackObserver observer) {
+        this(duration, BarrierTimeline.from(index), data, bridge, options, commandExecutor, nowNanos,
+                listener, observer);
+    }
+
+    PlaybackTimeline(
+            Duration duration,
+            BarrierTimeline barriers,
+            PlaybackData data,
+            PlaybackBridge bridge,
+            PlaybackBufferOptions options,
+            Executor commandExecutor,
+            LongSupplier nowNanos) {
+        this(
+                duration,
+                barriers,
+                data,
+                bridge,
+                options,
+                commandExecutor,
+                nowNanos,
+                Listener.noOp());
+    }
+
+    PlaybackTimeline(
+            Duration duration,
+            BarrierTimeline barriers,
+            PlaybackData data,
+            PlaybackBridge bridge,
+            PlaybackBufferOptions options,
+            Executor commandExecutor,
+            LongSupplier nowNanos,
+            Listener listener) {
+        this(duration, barriers, data, bridge, options, commandExecutor, nowNanos, listener, PlaybackObserver.NONE);
+    }
+
+    PlaybackTimeline(
+            Duration duration,
+            BarrierTimeline barriers,
             PlaybackData data,
             PlaybackBridge bridge,
             PlaybackBufferOptions options,
@@ -182,7 +229,7 @@ final class PlaybackTimeline implements AutoCloseable {
         this.observer = Objects.requireNonNull(observer, "observer");
         this.clock = new PlaybackClock(durationNanos, PlaybackSpeed.NORMAL, nowNanos);
         this.seekEngine = new SeekEngine(
-                Objects.requireNonNull(index, "index"),
+                Objects.requireNonNull(barriers, "barriers"),
                 duration,
                 data,
                 bridge,
@@ -196,12 +243,12 @@ final class PlaybackTimeline implements AutoCloseable {
                 observer);
     }
 
-    static PlaybackData adapt(
+    static MergedTrackData.TrackData adapt(
             PlaybackBuffer buffer,
             CheckpointLoader checkpointLoader) {
         Objects.requireNonNull(buffer, "buffer");
         Objects.requireNonNull(checkpointLoader, "checkpointLoader");
-        return new PlaybackData() {
+        return new MergedTrackData.TrackData() {
             @Override
             public CompletionStage<BufferProgress> ensureAvailable(
                     Duration position,

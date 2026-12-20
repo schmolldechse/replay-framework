@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
@@ -22,7 +23,7 @@ final class TrackOpenerSegmentRefsTest {
 
     @Test
     void segmentWindowsComeFromTheIndexNotFromItsBarriers() {
-        ReplayManifest manifest = manifest(100L, 2);
+        ReplayManifest manifest = manifest(100L, 2, BarrierTimeline.ofTimes(List.of(0L, 30L, 40L)));
         ReplayIndex index = ReplayIndex.of(
                 List.of(START, new SeekPoint(30L, 1, 0, 20L, false), new SeekPoint(40L, 2, 1, 0L, false)),
                 List.of(new SegmentWindow(10L, 25L, 3L), new SegmentWindow(40L, 50L, 2L)));
@@ -61,12 +62,27 @@ final class TrackOpenerSegmentRefsTest {
                 () -> TrackOpener.buildSegmentRefs(manifest(100L, 1), TrackSpec.global(new TrackId(0)), index));
     }
 
+    @Test
+    void rejectsAnIndexThatDiffersFromTheSharedBarrierTimeline() {
+        ReplayIndex index = ReplayIndex.of(List.of(START, new SeekPoint(30L, 1, 0, 0L, false)), List.of());
+
+        assertCorrupt(() -> TrackOpener.buildSegmentRefs(
+                manifest(100L, 0), TrackSpec.global(new TrackId(0)), index));
+        assertCorrupt(() -> TrackOpener.buildSegmentRefs(
+                manifest(100L, 0, BarrierTimeline.ofTimes(List.of(0L, 25L))),
+                TrackSpec.global(new TrackId(0)), index));
+    }
+
     private static void assertCorrupt(org.junit.jupiter.api.function.Executable action) {
         CompletionException failure = assertThrows(CompletionException.class, action);
         assertInstanceOf(CorruptReplayArtifactException.class, failure.getCause());
     }
 
     private static ReplayManifest manifest(long durationNanos, int segmentCount) {
+        return manifest(durationNanos, segmentCount, BarrierTimeline.ofTimes(List.of(0L)));
+    }
+
+    private static ReplayManifest manifest(long durationNanos, int segmentCount, BarrierTimeline barriers) {
         return ReplayManifest.of(
                 "11111111-1111-1111-1111-111111111111",
                 "paper-test",
@@ -74,6 +90,7 @@ final class TrackOpenerSegmentRefsTest {
                 "test-registry",
                 1,
                 durationNanos,
+                barriers,
                 List.of(TrackSpec.global(new TrackId(0))),
                 java.util.stream.Stream.concat(
                         java.util.stream.IntStream.range(0, segmentCount)

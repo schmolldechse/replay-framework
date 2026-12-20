@@ -191,6 +191,11 @@ final class TrackSet {
         }
     }
 
+    /** The checkpoint barriers written so far, shared by every track. */
+    dev.voldechse.replayframework.format.index.BarrierTimeline barrierTimeline() {
+        return dev.voldechse.replayframework.format.index.BarrierTimeline.ofTimes(barrierTimes);
+    }
+
     /** The checkpoint barriers written so far. */
     int barrierCount() {
         return barrierTimes.size();

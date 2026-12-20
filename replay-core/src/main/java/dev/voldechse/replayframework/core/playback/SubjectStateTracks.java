@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.track.Presence;
@@ -38,7 +39,7 @@ import java.util.function.Function;
 final class SubjectStateTracks implements AutoCloseable {
 
     private final Map<TrackKey, SubjectStateTrack> tracks;
-    private final ReplayIndex reference;
+    private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SubjectStateDecoder decoder;
     private final Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener;
@@ -60,6 +61,15 @@ final class SubjectStateTracks implements AutoCloseable {
             long durationNanos,
             SubjectStateDecoder decoder,
             Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
+        this(tracks, BarrierTimeline.from(reference), durationNanos, decoder, opener);
+    }
+
+    SubjectStateTracks(
+            List<TrackSpec> tracks,
+            BarrierTimeline barriers,
+            long durationNanos,
+            SubjectStateDecoder decoder,
+            Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
         Map<TrackKey, SubjectStateTrack> subjects = new LinkedHashMap<>();
         for (TrackSpec track : tracks) {
             if (track instanceof SubjectStateTrack subject) {
@@ -67,7 +77,7 @@ final class SubjectStateTracks implements AutoCloseable {
             }
         }
         this.tracks = subjects;
-        this.reference = Objects.requireNonNull(reference, "reference");
+        this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.durationNanos = durationNanos;
         this.decoder = Objects.requireNonNull(decoder, "decoder");
         this.opener = Objects.requireNonNull(opener, "opener");
@@ -100,12 +110,12 @@ final class SubjectStateTracks implements AutoCloseable {
     }
 
     private CompletionStage<Read> read(SubjectStateTrack track, Duration position, long since) {
-        SeekPoint barrier = reference.seekFloor(position)
+        BarrierTimeline.Barrier barrier = barriers.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
-        int ordinal = barrier.checkpointOrdinal();
+        int ordinal = barrier.ordinal();
         return open(track).thenCompose(data -> {
-            SeekPoint anchor = data.anchor(barrier);
+            SeekPoint anchor = data.anchor(barrier.ordinal());
             CompletionStage<List<RawPacketFrame>> checkpoint = barrier.elapsedNanos() < since
                     ? CompletableFuture.completedFuture(List.of())
                     : checkpoint(track.id().value(), ordinal, data, anchor);

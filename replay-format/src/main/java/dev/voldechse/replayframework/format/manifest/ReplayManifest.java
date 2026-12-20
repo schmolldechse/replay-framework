@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import java.util.UUID;
  * @param registryFingerprint adapter registry fingerprint
  * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
+ * @param barriers the checkpoint barrier timeline shared by every track
  * @param tracks the tracks of the replay, ordered by ID
  * @param files published replay artifacts: the files of the tracks and of features
  */
@@ -44,6 +46,7 @@ public record ReplayManifest(
         String registryFingerprint,
         int payloadVersion,
         long durationNanos,
+        BarrierTimeline barriers,
         List<TrackSpec> tracks,
         List<ArtifactFile> files) {
 
@@ -71,6 +74,7 @@ public record ReplayManifest(
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("durationNanos must not be negative");
         }
+        Objects.requireNonNull(barriers, "barriers");
         tracks = validateTracks(tracks);
         Objects.requireNonNull(files, "files");
         Set<String> paths = new HashSet<>();
@@ -129,10 +133,25 @@ public record ReplayManifest(
             long durationNanos,
             List<TrackSpec> tracks,
             List<ArtifactFile> files) {
+        return of(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, files);
+    }
+
+    /** Creates a manifest of the current format with an explicit barrier timeline. */
+    public static ReplayManifest of(
+            String replayId,
+            String adapterId,
+            int protocolVersion,
+            String registryFingerprint,
+            int payloadVersion,
+            long durationNanos,
+            BarrierTimeline barriers,
+            List<TrackSpec> tracks,
+            List<ArtifactFile> files) {
         return new ReplayManifest(
                 ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), Set.of(),
                 replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                durationNanos, tracks, files);
+                durationNanos, barriers, tracks, files);
     }
 
     /** Returns a copy with an additional optional feature and its files. */
@@ -144,7 +163,7 @@ public record ReplayManifest(
         all.addAll(Objects.requireNonNull(featureFiles, "featureFiles"));
         return new ReplayManifest(
                 format, requiredFeatures, optional, replayId, adapterId, protocolVersion,
-                registryFingerprint, payloadVersion, durationNanos, tracks, all);
+                registryFingerprint, payloadVersion, durationNanos, barriers, tracks, all);
     }
 
     /** Returns the files of one feature, ordered by path. */

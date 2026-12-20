@@ -128,7 +128,7 @@ class SceneTracksTest {
         }
     }
 
-    private static final class FakeTrack implements PlaybackTimeline.PlaybackData {
+    private static final class FakeTrack implements MergedTrackData.TrackData {
         @Override
         public void close() {
         }

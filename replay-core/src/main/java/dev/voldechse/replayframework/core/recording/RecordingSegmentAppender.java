@@ -440,6 +440,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 workspace,
                 tracks.artifacts(),
                 snapshot.lastElapsedNanos(),
+                tracks.barrierTimeline(),
                 snapshot.payloadBytes(),
                 snapshot.packetCount(),
                 segmentCount,
@@ -516,6 +517,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
      * @param workspace the recording workspace; every track's files are below it
      * @param tracks the tracks in order of their IDs
      * @param durationNanos replay duration
+     * @param barriers the shared checkpoint barrier timeline
      * @param payloadBytes recorded payload bytes
      * @param packetCount recorded packets
      * @param segmentCount segments over all tracks
@@ -527,6 +529,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             Path workspace,
             List<TrackWriter.TrackArtifacts> tracks,
             long durationNanos,
+            dev.voldechse.replayframework.format.index.BarrierTimeline barriers,
             long payloadBytes,
             long packetCount,
             long segmentCount,
@@ -535,6 +538,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             Optional<Path> diagnosticsFile) {
         RecordingArtifacts {
             Objects.requireNonNull(workspace, "workspace");
+            Objects.requireNonNull(barriers, "barriers");
             Objects.requireNonNull(diagnosticsFile, "diagnosticsFile");
             tracks = List.copyOf(Objects.requireNonNull(tracks, "tracks"));
             completionReason = Objects.requireNonNull(completionReason, "completionReason");

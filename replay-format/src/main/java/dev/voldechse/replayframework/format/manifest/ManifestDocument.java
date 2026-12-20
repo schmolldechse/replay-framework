@@ -43,12 +43,21 @@ record ManifestDocument(
         @DocumentNullable String registryFingerprint,
         @DocumentNullable Integer payloadVersion,
         @DocumentNullable Long durationNanos,
+        List<Barrier> barriers,
         List<Track> tracks,
         List<File> files) {
 
     private static final String WHAT = "manifest";
     private static final String PLAYER = "player";
     private static final String ENTITY = "entity";
+
+    /** One barrier of the shared barrier timeline. Its ordinal is its position in the list. */
+    record Barrier(@DocumentNullable Long elapsedNanos) {
+
+        static Barrier of(dev.voldechse.replayframework.format.index.BarrierTimeline.Barrier barrier) {
+            return new Barrier(barrier.elapsedNanos());
+        }
+    }
 
     /** The dimension of a world track's world. */
     record Dimension(@DocumentNullable String type, @DocumentNullable Integer minY,
@@ -254,6 +263,7 @@ record ManifestDocument(
                 manifest.registryFingerprint(),
                 manifest.payloadVersion(),
                 manifest.durationNanos(),
+                manifest.barriers().barriers().stream().map(Barrier::of).toList(),
                 manifest.tracks().stream().map(Track::of).toList(),
                 manifest.files().stream().map(File::of).toList());
     }
@@ -267,6 +277,14 @@ record ManifestDocument(
         for (File file : required(files, WHAT, "files")) {
             artifactFiles.add(required(file, WHAT, "file").toArtifactFile(WHAT + " file"));
         }
+        List<dev.voldechse.replayframework.format.index.BarrierTimeline.Barrier> timeline =
+                new ArrayList<>();
+        List<Barrier> encodedBarriers = required(barriers, WHAT, "barriers");
+        for (int ordinal = 0; ordinal < encodedBarriers.size(); ordinal++) {
+            Barrier barrier = required(encodedBarriers.get(ordinal), WHAT, "barrier");
+            timeline.add(new dev.voldechse.replayframework.format.index.BarrierTimeline.Barrier(
+                    ordinal, required(barrier.elapsedNanos, WHAT, "barrier elapsedNanos")));
+        }
         try {
             return new ReplayManifest(
                     required(format, WHAT, "format"),
@@ -278,6 +296,7 @@ record ManifestDocument(
                     required(registryFingerprint, WHAT, "registryFingerprint"),
                     required(payloadVersion, WHAT, "payloadVersion"),
                     required(durationNanos, WHAT, "durationNanos"),
+                    dev.voldechse.replayframework.format.index.BarrierTimeline.ofBarriers(timeline),
                     trackDescriptors,
                     artifactFiles);
         } catch (IllegalArgumentException | NullPointerException exception) {

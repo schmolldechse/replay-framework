@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -273,6 +274,7 @@ public final class ReplayArtifactPublisher {
                     request.registryFingerprint(),
                     request.payloadVersion(),
                     request.durationNanos(),
+                    request.barriers(),
                     request.tracks().stream().map(TrackFiles::spec).toList(),
                     files);
             try {
@@ -428,6 +430,7 @@ public final class ReplayArtifactPublisher {
      * @param registryFingerprint adapter registry fingerprint
      * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
+     * @param barriers the shared checkpoint barrier timeline
      * @param tracks the replay's tracks with their files; at least one
      * @param featureFiles files of optional features, such as {@code diagnostics.json}
      */
@@ -438,6 +441,7 @@ public final class ReplayArtifactPublisher {
             String registryFingerprint,
             int payloadVersion,
             long durationNanos,
+            BarrierTimeline barriers,
             List<TrackFiles> tracks,
             List<FeatureFile> featureFiles) {
 
@@ -449,9 +453,37 @@ public final class ReplayArtifactPublisher {
                 String registryFingerprint,
                 int payloadVersion,
                 long durationNanos,
+                BarrierTimeline barriers,
                 List<TrackFiles> tracks) {
             this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, tracks, List.of());
+                    durationNanos, barriers, tracks, List.of());
+        }
+
+        /** Creates a request without feature files and with a single initial barrier. */
+        public PublishRequest(
+                ReplayId replayId,
+                String adapterId,
+                int protocolVersion,
+                String registryFingerprint,
+                int payloadVersion,
+                long durationNanos,
+                List<TrackFiles> tracks) {
+            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                    durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, List.of());
+        }
+
+        /** Creates a request with feature files and a single initial barrier. */
+        public PublishRequest(
+                ReplayId replayId,
+                String adapterId,
+                int protocolVersion,
+                String registryFingerprint,
+                int payloadVersion,
+                long durationNanos,
+                List<TrackFiles> tracks,
+                List<FeatureFile> featureFiles) {
+            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                    durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, featureFiles);
         }
 
         /** Validates and snapshots publication input. */
@@ -474,6 +506,7 @@ public final class ReplayArtifactPublisher {
             if (durationNanos < 0L) {
                 throw new IllegalArgumentException("durationNanos must not be negative");
             }
+            Objects.requireNonNull(barriers, "barriers");
             tracks = List.copyOf(Objects.requireNonNull(tracks, "tracks"));
             if (tracks.isEmpty()) {
                 throw new IllegalArgumentException("at least one track is required");

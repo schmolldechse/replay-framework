@@ -59,7 +59,7 @@ public final class ReplayManifestCodec {
         Document document = Json.parse(json, WHAT);
         Integer format = Json.integer(document, "format", WHAT).orElse(null);
         ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
-        Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "tracks", "files");
+        Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "barriers", "tracks", "files");
         requireKnownFeatures(document);
         return Json.decode(document, CODEC, WHAT).toManifest();
     }

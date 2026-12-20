@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -32,7 +33,7 @@ final class SceneTracks implements AutoCloseable {
 
     private final MergedTrackData.Track global;
     private final Map<String, MergedTrackData.Track> worlds;
-    private final ReplayIndex reference;
+    private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SceneQueries bridge;
     private final MergedTrackData timeline;
@@ -40,7 +41,7 @@ final class SceneTracks implements AutoCloseable {
     /**
      * @param global the global track
      * @param worlds the world tracks by world key
-     * @param reference the global track's index; its checkpoint ordinals are those of every track
+     * @param reference the global track's index, used when no barrier timeline is available
      * @param durationNanos the replay duration
      * @param bridge locates players in frames of other worlds
      */
@@ -50,9 +51,25 @@ final class SceneTracks implements AutoCloseable {
             ReplayIndex reference,
             long durationNanos,
             SceneQueries bridge) {
+        this(global, worlds, BarrierTimeline.from(reference), durationNanos, bridge);
+    }
+
+    /**
+     * @param global the global track
+     * @param worlds the world tracks by world key
+     * @param barriers the shared barrier timeline
+     * @param durationNanos the replay duration
+     * @param bridge locates players in frames of other worlds
+     */
+    SceneTracks(
+            MergedTrackData.Track global,
+            Map<String, MergedTrackData.Track> worlds,
+            BarrierTimeline barriers,
+            long durationNanos,
+            SceneQueries bridge) {
         this.global = Objects.requireNonNull(global, "global");
         this.worlds = Map.copyOf(Objects.requireNonNull(worlds, "worlds"));
-        this.reference = Objects.requireNonNull(reference, "reference");
+        this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.durationNanos = durationNanos;
         this.bridge = Objects.requireNonNull(bridge, "bridge");
         this.timeline = new MergedTrackData(List.of(global));
@@ -89,7 +106,7 @@ final class SceneTracks implements AutoCloseable {
      */
     CompletionStage<List<RecordedPlayer>> players(
             Duration position, List<RecordedPlayer> played, Optional<String> viewedWorld) {
-        SeekPoint barrier = reference.seekFloor(position)
+        BarrierTimeline.Barrier barrier = barriers.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();

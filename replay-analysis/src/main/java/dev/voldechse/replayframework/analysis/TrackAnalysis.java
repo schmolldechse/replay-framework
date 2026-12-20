@@ -203,6 +203,21 @@ final class TrackAnalysis {
                         + ", which the checkpoint files contradict");
             }
         }
+        dev.voldechse.replayframework.format.index.BarrierTimeline timeline =
+                replay.manifest().barriers();
+        if (!timeline.isEmpty()) {
+            if (timeline.size() != barriers) {
+                findings.error(path, "has " + barriers + " barrier anchors, the manifest timeline has "
+                        + timeline.size() + " barriers");
+            }
+            for (SeekPoint point : index.points()) {
+                if (point.checkpointOrdinal() < timeline.size()
+                        && point.elapsedNanos() != timeline.elapsedNanos(point.checkpointOrdinal())) {
+                    findings.error(path, "barrier " + point.checkpointOrdinal()
+                            + " has a different time than the manifest barrier timeline");
+                }
+            }
+        }
         return index;
     }
 

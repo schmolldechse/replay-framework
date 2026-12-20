@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.playback.ShownPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -94,7 +95,7 @@ final class PlaybackTimelineFixtureTest {
 
         assertEquals(6_000_000_000L, result.positionNanos());
         assertEquals(List.of("reset", checkpointFrame, deltaFrame), bridge.calls);
-        assertEquals(new SeekPoint(5_000_000_000L, 1, 1, 16L, true), data.requestedBoundary);
+        assertEquals(new BarrierTimeline.Barrier(1, 5_000_000_000L), data.requestedBoundary);
         assertTrue(result.paused());
         assertEquals(
                 new ShownPosition(6_000_000_000L, FrameCursor.at(deltaFrame)),
@@ -754,7 +755,7 @@ final class PlaybackTimelineFixtureTest {
         private final List<RawPacketFrame> checkpointFrames;
         private final List<RawPacketFrame> deltaFrames;
         private volatile CompletableFuture<PlaybackTimeline.BufferProgress> availability;
-        private volatile SeekPoint requestedBoundary;
+        private volatile BarrierTimeline.Barrier requestedBoundary;
 
         private FakePlaybackData(
                 List<RawPacketFrame> checkpointFrames,
@@ -789,7 +790,7 @@ final class PlaybackTimelineFixtureTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+        public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
             return CompletableFuture.completedFuture(checkpointFrames);
         }
 
@@ -807,7 +808,7 @@ final class PlaybackTimelineFixtureTest {
 
         @Override
         public CompletionStage<List<RawPacketFrame>> framesAfter(
-                SeekPoint checkpoint,
+                BarrierTimeline.Barrier checkpoint,
                 Duration endExclusive) {
             requestedBoundary = checkpoint;
             long endNanos = endExclusive.toNanos();

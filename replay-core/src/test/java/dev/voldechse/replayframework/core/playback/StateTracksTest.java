@@ -201,7 +201,7 @@ class StateTracksTest {
         }
     }
 
-    private final class FakeTrack implements PlaybackTimeline.PlaybackData {
+    private final class FakeTrack implements MergedTrackData.TrackData {
         @Override
         public void close() {
         }

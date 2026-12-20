@@ -54,6 +54,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -254,7 +255,7 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
-            public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+            public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
                 return CompletableFuture.completedFuture(List.of());
             }
 
@@ -638,7 +639,7 @@ final class PlaybackSessionIsolationTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
         ReplayManifest manifest = new ReplayManifest(2, requiredFeatures, java.util.Set.of(),
                 replayId.value().toString(), adapterId, protocol,
-                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, List.of(track), files);
+                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
         StagingReplay staging = storage.stage(replayId).toCompletableFuture().get();
@@ -840,7 +841,7 @@ final class PlaybackSessionIsolationTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+        public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
             return CompletableFuture.completedFuture(List.of());
         }
 
