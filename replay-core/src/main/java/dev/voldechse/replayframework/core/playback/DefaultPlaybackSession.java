@@ -27,7 +27,8 @@ final class DefaultPlaybackSession implements PlaybackSession {
     private final UUID viewerId;
     private final PlaybackTimeline timeline;
     private final PlaybackCoordinator coordinator;
-    private final StateTracks stateTracks;
+    private final SubjectStateTracks subjectTracks;
+    private final BlockStateTracks blockTracks;
     private final SceneTracks sceneTracks;
     private final PlaybackMetricsRecorder metrics;
     private final ViewerDimensions dimensions;
@@ -39,7 +40,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
             UUID viewerId,
             PlaybackTimeline timeline,
             PlaybackCoordinator coordinator) {
-        this(id, replayId, viewerId, timeline, coordinator, null, null, null);
+        this(id, replayId, viewerId, timeline, coordinator, null, null, null, null);
     }
 
     DefaultPlaybackSession(
@@ -48,10 +49,11 @@ final class DefaultPlaybackSession implements PlaybackSession {
             UUID viewerId,
             PlaybackTimeline timeline,
             PlaybackCoordinator coordinator,
-            StateTracks stateTracks,
+            SubjectStateTracks subjectTracks,
+            BlockStateTracks blockTracks,
             SceneTracks sceneTracks,
             ViewerDimensions dimensions) {
-        this(id, replayId, viewerId, timeline, coordinator, stateTracks, sceneTracks, dimensions,
+        this(id, replayId, viewerId, timeline, coordinator, subjectTracks, blockTracks, sceneTracks, dimensions,
                 new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
                         System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE),
                 new CompletableFuture<>());
@@ -63,7 +65,8 @@ final class DefaultPlaybackSession implements PlaybackSession {
             UUID viewerId,
             PlaybackTimeline timeline,
             PlaybackCoordinator coordinator,
-            StateTracks stateTracks,
+            SubjectStateTracks subjectTracks,
+            BlockStateTracks blockTracks,
             SceneTracks sceneTracks,
             ViewerDimensions dimensions,
             PlaybackMetricsRecorder metrics,
@@ -77,12 +80,13 @@ final class DefaultPlaybackSession implements PlaybackSession {
         this.viewerId = Objects.requireNonNull(viewerId, "viewerId");
         this.timeline = Objects.requireNonNull(timeline, "timeline");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
-        this.stateTracks = stateTracks;
+        this.subjectTracks = subjectTracks;
+        this.blockTracks = blockTracks;
     }
 
     @Override
     public PlaybackScene scene() {
-        return new ShownPlaybackScene(replayId, timeline.shownScene(), stateTracks, sceneTracks);
+        return new ShownPlaybackScene(replayId, timeline.shownScene(), subjectTracks, blockTracks, sceneTracks);
     }
 
     @Override
@@ -187,8 +191,11 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     private CompletionStage<PlaybackSnapshot> afterClose(CompletionStage<PlaybackSnapshot> closeStage) {
         closeStage.whenComplete((ignored, failure) -> {
-            if (stateTracks != null) {
-                stateTracks.close();
+            if (subjectTracks != null) {
+                subjectTracks.close();
+            }
+            if (blockTracks != null) {
+                blockTracks.close();
             }
             if (sceneTracks != null) {
                 sceneTracks.close();

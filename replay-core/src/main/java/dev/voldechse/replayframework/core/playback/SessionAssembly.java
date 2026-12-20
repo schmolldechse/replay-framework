@@ -74,7 +74,8 @@ final class SessionAssembly {
     private volatile PlaybackBridge bridge;
     private volatile SceneTracks scene;
     private volatile PlaybackTimeline timeline;
-    private volatile StateTracks states;
+    private volatile SubjectStateTracks subjectTracks;
+    private volatile BlockStateTracks blockTracks;
     private volatile ViewerDimensions dimensions;
 
     SessionAssembly(
@@ -169,9 +170,13 @@ final class SessionAssembly {
             return;
         }
         buffers.forEach(PlaybackBuffer::close);
-        StateTracks currentStates = states;
-        if (currentStates != null) {
-            currentStates.close();
+        SubjectStateTracks currentSubjects = subjectTracks;
+        if (currentSubjects != null) {
+            currentSubjects.close();
+        }
+        BlockStateTracks currentBlocks = blockTracks;
+        if (currentBlocks != null) {
+            currentBlocks.close();
         }
         PlaybackBridge currentBridge = bridge;
         if (currentBridge != null) {
@@ -244,19 +249,20 @@ final class SessionAssembly {
 
     /** Opens state tracks on demand and reports the viewer's clicks on the replay. */
     private void wireStateAndInteractions(ReplayArtifactReader.VerifiedReplay verified, ReplayIndex reference) {
-        StateTracks wired = new StateTracks(
-                verified.manifest().tracks(),
-                reference,
-                verified.manifest().durationNanos(),
-                bridge,
+        java.util.function.Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener =
                 track -> services.opener().open(verified, track, request.bufferOptions(), shared)
-                        .thenApply(TrackOpener.OpenedTrack::data));
-        states = wired;
+                        .thenApply(TrackOpener.OpenedTrack::data);
+        SubjectStateTracks subjects = new SubjectStateTracks(
+                verified.manifest().tracks(), reference, verified.manifest().durationNanos(), bridge, opener);
+        BlockStateTracks containers = new BlockStateTracks(
+                verified.manifest().tracks(), reference, verified.manifest().durationNanos(), bridge, opener);
+        subjectTracks = subjects;
+        blockTracks = containers;
         PlaybackEventDispatcher events = services.eventDispatcher();
         bridge.setInteractionHandler(interaction -> events.entityInteracted(
                 sessionId, request.replayId(), viewerId,
                 new ViewerInteractions.EntityInteraction(
-                        wired.withSubject(interaction.entity()),
+                        subjects.withSubject(interaction.entity()),
                         interaction.attack(),
                         interaction.hand())));
         bridge.setBlockInteractionHandler(interaction -> events.blockInteracted(
@@ -368,7 +374,7 @@ final class SessionAssembly {
                 viewerId,
                 timeline,
                 services.coordinator(),
-                states,
+                subjectTracks, blockTracks,
                 scene,
                 dimensions,
                 metrics,

@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.StateDecoder;
+import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -46,7 +47,7 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L), frame(10_000_000_000L))),
                 List.of(frame(2_000_000_000L), frame(11_000_000_000L), frame(12_000_000_000L)));
-        StateTracks states = states(track);
+        SubjectStateTracks states = states(track);
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofSeconds(5)));
         assertEquals(Optional.of(3), frameCount(states, Duration.ofMillis(11_500)));
@@ -58,7 +59,7 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
                 List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
-        StateTracks states = states(track);
+        SubjectStateTracks states = states(track);
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_500)));
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_600)));
@@ -72,7 +73,7 @@ class StateTracksTest {
 
     @Test
     void knowsNothingOfUnknownSubjectsOrOutsideTheScope() {
-        StateTracks states = states(new FakeTrack(Map.of(0, List.of(), 1, List.of()), List.of()), List.of());
+        SubjectStateTracks states = states(new FakeTrack(Map.of(0, List.of(), 1, List.of()), List.of()), List.of());
 
         assertEquals(Optional.empty(), frameCount(states, Duration.ofSeconds(5)));
         assertEquals(Optional.empty(), states.state(RecordedSubject.entity(ALEX), Duration.ofSeconds(5))
@@ -84,7 +85,7 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
                 List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
-        StateTracks states = states(track, List.of(new Presence(
+        SubjectStateTracks states = states(track, List.of(new Presence(
                 0L, java.util.OptionalLong.of(2_500_000_000L))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_400)));
@@ -99,7 +100,7 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of()),
                 List.of(frame(2_000_000_000L), frame(4_000_000_000L), frame(5_000_000_000L)));
-        StateTracks states = states(track, List.of(
+        SubjectStateTracks states = states(track, List.of(
                 new Presence(0L, java.util.OptionalLong.of(3_000_000_000L)),
                 new Presence(4_000_000_000L, java.util.OptionalLong.empty())));
 
@@ -114,41 +115,59 @@ class StateTracksTest {
         FakeTrack track = new FakeTrack(
                 Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
                 List.of(frame(2_000_000_000L)));
-        StateTracks states = states(track);
+        SubjectStateTracks states = states(track);
+        BlockStateTracks blocks = blocks(track);
         var chest = new dev.voldechse.replayframework.api.recording.BlockPosition(1, 64, 1);
         var barrel = new dev.voldechse.replayframework.api.recording.BlockPosition(2, 64, 1);
 
-        assertEquals(Optional.of(2), blockFrameCount(states, "minecraft:overworld", chest));
-        assertEquals(Optional.of(2), blockFrameCount(states, "minecraft:overworld", chest));
-        assertEquals(Optional.of(2), blockFrameCount(states, "minecraft:overworld", barrel));
-        assertEquals(Optional.empty(), blockFrameCount(states, "minecraft:the_nether", chest));
+        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", chest));
+        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", chest));
+        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", barrel));
+        assertEquals(Optional.empty(), blockFrameCount(blocks, "minecraft:the_nether", chest));
 
         assertEquals(2, decodes.get());
         assertEquals(1, checkpointReads.get());
     }
 
     private static Optional<Integer> blockFrameCount(
-            StateTracks states, String world, dev.voldechse.replayframework.api.recording.BlockPosition block) {
+            BlockStateTracks states, String world, dev.voldechse.replayframework.api.recording.BlockPosition block) {
         return states.block(world, block, Duration.ofMillis(2_500)).toCompletableFuture().join()
                 .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
-    private Optional<Integer> frameCount(StateTracks states, Duration position) {
+    private Optional<Integer> frameCount(SubjectStateTracks states, Duration position) {
         return states.state(RecordedSubject.player(ALEX), position).toCompletableFuture().join()
                 .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
     }
 
-    private StateTracks states(FakeTrack track) {
+    private SubjectStateTracks states(FakeTrack track) {
         return states(track, List.of(new Presence(0L, java.util.OptionalLong.empty())));
     }
 
-    private StateTracks states(FakeTrack track, List<Presence> presence) {
+    private SubjectStateTracks states(FakeTrack track, List<Presence> presence) {
         SubjectStateTrack subject = TrackSpec.subjectState(
                 new TrackId(2), SubjectSpec.player(TrackSubject.player(ALEX), "Alex"), presence);
-        return new StateTracks(
+        return new SubjectStateTracks(
                 List.of(
                         TrackSpec.global(new TrackId(0)),
                         subject,
+                        TrackSpec.blockState(new TrackId(3), "minecraft:overworld")),
+                REFERENCE,
+                20_000_000_000L,
+                new CountingBridge(),
+                opening -> {
+                    opened.incrementAndGet();
+                    return CompletableFuture.completedFuture(new MergedTrackData.Track(track, Map.of(
+                            0, new SeekPoint(0L, 0, 0, 0L, true),
+                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L, true))));
+                });
+    }
+
+    private BlockStateTracks blocks(FakeTrack track) {
+        return new BlockStateTracks(
+                List.of(
+                        TrackSpec.global(new TrackId(0)),
+                        TrackSpec.subjectState(new TrackId(2), SubjectSpec.player(TrackSubject.player(ALEX), "Alex"), List.of()),
                         TrackSpec.blockState(new TrackId(3), "minecraft:overworld")),
                 REFERENCE,
                 20_000_000_000L,
@@ -166,7 +185,7 @@ class StateTracksTest {
     }
 
     /** Reports the number of frames it was given as the experience level. */
-    private final class CountingBridge implements StateDecoder {
+    private final class CountingBridge implements SubjectStateDecoder, BlockStateDecoder {
         @Override
         public Optional<SubjectState> decodeBlock(
                 dev.voldechse.replayframework.api.recording.BlockPosition position, List<RawPacketFrame> frames) {

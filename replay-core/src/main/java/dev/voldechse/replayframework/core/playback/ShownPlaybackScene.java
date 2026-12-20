@@ -28,14 +28,21 @@ final class ShownPlaybackScene implements PlaybackScene {
     private final ReplayId replayId;
     private final ShownScene shown;
     private final Duration position;
-    private final StateTracks stateTracks;
+    private final SubjectStateTracks subjectTracks;
+    private final BlockStateTracks blockTracks;
     private final SceneTracks sceneTracks;
 
-    ShownPlaybackScene(ReplayId replayId, ShownScene shown, StateTracks stateTracks, SceneTracks sceneTracks) {
+    ShownPlaybackScene(
+            ReplayId replayId,
+            ShownScene shown,
+            SubjectStateTracks subjectTracks,
+            BlockStateTracks blockTracks,
+            SceneTracks sceneTracks) {
         this.replayId = Objects.requireNonNull(replayId, "replayId");
         this.shown = Objects.requireNonNull(shown, "shown");
         this.position = Duration.ofNanos(shown.position().positionNanos());
-        this.stateTracks = stateTracks;
+        this.subjectTracks = subjectTracks;
+        this.blockTracks = blockTracks;
         this.sceneTracks = sceneTracks;
     }
 
@@ -72,24 +79,24 @@ final class ShownPlaybackScene implements PlaybackScene {
     @Override
     public CompletionStage<Optional<SubjectState>> state(RecordedSubject subject) {
         Objects.requireNonNull(subject, "subject");
-        if (stateTracks == null) {
+        if (subjectTracks == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return translated(stateTracks.state(subject, position));
+        return translated(subjectTracks.state(subject, position));
     }
 
     @Override
     public CompletionStage<Optional<SubjectState>> container(Key world, BlockPosition block) {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(block, "position");
-        if (stateTracks == null) {
+        if (blockTracks == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        return translated(stateTracks.block(world.asString(), block, position));
+        return translated(blockTracks.block(world.asString(), block, position));
     }
 
     private RecordedEntity withSubject(RecordedEntity entity) {
-        return stateTracks == null ? entity : stateTracks.withSubject(entity);
+        return subjectTracks == null ? entity : subjectTracks.withSubject(entity);
     }
 
     private <T> CompletionStage<T> translated(CompletionStage<T> stage) {
