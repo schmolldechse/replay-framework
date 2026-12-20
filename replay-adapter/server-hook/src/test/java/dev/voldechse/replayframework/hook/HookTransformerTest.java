@@ -87,6 +87,19 @@ class HookTransformerTest {
         public void sendToTrackingPlayersAndSelf(Object packet) {
             sent.add("tracked " + packet);
         }
+
+        public void blockEntityChanged(Object position) {
+            sent.add("changed " + position);
+        }
+
+        public Object setBlockState(Object position, Object state, int flags) {
+            sent.add("set " + position + " " + state);
+            return state;
+        }
+
+        public void clearChestVehicleContent() {
+            sent.add("cleared");
+        }
     }
 
     private final List<Object> heard = new ArrayList<>();
@@ -130,6 +143,11 @@ class HookTransformerTest {
         @Override
         public void globalLevelEvent(Object level, int type, Object position, int data) {
             heard.addAll(List.of(type, position, data));
+        }
+
+        @Override
+        public void stateChanged(Object owner, Object position, Object state) {
+            heard.add(owner.getClass().getName().replaceAll(".*[.$]", "") + " " + position + " " + state);
         }
     };
 
@@ -224,6 +242,36 @@ class HookTransformerTest {
     }
 
     @Test
+    void namesTheOwnerAndThePositionOfABlockEntityThatChanged() throws Exception {
+        Object server = load(HookTransformer.stateChanged(
+                name(), "blockEntityChanged", "(Ljava/lang/Object;)V", true, false));
+        server.getClass().getMethod("blockEntityChanged", Object.class).invoke(server, "here");
+
+        assertEquals(List.of("Server here null"), heard);
+        assertEquals(List.of("changed here"), server.getClass().getField("sent").get(server));
+    }
+
+    @Test
+    void namesTheBlockStateThatIsAboutToBeSetAndStillSetsIt() throws Exception {
+        Object server = load(HookTransformer.stateChanged(
+                name(), "setBlockState", "(Ljava/lang/Object;Ljava/lang/Object;I)Ljava/lang/Object;", true, true));
+        Object returned = server.getClass().getMethod("setBlockState", Object.class, Object.class, int.class)
+                .invoke(server, "here", "chest", 3);
+
+        assertEquals("chest", returned);
+        assertEquals(List.of("Server here chest"), heard);
+    }
+
+    @Test
+    void namesTheOwnerAloneWhenTheMethodTakesNoPosition() throws Exception {
+        Object server = load(HookTransformer.stateChanged(name(), "clearChestVehicleContent", "()V", false, false));
+        server.getClass().getMethod("clearChestVehicleContent").invoke(server);
+
+        assertEquals(List.of("Server null null"), heard);
+        assertEquals(List.of("cleared"), server.getClass().getField("sent").get(server));
+    }
+
+    @Test
     void leavesAMethodWithoutTheInstructionAlone() throws Exception {
         assertNull(HookTransformer.transform(
                 HookTransformer.particles(name(), Set.of("(Ljava/lang/Object;)V"), internal(Packet.class)),
@@ -290,6 +338,10 @@ class HookTransformerTest {
             @Override
             public void globalLevelEvent(Object level, int type, Object position, int data) {
             }
+
+            @Override
+            public void stateChanged(Object owner, Object position, Object state) {
+            }
         };
 
         assertThrows(IllegalStateException.class, () -> ServerHook.install(other));
@@ -316,10 +368,8 @@ class HookTransformerTest {
         assertEquals(HookTransformer.SERVER.stream().map(target -> target.owner().replace('/', '.')).toList(),
                 loaded, "a class the server has not used yet is loaded before the check");
 
-        assertEquals("the agent did not hook PlayerList.broadcast, ServerLevel.destroyBlockProgress, "
-                        + "ChunkMap$TrackedEntity.sendToTrackingPlayersAndSelf, ServerBossEvent.addPlayer, ServerLevel.sendParticlesSource, "
-                        + "ServerLevel.explode0, ServerLevel.globalLevelEvent, "
-                        + "ChunkPacketBlockControllerAntiXray.shouldModify, ChunkMap$TrackedEntity.updatePlayer",
+        assertEquals("the agent did not hook " + HookTransformer.SERVER.stream()
+                        .map(HookTransformer.Target::method).collect(java.util.stream.Collectors.joining(", ")),
                 unhooked.getMessage());
     }
 

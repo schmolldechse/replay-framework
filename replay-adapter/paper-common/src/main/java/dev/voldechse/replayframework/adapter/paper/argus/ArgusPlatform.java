@@ -4,11 +4,13 @@ import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -47,9 +49,8 @@ public interface ArgusPlatform {
      * The values of a world that Argus samples because no eye receives them.
      *
      * @param coverage what the watch that follows them sees right now
-     * @param sampleTicks ticks between two looks at what is costly to read
      */
-    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage, long sampleTicks);
+    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage);
 
     /**
      * The values of the whole server, such as the player list and the
@@ -65,11 +66,13 @@ public interface ArgusPlatform {
 
     /**
      * Looks at the subjects with state of their own inside the areas of one
-     * world that are due at a cadence: its players every tick, and at the
-     * sampling interval the entities whose state no client receives without
-     * opening them, such as the inventory of a llama.
+     * world: its players and the entities whose state no client receives
+     * without opening them, such as the inventory of a llama. Every subject is
+     * in the list every tick; a sample says whether its state may have changed.
+     *
+     * @param changed whether the server changed an object, such as an inventory
      */
-    List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence);
+    List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, Predicate<Object> changed);
 
     /**
      * Looks at the blocks of one chunk with state the scene does not show,
@@ -77,6 +80,15 @@ public interface ArgusPlatform {
      * a chunk is never loaded for this.
      */
     Optional<List<BlockSample>> blockStates(String world, int chunkX, int chunkZ);
+
+    /**
+     * Looks at one block. Empty when no block with state is there, or its
+     * chunk is not loaded.
+     */
+    Optional<BlockSample> blockState(String world, BlockPosition position);
+
+    /** Whether the chunk is loaded. */
+    boolean chunkLoaded(String world, int chunkX, int chunkZ);
 
     /** Builds the native packet that records that a block with state is gone. */
     Object blockStateRemoved(dev.voldechse.replayframework.api.recording.BlockPosition position);

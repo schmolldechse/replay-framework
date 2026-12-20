@@ -33,46 +33,49 @@ class SubjectStatesTest {
     /** What happened to the recording, in order: "+label" entered, "-label" left, "state" a packet. */
     private final List<String> events = new ArrayList<>();
     private List<SubjectSample> current = List.of();
+    private static final java.util.concurrent.atomic.AtomicInteger signatureCalls =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private int signatureCallsBeforeLlama;
 
     @Test
     void publishesTheCompleteStateFirstAndThenOnlyTheChanges() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of(player("b"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("Alex:a", "Alex:a->b"), published);
     }
 
     @Test
     void publishesASubjectCompletelyAgainWhenItReturns() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of();
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("Alex:a", "Alex:a"), published);
     }
 
     @Test
     void publishesThatASubjectEntersBeforeItsStateAndLeavesAfterIt() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         assertEquals(java.util.Set.of(PLAYER.subject()), states.present());
         current = List.of(player("b"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of();
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("+Alex", "Alex:a", "Alex:a->b", "-Alex"), events);
         assertEquals(java.util.Set.of(), states.present());
@@ -80,60 +83,81 @@ class SubjectStatesTest {
 
     @Test
     void aSubjectThatReturnsEntersAgainWithItsCompleteState() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 1L);
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of();
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
         current = List.of(player("a"));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("+Alex", "Alex:a", "-Alex", "+Alex", "Alex:a"), events);
         assertEquals(java.util.Set.of(PLAYER.subject()), states.present());
     }
 
     @Test
-    void anEntityLeavesWhenTheNextIntervalDoesNotFindIt() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 3L);
+    void anEntityLeavesInTheTickItIsNotFound() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
-        current = List.of(llama("1"));
-        states.tick(COVERAGE);
-        current = List.of();
-        states.tick(COVERAGE);
-        states.tick(COVERAGE);
-        // Entities are only looked at every third tick, so it is still held.
+        current = List.of(llama("1", true));
+        states.tick(COVERAGE, changed -> false);
         assertEquals(java.util.Set.of(LLAMA.subject()), states.present());
-        states.tick(COVERAGE);
+        current = List.of();
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("+minecraft:llama", "minecraft:llama:1", "-minecraft:llama"), events);
         assertEquals(java.util.Set.of(), states.present());
     }
 
     @Test
-    void looksAtPlayersEveryTickAndAtEntitiesEveryInterval() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION, 3L);
+    void looksAtPlayersEveryTickAndAtEntitiesWhenTheServerChangedThem() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
 
-        current = List.of(player("a"), llama("1"));
-        states.tick(COVERAGE);
-        current = List.of(player("b"), llama("2"));
-        states.tick(COVERAGE);
-        states.tick(COVERAGE);
-        states.tick(COVERAGE);
+        current = List.of(player("a"), llama("1", true));
+        states.tick(COVERAGE, changed -> false);
+        signatureCallsBeforeLlama = signatureCalls.get();
+        // The llama's inventory is not asked about while the server did not change it.
+        current = List.of(player("b"), llama("2", false));
+        states.tick(COVERAGE, changed -> false);
+        assertEquals(List.of("Alex:a", "minecraft:llama:1", "Alex:a->b"), published);
+        assertEquals(0, signatureCalls.get() - signatureCallsBeforeLlama);
+        current = List.of(player("b"), llama("2", true));
+        states.tick(COVERAGE, changed -> false);
 
         assertEquals(List.of("Alex:a", "minecraft:llama:1", "Alex:a->b", "minecraft:llama:1->2"), published);
     }
 
+    @Test
+    void anEntityStaysInTheRecordingWhileItIsSeenEvenWhenItsStateIsNotLooked() {
+        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+
+        current = List.of(llama("1", true));
+        states.tick(COVERAGE, changed -> false);
+        for (int tick = 0; tick < 5; tick++) {
+            current = List.of(llama("1", false));
+            states.tick(COVERAGE, changed -> false);
+        }
+
+        assertEquals(List.of("+minecraft:llama", "minecraft:llama:1"), events);
+        assertEquals(java.util.Set.of(LLAMA.subject()), states.present());
+    }
+
     private static SubjectSample player(String state) {
-        return sample(PLAYER, SubjectSample.Cadence.EVERY_TICK, state);
+        return sample(PLAYER, true, state);
     }
 
-    private static SubjectSample llama(String state) {
-        return sample(LLAMA, SubjectSample.Cadence.INTERVAL, state);
+    private static SubjectSample llama(String state, boolean changed) {
+        return sample(LLAMA, changed, state);
     }
 
-    private static SubjectSample sample(CaptureSubject subject, SubjectSample.Cadence cadence, String state) {
-        return new SubjectSample(subject, cadence, state.hashCode(), () -> new Reading(subject.label(), state));
+    private static SubjectSample sample(CaptureSubject subject, boolean changed, String state) {
+        return new SubjectSample(subject, changed, () -> {
+            if (subject == LLAMA) {
+                signatureCalls.incrementAndGet();
+            }
+            return state.hashCode();
+        }, () -> new Reading(subject.label(), state));
     }
 
     /** A reading that names its changes after the states it connects. */
@@ -220,7 +244,7 @@ class SubjectStatesTest {
 
             @Override
             public List<WatchValue<?>> worldValues(
-                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage, long sampleTicks) {
+                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage) {
                 return List.of();
             }
 
@@ -231,14 +255,24 @@ class SubjectStatesTest {
 
             @Override
             public List<SubjectSample> subjects(
-                    String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence) {
+                    String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
                 assertEquals("minecraft:overworld", world);
-                return current.stream().filter(sample -> sample.cadence() == cadence).toList();
+                return current;
             }
 
             @Override
             public Optional<List<BlockSample>> blockStates(String world, int chunkX, int chunkZ) {
                 return Optional.of(List.of());
+            }
+
+            @Override
+            public Optional<BlockSample> blockState(String world, BlockPosition position) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean chunkLoaded(String world, int chunkX, int chunkZ) {
+                return true;
             }
 
             @Override

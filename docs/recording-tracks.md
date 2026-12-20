@@ -121,9 +121,9 @@ is packet-based like every other track.
     itself, and while a chest is open the inventory is updated through the
     chest's window. Reading the inventory records every change within one
     tick.
-  - an entity's inventory every `ObserverOptions.stateSampleInterval`, as
-    one `container_set_content`, because nobody receives it unless they open
-    the entity.
+  - an entity's inventory in the tick after the server changed it, as one
+    `container_set_content`, because nobody receives it unless they open the
+    entity. A put and a take within one second are two states.
 
 ### Presence
 
@@ -174,12 +174,14 @@ block.
 - **Double chests.** Each half is recorded on its own and names its other
   half and its side in its data, so playback returns both as one container
   of 54 slots, the right half first, as the game shows it.
-- **Reading.** The adapter's `BlockStates` (Argus) reads every chunk of the watch's
-  coverage once per `ObserverOptions.stateSampleInterval`. The chunks are
-  spread over the ticks of the interval, so a storage hall costs a little
-  every tick instead of a lot at once. A container is published when it is
-  new to the recording or its contents changed; a chunk that leaves the
-  coverage is forgotten and read completely when it returns.
+- **Reading.** The adapter's `BlockStates` (Argus) reads a chunk of the
+  watch's coverage completely once, when it is loaded. After that it reads a
+  block only in the tick after the server changed it (see
+  [state changes](capture-source-policy.md#state-changes-from-the-server)),
+  so a change and its reversal within a second are two states. A container
+  is published when it is new to the recording or its contents changed; a
+  chunk that leaves the coverage or unloads is forgotten and read completely
+  when it returns.
 
 ## Checkpoints across tracks
 

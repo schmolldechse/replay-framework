@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class MapValueTest {
 
     private final SortedMap<Integer, byte[]> maps = new TreeMap<>();
-    private final WatchValueSource source = new WatchValueSource(List.of(new MapValue(2L) {
+    private final WatchValueSource source = new WatchValueSource(List.of(new MapValue() {
         @Override
         protected SortedMap<Integer, State> scan() {
             SortedMap<Integer, State> found = new TreeMap<>();
@@ -24,16 +24,24 @@ class MapValueTest {
         }
     }));
 
+    /** The samples between two looks for maps; none of them finds anything. */
+    private List<Object> again() {
+        for (long tick = 1L; tick < MapValue.SCAN_TICKS; tick++) {
+            assertEquals(List.of(), source.sample());
+        }
+        return source.sample();
+    }
+
     @Test
-    void writesAMapInFullAndThenOnlyWhatChangedAtTheInterval() {
+    void writesAMapInFullAndThenOnlyWhatChangedOnceASecond() {
         byte[] colors = new byte[MapValue.SIZE * MapValue.SIZE];
         maps.put(7, colors);
         assertEquals(List.of("7 0,0 128x128"), source.sample());
 
         colors[3 * MapValue.SIZE + 5] = 1;
         colors[4 * MapValue.SIZE + 9] = 1;
-        assertEquals(List.of(), source.sample());
-        assertEquals(List.of("7 5,3 5x2"), source.sample());
+
+        assertEquals(List.of("7 5,3 5x2"), again());
     }
 
     @Test
@@ -41,12 +49,10 @@ class MapValueTest {
         maps.put(7, new byte[MapValue.SIZE * MapValue.SIZE]);
         source.sample();
         byte[] colors = maps.remove(7);
-        source.sample();
-        source.sample();
+        again();
 
         maps.put(7, colors);
-        source.sample();
 
-        assertEquals(List.of("7 0,0 128x128"), source.sample());
+        assertEquals(List.of("7 0,0 128x128"), again());
     }
 }

@@ -70,6 +70,19 @@ public interface CaptureHooks {
     /** The coordinates of a native block position. */
     BlockPosition blockPosition(Object position);
 
+    /**
+     * What the server changed, as a recording sees it: a block that may hold
+     * state, or an object that holds the state of a subject. Empty when it
+     * concerns nothing a recording keeps. Called on whatever thread the server
+     * changes the state, for every block set in a world.
+     *
+     * @param owner what the server changed
+     * @param position the block position the change names, or {@code null}
+     * @param state the block state that is about to be set, or {@code null}
+     */
+    Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> stateChange(
+            Object owner, Object position, Object state);
+
     /** The native packet of a block-breaking progress. */
     Object blockDestruction(int breakerId, Object position, int progress);
 

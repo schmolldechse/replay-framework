@@ -45,6 +45,18 @@ public final class ServerHook {
 
         /** An event the level is about to announce to every player of the server. */
         void globalLevelEvent(Object level, int type, Object position, int data);
+
+        /**
+         * The server changed something that holds state a recording keeps: a
+         * block, the contents of a block entity or of an entity's inventory.
+         *
+         * @param owner what the server changed: a level or chunk with a
+         *              position, a block entity, an entity or an inventory
+         * @param position the block position, or {@code null} when the owner
+         *                 alone says what changed
+         * @param state the block state that is about to be set, or {@code null}
+         */
+        void stateChanged(Object owner, Object position, Object state);
     }
 
     private static final AtomicReference<Listener> LISTENER = new AtomicReference<>();
@@ -168,6 +180,18 @@ public final class ServerHook {
         if (listener != null) {
             try {
                 listener.globalLevelEvent(level, type, position, data);
+            } catch (Throwable ignored) {
+                // See above.
+            }
+        }
+    }
+
+    /** Called at the start of every method the agent hooks to learn that state changed. */
+    public static void stateChanged(Object owner, Object position, Object state) {
+        Listener listener = LISTENER.get();
+        if (listener != null) {
+            try {
+                listener.stateChanged(owner, position, state);
             } catch (Throwable ignored) {
                 // See above.
             }

@@ -27,12 +27,22 @@ public interface StateAspect<S, R> {
     boolean appliesTo(S subject);
 
     /**
-     * How often the server is asked about the aspect, or empty if it reaches
+     * When the server is asked about the aspect, or empty if it reaches
      * the recording by itself, such as health, which the server sends to the
      * player. Such an aspect is read for a checkpoint and for the first
      * reading of a subject only.
      */
     Optional<SubjectSample.Cadence> cadence();
+
+    /**
+     * The object whose change by the server means that this aspect of the
+     * subject changed, when the subject itself is not that object, such as
+     * the inventory of a villager. Only used for an aspect read
+     * {@linkplain SubjectSample.Cadence#ON_CHANGE on change}.
+     */
+    default Object owner(S subject) {
+        return subject;
+    }
 
     /**
      * A value that is cheap to compute and changes whenever the state does.

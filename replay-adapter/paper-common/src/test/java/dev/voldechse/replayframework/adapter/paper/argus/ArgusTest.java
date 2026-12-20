@@ -582,8 +582,19 @@ class ArgusTest {
         public List<SubjectSample> subjects(
                 String world,
                 java.util.Collection<dev.voldechse.replayframework.api.recording.CuboidRegion> areas,
-                SubjectSample.Cadence cadence) {
+                java.util.function.Predicate<Object> changed) {
             return List.of();
+        }
+
+        @Override
+        public java.util.Optional<BlockSample> blockState(
+                String world, dev.voldechse.replayframework.api.recording.BlockPosition position) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public boolean chunkLoaded(String world, int chunkX, int chunkZ) {
+            return true;
         }
 
         @Override
@@ -679,7 +690,7 @@ class ArgusTest {
 
         @Override
         public List<WatchValue<?>> worldValues(
-                String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
+                String world, java.util.function.Supplier<RecordingScope> coverage) {
             return List.of(new WatchValue<List<Object>>() {
                 @Override
                 public String key() {

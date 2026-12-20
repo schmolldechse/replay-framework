@@ -31,12 +31,11 @@ final class WatchScene {
             ArgusServices services,
             UUID observationId,
             String world,
-            Supplier<RecordingScope> coverage,
-            long sampleTicks) {
+            Supplier<RecordingScope> coverage) {
         this.services = services;
         this.observationId = observationId;
         this.world = world;
-        this.values = new WatchValueSource(services.platform().worldValues(world, coverage, sampleTicks));
+        this.values = new WatchValueSource(services.platform().worldValues(world, coverage));
     }
 
     String world() {

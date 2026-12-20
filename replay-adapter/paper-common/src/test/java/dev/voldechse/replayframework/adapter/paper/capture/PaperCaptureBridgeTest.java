@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.StateChange;
 import dev.voldechse.replayframework.adapter.paper.argus.BlockSample;
 import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
 import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
@@ -453,6 +454,11 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
+            return Optional.empty();
+        }
+
+        @Override
         public Object blockDestruction(int breakerId, Object position, int progress) {
             throw new UnsupportedOperationException();
         }
@@ -620,6 +626,11 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
+            return Optional.empty();
+        }
+
+        @Override
         public Object blockDestruction(int breakerId, Object position, int progress) {
             throw new UnsupportedOperationException();
         }
@@ -768,6 +779,11 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
+        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
+            return Optional.empty();
+        }
+
+        @Override
         public Object blockDestruction(int breakerId, Object position, int progress) {
             throw new UnsupportedOperationException();
         }
@@ -844,7 +860,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage, long sampleTicks) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage) {
             return List.of();
         }
 
@@ -862,18 +878,28 @@ class PaperCaptureBridgeTest {
 
         @Override
         public List<SubjectSample> subjects(
-                String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence) {
-            if (!keepsPlayer || cadence != SubjectSample.Cadence.EVERY_TICK) {
+                String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+            if (!keepsPlayer) {
                 return List.of();
             }
             dev.voldechse.replayframework.adapter.CaptureSubject player = new dev.voldechse.replayframework.adapter.CaptureSubject(
                     dev.voldechse.replayframework.format.track.TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
-            return List.of(new SubjectSample(player, SubjectSample.Cadence.EVERY_TICK, 1L, () -> List::of));
+            return List.of(new SubjectSample(player, true, () -> 1L, () -> List::of));
         }
 
         @Override
         public Optional<List<BlockSample>> blockStates(String world, int chunkX, int chunkZ) {
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<BlockSample> blockState(String world, BlockPosition position) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean chunkLoaded(String world, int chunkX, int chunkZ) {
+            return false;
         }
 
         @Override

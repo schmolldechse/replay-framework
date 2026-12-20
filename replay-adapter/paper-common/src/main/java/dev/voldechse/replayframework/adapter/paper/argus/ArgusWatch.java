@@ -46,7 +46,6 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
     private final WatchValueSource serverValues;
-    private final long sampleTicks;
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -64,12 +63,10 @@ final class ArgusWatch implements SceneObservation.Watch {
         this.fixedEyes = List.copyOf(fixedEyes);
         this.coverage = initialCoverage;
         this.onClose = onClose;
-        long intervalTicks = Math.max(1L, request.options().stateSampleInterval().toMillis() / MILLIS_PER_TICK);
         this.serverValues = new WatchValueSource(
                 services.platform().serverValues(this::coverage, request.scoreboard()));
-        this.sampleTicks = intervalTicks;
-        this.subjects = new SubjectStates(services, request.observationId(), intervalTicks);
-        this.blocks = new BlockStates(services, request.observationId(), intervalTicks);
+        this.subjects = new SubjectStates(services, request.observationId());
+        this.blocks = new BlockStates(services, request.observationId());
     }
 
     @Override
@@ -173,16 +170,19 @@ final class ArgusWatch implements SceneObservation.Watch {
         return opened;
     }
 
-    /** Follows the online players, drives every eye, samples world state and the subjects' state. */
-    void tick(List<PlayerAnchor> online, long serverTick) {
+    /**
+     * Follows the online players, drives every eye, samples world state and
+     * looks at the subjects and blocks the server changed.
+     */
+    void tick(List<PlayerAnchor> online, long serverTick, StateChanges.Drained changes) {
         follow(online, serverTick);
         new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
         refreshCoverage();
         serverValues.sample().forEach(
                 packet -> services.publisher().publishGlobal(request.observationId(), packet));
         if (!scenes.isEmpty()) {
-            subjects.tick(coverage);
-            blocks.tick(coverage);
+            subjects.tick(coverage, changes::changed);
+            blocks.tick(coverage, changes.blocks());
         }
     }
 
@@ -264,7 +264,7 @@ final class ArgusWatch implements SceneObservation.Watch {
     private WatchScene scene(String world) {
         return scenes.computeIfAbsent(
                 world, key -> new WatchScene(
-                        services, request.observationId(), key, this::coverage, sampleTicks));
+                        services, request.observationId(), key, this::coverage));
     }
 
     private void refreshCoverage() {

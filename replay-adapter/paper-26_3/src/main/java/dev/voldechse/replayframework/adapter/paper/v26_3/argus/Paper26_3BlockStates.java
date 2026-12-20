@@ -88,14 +88,31 @@ public final class Paper26_3BlockStates {
         List<BlockSample> samples = new ArrayList<>();
         for (BlockEntity entity : chunk.getBlockEntities().values()) {
             if (entity instanceof Container container && recorded(entity.getType())) {
-                BlockPos pos = entity.getBlockPos();
-                samples.add(new BlockSample(
-                        new BlockPosition(pos.getX(), pos.getY(), pos.getZ()),
-                        signature(entity, container),
-                        () -> packet(entity)));
+                samples.add(sampleOf(entity, container));
             }
         }
         return Optional.of(samples);
+    }
+
+    /** Looks at one block, for Argus; empty when no recorded block is there or its chunk is not loaded. */
+    public static Optional<BlockSample> sample(ServerLevel level, BlockPosition position) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(position.x() >> 4, position.z() >> 4);
+        if (chunk == null) {
+            return Optional.empty();
+        }
+        BlockEntity entity = chunk.getBlockEntities().get(new BlockPos(position.x(), position.y(), position.z()));
+        if (entity instanceof Container container && recorded(entity.getType())) {
+            return Optional.of(sampleOf(entity, container));
+        }
+        return Optional.empty();
+    }
+
+    private static BlockSample sampleOf(BlockEntity entity, Container container) {
+        BlockPos pos = entity.getBlockPos();
+        return new BlockSample(
+                new BlockPosition(pos.getX(), pos.getY(), pos.getZ()),
+                signature(entity, container),
+                () -> packet(entity));
     }
 
     /** The state of every recorded block of a chunk, for a checkpoint. */

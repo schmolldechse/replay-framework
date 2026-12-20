@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
@@ -35,59 +36,102 @@ class BlockStatesTest {
     private static final BlockPosition CHEST = new BlockPosition(1, 64, 1);
     private static final BlockPosition BARREL = new BlockPosition(2, 64, 1);
 
+    private static final Map<String, Set<BlockPosition>> NONE = Map.of();
+
     private final List<String> published = new ArrayList<>();
     private final Map<String, List<BlockSample>> chunks = new HashMap<>();
     private final List<String> reads = new ArrayList<>();
+    private final List<BlockPosition> lookups = new ArrayList<>();
 
     @Test
-    void publishesNewAndChangedBlocksAndTheirRemoval() {
-        BlockStates states = new BlockStates(services(), OBSERVATION, 1L);
+    void readsAChunkCompletelyOnceAndAfterThatOnlyWhatTheServerChanged() {
+        BlockStates states = new BlockStates(services(), OBSERVATION);
 
         chunks.put("0,0", List.of(block(CHEST, "a"), block(BARREL, "x")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
+        // Nothing told the recording the barrel changed, so nobody looks at it.
         chunks.put("0,0", List.of(block(CHEST, "a"), block(BARREL, "y")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
+        states.tick(COVERAGE, changed(BARREL));
         chunks.put("0,0", List.of(block(BARREL, "y")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, changed(CHEST));
 
         assertEquals(List.of("1,64,1=a", "2,64,1=x", "2,64,1=y", "removed 1,64,1"), published);
+        assertEquals(List.of(BARREL, CHEST), lookups);
+        for (String chunk : List.of("0,0", "0,1", "1,0", "1,1")) {
+            assertEquals(1, reads.stream().filter(chunk::equals).count(), chunk);
+        }
     }
 
     @Test
-    void readsEveryChunkOncePerIntervalSpreadOverItsTicks() {
-        BlockStates states = new BlockStates(services(), OBSERVATION, 4L);
+    void aPutAndATakeInOneSecondAreTwoStates() {
+        BlockStates states = new BlockStates(services(), OBSERVATION);
+        chunks.put("0,0", List.of(block(CHEST, "empty")));
+        states.tick(COVERAGE, NONE);
 
-        for (int tick = 0; tick < 8; tick++) {
-            states.tick(COVERAGE);
-        }
+        chunks.put("0,0", List.of(block(CHEST, "diamond")));
+        states.tick(COVERAGE, changed(CHEST));
+        chunks.put("0,0", List.of(block(CHEST, "empty")));
+        states.tick(COVERAGE, changed(CHEST));
 
-        assertEquals(8, reads.size());
-        for (String chunk : List.of("0,0", "0,1", "1,0", "1,1")) {
-            assertEquals(2, reads.stream().filter(chunk::equals).count(), chunk);
-        }
+        assertEquals(List.of("1,64,1=empty", "1,64,1=diamond", "1,64,1=empty"), published);
+    }
+
+    @Test
+    void doesNotPublishABlockWhoseChangeLeftItAsItWas() {
+        BlockStates states = new BlockStates(services(), OBSERVATION);
+        chunks.put("0,0", List.of(block(CHEST, "a")));
+        states.tick(COVERAGE, NONE);
+
+        states.tick(COVERAGE, changed(CHEST));
+
+        assertEquals(List.of("1,64,1=a"), published);
+    }
+
+    @Test
+    void ignoresAChangeOutsideTheChunksItFollows() {
+        BlockStates states = new BlockStates(services(), OBSERVATION);
+        chunks.put("0,0", List.of(block(CHEST, "a")));
+        states.tick(COVERAGE, NONE);
+
+        states.tick(COVERAGE, changed(new BlockPosition(5000, 64, 5000)));
+
+        assertEquals(List.of(BARREL.x() - 1 + "," + 64 + "," + 1 + "=a"), published);
+        assertEquals(List.of(), lookups);
+    }
+
+    @Test
+    void waitsForAChunkThatIsNotLoadedYetAndReadsItWhenItLoads() {
+        BlockStates states = new BlockStates(services(), OBSERVATION);
+
+        states.tick(COVERAGE, NONE);
+        chunks.put("0,0", List.of(block(CHEST, "a")));
+        states.tick(COVERAGE, NONE);
+
+        assertEquals(List.of("1,64,1=a"), published);
     }
 
     @Test
     void removesTheBlocksOfAChunkThatUnloadsAndPublishesThemAgainWhenItReturns() {
-        BlockStates states = new BlockStates(services(), OBSERVATION, 1L);
+        BlockStates states = new BlockStates(services(), OBSERVATION);
 
         chunks.put("0,0", List.of(block(CHEST, "a")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
         chunks.remove("0,0");
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
         chunks.put("0,0", List.of(block(CHEST, "a")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
 
         assertEquals(List.of("1,64,1=a", "removed 1,64,1", "1,64,1=a"), published);
     }
 
     @Test
     void removesTheBlocksOfAChunkThatLeavesTheCoverage() {
-        BlockStates states = new BlockStates(services(), OBSERVATION, 1L);
+        BlockStates states = new BlockStates(services(), OBSERVATION);
         chunks.put("0,0", List.of(block(CHEST, "a")));
-        states.tick(COVERAGE);
+        states.tick(COVERAGE, NONE);
 
-        states.tick(OTHER_COVERAGE);
+        states.tick(OTHER_COVERAGE, NONE);
 
         assertEquals(List.of("1,64,1=a", "removed 1,64,1"), published);
     }
@@ -95,6 +139,14 @@ class BlockStatesTest {
     @Test
     void coversEveryChunkTheRegionsTouch() {
         assertEquals(4, BlockStates.chunks(COVERAGE).size());
+    }
+
+    private static Map<String, Set<BlockPosition>> changed(BlockPosition position) {
+        return Map.of(WORLD, Set.of(position));
+    }
+
+    private static String chunkOf(BlockPosition position) {
+        return (position.x() >> 4) + "," + (position.z() >> 4);
     }
 
     private static BlockSample block(BlockPosition position, String state) {
@@ -171,7 +223,7 @@ class BlockStatesTest {
 
             @Override
             public List<WatchValue<?>> worldValues(
-                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage, long sampleTicks) {
+                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage) {
                 return List.of();
             }
 
@@ -182,8 +234,22 @@ class BlockStatesTest {
 
             @Override
             public List<SubjectSample> subjects(
-                    String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence) {
+                    String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
                 return List.of();
+            }
+
+            @Override
+            public Optional<BlockSample> blockState(String world, BlockPosition position) {
+                lookups.add(position);
+                return chunks.getOrDefault(chunkOf(position), List.of()).stream()
+                        .filter(sample -> sample.position().equals(position))
+                        .findFirst();
+            }
+
+            @Override
+            public boolean chunkLoaded(String world, int chunkX, int chunkZ) {
+                String key = chunkX + "," + chunkZ;
+                return !key.equals("0,0") || chunks.containsKey(key);
             }
 
             @Override

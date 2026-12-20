@@ -145,7 +145,7 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
             RecordingScope scope) {
         List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
         values.add(new Paper26_3BossBars(level, () -> scope, bossBars));
-        values.add(new Paper26_3Maps(level, () -> scope, 1L));
+        values.add(new Paper26_3Maps(level, () -> scope));
         values.forEach(value -> addValue(packets, value, worldKey));
         // PlayerList owns one server-wide value; include it in every world's scoped state.
         packets.add(blueprint(

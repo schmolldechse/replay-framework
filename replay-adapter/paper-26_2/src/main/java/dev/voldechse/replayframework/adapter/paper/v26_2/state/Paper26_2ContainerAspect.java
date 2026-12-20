@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
  * villagers, wandering traders, piglins and allays carry one, chest and
  * hopper minecarts and chest boats are one, and donkeys, mules and llamas
  * have one once a chest is attached. It is carried by the packet the server
- * sends when the inventory is opened, and looked at every sampling interval.
+ * sends when the inventory is opened, and looked at when the server changes it.
  */
 final class Paper26_2ContainerAspect implements StateAspect<Entity, List<ItemStack>> {
 
@@ -36,7 +36,18 @@ final class Paper26_2ContainerAspect implements StateAspect<Entity, List<ItemSta
 
     @Override
     public Optional<SubjectSample.Cadence> cadence() {
-        return Optional.of(SubjectSample.Cadence.INTERVAL);
+        return Optional.of(SubjectSample.Cadence.ON_CHANGE);
+    }
+
+    @Override
+    public Object owner(Entity subject) {
+        if (subject instanceof AbstractChestedHorse horse) {
+            return horse.inventory;
+        }
+        if (subject instanceof InventoryCarrier carrier) {
+            return carrier.getInventory();
+        }
+        return subject;
     }
 
     @Override

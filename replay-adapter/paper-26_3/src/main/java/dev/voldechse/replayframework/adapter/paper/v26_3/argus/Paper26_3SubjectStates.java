@@ -29,24 +29,25 @@ public final class Paper26_3SubjectStates {
     }
 
     /**
-     * Looks at the subjects of a level inside the areas that are due at a cadence, for Argus.
-     * Players are looked at every tick, as they are the subjects whose state changes
-     * that often; every other subject at the sampling interval.
+     * Looks at the subjects of a level inside the areas, for Argus: its
+     * players, and the entities whose state no client receives without
+     * opening them. Finding an entity is cheap; its state is only looked at
+     * when it may have changed.
+     *
+     * @param changed whether the server changed an object, such as an inventory
      */
-    public static List<SubjectSample> samples(ServerLevel level, List<AABB> areas, SubjectSample.Cadence cadence) {
+    public static List<SubjectSample> samples(ServerLevel level, List<AABB> areas, Predicate<Object> changed) {
         List<SubjectSample> samples = new ArrayList<>();
-        if (cadence == SubjectSample.Cadence.EVERY_TICK) {
-            for (ServerPlayer player : level.players()) {
-                if (inside(areas, player)) {
-                    Paper26_3StateAspects.ALL.sample(player, subject(player), cadence).ifPresent(samples::add);
-                }
+        for (ServerPlayer player : level.players()) {
+            if (inside(areas, player)) {
+                Paper26_3StateAspects.ALL.sample(player, subject(player), changed).ifPresent(samples::add);
             }
-            return samples;
         }
         for (AABB area : areas) {
             for (Entity entity : level.getEntities(
-                    (Entity) null, area, entity -> Paper26_3StateAspects.ALL.isSampled(entity, cadence))) {
-                Paper26_3StateAspects.ALL.sample(entity, subject(entity), cadence).ifPresent(samples::add);
+                    (Entity) null, area,
+                    entity -> !(entity instanceof ServerPlayer) && Paper26_3StateAspects.ALL.isSampled(entity))) {
+                Paper26_3StateAspects.ALL.sample(entity, subject(entity), changed).ifPresent(samples::add);
             }
         }
         return samples;

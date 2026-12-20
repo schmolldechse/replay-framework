@@ -66,7 +66,9 @@ player's client plays it itself. An unlisted eye never receives them, and
 with nobody else in range no connection does.
 
 The Bukkit `World#playSound(Entity, ...)` takes a third way and sends to the
-entity's trackers. The adapter therefore hooks all three methods.
+entity's trackers. The adapter therefore hooks all three methods. The hook
+also names every change of the state a recording keeps in containers, see
+[state changes](#state-changes-from-the-server).
 `replay-adapter/server-hook` is a Java agent that inserts one call to
 `ServerHook` at the start of each. The server is started with it (see
 [virtual observers](virtual-observer.md#server-sends)) and the capture bridge
@@ -91,6 +93,31 @@ when its definition declares it and no eye delivers it.
 A server without the agent, or one whose methods the agent could not hook,
 does not run the framework, so a recording never lacks these events.
 
+## State changes from the server
+
+The state of containers and of entity inventories has no packet a
+connection receives. Argus does not ask for it at an interval: the server
+hook names the places where the server changes it, and Argus reads the
+changed block, entity or inventory in the next tick.
+
+- A block entity marks itself changed (`Level.blockEntityChanged`), which
+  covers hoppers, furnaces, brewing stands, dispensers, droppers, the
+  Bukkit API and commands, and a block is set (`LevelChunk.setBlockState`),
+  which covers placing, breaking, double chests and bookshelves.
+- A decorated pot sets its item (`DecoratedPotBlockEntity.setTheItem`),
+  which it does without marking itself changed.
+- An inventory of an entity changes: `SimpleContainer.setChanged` and
+  `removeItemNoUpdate` for villagers and horses, the item methods of
+  `ContainerEntity` for minecarts and boats, and `setChanged` of
+  `AbstractMinecartContainer` and `AbstractChestBoat`.
+- Data is loaded into an entity (`Entity.load`), as `/data merge entity` does.
+
+An `ItemStack` that a plugin changes in place after
+`Inventory#getItem` (`setAmount`), and a tool that writes chunk sections
+directly, do not tell the server anything changed. Such a change reaches the
+recording with the next change of the same container and with the next
+checkpoint, which reads every container completely.
+
 ## Thread boundary
 
 The clientbound tap executes on a Netty event-loop thread. It must not read
@@ -101,7 +128,7 @@ each player connection's pipeline, before the server encodes them. The tap
 never changes, drops or delays a packet. A definition reads the object
 directly, and the packet is encoded once, for the frame.
 
-Eyes, sampled world state and the hook of the server run on the server thread, the hook also on any thread a plugin sends from.
+Eyes, sampled world state and the reading of changed state run on the server thread; the hook of the server also runs on any thread a plugin sends from.
 Cross-thread publication uses the adapter's capture-order allocator so
 timestamps, server ticks, sequence numbers, checkpoint barriers, and
 recording-scope filtering retain one ordering contract.
@@ -207,8 +234,9 @@ not send a player every change of them: in creative mode the client sets
 its slots itself, and while a container is open the inventory is updated
 through that container's window. Argus therefore reads both every tick.
 The state of entities nobody receives without opening them, such as the
-chest of a llama, has no packet to capture either and is sampled too; see
-[subject state](virtual-observer.md#subject-state).
+chest of a llama, and of blocks such as chests has no packet to capture
+either. The server hook tells Argus when the server changes it, and Argus
+reads it then; see [subject state](virtual-observer.md#subject-state).
 
 ## Adapter responsibilities
 

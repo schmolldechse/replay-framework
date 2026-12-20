@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
@@ -97,11 +98,11 @@ public final class Paper26_2ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage, long sampleTicks) {
+    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage) {
         ServerLevel level = level(world);
         List<WatchValue<?>> values = new ArrayList<>(Paper26_2AmbientValues.of(level));
         values.add(new Paper26_2BossBars(level, coverage, bossBars));
-        values.add(new Paper26_2Maps(level, coverage, sampleTicks));
+        values.add(new Paper26_2Maps(level, coverage));
         return values;
     }
 
@@ -128,14 +129,14 @@ public final class Paper26_2ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, SubjectSample.Cadence cadence) {
+    public List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, Predicate<Object> changed) {
         List<AABB> boxes = new ArrayList<>(areas.size());
         for (CuboidRegion area : areas) {
             boxes.add(new AABB(
                     area.min().x(), area.min().y(), area.min().z(),
                     area.max().x() + 1.0D, area.max().y() + 1.0D, area.max().z() + 1.0D));
         }
-        return Paper26_2SubjectStates.samples(level(world), boxes, cadence);
+        return Paper26_2SubjectStates.samples(level(world), boxes, changed);
     }
 
     @Override
@@ -146,6 +147,23 @@ public final class Paper26_2ArgusPlatform implements ArgusPlatform {
         return loaded == null
                 ? java.util.Optional.empty()
                 : Paper26_2BlockStates.samples(level(world), chunkX, chunkZ);
+    }
+
+    @Override
+    public java.util.Optional<dev.voldechse.replayframework.adapter.paper.argus.BlockSample> blockState(
+            String world, dev.voldechse.replayframework.api.recording.BlockPosition position) {
+        NamespacedKey key = NamespacedKey.fromString(world);
+        World loaded = key == null ? null : Bukkit.getWorld(key);
+        return loaded == null
+                ? java.util.Optional.empty()
+                : Paper26_2BlockStates.sample(level(world), position);
+    }
+
+    @Override
+    public boolean chunkLoaded(String world, int chunkX, int chunkZ) {
+        NamespacedKey key = NamespacedKey.fromString(world);
+        World loaded = key == null ? null : Bukkit.getWorld(key);
+        return loaded != null && level(world).getChunkSource().getChunkNow(chunkX, chunkZ) != null;
     }
 
     @Override

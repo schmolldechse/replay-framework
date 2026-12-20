@@ -49,8 +49,7 @@ public final class Paper26_2Maps extends MapValue {
     private final Supplier<RecordingScope> coverage;
     private ServerPlayer viewer;
 
-    public Paper26_2Maps(ServerLevel level, Supplier<RecordingScope> coverage, long interval) {
-        super(interval);
+    public Paper26_2Maps(ServerLevel level, Supplier<RecordingScope> coverage) {
         this.level = Objects.requireNonNull(level, "level");
         this.coverage = Objects.requireNonNull(coverage, "coverage");
     }

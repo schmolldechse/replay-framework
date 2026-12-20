@@ -10,20 +10,20 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * The blocks of one watch with state the scene does not show, such as the
  * contents of chests, inside what the watch's eyes cover.
  *
- * <p>Every chunk of the coverage is read once per sampling interval. The
- * chunks are spread over the ticks of the interval by a fixed hash, so a
- * large storage hall costs a little every tick instead of a lot at once. A
- * block that is new to the recording, or whose signature changed, gets its
- * complete state published; a block that is gone from a chunk gets a removal.
- * A chunk that leaves the coverage or unloads gets a removal for each of its
- * known blocks, so the recording does not keep their contents past the time
- * they were watched; it is read completely again when it returns.</p>
+ * <p>A chunk that is loaded and covered is read completely once; every block
+ * with state gets its complete state published. After that a block is read
+ * only when the server says it changed, in the tick after, so a change and
+ * its reversal within a second are two states. A block whose signature
+ * changed gets its complete state published; a block that is gone gets a
+ * removal. A chunk that leaves the coverage or unloads gets a removal for
+ * each of its known blocks, so the recording does not keep their contents
+ * past the time they were watched; it is read completely again when it
+ * returns.</p>
  *
  * <p>Runs on the server thread.</p>
  */
@@ -31,66 +31,81 @@ final class BlockStates {
 
     private final ArgusServices services;
     private final UUID observationId;
-    private final long intervalTicks;
     private final Map<Chunk, Map<BlockPosition, Long>> known = new HashMap<>();
-    private long tick;
     private List<ChunkArea> areas = List.of();
-    /** The covered chunks, by the tick of the sampling interval that reads them. */
-    private Map<Long, List<Chunk>> turns = Map.of();
+    private Set<Chunk> covered = Set.of();
 
-    BlockStates(ArgusServices services, UUID observationId, long intervalTicks) {
+    BlockStates(ArgusServices services, UUID observationId) {
         this.services = Objects.requireNonNull(services, "services");
         this.observationId = Objects.requireNonNull(observationId, "observationId");
-        if (intervalTicks < 1L) {
-            throw new IllegalArgumentException("intervalTicks must be positive");
-        }
-        this.intervalTicks = intervalTicks;
     }
 
-    /** Reads the chunks of the coverage whose turn it is this tick. */
-    void tick(RecordingScope coverage) {
-        List<ChunkArea> covered = areas(coverage);
-        if (!covered.equals(areas)) {
-            cover(covered);
+    /**
+     * Follows the loading of the coverage's chunks and reads the blocks the
+     * server changed.
+     *
+     * @param changed the blocks the server changed since the last tick, by world
+     */
+    void tick(RecordingScope coverage, Map<String, Set<BlockPosition>> changed) {
+        List<ChunkArea> now = areas(coverage);
+        if (!now.equals(areas)) {
+            cover(now);
         }
-        long phase = Math.floorMod(tick++, intervalTicks);
-        turns.getOrDefault(phase, List.of()).forEach(this::read);
+        for (Chunk chunk : covered) {
+            if (!known.containsKey(chunk)) {
+                read(chunk);
+            } else if (!services.platform().chunkLoaded(chunk.world(), chunk.x(), chunk.z())) {
+                forget(chunk);
+            }
+        }
+        changed.forEach((world, positions) -> positions.forEach(position -> {
+            Chunk chunk = new Chunk(world, position.x() >> 4, position.z() >> 4);
+            if (known.containsKey(chunk)) {
+                update(chunk, position);
+            }
+        }));
     }
 
-    /** Rebuilds the reading plan; the coverage is a new object every tick but rarely covers new chunks. */
-    private void cover(List<ChunkArea> covered) {
-        Set<Chunk> chunks = chunks(covered);
+    /** Rebuilds the chunks to follow; the coverage is a new object every tick but rarely covers new chunks. */
+    private void cover(List<ChunkArea> now) {
+        Set<Chunk> chunks = chunks(now);
         for (Chunk chunk : List.copyOf(known.keySet())) {
             if (!chunks.contains(chunk)) {
                 forget(chunk);
             }
         }
-        turns = chunks.stream().collect(Collectors.groupingBy(
-                chunk -> Math.floorMod((long) chunk.hashCode(), intervalTicks)));
-        areas = covered;
+        covered = chunks;
+        areas = now;
     }
 
+    /** Reads a chunk completely, if it is loaded. */
     private void read(Chunk chunk) {
         Optional<List<BlockSample>> samples = services.platform().blockStates(chunk.world(), chunk.x(), chunk.z());
         if (samples.isEmpty()) {
-            forget(chunk);
             return;
         }
-        Map<BlockPosition, Long> before = known.getOrDefault(chunk, Map.of());
-        Map<BlockPosition, Long> now = new HashMap<>();
+        Map<BlockPosition, Long> blocks = new HashMap<>();
         for (BlockSample sample : samples.get()) {
-            now.put(sample.position(), sample.signature());
-            Long previous = before.get(sample.position());
-            if (previous == null || previous != sample.signature()) {
-                publish(chunk.world(), sample.packet().get());
-            }
+            blocks.put(sample.position(), sample.signature());
+            publish(chunk.world(), sample.packet().get());
         }
-        for (BlockPosition gone : before.keySet()) {
-            if (!now.containsKey(gone)) {
-                publish(chunk.world(), services.platform().blockStateRemoved(gone));
+        known.put(chunk, blocks);
+    }
+
+    /** Reads one block of a chunk that is being followed. */
+    private void update(Chunk chunk, BlockPosition position) {
+        Map<BlockPosition, Long> blocks = known.get(chunk);
+        Optional<BlockSample> sample = services.platform().blockState(chunk.world(), position);
+        if (sample.isPresent()) {
+            Long previous = blocks.get(position);
+            long signature = sample.get().signature();
+            if (previous == null || previous != signature) {
+                blocks.put(position, signature);
+                publish(chunk.world(), sample.get().packet().get());
             }
+        } else if (blocks.remove(position) != null) {
+            publish(chunk.world(), services.platform().blockStateRemoved(position));
         }
-        known.put(chunk, now);
     }
 
     /** Publishes the removal of every block known in a chunk and stops following the chunk. */

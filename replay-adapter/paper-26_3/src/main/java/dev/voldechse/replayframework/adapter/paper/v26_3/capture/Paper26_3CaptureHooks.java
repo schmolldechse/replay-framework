@@ -150,6 +150,36 @@ public final class Paper26_3CaptureHooks implements CaptureHooks {
     }
 
     @Override
+    public Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> stateChange(
+            Object owner, Object position, Object state) {
+        if (owner instanceof net.minecraft.world.level.chunk.LevelChunk chunk) {
+            // A block is about to be set: it matters when it holds a block entity before or after.
+            net.minecraft.core.BlockPos block = (net.minecraft.core.BlockPos) position;
+            if (!((net.minecraft.world.level.block.state.BlockState) state).hasBlockEntity()
+                    && !chunk.getBlockState(block).hasBlockEntity()) {
+                return Optional.empty();
+            }
+            return block(chunk.getLevel(), block);
+        }
+        if (owner instanceof net.minecraft.world.level.Level level) {
+            return block(level, (net.minecraft.core.BlockPos) position);
+        }
+        if (owner instanceof net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+            return block(blockEntity.getLevel(), blockEntity.getBlockPos());
+        }
+        return Optional.of(new dev.voldechse.replayframework.adapter.paper.argus.StateChange.Owner(owner));
+    }
+
+    private Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> block(
+            net.minecraft.world.level.Level level, net.minecraft.core.BlockPos position) {
+        if (!(level instanceof net.minecraft.server.level.ServerLevel server)) {
+            return Optional.empty();
+        }
+        return Optional.of(new dev.voldechse.replayframework.adapter.paper.argus.StateChange.Block(
+                levelKey(server), blockPosition(position)));
+    }
+
+    @Override
     public Object blockDestruction(int breakerId, Object position, int progress) {
         return new net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket(
                 breakerId, (net.minecraft.core.BlockPos) position, progress);

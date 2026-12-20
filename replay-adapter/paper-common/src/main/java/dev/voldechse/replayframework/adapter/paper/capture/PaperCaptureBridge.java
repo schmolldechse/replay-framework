@@ -417,6 +417,17 @@ public final class PaperCaptureBridge implements CaptureBridge {
             public void globalLevelEvent(Object level, int type, Object position, int data) {
                 publishFrom(() -> hooks.globalLevelEvent(level, type, position, data), true);
             }
+
+            @Override
+            public void stateChanged(Object owner, Object position, Object state) {
+                if (recordingNow()) {
+                    try {
+                        hooks.stateChange(owner, position, state).ifPresent(argus::stateChanged);
+                    } catch (Throwable failure) {
+                        packetFailed(failure);
+                    }
+                }
+            }
         };
         ServerHook.install(listener);
         serverSends = listener;

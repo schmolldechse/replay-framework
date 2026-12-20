@@ -117,7 +117,35 @@ final class HookTransformer {
             seesEveryHeight(
                     "net/minecraft/server/level/ChunkMap$TrackedEntity",
                     "(Lnet/minecraft/server/level/ServerPlayer;)V",
-                    "io/papermc/paper/configuration/WorldConfiguration$Entities$TrackingRangeY"));
+                    "io/papermc/paper/configuration/WorldConfiguration$Entities$TrackingRangeY"),
+            // A block entity marked itself changed, and a block of a chunk is set.
+            stateChanged("net/minecraft/world/level/Level", "blockEntityChanged",
+                    "(Lnet/minecraft/core/BlockPos;)V", true, false),
+            stateChanged("net/minecraft/world/level/chunk/LevelChunk", "setBlockState",
+                    "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)"
+                            + "Lnet/minecraft/world/level/block/state/BlockState;", true, true),
+            // The item of a decorated pot is set without the pot marking itself changed.
+            stateChanged("net/minecraft/world/level/block/entity/DecoratedPotBlockEntity", "setTheItem",
+                    "(Lnet/minecraft/world/item/ItemStack;)V", false, false),
+            // The inventories of entities.
+            stateChanged("net/minecraft/world/SimpleContainer", "setChanged", "()V", false, false),
+            stateChanged("net/minecraft/world/SimpleContainer", "removeItemNoUpdate",
+                    "(I)Lnet/minecraft/world/item/ItemStack;", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/ContainerEntity", "setChestVehicleItem",
+                    "(ILnet/minecraft/world/item/ItemStack;)V", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/ContainerEntity", "removeChestVehicleItem",
+                    "(II)Lnet/minecraft/world/item/ItemStack;", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/ContainerEntity", "removeChestVehicleItemNoUpdate",
+                    "(I)Lnet/minecraft/world/item/ItemStack;", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/ContainerEntity", "clearChestVehicleContent",
+                    "()V", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/minecart/AbstractMinecartContainer", "setChanged",
+                    "()V", false, false),
+            stateChanged("net/minecraft/world/entity/vehicle/boat/AbstractChestBoat", "setChanged",
+                    "()V", false, false),
+            // Data from a command or a chunk is loaded into an entity.
+            stateChanged("net/minecraft/world/entity/Entity", "load",
+                    "(Lnet/minecraft/world/level/storage/ValueInput;)V", false, false));
 
     private HookTransformer() {
     }
@@ -211,6 +239,32 @@ final class HookTransformer {
                         .invokestatic(HOOK, "explosion", MethodTypeDesc.of(
                                 ConstantDescs.CD_void, OBJECT, ConstantDescs.CD_int, OBJECT, OBJECT,
                                 OBJECT, OBJECT, OBJECT, OBJECT))));
+    }
+
+    /**
+     * A method that changes state a recording keeps: the hook gets the object
+     * the method belongs to, and the block position and state when it takes them.
+     *
+     * @param withPosition the first argument is a block position
+     * @param withState the third argument is the block state being set
+     */
+    static Target stateChanged(String owner, String name, String descriptor, boolean withPosition,
+            boolean withState) {
+        return new Target(owner, name, descriptor, code -> {
+            code.aload(0);
+            if (withPosition) {
+                code.aload(1);
+            } else {
+                code.aconst_null();
+            }
+            if (withState) {
+                code.aload(2);
+            } else {
+                code.aconst_null();
+            }
+            code.invokestatic(HOOK, "stateChanged", MethodTypeDesc.of(
+                    ConstantDescs.CD_void, OBJECT, OBJECT, OBJECT));
+        });
     }
 
     /** {@code globalLevelEvent(type, position, data)} of the level. */

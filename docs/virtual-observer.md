@@ -222,7 +222,6 @@ RecordingOptions options = RecordingOptions.builder()
                 .maxViewDistance(6)
                 .maxEyesPerRegion(16)
                 .maxCompanions(40)
-                .stateSampleInterval(Duration.ofMillis(500))
                 .build())
         .build();
 ```
@@ -233,7 +232,6 @@ RecordingOptions options = RecordingOptions.builder()
 | `maxViewDistance` | 8 | the largest chunk radius of one fixed eye, 3 to 32; larger means fewer eyes and more chunks around the region |
 | `maxEyesPerRegion` | unlimited | a region that needs more eyes fails the start of the recording |
 | `maxCompanions` | unlimited | players beyond the budget are not followed and are reported in the log |
-| `stateSampleInterval` | 1 s | how often entity state is read; at least one tick |
 
 ## One scene from many eyes
 
@@ -409,14 +407,18 @@ in a state track of its own:
 - A player's health, food and experience are always sent to the player.
   Those packets are captured from its connection and routed to its state
   track.
-- Nobody receives an entity's inventory unless they open it. Argus reads it
-  every `stateSampleInterval` and publishes the native packets when it
-  changed.
+- Nobody receives an entity's inventory unless they open it. The server
+  hook tells Argus when the server changes it (see
+  [state changes](capture-source-policy.md#state-changes-from-the-server)),
+  and Argus reads it in the next tick and publishes the native packets when
+  it changed. Every entity of the coverage is seen every tick, so the tick
+  it comes and goes is exact.
 - When a subject comes into a watch's coverage, its complete state is
   published, so a state track can be started at any checkpoint.
-- Containers such as chests are read chunk by chunk every
-  `stateSampleInterval`, spread over the ticks of the interval, and recorded
-  in one block state track per world.
+- Containers such as chests are read completely when their chunk is loaded
+  and in the coverage, and after that one block at a time, in the tick after
+  the server changed it. They are recorded in one block state track per
+  world.
 
 Which entities have such state, and how playback reads it, is described in
 [recording tracks](recording-tracks.md#subjects).

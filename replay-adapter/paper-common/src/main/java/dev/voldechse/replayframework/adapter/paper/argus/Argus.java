@@ -40,6 +40,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
 
     private final ArgusServices services;
     private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
+    private final StateChanges changes = new StateChanges();
     private final List<ArgusWatch> watches = new ArrayList<>();
     /** Every watch from the moment it is requested, readable from any thread. */
     private final Set<ArgusWatch> routed = new CopyOnWriteArraySet<>();
@@ -102,6 +103,14 @@ public final class Argus implements SceneObservation, AutoCloseable {
         return observations;
     }
 
+    /**
+     * Tells the watches that the server changed state a recording keeps; they
+     * look at it in the next tick. May be called from any thread.
+     */
+    public void stateChanged(StateChange change) {
+        changes.add(Objects.requireNonNull(change, "change"));
+    }
+
     @Override
     public Watch watch(Request request) {
         Objects.requireNonNull(request, "request");
@@ -129,8 +138,9 @@ public final class Argus implements SceneObservation, AutoCloseable {
                 command.run();
             }
             long serverTick = services.serverTick().getAsLong();
+            StateChanges.Drained drained = changes.drain();
             for (ArgusWatch watch : watches) {
-                watch.tick(players, serverTick);
+                watch.tick(players, serverTick, drained);
             }
         } catch (Throwable failure) {
             services.failureHandler().accept(failure);

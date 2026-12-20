@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * The aspects of one version, for recording and for playback. Reading,
@@ -23,31 +24,39 @@ public final class StateAspects<S> {
         this.aspects = List.copyOf(Objects.requireNonNull(aspects, "aspects"));
     }
 
-    /** Whether any aspect is looked at for this subject at this cadence. */
-    public boolean isSampled(S subject, SubjectSample.Cadence cadence) {
-        return aspects.stream().anyMatch(aspect ->
-                aspect.appliesTo(subject) && aspect.cadence().filter(cadence::equals).isPresent());
+    /** Whether any aspect is looked at for this subject. */
+    public boolean isSampled(S subject) {
+        return aspects.stream().anyMatch(aspect -> aspect.appliesTo(subject) && aspect.cadence().isPresent());
     }
 
     /**
-     * The sample of a subject at a cadence, or empty if no aspect of it is due.
-     * It carries the aspects due at that cadence and the ones the server
-     * sends by itself.
+     * The sample of a subject, or empty if no aspect of it is looked at. It
+     * carries the aspects the recording asks the server about and the ones
+     * the server sends by itself.
+     *
+     * @param changed whether the server changed an object, such as an inventory
      */
     public Optional<SubjectSample> sample(
-            S subject, dev.voldechse.replayframework.adapter.CaptureSubject captured, SubjectSample.Cadence cadence) {
-        long signature = 1L;
-        boolean due = false;
+            S subject, dev.voldechse.replayframework.adapter.CaptureSubject captured, Predicate<Object> changed) {
+        List<StateAspect<S, ?>> due = new ArrayList<>();
+        boolean mayHaveChanged = false;
         for (StateAspect<S, ?> aspect : aspects) {
-            if (aspect.appliesTo(subject) && aspect.cadence().filter(cadence::equals).isPresent()) {
-                signature = 31L * signature + aspect.signature(subject);
-                due = true;
+            if (aspect.appliesTo(subject) && aspect.cadence().isPresent()) {
+                due.add(aspect);
+                mayHaveChanged |= aspect.cadence().get() == SubjectSample.Cadence.EVERY_TICK
+                        || changed.test(subject) || changed.test(aspect.owner(subject));
             }
         }
-        if (!due) {
+        if (due.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new SubjectSample(captured, cadence, signature, () -> reading(subject, cadence)));
+        return Optional.of(new SubjectSample(captured, mayHaveChanged, () -> {
+            long signature = 1L;
+            for (StateAspect<S, ?> aspect : due) {
+                signature = 31L * signature + aspect.signature(subject);
+            }
+            return signature;
+        }, () -> reading(subject)));
     }
 
     /** The packets that carry the complete state of a subject; empty if it has none. */
@@ -83,10 +92,10 @@ public final class StateAspects<S> {
         return Optional.of(state.build());
     }
 
-    private SubjectSample.Reading reading(S subject, SubjectSample.Cadence cadence) {
+    private SubjectSample.Reading reading(S subject) {
         List<Part<S>> parts = new ArrayList<>();
         for (StateAspect<S, ?> aspect : aspects) {
-            if (aspect.appliesTo(subject) && aspect.cadence().map(cadence::equals).orElse(true)) {
+            if (aspect.appliesTo(subject)) {
                 parts.add(part(aspect, subject));
             }
         }

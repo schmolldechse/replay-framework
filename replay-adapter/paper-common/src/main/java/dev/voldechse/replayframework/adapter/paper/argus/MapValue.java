@@ -11,7 +11,7 @@ import java.util.SortedMap;
 /**
  * The contents of the maps that the scene of a world refers to: in item
  * frames, on entities and in the inventories of players, entities and blocks.
- * Finding them is costly, so it happens at the sampling interval.
+ * Finding them is costly, so it happens once per {@link #SCAN_TICKS}.
  *
  * <p>Used on the server thread only.</p>
  */
@@ -19,15 +19,11 @@ public abstract class MapValue implements WatchValue<SortedMap<Integer, MapValue
 
     /** A map is a square of this many pixels. */
     public static final int SIZE = 128;
+    /** Ticks between two looks for maps: one second. */
+    public static final long SCAN_TICKS = 20L;
 
-    private final long interval;
     private SortedMap<Integer, State> reading;
     private long age;
-
-    /** @param interval ticks between two looks */
-    protected MapValue(long interval) {
-        this.interval = Math.max(1L, interval);
-    }
 
     /** One map at one moment. */
     public record State(byte scale, boolean locked, List<Object> decorations, byte[] colors) {
@@ -59,7 +55,7 @@ public abstract class MapValue implements WatchValue<SortedMap<Integer, MapValue
 
     @Override
     public final SortedMap<Integer, State> read() {
-        if (reading == null || ++age >= interval) {
+        if (reading == null || ++age >= SCAN_TICKS) {
             reading = scan();
             age = 0L;
         }
