@@ -29,8 +29,8 @@ public interface ViewerStream {
     /**
      * Replaces the viewer's view: clears it with adapter-valid clientbound
      * packets and hands the frames that rebuild it. Until the call returns,
-     * {@link #shown()} still describes the old view; afterwards it describes
-     * the new one.
+     * {@link #shownPosition()} still describes the old view; afterwards it
+     * describes the new one.
      *
      * @param frames ordered checkpoint and delta frames
      * @param through how far the rebuilt view is served

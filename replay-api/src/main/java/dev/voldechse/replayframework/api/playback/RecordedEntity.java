@@ -28,7 +28,7 @@ import org.bukkit.potion.PotionEffect;
  * @param effects its active effects
  * @param flags visible states
  * @param subject its state track, when the recording has one; query it with
- *                {@link PlaybackSession#state(RecordedSubject)}
+ *                {@link PlaybackScene#state(RecordedSubject)}
  */
 public record RecordedEntity(
         UUID id,

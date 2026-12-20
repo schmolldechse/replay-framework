@@ -439,7 +439,7 @@ public interface ReplayEventPublisher {
     /**
      * Event for a viewer clicking a block of the replay with recorded state,
      * such as a chest. Query its contents with
-     * {@link dev.voldechse.replayframework.api.playback.PlaybackSession#container}.
+     * {@link dev.voldechse.replayframework.api.playback.PlaybackScene#container(net.kyori.adventure.key.Key, dev.voldechse.replayframework.api.recording.BlockPosition)}.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier
