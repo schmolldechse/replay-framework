@@ -199,6 +199,19 @@ final class Id108SetObjectivePacketDefinitionTest {
         }
     }
 
+    @Test
+    void scoreboardPacketsAreDeliveredOnlyByTheGlobalScene() {
+        Id108SetObjectivePacketDefinition definition = new Id108SetObjectivePacketDefinition();
+
+        assertTrue(definition.worldWide());
+        assertEquals(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition.SCENE,
+                definition.captureDisposition());
+        assertEquals(
+                dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies.deliveredByScene(),
+                definition.recipientCopies());
+    }
+
     private static void assertNativeRoundTrip(
             ProtocolInfo<?> protocol, ClientboundSetObjectivePacket expected) {
         ByteBuf encoded = encodePacket(protocol, expected);
