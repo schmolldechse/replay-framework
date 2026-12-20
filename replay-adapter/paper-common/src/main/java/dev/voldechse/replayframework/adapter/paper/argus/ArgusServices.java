@@ -4,10 +4,9 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/** What every part of Argus shares: the platform, the output and the clock. */
+/** The server-side facilities every part of Argus shares: platform, clock and failure handling. */
 record ArgusServices(
         ArgusPlatform platform,
-        ArgusPublisher publisher,
         LongSupplier serverTick,
         Consumer<Throwable> failureHandler,
         BooleanSupplier closed) {

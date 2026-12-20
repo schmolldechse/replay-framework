@@ -37,13 +37,15 @@ import java.util.function.Predicate;
  */
 final class SubjectStates {
 
-    private final ArgusServices services;
+    private final ArgusPlatform platform;
+    private final SubjectStateSink sink;
     private final UUID observationId;
     private final Map<TrackSubject, Published> known = new HashMap<>();
     private volatile Set<TrackSubject> present = Set.of();
 
-    SubjectStates(ArgusServices services, UUID observationId) {
-        this.services = Objects.requireNonNull(services, "services");
+    SubjectStates(ArgusPlatform platform, SubjectStateSink sink, UUID observationId) {
+        this.platform = Objects.requireNonNull(platform, "platform");
+        this.sink = Objects.requireNonNull(sink, "sink");
         this.observationId = Objects.requireNonNull(observationId, "observationId");
     }
 
@@ -69,7 +71,7 @@ final class SubjectStates {
         }
         Set<TrackSubject> seen = new HashSet<>();
         for (Map.Entry<String, List<CuboidRegion>> world : byWorld.entrySet()) {
-            for (SubjectSample sample : services.platform().subjects(world.getKey(), world.getValue(), changed)) {
+            for (SubjectSample sample : platform.subjects(world.getKey(), world.getValue(), changed)) {
                 TrackSubject subject = sample.subject().subject();
                 if (!seen.add(subject)) {
                     continue;
@@ -83,14 +85,14 @@ final class SubjectStates {
                     continue;
                 }
                 if (previous == null) {
-                    services.publisher().publishPresence(observationId, sample.subject(), true);
+                    sink.presence(observationId, sample.subject(), true);
                 }
                 SubjectSample.Reading reading = sample.reading().get();
                 List<Object> packets = previous == null
                         ? reading.packets()
                         : reading.changesSince(previous.reading());
                 for (Object packet : packets) {
-                    services.publisher().publishState(observationId, sample.subject(), packet);
+                    sink.state(observationId, sample.subject(), packet);
                 }
                 known.put(subject, new Published(sample.subject(), signature, reading));
             }
@@ -98,7 +100,7 @@ final class SubjectStates {
         known.entrySet().removeIf(entry -> {
             boolean gone = !seen.contains(entry.getKey());
             if (gone) {
-                services.publisher().publishPresence(observationId, entry.getValue().subject(), false);
+                sink.presence(observationId, entry.getValue().subject(), false);
             }
             return gone;
         });

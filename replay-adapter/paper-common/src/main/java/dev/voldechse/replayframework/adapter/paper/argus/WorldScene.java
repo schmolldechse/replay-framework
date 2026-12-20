@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,9 +18,10 @@ import java.util.UUID;
  *
  * <p>Not thread-safe; used on the server thread only.</p>
  */
-final class WatchScene {
+final class WorldScene {
 
     private final ArgusServices services;
+    private final WorldSceneSink sink;
     private final UUID observationId;
     private final String world;
     private final UUID sceneId = UUID.randomUUID();
@@ -27,12 +29,14 @@ final class WatchScene {
     private final WatchValueSource values;
     private final Map<UUID, OpenEye> eyes = new LinkedHashMap<>();
 
-    WatchScene(
+    WorldScene(
             ArgusServices services,
+            WorldSceneSink sink,
             UUID observationId,
             String world,
             Supplier<RecordingScope> coverage) {
         this.services = services;
+        this.sink = Objects.requireNonNull(sink, "sink");
         this.observationId = observationId;
         this.world = world;
         this.values = new WatchValueSource(services.platform().worldValues(world, coverage));
@@ -90,7 +94,7 @@ final class WatchScene {
         }
         if (eyes.isEmpty()) {
             values.leave().forEach(this::publish);
-            services.publisher().sceneClosed(sceneId);
+            sink.sceneClosed(sceneId);
         }
     }
 
@@ -117,7 +121,7 @@ final class WatchScene {
     }
 
     void publish(Object packet) {
-        services.publisher().publish(observationId, sceneId, world, packet);
+        sink.publish(observationId, sceneId, world, packet);
     }
 
     /** Entry point for every packet an eye receives; must not throw into the server. */

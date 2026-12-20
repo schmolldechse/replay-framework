@@ -30,7 +30,7 @@ import java.util.function.LongSupplier;
  *
  * <p>This class is shared by all adapters. It owns planning, lifecycle and
  * merging; an {@link ArgusPlatform} supplies the version-specific eye and
- * packets, and an {@link ArgusPublisher} receives the merged scenes.</p>
+ * packets, and {@link ArgusSinks} receives the typed observations.</p>
  *
  * <p>{@link #watch(Request)}, {@link #coverage(Request)} and closing a watch
  * are safe from any thread. Changes take effect on the next {@link #tick()},
@@ -39,6 +39,7 @@ import java.util.function.LongSupplier;
 public final class Argus implements SceneObservation, AutoCloseable {
 
     private final ArgusServices services;
+    private final ArgusSinks sinks;
     private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
     private final StateChanges changes = new StateChanges();
     private final List<ArgusWatch> watches = new ArrayList<>();
@@ -49,15 +50,15 @@ public final class Argus implements SceneObservation, AutoCloseable {
 
     public Argus(
             ArgusPlatform platform,
-            ArgusPublisher publisher,
+            ArgusSinks sinks,
             LongSupplier serverTick,
             Consumer<Throwable> failureHandler) {
         this.services = new ArgusServices(
                 Objects.requireNonNull(platform, "platform"),
-                Objects.requireNonNull(publisher, "publisher"),
                 Objects.requireNonNull(serverTick, "serverTick"),
                 Objects.requireNonNull(failureHandler, "failureHandler"),
                 () -> closed);
+        this.sinks = Objects.requireNonNull(sinks, "sinks");
     }
 
     /** The scope a watch on this request sees when it opens. */
@@ -116,7 +117,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
         Objects.requireNonNull(request, "request");
         List<EyeSpec> fixed = fixedEyes(request);
         ArgusWatch watch = new ArgusWatch(
-                services, request, fixed, coverage(request),
+                services, sinks, request, fixed, coverage(request),
                 closing -> {
                     routed.remove(closing);
                     commands.add(() -> close(closing));

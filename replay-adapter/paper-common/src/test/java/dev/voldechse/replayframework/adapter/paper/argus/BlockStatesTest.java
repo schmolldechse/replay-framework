@@ -45,7 +45,7 @@ class BlockStatesTest {
 
     @Test
     void readsAChunkCompletelyOnceAndAfterThatOnlyWhatTheServerChanged() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
 
         chunks.put("0,0", List.of(block(CHEST, "a"), block(BARREL, "x")));
         states.tick(COVERAGE, NONE);
@@ -65,7 +65,7 @@ class BlockStatesTest {
 
     @Test
     void aPutAndATakeInOneSecondAreTwoStates() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
         chunks.put("0,0", List.of(block(CHEST, "empty")));
         states.tick(COVERAGE, NONE);
 
@@ -79,7 +79,7 @@ class BlockStatesTest {
 
     @Test
     void doesNotPublishABlockWhoseChangeLeftItAsItWas() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
         chunks.put("0,0", List.of(block(CHEST, "a")));
         states.tick(COVERAGE, NONE);
 
@@ -90,7 +90,7 @@ class BlockStatesTest {
 
     @Test
     void ignoresAChangeOutsideTheChunksItFollows() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
         chunks.put("0,0", List.of(block(CHEST, "a")));
         states.tick(COVERAGE, NONE);
 
@@ -102,7 +102,7 @@ class BlockStatesTest {
 
     @Test
     void waitsForAChunkThatIsNotLoadedYetAndReadsItWhenItLoads() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
 
         states.tick(COVERAGE, NONE);
         chunks.put("0,0", List.of(block(CHEST, "a")));
@@ -113,7 +113,7 @@ class BlockStatesTest {
 
     @Test
     void removesTheBlocksOfAChunkThatUnloadsAndPublishesThemAgainWhenItReturns() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
 
         chunks.put("0,0", List.of(block(CHEST, "a")));
         states.tick(COVERAGE, NONE);
@@ -127,7 +127,7 @@ class BlockStatesTest {
 
     @Test
     void removesTheBlocksOfAChunkThatLeavesTheCoverage() {
-        BlockStates states = new BlockStates(services(), OBSERVATION);
+        BlockStates states = states();
         chunks.put("0,0", List.of(block(CHEST, "a")));
         states.tick(COVERAGE, NONE);
 
@@ -154,36 +154,21 @@ class BlockStatesTest {
                 () -> position.x() + "," + position.y() + "," + position.z() + "=" + state);
     }
 
-    private ArgusServices services() {
-        ArgusPublisher publisher = new ArgusPublisher() {
+    private BlockStates states() {
+        BlockStateSink sink = new BlockStateSink() {
             @Override
-            public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
-            }
-
-            @Override
-            public void publishGlobal(UUID observationId, Object packet) {
-            }
-
-            @Override
-            public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
-            }
-
-            @Override
-            public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
-            }
-
-            @Override
-            public void publishBlockState(UUID observationId, String world, Object packet) {
+            public void publish(UUID observationId, String world, Object packet) {
                 assertEquals(OBSERVATION, observationId);
                 assertEquals(WORLD, world);
                 published.add((String) packet);
             }
-
-            @Override
-            public void sceneClosed(UUID sceneId) {
-            }
         };
-        ArgusPlatform platform = new ArgusPlatform() {
+        return new BlockStates(platform(), sink, OBSERVATION);
+    }
+
+    private ArgusPlatform platform() {
+
+        return new ArgusPlatform() {
             @Override
             public ArgusEye openEye(EyeSpec spec, Consumer<Object> packets) {
                 throw new UnsupportedOperationException();
@@ -268,8 +253,5 @@ class BlockStatesTest {
                 return "removed " + position.x() + "," + position.y() + "," + position.z();
             }
         };
-        return new ArgusServices(platform, publisher, () -> 0L, failure -> {
-            throw new AssertionError(failure);
-        }, () -> false);
     }
 }

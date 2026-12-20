@@ -48,39 +48,45 @@ class ArgusTest {
     private final AtomicLong tick = new AtomicLong();
     private final Argus argus = new Argus(
             platform,
-            new ArgusPublisher() {
-                @Override
-                public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
-                    published.add(packet);
-                    observations.add(observationId);
-                }
+            new ArgusSinks(
+                    new GlobalSceneSink() {
+                        @Override
+                        public void publish(UUID observationId, Object packet) {
+                            published.add(packet);
+                        }
+                    },
+                    new WorldSceneSink() {
+                        @Override
+                        public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
+                            published.add(packet);
+                            observations.add(observationId);
+                        }
 
-                @Override
-                public void publishGlobal(UUID observationId, Object packet) {
-                    published.add(packet);
-                }
+                        @Override
+                        public void sceneClosed(UUID sceneId) {
+                            closedScenes.add(sceneId);
+                        }
+                    },
+                    new SubjectStateSink() {
+                        @Override
+                        public void presence(
+                                UUID observationId,
+                                dev.voldechse.replayframework.adapter.CaptureSubject subject,
+                                boolean present) {
+                        }
 
-                @Override
-                public void publishState(
-                        UUID observationId,
-                        dev.voldechse.replayframework.adapter.CaptureSubject subject,
-                        Object packet) {
-                }
-
-                @Override
-                public void publishPresence(
-                        UUID observationId, dev.voldechse.replayframework.adapter.CaptureSubject subject, boolean present) {
-                }
-
-                @Override
-                public void publishBlockState(UUID observationId, String world, Object packet) {
-                }
-
-                @Override
-                public void sceneClosed(UUID sceneId) {
-                    closedScenes.add(sceneId);
-                }
-            },
+                        @Override
+                        public void state(
+                                UUID observationId,
+                                dev.voldechse.replayframework.adapter.CaptureSubject subject,
+                                Object packet) {
+                        }
+                    },
+                    new BlockStateSink() {
+                        @Override
+                        public void publish(UUID observationId, String world, Object packet) {
+                        }
+                    }),
             tick::get,
             failures::add);
 

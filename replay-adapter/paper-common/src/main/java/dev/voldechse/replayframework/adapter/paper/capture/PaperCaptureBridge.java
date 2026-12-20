@@ -11,8 +11,12 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
+import dev.voldechse.replayframework.adapter.paper.argus.ArgusSinks;
+import dev.voldechse.replayframework.adapter.paper.argus.BlockStateSink;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPublisher;
+import dev.voldechse.replayframework.adapter.paper.argus.GlobalSceneSink;
+import dev.voldechse.replayframework.adapter.paper.argus.SubjectStateSink;
+import dev.voldechse.replayframework.adapter.paper.argus.WorldSceneSink;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureContexts;
@@ -102,40 +106,48 @@ public final class PaperCaptureBridge implements CaptureBridge {
         this.captureOrder = new CaptureOrder(System::nanoTime, hooks::serverTick);
         this.argus = new Argus(
                 hooks.argus(bossBars),
-                new ArgusPublisher() {
-                    @Override
-                    public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
-                        publishObserved(observationId, sceneId, world, packet);
-                    }
+                new ArgusSinks(
+                        new GlobalSceneSink() {
+                            @Override
+                            public void publish(UUID observationId, Object packet) {
+                                PaperCaptureBridge.this.publishState(
+                                        observationId, packet, CaptureTarget.globalScene(), Optional.empty());
+                            }
+                        },
+                        new WorldSceneSink() {
+                            @Override
+                            public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
+                                publishObserved(observationId, sceneId, world, packet);
+                            }
 
-                    @Override
-                    public void publishGlobal(UUID observationId, Object packet) {
-                        PaperCaptureBridge.this.publishState(
-                                observationId, packet, CaptureTarget.globalScene(), Optional.empty());
-                    }
+                            @Override
+                            public void sceneClosed(UUID sceneId) {
+                                captureState.removeConnection(sceneId);
+                            }
+                        },
+                        new SubjectStateSink() {
+                            @Override
+                            public void presence(
+                                    UUID observationId, CaptureSubject subject, boolean present) {
+                                PaperCaptureBridge.this.publishPresence(observationId, subject, present);
+                            }
 
-                    @Override
-                    public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
-                        PaperCaptureBridge.this.publishState(
-                                observationId, packet, CaptureTarget.subjectState(subject), Optional.empty());
-                    }
-
-                    @Override
-                    public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
-                        PaperCaptureBridge.this.publishPresence(observationId, subject, present);
-                    }
-
-                    @Override
-                    public void publishBlockState(UUID observationId, String world, Object packet) {
-                        PaperCaptureBridge.this.publishState(
-                                observationId, packet, CaptureTarget.blockState(), Optional.of(Key.key(world)));
-                    }
-
-                    @Override
-                    public void sceneClosed(UUID sceneId) {
-                        captureState.removeConnection(sceneId);
-                    }
-                },
+                            @Override
+                            public void state(
+                                    UUID observationId, CaptureSubject subject, Object packet) {
+                                PaperCaptureBridge.this.publishState(
+                                        observationId, packet,
+                                        CaptureTarget.subjectState(subject), Optional.empty());
+                            }
+                        },
+                        new BlockStateSink() {
+                            @Override
+                            public void publish(UUID observationId, String world, Object packet) {
+                                PaperCaptureBridge.this.publishState(
+                                        observationId, packet,
+                                        CaptureTarget.blockState(), Optional.of(Key.key(world)));
+                            }
+                        }),
                 hooks::serverTick,
                 this::fail);
     }

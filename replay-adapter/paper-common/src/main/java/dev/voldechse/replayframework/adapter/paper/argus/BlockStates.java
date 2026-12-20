@@ -29,14 +29,16 @@ import java.util.UUID;
  */
 final class BlockStates {
 
-    private final ArgusServices services;
+    private final ArgusPlatform platform;
+    private final BlockStateSink sink;
     private final UUID observationId;
     private final Map<Chunk, Map<BlockPosition, Long>> known = new HashMap<>();
     private List<ChunkArea> areas = List.of();
     private Set<Chunk> covered = Set.of();
 
-    BlockStates(ArgusServices services, UUID observationId) {
-        this.services = Objects.requireNonNull(services, "services");
+    BlockStates(ArgusPlatform platform, BlockStateSink sink, UUID observationId) {
+        this.platform = Objects.requireNonNull(platform, "platform");
+        this.sink = Objects.requireNonNull(sink, "sink");
         this.observationId = Objects.requireNonNull(observationId, "observationId");
     }
 
@@ -54,7 +56,7 @@ final class BlockStates {
         for (Chunk chunk : covered) {
             if (!known.containsKey(chunk)) {
                 read(chunk);
-            } else if (!services.platform().chunkLoaded(chunk.world(), chunk.x(), chunk.z())) {
+            } else if (!platform.chunkLoaded(chunk.world(), chunk.x(), chunk.z())) {
                 forget(chunk);
             }
         }
@@ -80,7 +82,7 @@ final class BlockStates {
 
     /** Reads a chunk completely, if it is loaded. */
     private void read(Chunk chunk) {
-        Optional<List<BlockSample>> samples = services.platform().blockStates(chunk.world(), chunk.x(), chunk.z());
+        Optional<List<BlockSample>> samples = platform.blockStates(chunk.world(), chunk.x(), chunk.z());
         if (samples.isEmpty()) {
             return;
         }
@@ -95,7 +97,7 @@ final class BlockStates {
     /** Reads one block of a chunk that is being followed. */
     private void update(Chunk chunk, BlockPosition position) {
         Map<BlockPosition, Long> blocks = known.get(chunk);
-        Optional<BlockSample> sample = services.platform().blockState(chunk.world(), position);
+        Optional<BlockSample> sample = platform.blockState(chunk.world(), position);
         if (sample.isPresent()) {
             Long previous = blocks.get(position);
             long signature = sample.get().signature();
@@ -104,7 +106,7 @@ final class BlockStates {
                 publish(chunk.world(), sample.get().packet().get());
             }
         } else if (blocks.remove(position) != null) {
-            publish(chunk.world(), services.platform().blockStateRemoved(position));
+            publish(chunk.world(), platform.blockStateRemoved(position));
         }
     }
 
@@ -112,12 +114,12 @@ final class BlockStates {
     private void forget(Chunk chunk) {
         Map<BlockPosition, Long> blocks = known.remove(chunk);
         if (blocks != null) {
-            blocks.keySet().forEach(gone -> publish(chunk.world(), services.platform().blockStateRemoved(gone)));
+            blocks.keySet().forEach(gone -> publish(chunk.world(), platform.blockStateRemoved(gone)));
         }
     }
 
     private void publish(String world, Object packet) {
-        services.publisher().publishBlockState(observationId, world, packet);
+        sink.publish(observationId, world, packet);
     }
 
     /** Every chunk the coverage touches, in a stable order. */

@@ -39,7 +39,7 @@ class SubjectStatesTest {
 
     @Test
     void publishesTheCompleteStateFirstAndThenOnlyTheChanges() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(player("a"));
         states.tick(COVERAGE, changed -> false);
@@ -53,7 +53,7 @@ class SubjectStatesTest {
 
     @Test
     void publishesASubjectCompletelyAgainWhenItReturns() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(player("a"));
         states.tick(COVERAGE, changed -> false);
@@ -67,7 +67,7 @@ class SubjectStatesTest {
 
     @Test
     void publishesThatASubjectEntersBeforeItsStateAndLeavesAfterIt() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(player("a"));
         states.tick(COVERAGE, changed -> false);
@@ -83,7 +83,7 @@ class SubjectStatesTest {
 
     @Test
     void aSubjectThatReturnsEntersAgainWithItsCompleteState() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(player("a"));
         states.tick(COVERAGE, changed -> false);
@@ -98,7 +98,7 @@ class SubjectStatesTest {
 
     @Test
     void anEntityLeavesInTheTickItIsNotFound() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(llama("1", true));
         states.tick(COVERAGE, changed -> false);
@@ -112,7 +112,7 @@ class SubjectStatesTest {
 
     @Test
     void looksAtPlayersEveryTickAndAtEntitiesWhenTheServerChangedThem() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(player("a"), llama("1", true));
         states.tick(COVERAGE, changed -> false);
@@ -130,7 +130,7 @@ class SubjectStatesTest {
 
     @Test
     void anEntityStaysInTheRecordingWhileItIsSeenEvenWhenItsStateIsNotLooked() {
-        SubjectStates states = new SubjectStates(services(), OBSERVATION);
+        SubjectStates states = states();
 
         current = List.of(llama("1", true));
         states.tick(COVERAGE, changed -> false);
@@ -173,38 +173,27 @@ class SubjectStatesTest {
         }
     }
 
-    private ArgusServices services() {
-        ArgusPublisher publisher = new ArgusPublisher() {
+    private SubjectStates states() {
+        SubjectStateSink sink = new SubjectStateSink() {
             @Override
-            public void publish(UUID observationId, UUID sceneId, String world, Object packet) {
-            }
-
-            @Override
-            public void publishGlobal(UUID observationId, Object packet) {
-            }
-
-            @Override
-            public void publishState(UUID observationId, CaptureSubject subject, Object packet) {
+            public void state(UUID observationId, CaptureSubject subject, Object packet) {
                 assertEquals(OBSERVATION, observationId);
                 published.add((String) packet);
                 events.add((String) packet);
             }
 
             @Override
-            public void publishPresence(UUID observationId, CaptureSubject subject, boolean present) {
+            public void presence(UUID observationId, CaptureSubject subject, boolean present) {
                 assertEquals(OBSERVATION, observationId);
                 events.add((present ? "+" : "-") + subject.label());
             }
-
-            @Override
-            public void publishBlockState(UUID observationId, String world, Object packet) {
-            }
-
-            @Override
-            public void sceneClosed(UUID sceneId) {
-            }
         };
-        ArgusPlatform platform = new ArgusPlatform() {
+        return new SubjectStates(platform(), sink, OBSERVATION);
+    }
+
+    private ArgusPlatform platform() {
+
+        return new ArgusPlatform() {
             @Override
             public ArgusEye openEye(EyeSpec spec, Consumer<Object> packets) {
                 throw new UnsupportedOperationException();
@@ -280,8 +269,5 @@ class SubjectStatesTest {
                 return position;
             }
         };
-        return new ArgusServices(platform, publisher, () -> 0L, failure -> {
-            throw new AssertionError(failure);
-        }, () -> false);
     }
 }

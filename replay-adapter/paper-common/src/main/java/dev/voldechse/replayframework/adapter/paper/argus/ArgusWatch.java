@@ -42,10 +42,11 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final SceneObservation.Request request;
     private final List<EyeSpec> fixedEyes;
     private final Consumer<ArgusWatch> onClose;
-    private final Map<String, WatchScene> scenes = new LinkedHashMap<>();
+    private final Map<String, WorldScene> scenes = new LinkedHashMap<>();
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
-    private final WatchValueSource serverValues;
+    private final ArgusSinks sinks;
+    private final GlobalValues globalValues;
     private final SubjectStates subjects;
     private final BlockStates blocks;
     private volatile RecordingScope coverage;
@@ -54,19 +55,24 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     ArgusWatch(
             ArgusServices services,
+            ArgusSinks sinks,
             SceneObservation.Request request,
             List<EyeSpec> fixedEyes,
             RecordingScope initialCoverage,
             Consumer<ArgusWatch> onClose) {
         this.services = services;
+        this.sinks = sinks;
         this.request = request;
         this.fixedEyes = List.copyOf(fixedEyes);
         this.coverage = initialCoverage;
         this.onClose = onClose;
-        this.serverValues = new WatchValueSource(
-                services.platform().serverValues(this::coverage, request.scoreboard()));
-        this.subjects = new SubjectStates(services, request.observationId());
-        this.blocks = new BlockStates(services, request.observationId());
+        this.globalValues = new GlobalValues(
+                services.platform(), sinks.globalScene(), request.observationId(),
+                this::coverage, request.scoreboard());
+        this.subjects = new SubjectStates(
+                services.platform(), sinks.subjectState(), request.observationId());
+        this.blocks = new BlockStates(
+                services.platform(), sinks.blockState(), request.observationId());
     }
 
     @Override
@@ -176,10 +182,9 @@ final class ArgusWatch implements SceneObservation.Watch {
      */
     void tick(List<PlayerAnchor> online, long serverTick, StateChanges.Drained changes) {
         follow(online, serverTick);
-        new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
+        new ArrayList<>(scenes.values()).forEach(WorldScene::tick);
         refreshCoverage();
-        serverValues.sample().forEach(
-                packet -> services.publisher().publishGlobal(request.observationId(), packet));
+        globalValues.tick();
         if (!scenes.isEmpty()) {
             subjects.tick(coverage, changes::changed);
             blocks.tick(coverage, changes.blocks());
@@ -188,7 +193,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     /** Closes every eye and publishes the unloads of what they held. */
     void closeEyes() {
-        new ArrayList<>(scenes.values()).forEach(WatchScene::closeAll);
+        new ArrayList<>(scenes.values()).forEach(WorldScene::closeAll);
         scenes.clear();
         companions.clear();
         refreshCoverage();
@@ -196,7 +201,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     /** Closes every eye without publishing; for shutdown. */
     void closeQuietly() {
-        scenes.values().forEach(WatchScene::closeQuietly);
+        scenes.values().forEach(WorldScene::closeQuietly);
         scenes.clear();
         companions.clear();
     }
@@ -251,7 +256,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private void stopFollowing(Companion companion) {
         companions.remove(companion.playerId);
-        WatchScene scene = scenes.get(companion.world);
+        WorldScene scene = scenes.get(companion.world);
         if (scene == null) {
             return;
         }
@@ -261,10 +266,10 @@ final class ArgusWatch implements SceneObservation.Watch {
         }
     }
 
-    private WatchScene scene(String world) {
+    private WorldScene scene(String world) {
         return scenes.computeIfAbsent(
-                world, key -> new WatchScene(
-                        services, request.observationId(), key, this::coverage));
+                world, key -> new WorldScene(
+                        services, sinks.worldScene(), request.observationId(), key, this::coverage));
     }
 
     private void refreshCoverage() {
