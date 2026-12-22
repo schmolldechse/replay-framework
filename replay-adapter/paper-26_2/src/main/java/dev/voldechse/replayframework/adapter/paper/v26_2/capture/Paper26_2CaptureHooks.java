@@ -1,25 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.capture;
 
-import net.minecraft.world.entity.Entity;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ExplosionParticleInfo;
-import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.network.protocol.game.ClientboundExplodePacket;
-import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
-import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.util.random.WeightedList;
-import net.minecraft.world.level.ServerExplosion;
-import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraft.world.phys.Vec3;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.capture.CaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
@@ -34,10 +21,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ExplosionParticleInfo;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundExplodePacket;
+import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.Vec3;
 import org.bukkit.entity.Player;
 
 /**
@@ -150,7 +151,7 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
     }
 
     @Override
-    public Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> stateChange(
+    public Optional<StateChange> stateChange(
             Object owner, Object position, Object state) {
         if (owner instanceof net.minecraft.world.level.chunk.LevelChunk chunk) {
             // A block is about to be set: it matters when it holds a block entity before or after.
@@ -167,15 +168,15 @@ public final class Paper26_2CaptureHooks implements CaptureHooks {
         if (owner instanceof net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
             return block(blockEntity.getLevel(), blockEntity.getBlockPos());
         }
-        return Optional.of(new dev.voldechse.replayframework.adapter.paper.argus.StateChange.Owner(owner));
+        return Optional.of(new StateChange.Owner(owner));
     }
 
-    private Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> block(
+    private Optional<StateChange> block(
             net.minecraft.world.level.Level level, net.minecraft.core.BlockPos position) {
         if (!(level instanceof net.minecraft.server.level.ServerLevel server)) {
             return Optional.empty();
         }
-        return Optional.of(new dev.voldechse.replayframework.adapter.paper.argus.StateChange.Block(
+        return Optional.of(new StateChange.Block(
                 levelKey(server), blockPosition(position)));
     }
 

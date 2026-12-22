@@ -1,20 +1,20 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2;
 
-import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import dev.voldechse.replayframework.adapter.PaperAdapterHandle;
 import dev.voldechse.replayframework.adapter.PaperAdapterProvider;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.BukkitSnapshotServer;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.CheckpointSnapshotter;
+import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
+import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.Paper26_2CaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.v26_2.capture.PaperConnectionAccessor;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.BukkitSnapshotServer;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshotter;
-import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2SnapshotProvider;
 import dev.voldechse.replayframework.adapter.paper.v26_2.inspect.Paper26_2PacketInspector;
-import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
+import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2PlaybackHooks;
 import java.time.Duration;
 import java.util.Objects;

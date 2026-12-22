@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.state;
 
 import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
-import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import java.util.ArrayList;

@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClas
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import java.util.Optional;
 import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;

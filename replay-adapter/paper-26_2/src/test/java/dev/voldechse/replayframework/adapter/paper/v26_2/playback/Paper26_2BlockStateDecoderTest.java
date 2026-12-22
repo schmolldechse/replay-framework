@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2BlockStates;
+import dev.voldechse.replayframework.adapter.paper.v26_2.argus.state.Paper26_2BlockStates;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPayload;

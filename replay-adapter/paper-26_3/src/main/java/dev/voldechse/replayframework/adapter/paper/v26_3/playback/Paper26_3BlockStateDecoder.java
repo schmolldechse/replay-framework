@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.playback;
 
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BlockStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3BlockStates;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.RawPacketFrame;

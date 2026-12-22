@@ -1,22 +1,22 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
 import dev.voldechse.replayframework.adapter.capture.Coverage;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.DetachedWorld;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.DetachedWorld;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3AmbientValues;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BlockStates;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BossBars;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Maps;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3PlayerList;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Scoreboard;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3SubjectStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3BlockStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3SubjectStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3AmbientValues;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3BossBars;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Maps;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3PlayerList;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Scoreboard;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
@@ -56,7 +56,7 @@ import org.bukkit.craftbukkit.CraftWorld;
 /**
  * Reads the live Paper 26.3 world for a checkpoint and turns it into native,
  * detached packet values. The spreading over ticks belongs to the
- * {@link dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshotter}.
+ * {@link dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.CheckpointSnapshotter}.
  */
 public final class Paper26_3SnapshotProvider implements DetachedWorld {
 

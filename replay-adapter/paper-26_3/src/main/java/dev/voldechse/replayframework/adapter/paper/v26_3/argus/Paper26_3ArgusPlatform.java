@@ -2,14 +2,23 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.capture.Coverage;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
-import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
-import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
-import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.ArgusEye;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.BlockSample;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.eye.Paper26_3ArgusEye;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3BlockStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3SubjectStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3AmbientValues;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3BossBars;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Maps;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3PlayerList;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Scoreboard;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.ArrayList;
@@ -143,7 +152,7 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public java.util.Optional<List<dev.voldechse.replayframework.adapter.paper.argus.BlockSample>> blockStates(
+    public java.util.Optional<List<BlockSample>> blockStates(
             String world, int chunkX, int chunkZ) {
         NamespacedKey key = NamespacedKey.fromString(world);
         World loaded = key == null ? null : Bukkit.getWorld(key);
@@ -153,7 +162,7 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public java.util.Optional<dev.voldechse.replayframework.adapter.paper.argus.BlockSample> blockState(
+    public java.util.Optional<BlockSample> blockState(
             String world, dev.voldechse.replayframework.api.recording.BlockPosition position) {
         NamespacedKey key = NamespacedKey.fromString(world);
         World loaded = key == null ? null : Bukkit.getWorld(key);

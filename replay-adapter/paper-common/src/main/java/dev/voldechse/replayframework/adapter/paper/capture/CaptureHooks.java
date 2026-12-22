@@ -2,7 +2,9 @@ package dev.voldechse.replayframework.adapter.paper.capture;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import io.netty.channel.Channel;
@@ -26,7 +28,7 @@ public interface CaptureHooks {
     ClientboundPacketDefinitionCatalog<?> definitions();
 
     /** The eyes, sampled state and platform queries of this version. */
-    ArgusPlatform argus(dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry bossBars);
+    ArgusPlatform argus(BossBarRegistry bossBars);
 
     /** The current server tick. */
     long serverTick();
@@ -80,7 +82,7 @@ public interface CaptureHooks {
      * @param position the block position the change names, or {@code null}
      * @param state the block state that is about to be set, or {@code null}
      */
-    Optional<dev.voldechse.replayframework.adapter.paper.argus.StateChange> stateChange(
+    Optional<StateChange> stateChange(
             Object owner, Object position, Object state);
 
     /** The native packet of a block-breaking progress. */

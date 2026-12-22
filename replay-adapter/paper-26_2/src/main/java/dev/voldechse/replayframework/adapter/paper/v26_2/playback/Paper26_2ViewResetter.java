@@ -1,10 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 
-import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
-import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
-import net.minecraft.world.scores.Scoreboard;
-import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -24,14 +21,18 @@ import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
 /**
  * Tracks only replay-visible state that can be removed with clientbound
  * Paper-26.2 packets. The writer is owned by the bridge and validates each
  * generated packet against the active transport registry before sending it.
  */
-final class Paper26_2ViewResetter implements dev.voldechse.replayframework.adapter.paper.playback.ViewResetter {
+final class Paper26_2ViewResetter implements ViewResetter {
 
     private final PacketRegistry registry;
     private final Consumer<Object> writer;
