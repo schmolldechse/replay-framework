@@ -174,8 +174,8 @@ class ReplayAnalyzerTest {
         new dev.voldechse.replayframework.format.index.ReplayIndexWriter().write(
                 root.resolve("tracks/0/index.bin"),
                 dev.voldechse.replayframework.format.index.ReplayIndex.of(
-                        List.of(new dev.voldechse.replayframework.format.index.SeekPoint(0L, 0, 0, 0L, true),
-                                new dev.voldechse.replayframework.format.index.SeekPoint(3 * SECOND, 1, 1, 0L, true)),
+                        List.of(new dev.voldechse.replayframework.format.index.SeekPoint(0, 0L, true),
+                                new dev.voldechse.replayframework.format.index.SeekPoint(1, 0L, true)),
                         List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, SECOND, 4L),
                                 new dev.voldechse.replayframework.format.index.SegmentWindow(
                                         3 * SECOND, 3 * SECOND + 1, 2L))));

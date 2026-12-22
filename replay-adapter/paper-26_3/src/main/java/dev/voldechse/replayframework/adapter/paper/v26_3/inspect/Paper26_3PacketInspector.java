@@ -4,7 +4,6 @@ import dev.voldechse.replayframework.adapter.inspect.FieldWalker;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3NativePacketCodec;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
 import net.minecraft.network.protocol.Packet;
@@ -26,9 +25,6 @@ public final class Paper26_3PacketInspector implements PacketInspector {
 
     @Override
     public PacketField describe(RawPacketFrame frame) {
-        if (frame.phase() != PacketPhase.PLAY) {
-            throw new IllegalArgumentException("only PLAY packets can be decoded");
-        }
         Packet<?> packet = codec.decode(frame.packetId(), frame.payload().toByteArray());
         return walker.walk(packet.type().id().toString(), packet);
     }

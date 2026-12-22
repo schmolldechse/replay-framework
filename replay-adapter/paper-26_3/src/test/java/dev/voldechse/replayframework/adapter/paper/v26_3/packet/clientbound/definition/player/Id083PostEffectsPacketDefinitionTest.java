@@ -74,7 +74,7 @@ final class Id083PostEffectsPacketDefinitionTest {
         };
 
         PacketRewriteResult result = definition.handlePlayback(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[] {1, 0})),
+                RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(new byte[] {1, 0})),
                 descriptor(),
                 codec,
                 new Paper26_3ReplayPacketRewriter(

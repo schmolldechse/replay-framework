@@ -109,20 +109,18 @@ public final class CheckpointAssembler implements CheckpointEncoder {
     }
 
     private BarrierCheckpointResult encode(CheckpointSnapshot snapshot) {
-        long tick = snapshot.closing().serverTick();
         List<BarrierCheckpointResult.Contribution> contributions = new ArrayList<>();
         for (CheckpointSnapshot.Contribution contribution : snapshot.contributions()) {
             TrackTarget target = contribution.target();
             contributions.add(new BarrierCheckpointResult.Contribution(target, switch (contribution.packets()) {
-                case CheckpointSnapshot.ScenePackets scene -> encodeFrames(scene.packets(), tick, target);
-                case CheckpointSnapshot.StatePackets state -> encodeStateFrames(state.packets(), tick, target);
+                case CheckpointSnapshot.ScenePackets scene -> encodeFrames(scene.packets(), target);
+                case CheckpointSnapshot.StatePackets state -> encodeStateFrames(state.packets());
             }));
         }
         return new BarrierCheckpointResult(snapshot.opening(), snapshot.closing(), contributions);
     }
 
-    private List<RawPacketFrame> encodeFrames(
-            List<PacketBlueprint> source, long serverTick, TrackTarget target) {
+    private List<RawPacketFrame> encodeFrames(List<PacketBlueprint> source, TrackTarget target) {
         List<PacketBlueprint> blueprints = new ArrayList<>(source);
         // A snapshot may expose state that has no safe replay identity contract
         // yet. Such packets remain in the delta stream but cannot enter a
@@ -131,35 +129,20 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         blueprints.sort(PACKET_ORDER);
 
         List<RawPacketFrame> frames = new ArrayList<>(blueprints.size());
-        for (int index = 0; index < blueprints.size(); index++) {
-            PacketBlueprint blueprint = blueprints.get(index);
+        for (PacketBlueprint blueprint : blueprints) {
             EncodedPacket encoded = Objects.requireNonNull(codec.encode(blueprint), "codec returned null");
             validateEncodedPacket(blueprint, encoded, target);
-            frames.add(new RawPacketFrame(
-                    0L,
-                    serverTick,
-                    index,
-                    encoded.phase(),
-                    encoded.packetId(),
-                    encoded.payload(),
-                    target.world()));
+            frames.add(RawPacketFrame.untimed(encoded.packetId(), encoded.payload()));
         }
         return List.copyOf(frames);
     }
 
     /** Encodes the packets of a state no scene shows, in the order in which they were read. */
-    private List<RawPacketFrame> encodeStateFrames(List<Object> packets, long serverTick, TrackTarget target) {
+    private List<RawPacketFrame> encodeStateFrames(List<Object> packets) {
         List<RawPacketFrame> frames = new ArrayList<>(packets.size());
         for (Object packet : packets) {
             CheckpointCodec.StatePacket encoded = codec.encodeStatePacket(packet);
-            frames.add(new RawPacketFrame(
-                    0L,
-                    serverTick,
-                    frames.size(),
-                    PLAY,
-                    encoded.packetId(),
-                    encoded.payload(),
-                    target.world()));
+            frames.add(RawPacketFrame.untimed(encoded.packetId(), encoded.payload()));
         }
         return List.copyOf(frames);
     }

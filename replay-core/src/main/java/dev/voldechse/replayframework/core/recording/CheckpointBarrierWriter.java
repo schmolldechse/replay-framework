@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.core.recording.WriterFailures.AdapterCheckpointException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -71,7 +72,7 @@ final class CheckpointBarrierWriter {
         BarrierCheckpointResult capture = awaitCapture(scheduler.first());
         requireWindow(capture);
         window.skipThrough(capture.opening());
-        List<TrackSet.Folded> folded = window.foldThrough(capture.closing(), false);
+        List<TrackSet.Folded> folded = window.foldThrough(capture.opening(), capture.closing(), false);
         window.start(capture.closing().captureTimeNanos());
         return writeBarrier(capture, 0L, folded);
     }
@@ -96,7 +97,7 @@ final class CheckpointBarrierWriter {
                     new IllegalArgumentException("checkpoint capture time cannot be rebased", overflow));
         }
         window.streamThrough(capture.opening());
-        List<TrackSet.Folded> folded = window.foldThrough(capture.closing(), true);
+        List<TrackSet.Folded> folded = window.foldThrough(capture.opening(), capture.closing(), true);
         return writeBarrier(capture, elapsedNanos, folded);
     }
 
@@ -106,7 +107,7 @@ final class CheckpointBarrierWriter {
         int ordinal = scheduler.nextOrdinal();
         long serverTick = capture.closing().serverTick();
         List<RawPacketFrame> written = tracks.writeBarrier(
-                new TrackWriter.Barrier(ordinal, elapsedNanos, serverTick), capture.contributions(), folded);
+                new BarrierTimeline.Barrier(ordinal, elapsedNanos), capture.contributions(), folded);
         try {
             scheduler.markWritten(ordinal, elapsedNanos, serverTick);
         } catch (IllegalArgumentException invariantFailure) {
@@ -192,10 +193,11 @@ final class CheckpointBarrierWriter {
         void streamThrough(CapturePoint point) throws IOException;
 
         /**
-         * Takes the packets captured up to the point as the frames of the
-         * window, per track, and writes them to the stream when asked to.
+         * Takes the packets captured up to the closing point as the frames of
+         * the window, per track, and writes them to the stream when asked to.
+         * In the window their time counts from its opening point.
          */
-        List<TrackSet.Folded> foldThrough(CapturePoint point, boolean stream)
+        List<TrackSet.Folded> foldThrough(CapturePoint opening, CapturePoint closing, boolean stream)
                 throws IOException;
 
         /** Makes the point in time the recording's start, which rebases every later frame. */

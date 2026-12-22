@@ -8,11 +8,8 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,6 +35,8 @@ final class WorldSwitchTest {
 
     private static final String OVERWORLD = "minecraft:overworld";
     private static final String NETHER = "minecraft:the_nether";
+    /** The packet ID of a test frame says which world it is of. */
+    private static final List<String> WORLDS = List.of(OVERWORLD, NETHER);
 
     @Test
     void aSwitchSendsTheNewSceneOnlyAfterTheViewerMoved() {
@@ -146,7 +145,7 @@ final class WorldSwitchTest {
         final Data data = new Data();
         final PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -205,7 +204,7 @@ final class WorldSwitchTest {
             }
 
             private void send(RawPacketFrame frame) {
-                String world = frame.world().orElseThrow();
+                String world = WORLDS.get(frame.packetId());
                 events.add("send:" + world);
                 if (!world.equals(viewerWorld)) {
                     violations.add("frame of " + world + " sent to a viewer in " + viewerWorld);
@@ -222,12 +221,18 @@ final class WorldSwitchTest {
 
             @Override
             public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
-                return CompletableFuture.completedFuture(List.of(new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]), Optional.of(sceneWorld))));
+                return CompletableFuture.completedFuture(List.of(RawPacketFrame.untimed(
+                        WORLDS.indexOf(sceneWorld), PacketPayload.copyOf(new byte[0]))));
             }
 
             @Override
             public CompletionStage<List<RawPacketFrame>> framesBetween(Duration start, Duration end) {
+                return CompletableFuture.completedFuture(List.of());
+            }
+
+            @Override
+            public CompletionStage<List<RawPacketFrame>> framesAfter(
+                    BarrierTimeline.Barrier barrier, Duration endExclusive) {
                 return CompletableFuture.completedFuture(List.of());
             }
 

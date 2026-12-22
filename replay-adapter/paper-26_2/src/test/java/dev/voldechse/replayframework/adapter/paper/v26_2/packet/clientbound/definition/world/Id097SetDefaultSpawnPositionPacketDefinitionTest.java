@@ -447,7 +447,7 @@ final class Id097SetDefaultSpawnPositionPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

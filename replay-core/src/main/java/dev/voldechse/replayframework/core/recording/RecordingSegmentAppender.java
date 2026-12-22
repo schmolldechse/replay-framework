@@ -11,7 +11,6 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackKey;
@@ -210,7 +209,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private void append(CapturedPacket packet) throws IOException {
-        RawPacketFrame frame = toFrame(packet);
+        RawPacketFrame frame = toFrame(packet, elapsedNanos(packet));
         validateOrder(frame);
         TrackWriter track = tracks.track(packet.target());
         boolean rotate;
@@ -297,11 +296,11 @@ final class RecordingSegmentAppender implements AutoCloseable {
         }
 
         @Override
-        public List<TrackSet.Folded> foldThrough(CapturePoint point, boolean stream)
+        public List<TrackSet.Folded> foldThrough(CapturePoint opening, CapturePoint closing, boolean stream)
                 throws IOException {
             Map<TrackKey, TrackSet.Folded> folded = new LinkedHashMap<>();
             Optional<CaptureEvent> next;
-            while ((next = nextThrough(point)).isPresent()) {
+            while ((next = nextThrough(closing)).isPresent()) {
                 CaptureEvent event = next.orElseThrow();
                 if (predatesRecording(event)) {
                     continue;
@@ -309,7 +308,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 if (event instanceof CapturedPacket packet) {
                     folded.computeIfAbsent(packet.target().key(),
                                     _ -> new TrackSet.Folded(packet.target(), new ArrayList<>()))
-                            .frames().add(toFrame(packet));
+                            .frames().add(toFrame(
+                                    packet, packet.at().captureTimeNanos() - opening.captureTimeNanos()));
                 }
                 if (stream) {
                     append(event);
@@ -372,15 +372,9 @@ final class RecordingSegmentAppender implements AutoCloseable {
         return elapsedNanos;
     }
 
-    private RawPacketFrame toFrame(CapturedPacket packet) {
+    private static RawPacketFrame toFrame(CapturedPacket packet, long elapsedNanos) {
         return new RawPacketFrame(
-                elapsedNanos(packet),
-                packet.at().serverTick(),
-                packet.at().sequence(),
-                PacketPhase.PLAY,
-                packet.packetId(),
-                packet.payload(),
-                packet.target().world());
+                elapsedNanos, packet.at().serverTick(), packet.at().sequence(), packet.packetId(), packet.payload());
     }
 
     private void validateOrder(RawPacketFrame frame) {

@@ -45,7 +45,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.waypoints.TrackedWaypoint;
 import net.minecraft.world.waypoints.Waypoint;
 import net.minecraft.world.waypoints.WaypointStyleAsset;
 import net.minecraft.world.waypoints.WaypointStyleAssets;
@@ -551,7 +550,7 @@ final class Id141WaypointPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

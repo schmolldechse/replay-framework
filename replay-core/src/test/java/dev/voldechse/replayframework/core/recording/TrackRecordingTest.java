@@ -7,9 +7,7 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointResult.Contributio
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -30,7 +28,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -47,9 +44,11 @@ class TrackRecordingTest {
         queue.enqueue(packet(30L, 2, new TrackTarget.Global()));
         queue.enqueue(packet(40L, 3, new TrackTarget.World(OVERWORLD)));
         queue.closeForEnqueue();
-        ReplayCheckpoint initial = new ReplayCheckpoint(0, 0L, List.of(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}), Optional.of(OVERWORLD)),
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, PacketPayload.copyOf(new byte[] {2}))));
+        Contribution[] initial = {
+                new Contribution(new TrackTarget.World(OVERWORLD), List.of(
+                        RawPacketFrame.untimed(9, PacketPayload.copyOf(new byte[] {1})))),
+                new Contribution(new TrackTarget.Global(), List.of(
+                        RawPacketFrame.untimed(8, PacketPayload.copyOf(new byte[] {2}))))};
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
         appender.runWriterLoop();
@@ -73,21 +72,22 @@ class TrackRecordingTest {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(20L, 0, new TrackTarget.World(NETHER)));
         queue.closeForEnqueue();
-        ReplayCheckpoint initial = new ReplayCheckpoint(0, 0L, List.of(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}), Optional.of(OVERWORLD)),
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 8, PacketPayload.copyOf(new byte[] {2}))));
+        Contribution[] initial = {
+                new Contribution(new TrackTarget.World(OVERWORLD), List.of(
+                        RawPacketFrame.untimed(9, PacketPayload.copyOf(new byte[] {1})))),
+                new Contribution(new TrackTarget.Global(), List.of(
+                        RawPacketFrame.untimed(8, PacketPayload.copyOf(new byte[] {2}))))};
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
-        assertEquals(List.of(0), checkpointSequences(tracks.get(0)));
-        assertEquals(List.of(0), checkpointSequences(tracks.get(1)));
+        assertEquals(List.of(8), checkpointPackets(tracks.get(0)));
+        assertEquals(List.of(9), checkpointPackets(tracks.get(1)));
         // The nether track has nothing at the first barrier: an anchor, but no file.
         assertEquals(List.of(), List.copyOf(tracks.get(2).checkpointFiles().keySet()));
         for (TrackWriter.TrackArtifacts track : tracks) {
-            assertEquals(1, track.index().points().getFirst().checkpointOrdinal() + 1);
-            assertEquals(0L, track.index().points().getFirst().elapsedNanos());
+            assertEquals(1, track.index().points().size());
             assertEquals(track.checkpointFiles().containsKey(0), track.index().points().getFirst().checkpointStored());
             for (Path file : track.checkpointFiles().values()) {
                 assertTrue(file.startsWith(workspace.toRealPath().resolve(track.spec().directory())));
@@ -104,7 +104,7 @@ class TrackRecordingTest {
         queue.enqueue(packet(40L, 2, new NoteTrack.Target("Trainer")));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        RecordingSegmentAppender appender = appender(workspace, queue);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
@@ -120,8 +120,7 @@ class TrackRecordingTest {
         queue.enqueue(packet(10L, 0, new TrackTarget.World(OVERWORLD)));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(
-                workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        RecordingSegmentAppender appender = appender(workspace, queue);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
@@ -143,8 +142,7 @@ class TrackRecordingTest {
         }
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(
-                workspace, queue, new ReplayCheckpoint(0, 0L, List.of()), 0L, 256);
+        RecordingSegmentAppender appender = appender(workspace, queue, 0L, 256);
         appender.runWriterLoop();
         TrackWriter.TrackArtifacts world = appender.finishForFinalization().tracks().stream()
                 .filter(track -> track.spec() instanceof WorldTrack)
@@ -155,7 +153,7 @@ class TrackRecordingTest {
         assertEquals(1, world.index().points().size(), "one anchor for the one barrier, none per frame");
         assertEquals(world.segmentFiles().size(), world.index().segments().size());
         for (int ordinal = 0; ordinal < world.segmentFiles().size(); ordinal++) {
-            var decoded = new ReplaySegmentReader().read(world.segmentFiles().get(ordinal), world.spec());
+            var decoded = new ReplaySegmentReader().read(world.segmentFiles().get(ordinal));
             var window = world.index().segments().get(ordinal);
             assertEquals(decoded.header().startElapsedNanos(), window.startNanos());
             assertEquals(decoded.header().endElapsedNanos(), window.endNanos());
@@ -170,8 +168,7 @@ class TrackRecordingTest {
         queue.enqueue(packet(1_100L, 1, new TrackTarget.World(OVERWORLD)));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(
-                workspace, queue, new ReplayCheckpoint(0, 0L, List.of()), 1_000L);
+        RecordingSegmentAppender appender = appender(workspace, queue, 1_000L, 1024);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
@@ -191,7 +188,7 @@ class TrackRecordingTest {
         queue.enqueue(TestEvents.packet(30L, 1L, 2, state, 2, new byte[] {8}));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        RecordingSegmentAppender appender = appender(workspace, queue);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
@@ -207,7 +204,7 @@ class TrackRecordingTest {
                 .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow()));
-        assertEquals(new SeekPoint(0L, 0, 0, 0L, false), stateTrack.index().points().getFirst());
+        assertEquals(new SeekPoint(0, 0L, false), stateTrack.index().points().getFirst());
     }
 
     @Test
@@ -223,7 +220,7 @@ class TrackRecordingTest {
         queue.enqueue(state(45L, 5, alex));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        RecordingSegmentAppender appender = appender(workspace, queue);
         appender.runWriterLoop();
         TrackWriter.TrackArtifacts stateTrack = appender.finishForFinalization().tracks().stream()
                 .filter(track -> track.spec() instanceof SubjectTrack)
@@ -245,7 +242,7 @@ class TrackRecordingTest {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(presence(60L, 0, alex, false));
         queue.closeForEnqueue();
-        RawPacketFrame held = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {3}));
+        RawPacketFrame held = RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[] {3}));
         BarrierCheckpointResult capture = CheckpointCaptures.of(
                 0L, 0L, new Contribution(new TrackTarget.Subject(alex), List.of(held)));
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
@@ -274,7 +271,7 @@ class TrackRecordingTest {
         queue.enqueue(TestEvents.packet(20L, 1L, 1, chest, 6, new byte[] {9}));
         queue.closeForEnqueue();
 
-        RecordingSegmentAppender appender = appender(workspace, queue, new ReplayCheckpoint(0, 0L, List.of()));
+        RecordingSegmentAppender appender = appender(workspace, queue);
         appender.runWriterLoop();
         List<TrackWriter.TrackArtifacts> tracks = appender.finishForFinalization().tracks();
 
@@ -288,25 +285,24 @@ class TrackRecordingTest {
                 .filter(track -> track.spec() instanceof WorldTrack)
                 .findFirst()
                 .orElseThrow()));
-        assertEquals(new SeekPoint(0L, 0, 0, 0L, false), blockTrack.index().points().getFirst());
+        assertEquals(new SeekPoint(0, 0L, false), blockTrack.index().points().getFirst());
     }
 
     private static List<Integer> sequences(TrackWriter.TrackArtifacts track) throws Exception {
         List<Integer> sequences = new ArrayList<>();
         for (Path segment : track.segmentFiles()) {
-            for (RawPacketFrame frame : new ReplaySegmentReader().read(segment, track.spec()).frames()) {
-                assertEquals(track.spec().recordedWorld(), frame.world());
+            for (RawPacketFrame frame : new ReplaySegmentReader().read(segment).frames()) {
                 sequences.add(frame.sequence());
             }
         }
         return sequences;
     }
 
-    private static List<Integer> checkpointSequences(TrackWriter.TrackArtifacts track) throws Exception {
+    private static List<Integer> checkpointPackets(TrackWriter.TrackArtifacts track) throws Exception {
         return new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(0), track.spec())
-                .initializationFrames().stream()
-                .map(RawPacketFrame::sequence)
+                .read(track.checkpointFiles().get(0))
+                .frames().stream()
+                .map(RawPacketFrame::packetId)
                 .toList();
     }
 
@@ -323,22 +319,17 @@ class TrackRecordingTest {
     }
 
     private static RecordingSegmentAppender appender(
-            Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial) {
-        return appender(workspace, queue, initial, 0L);
+            Path workspace, SessionPacketQueue queue, Contribution... first) {
+        return appender(workspace, queue, 0L, 1024, first);
     }
 
+    /** @param first what the first checkpoint of the recording holds */
     private static RecordingSegmentAppender appender(
-            Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial, long recordingStart) {
-        return appender(workspace, queue, initial, recordingStart, 1024);
-    }
-
-    private static RecordingSegmentAppender appender(
-            Path workspace, SessionPacketQueue queue, ReplayCheckpoint initial, long recordingStart,
-            long maxSegmentBytes) {
+            Path workspace, SessionPacketQueue queue, long recordingStart, long maxSegmentBytes,
+            Contribution... first) {
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1),
-                CheckpointCaptures.encoder(CheckpointCaptures.at(
-                        recordingStart, 0L, initial.initializationFrames())));
+                CheckpointCaptures.encoder(CheckpointCaptures.of(recordingStart, 0L, first)));
         return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",

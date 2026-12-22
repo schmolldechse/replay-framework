@@ -34,7 +34,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -201,8 +200,8 @@ final class SessionAssembly {
                 .filter(SessionAssembly::isGlobal)
                 .findFirst()
                 .orElseThrow(() -> corrupt("replay has no global track"));
-        MergedTrackData.Track global = null;
-        Map<String, MergedTrackData.Track> worlds = new LinkedHashMap<>();
+        MergedTrackData.TrackData global = null;
+        Map<String, MergedTrackData.TrackData> worlds = new LinkedHashMap<>();
         List<PlaybackBuffer> opened = new ArrayList<>(prepared.size());
         for (TrackOpener.PreparedTrack track : prepared) {
             TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), shared);
@@ -246,7 +245,7 @@ final class SessionAssembly {
 
     /** Opens state tracks on demand and reports the viewer's clicks on the replay. */
     private void wireStateAndInteractions(ReplayArtifactReader.VerifiedReplay verified, BarrierTimeline barriers) {
-        java.util.function.Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener =
+        java.util.function.Function<TrackSpec, CompletionStage<MergedTrackData.TrackData>> opener =
                 track -> services.opener().open(verified, track, request.bufferOptions(), shared)
                         .thenApply(TrackOpener.OpenedTrack::data);
         SubjectStateTracks subjects = new SubjectStateTracks(
@@ -316,9 +315,8 @@ final class SessionAssembly {
             return CompletableFuture.failedFuture(new ViewerPlacementException(
                     "Replay contains no safe observer anchor"));
         }
-        Optional<String> anchorWorld = anchors.get(0).world();
-        RecordedWorld shown = anchorWorld.flatMap(dimensions::find)
-                .orElseGet(() -> dimensions.all().iterator().next());
+        String anchorWorld = anchors.getFirst().world();
+        RecordedWorld shown = dimensions.find(anchorWorld).orElseThrow();
         List<ObserverAnchor> inWorld = anchors.stream()
                 .filter(anchor -> anchor.world().equals(anchorWorld))
                 .toList();
@@ -386,7 +384,7 @@ final class SessionAssembly {
      * @param barriers the shared barrier timeline the session seeks on
      */
     private record SceneParts(
-            MergedTrackData.Track global, Map<String, MergedTrackData.Track> worlds, BarrierTimeline barriers) {
+            MergedTrackData.TrackData global, Map<String, MergedTrackData.TrackData> worlds, BarrierTimeline barriers) {
     }
 
     /**

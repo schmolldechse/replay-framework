@@ -4,7 +4,6 @@ import dev.voldechse.replayframework.core.TestPlugin;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
@@ -268,6 +267,12 @@ final class PlaybackSessionIsolationTest {
             }
 
             @Override
+            public CompletionStage<List<RawPacketFrame>> framesAfter(
+                    BarrierTimeline.Barrier barrier, Duration endExclusive) {
+                return CompletableFuture.completedFuture(List.of());
+            }
+
+            @Override
             public PlaybackTimeline.BufferProgress progress(Duration position) {
                 return new PlaybackTimeline.BufferProgress(
                         Duration.ZERO,
@@ -305,7 +310,7 @@ final class PlaybackSessionIsolationTest {
         };
         PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -408,7 +413,7 @@ final class PlaybackSessionIsolationTest {
         java.util.Queue<Runnable> later = new java.util.ArrayDeque<>();
         PlaybackTimeline timeline = new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 data,
                 new TrackingBridge(),
                 PlaybackBufferOptions.builder().build(),
@@ -480,7 +485,7 @@ final class PlaybackSessionIsolationTest {
             PlaybackTimeline.Listener listener) {
         return new PlaybackTimeline(
                 Duration.ofSeconds(20L),
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 data,
                 bridge,
                 PlaybackBufferOptions.builder().build(),
@@ -623,16 +628,16 @@ final class PlaybackSessionIsolationTest {
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         String segment = "tracks/0/segments/00000000.segment";
         String index = "tracks/0/index.bin";
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0}));
-        new ReplayCheckpointWriter(source.resolve(checkpoint), adapterId, track)
-                .write(new ReplayCheckpoint(0, 0L, List.of(frame)));
+        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, 7, PacketPayload.copyOf(new byte[] {0}));
+        new ReplayCheckpointWriter(source.resolve(checkpoint), adapterId)
+                .write(new ReplayCheckpoint(0, List.of(frame), List.of()));
         SegmentHeader header;
-        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), adapterId, track)) {
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), adapterId)) {
             writer.append(frame);
             header = writer.finish();
         }
         new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(
-                List.of(new SeekPoint(0L, 0, 0, 0L, true)),
+                List.of(new SeekPoint(0, 0L, true)),
                 List.of(new SegmentWindow(header.startElapsedNanos(), header.endElapsedNanos(), header.frameCount()))));
         List<ReplayManifest.ArtifactFile> files = new java.util.ArrayList<>();
         files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
@@ -850,6 +855,12 @@ final class PlaybackSessionIsolationTest {
         public CompletionStage<List<RawPacketFrame>> framesBetween(
                 Duration startInclusive,
                 Duration endInclusive) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+
+        @Override
+        public CompletionStage<List<RawPacketFrame>> framesAfter(
+                BarrierTimeline.Barrier barrier, Duration endExclusive) {
             return CompletableFuture.completedFuture(List.of());
         }
 

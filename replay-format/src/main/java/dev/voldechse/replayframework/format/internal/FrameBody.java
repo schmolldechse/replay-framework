@@ -4,7 +4,6 @@ import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,7 +39,7 @@ public final class FrameBody {
     public static final class Writer implements AutoCloseable {
         private final Path target;
         private final Path frames;
-        private final FrameCodec.Encoder encoder;
+        private final FrameCodec.Encoder encoder = new FrameCodec.Encoder();
         private OutputStream output;
         private long frameCount;
         private long uncompressedLength;
@@ -49,10 +48,8 @@ public final class FrameBody {
          * Opens the body of a new artifact.
          *
          * @param target the final artifact path; must not exist
-         * @param track the track of the frames
          */
-        public Writer(Path target, TrackSpec track) throws IOException {
-            this.encoder = new FrameCodec.Encoder(Objects.requireNonNull(track, "track"));
+        public Writer(Path target) throws IOException {
             this.target = AtomicFiles.prepare(target);
             this.frames = AtomicFiles.temporary(this.target, ".frames");
             try {
@@ -177,32 +174,24 @@ public final class FrameBody {
      * file, and checks it against the counts of the header.
      *
      * @param file the artifact, positioned after its header
-     * @param track the track of the frames; supplies their world
      * @param frameCount the number of frames the header declares
      * @param uncompressedLength the uncompressed length the header declares
      */
     public static Decoded read(
             InputStream file,
-            TrackSpec track,
             long frameCount,
             long uncompressedLength) throws IOException, CorruptReplayArtifactException {
-        FrameCodec.Decoder decoder = new FrameCodec.Decoder(track);
+        FrameCodec.Decoder decoder = new FrameCodec.Decoder();
         // Never reserve memory from the untrusted frame count.
         List<RawPacketFrame> frames = new ArrayList<>();
         List<Long> offsets = new ArrayList<>();
         try (ZstdInputStream compressed =
                 new ZstdInputStream(file).setContinuous(false).setLongMax(WINDOW_LOG)) {
             Streams.Counting body = new Streams.Counting(compressed);
-            RawPacketFrame previous = null;
             for (long index = 0; index < frameCount; index++) {
                 long offset = body.count();
-                RawPacketFrame frame = decoder.read(body);
-                if (previous != null && FrameCodec.precedes(frame, previous)) {
-                    throw Wire.corrupt("frames are not ordered by time, tick and sequence");
-                }
-                frames.add(frame);
+                frames.add(decoder.read(body));
                 offsets.add(offset);
-                previous = frame;
             }
             if (body.read() != -1) {
                 throw Wire.corrupt("body contains bytes beyond its declared frame count");

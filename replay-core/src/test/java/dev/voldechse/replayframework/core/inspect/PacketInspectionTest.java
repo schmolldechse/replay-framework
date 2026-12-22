@@ -275,21 +275,21 @@ class PacketInspectionTest {
     private void publish(LocalReplayStorage target) throws Exception {
         Path source = root.resolve("source");
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
-        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
-                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0})))));
-        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0L, 0, 0, 0L, true)));
+        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER)
+                .write(new ReplayCheckpoint(0, List.of(RawPacketFrame.untimed(
+                        7, PacketPayload.copyOf(new byte[] {0}))), List.of()));
+        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0, 0L, true)));
         List<SegmentWindow> windows = new ArrayList<>();
         List<String> paths = new ArrayList<>(List.of(checkpoint));
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
         for (int ordinal = 0; ordinal < SEGMENTS; ordinal++) {
             String segment = "tracks/0/segments/0000000" + ordinal + ".segment";
-            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER, TRACK)) {
+            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER)) {
                 for (int frame = 0; frame < 2; frame++) {
                     int second = ordinal * 2 + frame;
                     int packet = second == SEGMENTS * 2 - 1 ? 9 : 7;
-                    writer.append(new RawPacketFrame(seconds(second), second * 20L, 0, PacketPhase.PLAY, packet,
-                            PacketPayload.copyOf(new byte[] {(byte) second, (byte) second})));
+                    writer.append(new RawPacketFrame(
+                            seconds(second), second * 20L, 0, packet, PacketPayload.copyOf(new byte[] {(byte) second, (byte) second})));
                 }
                 SegmentHeader header = writer.finish();
                 windows.add(new SegmentWindow(

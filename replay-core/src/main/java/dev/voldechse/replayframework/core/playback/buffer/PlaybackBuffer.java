@@ -210,38 +210,45 @@ public final class PlaybackBuffer implements AutoCloseable {
         }
     }
 
-    /** Returns deltas after the checkpoint's exclusive segment-body boundary. */
+    /**
+     * Returns the frames that follow a barrier, up to a time.
+     *
+     * @param point where the track resumes after the barrier
+     * @param barrierNanos the time of the barrier
+     * @param endExclusive exclusive frame time
+     */
     public CompletionStage<List<RawPacketFrame>> framesAfter(
-            SeekPoint checkpoint,
+            SeekPoint point,
+            long barrierNanos,
             Duration endExclusive) {
         try {
-            Objects.requireNonNull(checkpoint, "checkpoint");
+            Objects.requireNonNull(point, "point");
             long endNanos = toNanos(endExclusive, "endExclusive");
             long maximumEnd = replay.manifest().durationNanos() == Long.MAX_VALUE
                     ? Long.MAX_VALUE
                     : replay.manifest().durationNanos() + 1L;
-            if (endNanos < checkpoint.elapsedNanos()
+            if (endNanos < barrierNanos
                     || endNanos > maximumEnd) {
-                throw new IllegalArgumentException("checkpoint interval is outside replay duration");
+                throw new IllegalArgumentException("interval after the barrier is outside replay duration");
             }
             ensureOpen();
-            if (endNanos == checkpoint.elapsedNanos()) {
+            if (endNanos == barrierNanos) {
                 return CompletableFuture.completedFuture(List.of());
             }
             List<SegmentCache.SegmentRef> required = segments.stream()
-                    .filter(segment -> segment.ordinal() >= checkpoint.segmentOrdinal())
+                    .filter(segment -> segment.ordinal() >= point.segmentOrdinal())
                     .filter(segment -> segment.startNanos() < endNanos)
                     .toList();
             if (areLoaded(required)) {
                 return CompletableFuture.completedFuture(
-                        memoryBuffer.framesAfter(checkpoint, endExclusive));
+                        memoryBuffer.framesAfter(point, endExclusive));
             }
             long requestGeneration = generation.get();
             pin(required);
             return loadSegments(required, requestGeneration)
                     .thenApplyAsync(ignored -> {
                         ensureGeneration(requestGeneration);
-                        return memoryBuffer.framesAfter(checkpoint, endExclusive);
+                        return memoryBuffer.framesAfter(point, endExclusive);
                     }, ioExecutor)
                     .whenComplete((ignored, failure) -> unpin(required));
         } catch (RuntimeException exception) {
@@ -399,7 +406,7 @@ public final class PlaybackBuffer implements AutoCloseable {
             CacheEntryLease lease,
             SegmentCache.SegmentRef segment) {
         try {
-            return validateDecoded(segmentReader.read(lease.path(), track), segment);
+            return validateDecoded(segmentReader.read(lease.path()), segment);
         } catch (Exception exception) {
             throw new SegmentDecodeException(segment, exception);
         }

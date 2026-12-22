@@ -8,14 +8,12 @@ import com.mojang.authlib.GameProfile;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.io.ByteArrayOutputStream;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
@@ -33,6 +31,8 @@ import org.junit.jupiter.api.Test;
 
 /** The 26.2 scene decoder feeding the shared scene model, with real packets. */
 class Paper26_2SceneDecoderTest {
+    private static final String OVERWORLD = "minecraft:overworld";
+    private static final String NETHER = "minecraft:the_nether";
     private static final String PREFIX = "play.clientbound.minecraft:";
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
@@ -48,18 +48,18 @@ class Paper26_2SceneDecoderTest {
 
     @Test
     void removesTheNameWhenTheProfileIsRemoved() {
-        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
+        observe("player_info_update", 0, info(ALEX, "Alex"));
 
         observe("player_info_remove", 0,
-                new ClientboundPlayerInfoRemovePacket(List.of(ALEX)), Optional.empty());
+                new ClientboundPlayerInfoRemovePacket(List.of(ALEX)));
 
         assertTrue(scene.players().isEmpty());
     }
 
     @Test
     void followsSpawnMovementTeleportAndRemoval() {
-        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
-        observe("add_entity", 7, spawn(7, ALEX, 10, 64, 20), Optional.of("minecraft:the_nether"));
+        observe("player_info_update", 0, info(ALEX, "Alex"), NETHER);
+        observe("add_entity", 7, spawn(7, ALEX, 10, 64, 20), NETHER);
 
         RecordedPlayer alex = scene.players().getFirst();
         assertEquals("Alex", alex.name());
@@ -73,12 +73,11 @@ class Paper26_2SceneDecoderTest {
         assertEquals(22, moved.z(), 1.0e-9);
 
         observe("teleport_entity", 7, new ClientboundTeleportEntityPacket(
-                7, new PositionMoveRotation(new Vec3(-5, 70, 3), Vec3.ZERO, 90, 10), Set.of(), true),
-                Optional.empty());
+                7, new PositionMoveRotation(new Vec3(-5, 70, 3), Vec3.ZERO, 90, 10), Set.of(), true), NETHER);
         assertEquals(new RecordedPlayer.Location(Key.key("minecraft:the_nether"), -5, 70, 3, 90, 10),
                 scene.players().getFirst().location().orElseThrow());
 
-        observe("remove_entities", 7, new ClientboundRemoveEntitiesPacket(7), Optional.empty());
+        observe("remove_entities", 7, new ClientboundRemoveEntitiesPacket(7), NETHER);
         RecordedPlayer removed = scene.players().getFirst();
         assertEquals("Alex", removed.name());
         assertFalse(removed.inScene());
@@ -86,11 +85,10 @@ class Paper26_2SceneDecoderTest {
 
     @Test
     void ignoresOtherEntitiesAndSortsByName() {
-        observe("player_info_update", 0, info(STEVE, "steve"), Optional.empty());
-        observe("player_info_update", 0, info(ALEX, "Alex"), Optional.empty());
+        observe("player_info_update", 0, info(STEVE, "steve"));
+        observe("player_info_update", 0, info(ALEX, "Alex"));
         observe("add_entity", 3, new ClientboundAddEntityPacket(
-                3, UUID.randomUUID(), 0, 0, 0, 0, 0, EntityTypes.ZOMBIE, 0, Vec3.ZERO, 0),
-                Optional.of("minecraft:overworld"));
+                3, UUID.randomUUID(), 0, 0, 0, 0, 0, EntityTypes.ZOMBIE, 0, Vec3.ZERO, 0));
         observeRaw("move_entity_pos", movement(3, 4096, 0, 0));
 
         List<RecordedPlayer> players = scene.players();
@@ -100,18 +98,17 @@ class Paper26_2SceneDecoderTest {
 
     @Test
     void showsHealthFlagsAndTheEntitiesOfAWorld() {
-        observe("add_entity", 7, spawn(7, ALEX, 0, 64, 0), Optional.of("minecraft:overworld"));
+        observe("add_entity", 7, spawn(7, ALEX, 0, 64, 0));
         observe("add_entity", 3, new ClientboundAddEntityPacket(
                 3, UUID.randomUUID(), 0, 0, 0, 0, 0, EntityTypes.ZOMBIE, 0, Vec3.ZERO, 0),
-                Optional.of("minecraft:the_nether"));
+                NETHER);
         observe("set_entity_data", 7, new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(7, List.of(
                 new net.minecraft.network.syncher.SynchedEntityData.DataValue<>(
                         Paper26_2SceneDecoder.SHARED_FLAGS,
                         net.minecraft.network.syncher.EntityDataSerializers.BYTE, (byte) ((1 << 1) | (1 << 6))),
                 new net.minecraft.network.syncher.SynchedEntityData.DataValue<>(
                         net.minecraft.world.entity.LivingEntity.DATA_HEALTH_ID.id(),
-                        net.minecraft.network.syncher.EntityDataSerializers.FLOAT, 12.5F))),
-                Optional.empty());
+                        net.minecraft.network.syncher.EntityDataSerializers.FLOAT, 12.5F))));
 
         var alex = scene.entity(7).orElseThrow();
         assertEquals(ALEX, alex.id());
@@ -137,16 +134,19 @@ class Paper26_2SceneDecoderTest {
         return ((net.minecraft.network.syncher.EntityDataAccessor<?>) declared.get(null)).id();
     }
 
-    private void observe(String type, int entityId, Object packet, Optional<String> world) {
-        RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(varInt(entityId)), world);
+    private void observe(String type, int entityId, Object packet) {
+        observe(type, entityId, packet, OVERWORLD);
+    }
+
+    private void observe(String type, int entityId, Object packet, String world) {
+        RawPacketFrame frame = RawPacketFrame.untimed(1, PacketPayload.copyOf(varInt(entityId)));
         packets.put(frame, packet);
-        scene.observe(frame, PREFIX + type);
+        scene.observe(world, frame, PREFIX + type);
     }
 
     private void observeRaw(String type, byte[] payload) {
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload));
-        scene.observe(frame, PREFIX + type);
+        RawPacketFrame frame = RawPacketFrame.untimed(1, PacketPayload.copyOf(payload));
+        scene.observe(OVERWORLD, frame, PREFIX + type);
     }
 
     /** Decodes the frames this test built; movement frames must never be decoded. */

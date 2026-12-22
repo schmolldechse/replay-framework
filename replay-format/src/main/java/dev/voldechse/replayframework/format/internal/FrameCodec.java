@@ -2,18 +2,17 @@ package dev.voldechse.replayframework.format.internal;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Frame records of segment and checkpoint bodies.
  *
- * <p>A body is a sequence of frame records of one track. A record holds:</p>
+ * <p>A body is a sequence of frame records. A record holds:</p>
  * <ol>
  *     <li>record length (VarInt),</li>
  *     <li>elapsed time since the previous frame of the body (VarLong),</li>
@@ -23,11 +22,10 @@ import java.util.Objects;
  *     <li>payload length (VarInt) and payload.</li>
  * </ol>
  *
- * <p>The first frame of a body is relative to zero. Phase and world are not
- * stored: every frame is a {@link PacketPhase#PLAY} packet, and its world is
- * the world of its track. A body is therefore only decoded from its start,
- * with an {@link Encoder} and a {@link Decoder} that carry the previous
- * frame.</p>
+ * <p>The first frame of a body is relative to zero. A body is therefore only
+ * decoded from its start, with an {@link Encoder} and a {@link Decoder} that
+ * carry the previous frame. What the packet IDs mean, and the world the
+ * packets belong to, is known by the track of the artifact.</p>
  *
  * <p>Not API: the package is internal to the replay format.</p>
  */
@@ -53,16 +51,20 @@ public final class FrameCodec {
         return frame.sequence() < other.sequence();
     }
 
+    /** Whether every frame is at or after the one before it. */
+    public static boolean ordered(List<RawPacketFrame> frames) {
+        for (int index = 1; index < frames.size(); index++) {
+            if (precedes(frames.get(index), frames.get(index - 1))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Encodes the frames of one body in order. */
     public static final class Encoder {
-        private final TrackSpec track;
         private long previousElapsedNanos;
         private long previousServerTick;
-
-        /** Creates the encoder of one body of a track. */
-        public Encoder(TrackSpec track) {
-            this.track = Objects.requireNonNull(track, "track");
-        }
 
         /**
          * Returns the encoded length of the next record, including its length
@@ -92,14 +94,6 @@ public final class FrameCodec {
 
         private void validate(RawPacketFrame frame) {
             Objects.requireNonNull(frame, "frame");
-            if (frame.phase() != PacketPhase.PLAY) {
-                throw new IllegalArgumentException("a track only holds PLAY frames");
-            }
-            if (!frame.world().equals(track.recordedWorld())) {
-                throw new IllegalArgumentException(
-                        "frame world " + frame.world().orElse("-")
-                                + " does not belong to track " + track.id().value());
-            }
             if (frame.elapsedNanos() < previousElapsedNanos) {
                 throw new IllegalArgumentException("frames must be ordered by elapsed time");
             }
@@ -125,14 +119,8 @@ public final class FrameCodec {
 
     /** Decodes the frames of one body in order. */
     public static final class Decoder {
-        private final TrackSpec track;
         private long previousElapsedNanos;
         private long previousServerTick;
-
-        /** Creates the decoder of one body of a track. */
-        public Decoder(TrackSpec track) {
-            this.track = Objects.requireNonNull(track, "track");
-        }
 
         /** Reads the next record. */
         public RawPacketFrame read(InputStream input)
@@ -169,9 +157,7 @@ public final class FrameCodec {
             }
             RawPacketFrame frame;
             try {
-                frame = new RawPacketFrame(
-                        elapsedNanos, serverTick, sequence, PacketPhase.PLAY,
-                        packetId, payload, track.recordedWorld());
+                frame = new RawPacketFrame(elapsedNanos, serverTick, sequence, packetId, payload);
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw Wire.corrupt("decoded frame values are invalid", exception);
             }

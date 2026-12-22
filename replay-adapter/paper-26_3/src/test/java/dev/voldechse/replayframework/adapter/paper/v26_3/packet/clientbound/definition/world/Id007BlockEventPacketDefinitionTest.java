@@ -286,7 +286,7 @@ final class Id007BlockEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(7, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundBlockEventPacket decoded) {

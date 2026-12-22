@@ -14,7 +14,6 @@ import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -220,13 +219,7 @@ class PlaybackBufferCacheTest {
         assertEquals(2, middle.payload().toByteArray()[0]);
         assertThrows(
                 MemoryPacketBuffer.MemoryBufferCapacityException.class,
-                () -> buffer.addAll(List.of(new RawPacketFrame(
-                        3L,
-                        1L,
-                        4,
-                        PacketPhase.PLAY,
-                        1,
-                        PacketPayload.copyOf(new byte[100])))));
+                () -> buffer.addAll(List.of(new RawPacketFrame(3L, 1L, 4, 1, PacketPayload.copyOf(new byte[100])))));
     }
 
     @Test
@@ -754,12 +747,7 @@ class PlaybackBufferCacheTest {
 
     private static RawPacketFrame frame(long elapsedNanos, int payloadValue) {
         return new RawPacketFrame(
-                elapsedNanos,
-                elapsedNanos,
-                payloadValue,
-                PacketPhase.PLAY,
-                1,
-                PacketPayload.copyOf(new byte[]{(byte) payloadValue}));
+                elapsedNanos, elapsedNanos, payloadValue, 1, PacketPayload.copyOf(new byte[]{(byte) payloadValue}));
     }
 
     private static SegmentCache.SegmentRef segmentRef(
@@ -815,7 +803,7 @@ class PlaybackBufferCacheTest {
     private static byte[] writeSegment(Path temporaryDirectory, List<RawPacketFrame> frames)
             throws IOException {
         Path target = temporaryDirectory.resolve("source-" + UUID.randomUUID() + ".segment");
-        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2", GLOBAL)) {
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(target, "paper-26.2")) {
             for (RawPacketFrame frame : frames) {
                 writer.append(frame);
             }

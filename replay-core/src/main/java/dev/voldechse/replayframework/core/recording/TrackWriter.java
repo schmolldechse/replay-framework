@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -79,19 +80,8 @@ class TrackWriter {
     }
 
     /**
-     * A checkpoint barrier of the recording.
-     *
-     * @param ordinal its position among the barriers
-     * @param elapsedNanos its replay time
-     * @param serverTick its server tick
-     */
-    record Barrier(int ordinal, long elapsedNanos, long serverTick) {
-    }
-
-    /**
      * Records the next barrier: the seek point that resumes after it and,
-     * when the track has content there, its checkpoint file. Every frame is
-     * stamped with the barrier's time and tick and numbered within the track.
+     * when the track has content there, its checkpoint file.
      *
      * @param barrier the barrier; its ordinal must follow the previous one
      * @param state the frames that restore the track's state
@@ -99,30 +89,22 @@ class TrackWriter {
      *               follow the state they were captured over
      * @return the frames of the checkpoint
      */
-    List<RawPacketFrame> writeBarrier(Barrier barrier, List<RawPacketFrame> state, List<RawPacketFrame> window)
+    List<RawPacketFrame> writeBarrier(
+            BarrierTimeline.Barrier barrier, List<RawPacketFrame> state, List<RawPacketFrame> window)
             throws IOException {
         if (barrier.ordinal() != seekPoints.size()) {
             throw new IllegalArgumentException("checkpoint ordinals of a track must be consecutive");
         }
-        List<RawPacketFrame> frames = new ArrayList<>(state.size() + window.size());
-        for (List<RawPacketFrame> part : List.of(state, window)) {
-            for (RawPacketFrame frame : part) {
-                frames.add(new RawPacketFrame(
-                        barrier.elapsedNanos(), barrier.serverTick(), frames.size(),
-                        frame.phase(), frame.packetId(), frame.payload(), frame.world()));
-            }
-        }
-        if (!frames.isEmpty()) {
+        ReplayCheckpoint checkpoint = new ReplayCheckpoint(barrier.ordinal(), state, window);
+        if (!checkpoint.isEmpty()) {
             Path target = artifact("checkpoints", barrier.ordinal(), "checkpoint");
-            new ReplayCheckpointWriter(target, adapterId, spec)
-                    .write(new ReplayCheckpoint(barrier.ordinal(), barrier.elapsedNanos(), frames));
+            new ReplayCheckpointWriter(target, adapterId).write(checkpoint);
             checkpointFiles.put(barrier.ordinal(), target);
         }
         long offset = segmentWriter == null ? lastSealedSegmentLength : segmentWriter.uncompressedLength();
         int seekSegment = segmentWriter == null ? Math.max(0, lastSealedSegmentOrdinal) : segmentOrdinal;
-        seekPoints.add(new SeekPoint(
-                barrier.elapsedNanos(), barrier.ordinal(), seekSegment, offset, !frames.isEmpty()));
-        return frames;
+        seekPoints.add(new SeekPoint(seekSegment, offset, !checkpoint.isEmpty()));
+        return checkpoint.frames();
     }
 
     /** Whether the open segment is older than the configured segment duration. */
@@ -159,7 +141,7 @@ class TrackWriter {
         if (segmentWriter == null) {
             int nextOrdinal = segmentOrdinal + 1;
             Path target = artifact("segments", nextOrdinal, "segment");
-            segmentWriter = new ReplaySegmentWriter(target, adapterId, spec);
+            segmentWriter = new ReplaySegmentWriter(target, adapterId);
             segmentTarget = target;
             segmentOrdinal = nextOrdinal;
             segmentStartElapsedNanos = frame.elapsedNanos();

@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -132,8 +131,7 @@ final class ClientStateProbe extends StubPlaybackBridge {
 
     static RawPacketFrame frame(
             long elapsedNanos, long serverTick, int sequence, int packetId, byte[] payload) {
-        return new RawPacketFrame(
-                elapsedNanos, serverTick, sequence, PacketPhase.PLAY, packetId, PacketPayload.copyOf(payload));
+        return new RawPacketFrame(elapsedNanos, serverTick, sequence, packetId, PacketPayload.copyOf(payload));
     }
 
     private static String readString(ByteBuffer buffer) {

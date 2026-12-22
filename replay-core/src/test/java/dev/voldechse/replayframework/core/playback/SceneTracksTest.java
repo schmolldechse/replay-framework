@@ -11,10 +11,9 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,7 +28,7 @@ import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class SceneTracksTest {
-    private static final ReplayIndex INDEX = ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of());
+    private static final BarrierTimeline START = BarrierTimeline.ofTimes(List.of(0L));
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
@@ -70,7 +69,7 @@ class SceneTracksTest {
 
         assertEquals(List.of(List.of(3)), bridge.scanned);
         assertNull(overworld.requestedAfter);
-        assertEquals(new SeekPoint(0L, 0, 0, 0L, true), nether.requestedAfter);
+        assertEquals(new BarrierTimeline.Barrier(0, 0L), nether.requestedAfter);
         assertEquals(List.of("Alex", "Steve"), players.stream().map(RecordedPlayer::name).toList());
         assertEquals(Key.key("minecraft:the_nether"), players.get(1).location().orElseThrow().world());
     }
@@ -90,19 +89,16 @@ class SceneTracksTest {
     /** A recording that follows players starts without a world when none of them is online. */
     @Test
     void aViewerStartsWhereTheReplayFirstShowsSomebody() {
-        ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L, true),
-                new SeekPoint(50L, 1, 0, 0L, true),
-                new SeekPoint(80L, 2, 0, 0L, true)), List.of());
+        BarrierTimeline barriers = BarrierTimeline.ofTimes(List.of(0L, 50L, 80L));
         FakeTrack nether = new FakeTrack(List.of(frame(60L, 2), frame(70L, 3)));
         FakeTrack end = new FakeTrack(List.of(frame(90L, 4)));
         FakeBridge bridge = new FakeBridge();
         bridge.anchored = frame -> frame.sequence() >= 3;
         SceneTracks scene = new SceneTracks(
-                MergedTrackData.Track.of(new FakeTrack(List.of()), index),
-                Map.of("minecraft:the_nether", MergedTrackData.Track.of(nether, index),
-                        "minecraft:the_end", MergedTrackData.Track.of(end, index)),
-                index, 100L, bridge);
+                new FakeTrack(List.of()),
+                Map.of("minecraft:the_nether", nether,
+                        "minecraft:the_end", end),
+                barriers, 100L, bridge);
 
         List<ObserverAnchor> anchors = scene.firstAnchors().toCompletableFuture().join();
 
@@ -119,9 +115,7 @@ class SceneTracksTest {
     }
 
     private static SceneTracks scene(FakeTrack global, Map<String, FakeTrack> worlds, FakeBridge bridge) {
-        Map<String, MergedTrackData.Track> tracks = new LinkedHashMap<>();
-        worlds.forEach((world, track) -> tracks.put(world, MergedTrackData.Track.of(track, INDEX)));
-        return new SceneTracks(MergedTrackData.Track.of(global, INDEX), tracks, INDEX, 100L, bridge);
+        return new SceneTracks(global, new LinkedHashMap<>(worlds), START, 100L, bridge);
     }
 
     private static List<Integer> sequences(MergedTrackData data) {
@@ -134,7 +128,7 @@ class SceneTracksTest {
     }
 
     private static RawPacketFrame frame(long elapsedNanos, int sequence) {
-        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
+        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     private static final class FakeBridge implements SceneQueries {
@@ -144,11 +138,11 @@ class SceneTracksTest {
         private Predicate<RawPacketFrame> anchored = frame -> false;
 
         @Override
-        public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> frames) {
+        public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
             return frames.stream()
                     .filter(anchored)
                     .map(frame -> new ObserverAnchor(
-                            ObserverAnchor.Kind.PLAYER, frame.sequence(), 64.0, 0.0, 0.0F, 0.0F))
+                            ObserverAnchor.Kind.PLAYER, world, frame.sequence(), 64.0, 0.0, 0.0F, 0.0F))
                     .toList();
         }
 
@@ -158,7 +152,7 @@ class SceneTracksTest {
         }
 
         @Override
-        public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
+        public List<RecordedPlayer> players(String world, List<RawPacketFrame> frames) {
             scanned.add(frames.stream().map(RawPacketFrame::sequence).toList());
             return found;
         }
@@ -170,7 +164,7 @@ class SceneTracksTest {
         }
 
         private final List<RawPacketFrame> frames;
-        private SeekPoint requestedAfter;
+        private BarrierTimeline.Barrier requestedAfter;
 
         private FakeTrack(List<RawPacketFrame> frames) {
             this.frames = frames;
@@ -184,8 +178,8 @@ class SceneTracksTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
-            return CompletableFuture.completedFuture(List.of());
+        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
+            return CompletableFuture.completedFuture(ReplayCheckpoint.empty(barrier.ordinal()));
         }
 
         @Override
@@ -194,10 +188,10 @@ class SceneTracksTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(SeekPoint checkpoint, Duration endExclusive) {
-            requestedAfter = checkpoint;
+        public CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive) {
+            requestedAfter = barrier;
             return CompletableFuture.completedFuture(frames.stream()
-                    .filter(frame -> frame.elapsedNanos() >= checkpoint.elapsedNanos()
+                    .filter(frame -> frame.elapsedNanos() >= barrier.elapsedNanos()
                             && frame.elapsedNanos() < endExclusive.toNanos())
                     .toList());
         }

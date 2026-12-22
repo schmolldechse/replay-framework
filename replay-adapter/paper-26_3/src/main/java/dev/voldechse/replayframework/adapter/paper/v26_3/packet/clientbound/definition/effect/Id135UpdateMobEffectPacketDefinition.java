@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -85,13 +84,8 @@ final class Id135UpdateMobEffectPacketDefinition
             return super.encode(packet, codec);
         }
 
-        RawPacketFrame frame = new RawPacketFrame(
-                0L,
-                0L,
-                0,
-                PacketPhase.PLAY,
-                PACKET_ID,
-                PacketPayload.owning(rebuilt.payload()));
+        RawPacketFrame frame = RawPacketFrame.untimed(
+                PACKET_ID, PacketPayload.owning(rebuilt.payload()));
         Object decoded = codec.decode(frame);
         if (!(decoded instanceof ClientboundUpdateMobEffectPacket nativePacket)) {
             throw new IncompatibleAdapterException(

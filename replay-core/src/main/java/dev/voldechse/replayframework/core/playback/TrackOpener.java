@@ -1,23 +1,26 @@
 package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
+import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -127,7 +130,7 @@ final class TrackOpener {
             TrackSpec descriptor,
             ReplayIndex index,
             PlaybackBuffer buffer,
-            MergedTrackData.Track data) {
+            MergedTrackData.TrackData data) {
     }
 
     /** Builds the buffer and checkpoint cache of a prepared track. */
@@ -148,10 +151,7 @@ final class TrackOpener {
                 options,
                 ioExecutor,
                 shared);
-        Map<SeekPoint, CompletionStage<List<RawPacketFrame>>> cache = new ConcurrentHashMap<>();
-        MergedTrackData.Track data = MergedTrackData.Track.of(
-                PlaybackTimeline.adapt(buffer, point -> cachedCheckpoint(cache, prepared, point)),
-                prepared.index());
+        MergedTrackData.TrackData data = new BufferedTrack(prepared, buffer);
         return new OpenedTrack(prepared.track(), prepared.index(), buffer, data);
     }
 
@@ -175,43 +175,82 @@ final class TrackOpener {
                         .whenComplete((ignored, failure) -> deleteQuietly(target)));
     }
 
-    private CompletionStage<List<RawPacketFrame>> cachedCheckpoint(
-            Map<SeekPoint, CompletionStage<List<RawPacketFrame>>> cache,
-            PreparedTrack track,
-            SeekPoint point) {
-        CompletableFuture<List<RawPacketFrame>> loading = new CompletableFuture<>();
-        CompletionStage<List<RawPacketFrame>> existing = cache.putIfAbsent(point, loading);
-        if (existing != null) {
-            return existing;
+    /** The frames of an opened track, read through its buffer, and its checkpoints, each read once. */
+    private final class BufferedTrack implements MergedTrackData.TrackData {
+        private final PreparedTrack track;
+        private final PlaybackBuffer buffer;
+        private final Map<Integer, CompletionStage<ReplayCheckpoint>> checkpoints = new ConcurrentHashMap<>();
+
+        private BufferedTrack(PreparedTrack track, PlaybackBuffer buffer) {
+            this.track = track;
+            this.buffer = buffer;
         }
 
-        fetchAndDecodeCheckpoint(track, point)
-                .whenComplete((frames, failure) -> {
-                    if (failure != null) {
-                        cache.remove(point, loading);
-                        loading.completeExceptionally(failure);
-                    } else {
-                        loading.complete(frames);
-                    }
-                });
-        return loading;
+        @Override
+        public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
+                Duration position, PlaybackSpeed speed, PrefetchPlanner.Direction direction) {
+            return buffer.ensureAvailable(position, speed, direction).thenApply(BufferedTrack::progress);
+        }
+
+        @Override
+        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
+            int ordinal = barrier.ordinal();
+            CompletableFuture<ReplayCheckpoint> loading = new CompletableFuture<>();
+            CompletionStage<ReplayCheckpoint> existing = checkpoints.putIfAbsent(ordinal, loading);
+            if (existing != null) {
+                return existing;
+            }
+            fetchAndDecodeCheckpoint(track, ordinal).whenComplete((checkpoint, failure) -> {
+                if (failure != null) {
+                    checkpoints.remove(ordinal, loading);
+                    loading.completeExceptionally(failure);
+                } else {
+                    loading.complete(checkpoint);
+                }
+            });
+            return loading;
+        }
+
+        @Override
+        public CompletionStage<List<RawPacketFrame>> framesBetween(Duration startInclusive, Duration endExclusive) {
+            return buffer.framesBetween(startInclusive, endExclusive);
+        }
+
+        @Override
+        public CompletionStage<List<RawPacketFrame>> framesAfter(
+                BarrierTimeline.Barrier barrier, Duration endExclusive) {
+            return buffer.framesAfter(
+                    track.index().points().get(barrier.ordinal()), barrier.elapsedNanos(), endExclusive);
+        }
+
+        @Override
+        public PlaybackTimeline.BufferProgress progress(Duration position) {
+            return progress(buffer.progress(position));
+        }
+
+        private static PlaybackTimeline.BufferProgress progress(PlaybackBuffer.BufferProgress progress) {
+            return new PlaybackTimeline.BufferProgress(
+                    progress.bufferedBehind(), progress.bufferedAhead(), progress.minimumResumeSatisfied());
+        }
+
+        @Override
+        public void close() {
+            buffer.close();
+        }
     }
 
-    private CompletionStage<List<RawPacketFrame>> fetchAndDecodeCheckpoint(PreparedTrack track, SeekPoint point) {
-        if (!point.checkpointStored()) {
-            // The track had no content at this barrier: its state there is empty.
-            return CompletableFuture.completedFuture(List.of());
-        }
-        ReplayManifest.ArtifactFile artifact = track.checkpoints().get(point.checkpointOrdinal());
+    private CompletionStage<ReplayCheckpoint> fetchAndDecodeCheckpoint(PreparedTrack track, int ordinal) {
+        // The manifest and the index agree on which barriers have one; a track
+        // without content at a barrier has none, and its state there is empty.
+        ReplayManifest.ArtifactFile artifact = track.checkpoints().get(ordinal);
         if (artifact == null) {
-            return CompletableFuture.failedFuture(new CorruptReplayArtifactException(
-                    "index references missing checkpoint ordinal: " + point.checkpointOrdinal()));
+            return CompletableFuture.completedFuture(ReplayCheckpoint.empty(ordinal));
         }
         return CompletableFuture.supplyAsync(
                         () -> createTemporaryFile("replay-checkpoint-", ".bin"),
                         ioExecutor)
                 .thenCompose(target -> artifactReader.fetchVerified(track.verified(), artifact, target)
-                        .thenApplyAsync(fetched -> readCheckpoint(fetched, track.track(), point), ioExecutor)
+                        .thenApplyAsync(fetched -> readCheckpoint(fetched, ordinal), ioExecutor)
                         .whenComplete((ignored, failure) -> deleteQuietly(target)));
     }
 
@@ -224,18 +263,13 @@ final class TrackOpener {
         }
     }
 
-    private List<RawPacketFrame> readCheckpoint(
-            Path source,
-            TrackSpec track,
-            SeekPoint point) {
+    private ReplayCheckpoint readCheckpoint(Path source, int ordinal) {
         try {
-            ReplayCheckpoint checkpoint = checkpointReader.read(source, track);
-            if (checkpoint.ordinal() != point.checkpointOrdinal()
-                    || checkpoint.elapsedNanos() != point.elapsedNanos()) {
-                throw new CompletionException(new CorruptReplayArtifactException(
-                        "checkpoint does not match its seek point"));
+            ReplayCheckpoint checkpoint = checkpointReader.read(source);
+            if (checkpoint.ordinal() != ordinal) {
+                throw corrupt("checkpoint does not belong to barrier " + ordinal);
             }
-            return checkpoint.initializationFrames();
+            return checkpoint;
         } catch (IOException exception) {
             throw new CompletionException(exception);
         }
@@ -250,22 +284,8 @@ final class TrackOpener {
             ReplayManifest manifest,
             TrackSpec track,
             ReplayIndex index) {
-        for (SeekPoint point : index.points()) {
-            if (point.elapsedNanos() > manifest.durationNanos()) {
-                throw corrupt("index point exceeds replay duration");
-            }
-        }
-        if (!manifest.barriers().isEmpty()) {
-            if (manifest.barriers().size() != index.points().size()) {
-                throw corrupt("index and manifest disagree on the number of barriers");
-            }
-            for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
-                if (index.points().get(ordinal).elapsedNanos()
-                        != manifest.barriers().elapsedNanos(ordinal)) {
-                    throw corrupt("index barrier " + ordinal
-                            + " differs from the shared barrier timeline");
-                }
-            }
+        if (manifest.barriers().size() != index.points().size()) {
+            throw corrupt("index and manifest disagree on the number of barriers");
         }
         Map<Integer, ReplayManifest.ArtifactFile> filesByOrdinal = new HashMap<>();
         for (ReplayManifest.ArtifactFile artifact : manifest.files(track)) {
@@ -312,11 +332,12 @@ final class TrackOpener {
             }
         }
         int stored = 0;
-        for (SeekPoint point : index.points()) {
-            if (point.checkpointStored() != result.containsKey(point.checkpointOrdinal())) {
-                throw corrupt("index and manifest disagree on checkpoint " + point.checkpointOrdinal());
+        for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
+            boolean declared = index.points().get(ordinal).checkpointStored();
+            if (declared != result.containsKey(ordinal)) {
+                throw corrupt("index and manifest disagree on checkpoint " + ordinal);
             }
-            if (point.checkpointStored()) {
+            if (declared) {
                 stored++;
             }
         }

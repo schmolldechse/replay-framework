@@ -28,27 +28,14 @@ class BarrierTimelineTest {
                 timeline.seekFloor(Duration.ofSeconds(30)).orElseThrow());
         assertEquals(10_000_000_000L, timeline.elapsedNanos(2));
         assertFalse(timeline.isEmpty());
-        assertTrue(BarrierTimeline.empty().isEmpty());
-        assertTrue(BarrierTimeline.empty().seekFloor(Duration.ZERO).isEmpty());
+        assertTrue(BarrierTimeline.ofTimes(List.of()).isEmpty());
+        assertTrue(BarrierTimeline.ofTimes(List.of()).seekFloor(Duration.ZERO).isEmpty());
     }
 
     @Test
-    void derivesTheSameTimelineFromATrackIndex() {
-        ReplayIndex index = ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L, true),
-                new SeekPoint(3_000L, 1, 0, 0L, false)), List.of());
-
-        assertEquals(BarrierTimeline.ofTimes(List.of(0L, 3_000L)), BarrierTimeline.from(index));
-    }
-
-    @Test
-    void rejectsWrongOrdinalsAndBackwardsTimes() {
+    void rejectsBackwardsAndNegativeTimes() {
         assertThrows(IllegalArgumentException.class, () -> BarrierTimeline.ofTimes(List.of(10L, 5L)));
-        assertThrows(IllegalArgumentException.class, () -> BarrierTimeline.ofBarriers(List.of(
-                new BarrierTimeline.Barrier(1, 0L))));
-        assertThrows(IllegalArgumentException.class, () -> BarrierTimeline.ofBarriers(List.of(
-                new BarrierTimeline.Barrier(0, 0L),
-                new BarrierTimeline.Barrier(2, 10L))));
+        assertThrows(IllegalArgumentException.class, () -> BarrierTimeline.ofTimes(List.of(-1L)));
         assertThrows(IllegalArgumentException.class, () -> new BarrierTimeline.Barrier(0, -1L));
     }
 }

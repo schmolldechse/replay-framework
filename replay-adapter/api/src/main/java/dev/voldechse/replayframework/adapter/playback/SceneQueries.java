@@ -11,8 +11,10 @@ public interface SceneQueries {
      * Decodes where a viewer can be placed to see what the frames spawn,
      * players first. Native packet interpretation remains owned by the
      * versioned adapter.
+     *
+     * @param world the namespaced key of the world the frames belong to
      */
-    List<ObserverAnchor> observerAnchors(List<RawPacketFrame> frames);
+    List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames);
 
     /**
      * What the viewer's scene shows, as one consistent copy at the position
@@ -24,6 +26,8 @@ public interface SceneQueries {
      * The players found in frames of one world that are not played, such as a
      * world's checkpoint and the frames up to the playback position. Used to
      * locate players in worlds the viewer does not watch.
+     *
+     * @param world the namespaced key of the world the frames belong to
      */
-    List<RecordedPlayer> players(List<RawPacketFrame> frames);
+    List<RecordedPlayer> players(String world, List<RawPacketFrame> frames);
 }

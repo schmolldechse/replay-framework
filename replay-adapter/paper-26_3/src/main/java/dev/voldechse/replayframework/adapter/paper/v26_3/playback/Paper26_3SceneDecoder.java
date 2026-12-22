@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BlockSta
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.papermc.paper.adventure.PaperAdventure;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -82,14 +81,14 @@ final class Paper26_3SceneDecoder implements SceneDecoder {
     }
 
     @Override
-    public List<SceneChange> decode(RawPacketFrame frame, String typeName, IntPredicate knownEntity) {
+    public List<SceneChange> decode(String world, RawPacketFrame frame, String typeName, IntPredicate knownEntity) {
         if (!typeName.startsWith(PREFIX)) {
             return List.of();
         }
         return switch (typeName.substring(PREFIX.length())) {
             case "player_info_update" -> names(decoder.apply(frame));
             case "player_info_remove" -> namesRemoved(decoder.apply(frame));
-            case "add_entity" -> spawn(frame, decoder.apply(frame));
+            case "add_entity" -> spawn(world, decoder.apply(frame));
             case "move_entity_pos" -> move(frame, knownEntity, true, false);
             case "move_entity_pos_rot" -> move(frame, knownEntity, true, true);
             case "move_entity_rot" -> move(frame, knownEntity, false, true);
@@ -100,7 +99,7 @@ final class Paper26_3SceneDecoder implements SceneDecoder {
                     ? List.of(new SceneChange.Removed(List.copyOf(remove.entityIds())))
                     : List.of();
             case "level_chunk_with_light", "forget_level_chunk", "block_update", "section_blocks_update" ->
-                    frame.world().isPresent() ? blocks(frame.world().get(), decoder.apply(frame)) : List.of();
+                    blocks(world, decoder.apply(frame));
             default -> List.of();
         };
     }
@@ -126,14 +125,14 @@ final class Paper26_3SceneDecoder implements SceneDecoder {
         return List.of(new SceneChange.PlayerNamesRemoved(remove.profileIds()));
     }
 
-    private static List<SceneChange> spawn(RawPacketFrame frame, Object packet) {
-        if (!(packet instanceof ClientboundAddEntityPacket add) || frame.world().isEmpty()) {
+    private static List<SceneChange> spawn(String world, Object packet) {
+        if (!(packet instanceof ClientboundAddEntityPacket add)) {
             return List.of();
         }
         return List.of(new SceneChange.Spawn(
                 add.getId(), add.getUUID(),
                 PaperAdventure.asAdventure(BuiltInRegistries.ENTITY_TYPE.getKey(add.getType())),
-                frame.world().get(),
+                world,
                 new SceneChange.Position(add.getX(), add.getY(), add.getZ(), add.getYRot(), add.getXRot())));
     }
 

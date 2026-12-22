@@ -6,7 +6,6 @@ import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
 import dev.voldechse.replayframework.format.internal.Wire;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -15,15 +14,15 @@ import java.util.Objects;
  * Writes one immutable, compressed checkpoint artifact.
  *
  * <p>Layout after the magic {@code RFC1} and the format version: adapter ID
- * (length-prefixed UTF-8), ordinal (VarInt), elapsed time (VarLong), frame
- * count (VarLong), uncompressed body length (VarLong), then the compressed
- * frame body. The compression is fixed by the format version.</p>
+ * (length-prefixed UTF-8), ordinal of the barrier (VarInt), number of state
+ * frames (VarLong), number of all frames (VarLong), uncompressed body length
+ * (VarLong), then the compressed frame body: the state, then the window. The
+ * compression is fixed by the format version.</p>
  */
 public final class ReplayCheckpointWriter {
 
     private final Path target;
     private final String adapterId;
-    private final TrackSpec track;
     private boolean written;
 
     /**
@@ -31,12 +30,9 @@ public final class ReplayCheckpointWriter {
      *
      * @param target final checkpoint path
      * @param adapterId adapter identifier stored in the checkpoint header
-     * @param track the track the checkpoint belongs to
      * @throws IOException if the target directory cannot be created
      */
-    public ReplayCheckpointWriter(Path target, String adapterId, TrackSpec track)
-            throws IOException {
-        this.track = Objects.requireNonNull(track, "track");
+    public ReplayCheckpointWriter(Path target, String adapterId) throws IOException {
         this.adapterId = BinaryArtifact.requireAdapterId(adapterId);
         this.target = AtomicFiles.prepare(target);
     }
@@ -53,15 +49,15 @@ public final class ReplayCheckpointWriter {
             throw new IllegalStateException("checkpoint writer was already used");
         }
         written = true;
-        try (FrameBody.Writer body = new FrameBody.Writer(target, track)) {
-            for (RawPacketFrame frame : checkpoint.initializationFrames()) {
+        try (FrameBody.Writer body = new FrameBody.Writer(target)) {
+            for (RawPacketFrame frame : checkpoint.frames()) {
                 body.append(frame);
             }
             body.publish(output -> {
                 BinaryArtifact.writeStart(output, ReplayFormatVersions.Artifact.CHECKPOINT);
                 BinaryArtifact.writeAdapterId(output, adapterId);
                 Wire.writeVarInt(output, checkpoint.ordinal());
-                Wire.writeVarLong(output, checkpoint.elapsedNanos());
+                Wire.writeVarLong(output, checkpoint.state().size());
                 Wire.writeVarLong(output, body.frameCount());
                 Wire.writeVarLong(output, body.uncompressedLength());
             });

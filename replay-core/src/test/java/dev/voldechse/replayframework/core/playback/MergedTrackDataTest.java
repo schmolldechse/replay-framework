@@ -6,13 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -21,23 +18,41 @@ import org.junit.jupiter.api.Test;
 class MergedTrackDataTest {
 
     @Test
-    void answersACheckpointWithTheSameOrdinalOfEveryTrack() {
-        FakeTrack global = new FakeTrack(List.of(frame(0L, 1)), List.of());
-        FakeTrack world = new FakeTrack(List.of(frame(0L, 0), frame(0L, 2)), List.of());
-        SeekPoint worldAnchor = new SeekPoint(5L, 1, 3, 40L, true);
-        MergedTrackData data = new MergedTrackData(List.of(
-                MergedTrackData.Track.of(global, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(5L, 1, 0, 0L, true)), windows(1))),
-                MergedTrackData.Track.of(world, ReplayIndex.of(List.of(
-                        new SeekPoint(0L, 0, 0, 0L, true), worldAnchor), windows(4)))));
+    void asksEveryTrackForTheSameBarrier() {
+        BarrierTimeline.Barrier barrier = new BarrierTimeline.Barrier(1, 5L);
+        FakeTrack global = new FakeTrack(List.of(), List.of());
+        FakeTrack world = new FakeTrack(List.of(), List.of());
+        MergedTrackData data = data(global, world);
 
-        List<RawPacketFrame> frames = data.checkpointFrames(new BarrierTimeline.Barrier(1, 5L))
-                .toCompletableFuture().join();
-        data.framesAfter(new BarrierTimeline.Barrier(1, 5L), Duration.ofNanos(10L)).toCompletableFuture().join();
+        data.checkpointFrames(barrier).toCompletableFuture().join();
+        data.framesAfter(barrier, Duration.ofNanos(10L)).toCompletableFuture().join();
 
-        assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
-        assertEquals(worldAnchor, world.requestedCheckpoint);
-        assertEquals(worldAnchor, world.requestedAfter);
+        for (FakeTrack track : List.of(global, world)) {
+            assertEquals(barrier, track.requestedCheckpoint);
+            assertEquals(barrier, track.requestedAfter);
+        }
+    }
+
+    /**
+     * A player's spawn needs the profile the global track holds. When the
+     * player joined while the checkpoint was read, both are in the windows,
+     * and when only the spawn is, the profile is in the state.
+     */
+    @Test
+    void restoresTheStateOfEveryTrackBeforeAnythingCapturedMeanwhile() {
+        FakeTrack global = new FakeTrack(List.of(packet(1), packet(2)), List.of());
+        global.window = List.of(frame(20L, 7));
+        FakeTrack world = new FakeTrack(List.of(packet(3)), List.of());
+        world.window = List.of(frame(10L, 6), frame(20L, 8));
+
+        List<RawPacketFrame> frames = data(global, world)
+                .checkpointFrames(new BarrierTimeline.Barrier(0, 0L)).toCompletableFuture().join();
+
+        assertEquals(List.of(packet(1), packet(2), packet(3), frame(10L, 6), frame(20L, 7), frame(20L, 8)), frames);
+    }
+
+    private static RawPacketFrame packet(int packetId) {
+        return RawPacketFrame.untimed(packetId, PacketPayload.copyOf(new byte[0]));
     }
 
     @Test
@@ -68,25 +83,12 @@ class MergedTrackDataTest {
         assertFalse(progress.minimumResumeSatisfied());
     }
 
-    private static List<dev.voldechse.replayframework.format.index.SegmentWindow> windows(int count) {
-        List<dev.voldechse.replayframework.format.index.SegmentWindow> windows = new ArrayList<>();
-        for (int ordinal = 0; ordinal < count; ordinal++) {
-            windows.add(new dev.voldechse.replayframework.format.index.SegmentWindow(ordinal, ordinal + 1L, 1L));
-        }
-        return windows;
-    }
-
     private static MergedTrackData data(FakeTrack... tracks) {
-        List<MergedTrackData.Track> merged = new ArrayList<>();
-        for (FakeTrack track : tracks) {
-            merged.add(MergedTrackData.Track.of(
-                    track, ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of())));
-        }
-        return new MergedTrackData(merged);
+        return new MergedTrackData(List.of(tracks));
     }
 
     private static RawPacketFrame frame(long elapsedNanos, int sequence) {
-        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
+        return new RawPacketFrame(elapsedNanos, elapsedNanos / 10L, sequence, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     private static final class FakeTrack implements MergedTrackData.TrackData {
@@ -94,8 +96,9 @@ class MergedTrackDataTest {
         private final List<RawPacketFrame> frames;
         private PlaybackTimeline.BufferProgress progress =
                 new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ZERO, true);
-        private SeekPoint requestedCheckpoint;
-        private SeekPoint requestedAfter;
+        private List<RawPacketFrame> window = List.of();
+        private BarrierTimeline.Barrier requestedCheckpoint;
+        private BarrierTimeline.Barrier requestedAfter;
 
         private FakeTrack(List<RawPacketFrame> checkpoint, List<RawPacketFrame> frames) {
             this.checkpoint = checkpoint;
@@ -109,9 +112,9 @@ class MergedTrackDataTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
-            requestedCheckpoint = point;
-            return CompletableFuture.completedFuture(checkpoint);
+        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
+            requestedCheckpoint = barrier;
+            return CompletableFuture.completedFuture(new ReplayCheckpoint(barrier.ordinal(), checkpoint, window));
         }
 
         @Override
@@ -122,8 +125,8 @@ class MergedTrackDataTest {
 
         @Override
         public CompletionStage<List<RawPacketFrame>> framesAfter(
-                SeekPoint checkpoint, Duration endExclusive) {
-            requestedAfter = checkpoint;
+                BarrierTimeline.Barrier barrier, Duration endExclusive) {
+            requestedAfter = barrier;
             return CompletableFuture.completedFuture(frames);
         }
 

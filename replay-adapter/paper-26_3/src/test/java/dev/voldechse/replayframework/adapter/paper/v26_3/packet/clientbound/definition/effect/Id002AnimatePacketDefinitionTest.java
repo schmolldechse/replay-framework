@@ -179,7 +179,7 @@ final class Id002AnimatePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundAnimatePacket decoded) {

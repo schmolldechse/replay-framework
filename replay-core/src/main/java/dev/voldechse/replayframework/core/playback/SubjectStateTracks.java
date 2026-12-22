@@ -5,9 +5,8 @@ import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.track.Presence;
 import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
@@ -42,34 +41,26 @@ final class SubjectStateTracks implements AutoCloseable {
     private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SubjectStateDecoder decoder;
-    private final Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener;
-    private final Map<Integer, CompletableFuture<MergedTrackData.Track>> open = new ConcurrentHashMap<>();
+    private final Function<TrackSpec, CompletionStage<MergedTrackData.TrackData>> opener;
+    private final Map<Integer, CompletableFuture<MergedTrackData.TrackData>> open = new ConcurrentHashMap<>();
     private final Map<Integer, CachedCheckpoint> checkpoints = new ConcurrentHashMap<>();
     private final Map<Integer, CachedState> states = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     /**
      * @param tracks the replay's tracks; only subject state tracks are indexed
-     * @param reference the index the playback seeks on
+     * @param barriers the barriers the playback seeks on
      * @param durationNanos the replay duration
      * @param decoder decodes subject state frames
      * @param opener opens a track's playback data
      */
-    SubjectStateTracks(
-            List<TrackSpec> tracks,
-            ReplayIndex reference,
-            long durationNanos,
-            SubjectStateDecoder decoder,
-            Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
-        this(tracks, BarrierTimeline.from(reference), durationNanos, decoder, opener);
-    }
 
     SubjectStateTracks(
             List<TrackSpec> tracks,
             BarrierTimeline barriers,
             long durationNanos,
             SubjectStateDecoder decoder,
-            Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
+            Function<TrackSpec, CompletionStage<MergedTrackData.TrackData>> opener) {
         Map<TrackKey, SubjectTrack> subjects = new LinkedHashMap<>();
         for (TrackSpec track : tracks) {
             if (track instanceof SubjectTrack subject) {
@@ -115,25 +106,24 @@ final class SubjectStateTracks implements AutoCloseable {
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
         int ordinal = barrier.ordinal();
         return open(track).thenCompose(data -> {
-            SeekPoint anchor = data.anchor(barrier.ordinal());
             CompletionStage<List<RawPacketFrame>> checkpoint = barrier.elapsedNanos() < since
                     ? CompletableFuture.completedFuture(List.of())
-                    : checkpoint(track.id().value(), ordinal, data, anchor);
-            CompletionStage<List<RawPacketFrame>> deltas = data.data().framesAfter(anchor, Duration.ofNanos(end));
+                    : checkpoint(track.id().value(), barrier, data);
+            CompletionStage<List<RawPacketFrame>> deltas = data.framesAfter(barrier, Duration.ofNanos(end));
             return checkpoint.thenCombine(deltas, (base, after) -> new Read(
                     ordinal, base, after.stream().filter(frame -> frame.elapsedNanos() >= since).toList()));
         });
     }
 
     private CompletionStage<List<RawPacketFrame>> checkpoint(
-            int trackId, int ordinal, MergedTrackData.Track data, SeekPoint anchor) {
+            int trackId, BarrierTimeline.Barrier barrier, MergedTrackData.TrackData data) {
         CachedCheckpoint cached = checkpoints.get(trackId);
-        if (cached != null && cached.ordinal() == ordinal && !cached.frames().isCompletedExceptionally()) {
+        if (cached != null && cached.ordinal() == barrier.ordinal() && !cached.frames().isCompletedExceptionally()) {
             return cached.frames();
         }
         CompletableFuture<List<RawPacketFrame>> frames =
-                data.data().checkpointFrames(anchor).toCompletableFuture();
-        checkpoints.put(trackId, new CachedCheckpoint(ordinal, frames));
+                data.checkpoint(barrier).thenApply(ReplayCheckpoint::frames).toCompletableFuture();
+        checkpoints.put(trackId, new CachedCheckpoint(barrier.ordinal(), frames));
         return frames;
     }
 
@@ -180,15 +170,15 @@ final class SubjectStateTracks implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        open.values().forEach(track -> track.thenAccept(opened -> opened.data().close()));
+        open.values().forEach(track -> track.thenAccept(opened -> opened.close()));
         open.clear();
         checkpoints.clear();
         states.clear();
     }
 
-    private CompletableFuture<MergedTrackData.Track> open(SubjectTrack track) {
+    private CompletableFuture<MergedTrackData.TrackData> open(SubjectTrack track) {
         return open.computeIfAbsent(track.id().value(), ignored -> {
-            CompletableFuture<MergedTrackData.Track> opening = opener.apply(track).toCompletableFuture();
+            CompletableFuture<MergedTrackData.TrackData> opening = opener.apply(track).toCompletableFuture();
             opening.whenComplete((opened, failure) -> {
                 if (failure != null) {
                     open.remove(track.id().value(), opening);

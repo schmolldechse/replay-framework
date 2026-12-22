@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
@@ -75,10 +74,10 @@ final class TestReplay {
                 List.of(frame(3 * SECOND, 60, 7, 5), frame(3 * SECOND + 1, 60, 7, 5)));
         for (int ordinal = 0; ordinal < segments.size(); ordinal++) {
             String path = track.directory() + "/segments/%08d.segment".formatted(ordinal);
-            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(root.resolve(path), ADAPTER, track)) {
+            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(root.resolve(path), ADAPTER)) {
                 for (RawPacketFrame frame : segments.get(ordinal)) {
-                    writer.append(new RawPacketFrame(frame.elapsedNanos(), frame.serverTick(), frame.sequence(),
-                            frame.phase(), frame.packetId(), frame.payload(), track.recordedWorld()));
+                    writer.append(new RawPacketFrame(
+                            frame.elapsedNanos(), frame.serverTick(), frame.sequence(), frame.packetId(), frame.payload()));
                 }
                 writer.finish();
             }
@@ -86,13 +85,13 @@ final class TestReplay {
         }
         // The first barrier has content; the track has none at the second, so that barrier has no file.
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
-        new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER, track)
-                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]), track.recordedWorld()))));
+        new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER)
+                .write(new ReplayCheckpoint(0, List.of(new RawPacketFrame(
+                        0L, 1, 0, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]))), List.of()));
         files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
         new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(
-                List.of(new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(3 * SECOND, 1, 1, 0L, false)),
+                List.of(new SeekPoint(0, 0L, true), new SeekPoint(1, 0L, false)),
                 List.of(new SegmentWindow(0L, SECOND / 2, 4L), new SegmentWindow(3 * SECOND, 3 * SECOND + 1, 2L))));
         files.add(file(root, ReplayManifest.ArtifactType.INDEX, index));
     }
@@ -129,7 +128,7 @@ final class TestReplay {
     }
 
     private static RawPacketFrame frame(long elapsed, long tick, int packetId, int bytes) {
-        return new RawPacketFrame(elapsed, tick, 0, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[bytes]));
+        return new RawPacketFrame(elapsed, tick, 0, packetId, PacketPayload.copyOf(new byte[bytes]));
     }
 
     private static ReplayManifest.ArtifactFile file(Path root, ReplayManifest.ArtifactType type, String path)

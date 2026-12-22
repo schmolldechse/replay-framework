@@ -7,14 +7,10 @@ import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.TestEvents;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.time.Duration;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,8 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RecordingBudgetAndRotationTest {
-
-    private static final TrackSpec GLOBAL = new GlobalTrack(new TrackId(0));
 
     @Test
     void selectsTheFirstMatchingSessionBudgetAfterTheCompleteUnit() {
@@ -93,7 +87,7 @@ final class RecordingBudgetAndRotationTest {
         List<RawPacketFrame> frames = new ArrayList<>();
         ReplaySegmentReader reader = new ReplaySegmentReader();
         for (Path segment : artifacts.tracks().getFirst().segmentFiles()) {
-            frames.addAll(reader.read(segment, GLOBAL).frames());
+            frames.addAll(reader.read(segment).frames());
         }
         assertEquals(3, frames.size());
         assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
@@ -175,8 +169,8 @@ final class RecordingBudgetAndRotationTest {
                 Duration.ofNanos(10),
                 CheckpointCaptures.encoder(
                         CheckpointCaptures.first(),
-                        CheckpointCaptures.at(10L, 10L, List.of(new RawPacketFrame(
-                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
+                        CheckpointCaptures.at(10L, 10L, List.of(RawPacketFrame.untimed(
+                                2, PacketPayload.copyOf(new byte[] {9}))))));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
@@ -204,7 +198,7 @@ final class RecordingBudgetAndRotationTest {
         assertEquals(2, track.index().points().size());
         // The initial barrier had no content, so only the periodic one has a file.
         assertEquals(List.of(1), List.copyOf(track.checkpointFiles().keySet()));
-        assertEquals(1, new ReplayCheckpointReader().read(track.checkpointFiles().get(1), GLOBAL).ordinal());
+        assertEquals(1, new ReplayCheckpointReader().read(track.checkpointFiles().get(1)).ordinal());
         assertEquals(List.of(false, true),
                 track.index().points().stream().map(point -> point.checkpointStored()).toList());
     }
@@ -222,8 +216,8 @@ final class RecordingBudgetAndRotationTest {
                 Duration.ofNanos(10),
                 CheckpointCaptures.encoder(
                         CheckpointCaptures.first(),
-                        CheckpointCaptures.at(15L, 15L, List.of(new RawPacketFrame(
-                                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {9}))))));
+                        CheckpointCaptures.at(15L, 15L, List.of(RawPacketFrame.untimed(
+                                2, PacketPayload.copyOf(new byte[] {9}))))));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
@@ -245,12 +239,12 @@ final class RecordingBudgetAndRotationTest {
         appender.runWriterLoop();
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
         ReplayCheckpoint checkpoint = new ReplayCheckpointReader()
-                .read(artifacts.tracks().getFirst().checkpointFiles().get(1), GLOBAL);
-        assertEquals(15L, checkpoint.elapsedNanos());
+                .read(artifacts.tracks().getFirst().checkpointFiles().get(1));
+        assertEquals(1, checkpoint.ordinal());
+        assertEquals(15L, artifacts.barriers().elapsedNanos(1));
 
         var track = artifacts.tracks().getFirst();
         var anchor = track.index().points().get(1);
-        assertEquals(15L, anchor.elapsedNanos());
         assertTrue(anchor.checkpointStored());
         // The barrier lies between the frames at 12 and 18, so the anchor is
         // after the first two frames of the segment and before the third.
@@ -281,7 +275,7 @@ final class RecordingBudgetAndRotationTest {
         appender.runWriterLoop();
 
         RawPacketFrame decoded = new ReplaySegmentReader()
-                .read(appender.finishForFinalization().tracks().getFirst().segmentFiles().get(0), GLOBAL)
+                .read(appender.finishForFinalization().tracks().getFirst().segmentFiles().get(0))
                 .frames().get(0);
         assertArrayEquals(payload, decoded.payload().toByteArray());
     }
@@ -336,7 +330,7 @@ final class RecordingBudgetAndRotationTest {
     }
 
     private static RawPacketFrame frame(long elapsedNanos, byte[] payload) {
-        return new RawPacketFrame(elapsedNanos, 1L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(payload));
+        return new RawPacketFrame(elapsedNanos, 1L, 0, 1, PacketPayload.copyOf(payload));
     }
 
 }

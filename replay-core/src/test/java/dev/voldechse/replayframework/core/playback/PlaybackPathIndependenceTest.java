@@ -7,8 +7,6 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.List;
 import java.util.Random;
@@ -179,7 +177,7 @@ final class PlaybackPathIndependenceTest {
     private static PlaybackTimeline timeline(ClientStateProbe probe, AtomicLong nowNanos) {
         return new PlaybackTimeline(
                 DURATION,
-                ReplayIndex.of(List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of()),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 new PathData(),
                 probe,
                 PlaybackBufferOptions.builder().build(),

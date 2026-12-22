@@ -203,7 +203,7 @@ public abstract class ClientboundPacketDefinition<C> {
         validateDescriptor(descriptor);
         Objects.requireNonNull(codec, "codec");
         Objects.requireNonNull(context, "context");
-        if (frame.phase() != descriptor.phase() || frame.packetId() != descriptor.packetId()) {
+        if (frame.packetId() != descriptor.packetId()) {
             throw new IncompatibleAdapterException(
                     "replay frame does not match descriptor for " + typeName);
         }

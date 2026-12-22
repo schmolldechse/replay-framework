@@ -187,8 +187,7 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     private static RawPacketFrame frame(PacketDescriptor descriptor) {
-        return new RawPacketFrame(
-                0L, 0L, 0, descriptor.phase(), descriptor.packetId(), PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(descriptor.packetId(), PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(AtomicInteger decodes) {

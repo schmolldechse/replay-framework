@@ -210,9 +210,7 @@ final class Id127TickingStatePacketDefinitionTest {
             }
         };
         PacketRewriteResult result = definition.handlePlayback(
-                new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY,
-                        Id127TickingStatePacketDefinition.PACKET_ID, PacketPayload.copyOf(bytes)),
+                RawPacketFrame.untimed(Id127TickingStatePacketDefinition.PACKET_ID, PacketPayload.copyOf(bytes)),
                 descriptor(), codec, rewriter);
         assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
         return assertInstanceOf(ClientboundTickingStatePacket.class, result.packet().orElseThrow());

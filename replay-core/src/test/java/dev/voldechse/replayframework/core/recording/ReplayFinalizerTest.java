@@ -36,7 +36,6 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
@@ -57,7 +56,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -203,15 +201,15 @@ final class ReplayFinalizerTest {
     @Test
     void acceptsATrackThatOnlyCheckpointsContain() {
         ReplayFinalizer.validateIndex(ReplayIndex.of(List.of(
-                new SeekPoint(0L, 0, 0, 0L, true),
-                new SeekPoint(30_000_000_000L, 1, 0, 0L, false),
-                new SeekPoint(60_000_000_000L, 2, 0, 0L, true)), List.of()), 0);
+                new SeekPoint(0, 0L, true),
+                new SeekPoint(0, 0L, false),
+                new SeekPoint(0, 0L, true)), List.of()), 0);
     }
 
     @Test
     void rejectsAnIndexWhoseSegmentsAreNotTheTracksSegments() {
         ReplayIndex index = ReplayIndex.of(
-                List.of(new SeekPoint(0L, 0, 0, 0L, true)),
+                List.of(new SeekPoint(0, 0L, true)),
                 List.of(new SegmentWindow(0L, 10L, 2L)));
         assertThrows(ReplayFinalizer.ArtifactValidationException.class,
                 () -> ReplayFinalizer.validateIndex(index, 0));
@@ -224,7 +222,7 @@ final class ReplayFinalizerTest {
     void rejectsAnIndexThatDoesNotStartAtTheBeginning() {
         assertThrows(ReplayFinalizer.ArtifactValidationException.class,
                 () -> ReplayFinalizer.validateIndex(ReplayIndex.of(
-                        List.of(new SeekPoint(5L, 0, 0, 0L, true)), List.of()), 0));
+                        List.of(new SeekPoint(0, 12L, true)), List.of(new SegmentWindow(0L, 1L, 2L))), 1));
     }
 
     @Test

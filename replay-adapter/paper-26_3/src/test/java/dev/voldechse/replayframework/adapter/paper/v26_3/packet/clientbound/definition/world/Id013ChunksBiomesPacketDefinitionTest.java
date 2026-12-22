@@ -337,7 +337,7 @@ final class Id013ChunksBiomesPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 13, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(13, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundChunksBiomesPacket decoded) {

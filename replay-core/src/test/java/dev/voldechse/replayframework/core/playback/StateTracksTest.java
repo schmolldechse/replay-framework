@@ -10,10 +10,9 @@ import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.Presence;
@@ -34,9 +33,8 @@ class StateTracksTest {
 
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     /** Barriers at 0 and 10 seconds. */
-    private static final ReplayIndex REFERENCE = ReplayIndex.of(List.of(
-            new SeekPoint(0L, 0, 0, 0L, true), new SeekPoint(10_000_000_000L, 1, 0, 0L, true)),
-            List.of(new dev.voldechse.replayframework.format.index.SegmentWindow(0L, 12_000_000_000L, 2L)));
+    private static final BarrierTimeline BARRIERS =
+            BarrierTimeline.ofTimes(List.of(0L, 10_000_000_000L));
 
     private final AtomicInteger opened = new AtomicInteger();
     private final AtomicInteger checkpointReads = new AtomicInteger();
@@ -152,14 +150,12 @@ class StateTracksTest {
                         new GlobalTrack(new TrackId(0)),
                         subject,
                         new ContainerTrack(new TrackId(3), "minecraft:overworld")),
-                REFERENCE,
+                BARRIERS,
                 20_000_000_000L,
                 new CountingBridge(),
                 opening -> {
                     opened.incrementAndGet();
-                    return CompletableFuture.completedFuture(new MergedTrackData.Track(track, Map.of(
-                            0, new SeekPoint(0L, 0, 0, 0L, true),
-                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L, true))));
+                    return CompletableFuture.completedFuture(track);
                 });
     }
 
@@ -169,19 +165,17 @@ class StateTracksTest {
                         new GlobalTrack(new TrackId(0)),
                         new SubjectTrack(new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), List.of()),
                         new ContainerTrack(new TrackId(3), "minecraft:overworld")),
-                REFERENCE,
+                BARRIERS,
                 20_000_000_000L,
                 new CountingBridge(),
                 opening -> {
                     opened.incrementAndGet();
-                    return CompletableFuture.completedFuture(new MergedTrackData.Track(track, Map.of(
-                            0, new SeekPoint(0L, 0, 0, 0L, true),
-                            1, new SeekPoint(10_000_000_000L, 1, 0, 0L, true))));
+                    return CompletableFuture.completedFuture(track);
                 });
     }
 
     private static RawPacketFrame frame(long elapsedNanos) {
-        return new RawPacketFrame(elapsedNanos, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
+        return new RawPacketFrame(elapsedNanos, 0L, 0, 1, PacketPayload.copyOf(new byte[0]));
     }
 
     /** Reports the number of frames it was given as the experience level. */
@@ -222,9 +216,10 @@ class StateTracksTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
+        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
             checkpointReads.incrementAndGet();
-            return CompletableFuture.completedFuture(checkpoints.get(point.checkpointOrdinal()));
+            return CompletableFuture.completedFuture(new ReplayCheckpoint(
+                    barrier.ordinal(), checkpoints.get(barrier.ordinal()), List.of()));
         }
 
         @Override
@@ -233,9 +228,9 @@ class StateTracksTest {
         }
 
         @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(SeekPoint checkpoint, Duration endExclusive) {
+        public CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive) {
             return CompletableFuture.completedFuture(frames.stream()
-                    .filter(frame -> frame.elapsedNanos() > checkpoint.elapsedNanos())
+                    .filter(frame -> frame.elapsedNanos() > barrier.elapsedNanos())
                     .filter(frame -> frame.elapsedNanos() < endExclusive.toNanos())
                     .toList());
         }

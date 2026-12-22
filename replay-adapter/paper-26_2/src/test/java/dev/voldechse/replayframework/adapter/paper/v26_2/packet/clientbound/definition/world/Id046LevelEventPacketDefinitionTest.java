@@ -334,7 +334,7 @@ final class Id046LevelEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(new byte[0]));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(new byte[0]));
     }
 
     private static Paper26_2ReplayPacketRewriter rewriter() {

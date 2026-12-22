@@ -171,7 +171,7 @@ class PaperPlaybackBridgeTest {
         ViewerParts parts = stub(ViewerParts.class, Map.of(
                 "resetter", arguments -> resetter,
                 "scene", arguments -> stub(ViewerScene.class, Map.of(
-                        "newModel", ignored -> new SceneModel((frame, typeName, known) -> List.of()))),
+                        "newModel", ignored -> new SceneModel((world, frame, typeName, known) -> List.of()))),
                 "codec", arguments -> stub(PacketCodec.class, Map.of()),
                 "rewriter", arguments -> rewriter,
                 "installInteractions", arguments -> channel.pipeline().get(INTERACTIONS) != null

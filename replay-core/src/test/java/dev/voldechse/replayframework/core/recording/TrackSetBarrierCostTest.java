@@ -8,8 +8,8 @@ import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,12 +51,12 @@ class TrackSetBarrierCostTest {
             for (int index = 0; index < TRACKS; index++) {
                 // Only a few subjects have state at a barrier; the rest are alive but unchanged.
                 List<RawPacketFrame> frames = index < BUSY
-                        ? List.of(new RawPacketFrame(ordinal, ordinal, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[8])))
+                        ? List.of(RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[8])))
                         : List.of();
                 contributions.add(new Contribution(new TrackTarget.Subject(subjects.get(index)), frames));
             }
             tracks.writeBarrier(
-                    new TrackWriter.Barrier(ordinal, ordinal * 1_000L, ordinal), contributions, List.of());
+                    new BarrierTimeline.Barrier(ordinal, ordinal * 1_000L), contributions, List.of());
         }
         tracks.finishAll();
 

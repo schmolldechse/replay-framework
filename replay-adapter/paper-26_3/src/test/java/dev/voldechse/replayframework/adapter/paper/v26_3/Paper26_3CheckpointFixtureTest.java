@@ -14,8 +14,6 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.Coverage;
-import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
@@ -30,8 +28,6 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -53,7 +49,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class Paper26_3CheckpointFixtureTest {
     @BeforeAll
@@ -177,7 +172,6 @@ final class Paper26_3CheckpointFixtureTest {
                 frames.stream().map(frame -> registry.find(
                                 PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                         .orElseThrow().typeName()).toList());
-        assertEquals(List.of(0, 1), frames.stream().map(RawPacketFrame::sequence).toList());
     }
 
     @Test
@@ -241,7 +235,7 @@ final class Paper26_3CheckpointFixtureTest {
         BarrierCheckpointResult captured = encoder.capture(
                 request())
                 .toCompletableFuture().join();
-        ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, 0L, scene(captured));
+        ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, scene(captured), List.of());
 
         assertEquals(new CapturePoint(150L, 8L, 4), captured.closing());
         assertIterableEquals(
@@ -249,40 +243,21 @@ final class Paper26_3CheckpointFixtureTest {
                 scene(captured).stream()
                         .map(RawPacketFrame::packetId)
                         .toList());
-        assertIterableEquals(
-                java.util.stream.IntStream.range(0, 9).boxed().toList(),
-                scene(captured).stream()
-                        .map(RawPacketFrame::sequence)
-                        .toList());
-        assertEquals(
-                List.of(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
-                scene(captured).stream()
-                        .map(RawPacketFrame::elapsedNanos)
-                        .toList());
         byte[] firstPayload = scene(captured).get(0).payload().toByteArray();
         assertNotSame(firstPayload, scene(captured).get(0).payload());
 
-        assertTrue(scene(captured).stream().allMatch(frame -> frame.serverTick() == 8L));
-
-        RawPacketFrame firstFrame = scene(captured).getFirst();
-        TrackSpec track = firstFrame.world().isPresent()
-                ? new WorldTrack(new TrackId(1), firstFrame.world().get(),
-                        new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))
-                : new GlobalTrack(new TrackId(0));
         Path checkpointPath = temporaryDirectory.resolve("initial.rfc");
-        new ReplayCheckpointWriter(checkpointPath, "paper-26.3", track)
-                .write(checkpoint);
-        ReplayCheckpoint decoded = new ReplayCheckpointReader().read(checkpointPath, track);
-        assertEquals(checkpoint.ordinal(), decoded.ordinal());
-        assertEquals(checkpoint.elapsedNanos(), decoded.elapsedNanos());
-        assertEquals(scene(captured), decoded.initializationFrames());
+        new ReplayCheckpointWriter(checkpointPath, "paper-26.3").write(checkpoint);
+        ReplayCheckpoint decoded = new ReplayCheckpointReader().read(checkpointPath);
+        assertEquals(checkpoint, decoded);
+        assertEquals(scene(captured), decoded.state());
 
         byte[] truncated = Arrays.copyOf(Files.readAllBytes(checkpointPath),
                 Files.size(checkpointPath) > 0L ? Math.toIntExact(Files.size(checkpointPath) - 1L) : 0);
         Path truncatedPath = temporaryDirectory.resolve("initial-truncated.rfc");
         Files.write(truncatedPath, truncated);
         assertThrows(CorruptReplayArtifactException.class,
-                () -> new ReplayCheckpointReader().read(truncatedPath, track));
+                () -> new ReplayCheckpointReader().read(truncatedPath));
     }
 
     @Test

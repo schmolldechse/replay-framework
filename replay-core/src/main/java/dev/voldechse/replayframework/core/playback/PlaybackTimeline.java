@@ -6,13 +6,10 @@ import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -28,11 +25,6 @@ import java.util.function.Supplier;
 /** Owns the state and serialized commands of one viewer timeline. */
 final class PlaybackTimeline implements AutoCloseable {
 
-    @FunctionalInterface
-    interface CheckpointLoader {
-        CompletionStage<List<RawPacketFrame>> load(SeekPoint point);
-    }
-
     interface PlaybackData {
         CompletionStage<BufferProgress> ensureAvailable(
                 Duration position,
@@ -45,12 +37,7 @@ final class PlaybackTimeline implements AutoCloseable {
                 Duration startInclusive,
                 Duration endInclusive);
 
-        default CompletionStage<List<RawPacketFrame>> framesAfter(
-                BarrierTimeline.Barrier barrier,
-                Duration endExclusive) {
-            return framesBetween(
-                    Duration.ofNanos(barrier.elapsedNanos()), endExclusive);
-        }
+        CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive);
 
         BufferProgress progress(Duration position);
 
@@ -128,51 +115,8 @@ final class PlaybackTimeline implements AutoCloseable {
     private long operationGeneration;
     private BufferProgress lastProgress = new BufferProgress(Duration.ZERO, Duration.ZERO, false);
 
-    PlaybackTimeline(
-            Duration duration,
-            ReplayIndex index,
-            PlaybackData data,
-            PlaybackBridge bridge,
-            PlaybackBufferOptions options,
-            Executor commandExecutor,
-            LongSupplier nowNanos) {
-        this(
-                duration,
-                BarrierTimeline.from(index),
-                data,
-                bridge,
-                options,
-                commandExecutor,
-                nowNanos,
-                Listener.noOp());
-    }
 
-    PlaybackTimeline(
-            Duration duration,
-            ReplayIndex index,
-            PlaybackData data,
-            PlaybackBridge bridge,
-            PlaybackBufferOptions options,
-            Executor commandExecutor,
-            LongSupplier nowNanos,
-            Listener listener) {
-        this(duration, BarrierTimeline.from(index), data, bridge, options, commandExecutor, nowNanos,
-                listener, PlaybackObserver.NONE);
-    }
 
-    PlaybackTimeline(
-            Duration duration,
-            ReplayIndex index,
-            PlaybackData data,
-            PlaybackBridge bridge,
-            PlaybackBufferOptions options,
-            Executor commandExecutor,
-            LongSupplier nowNanos,
-            Listener listener,
-            PlaybackObserver observer) {
-        this(duration, BarrierTimeline.from(index), data, bridge, options, commandExecutor, nowNanos,
-                listener, observer);
-    }
 
     PlaybackTimeline(
             Duration duration,
@@ -241,59 +185,6 @@ final class PlaybackTimeline implements AutoCloseable {
                 new SchedulerListener(),
                 options,
                 observer);
-    }
-
-    static MergedTrackData.TrackData adapt(
-            PlaybackBuffer buffer,
-            CheckpointLoader checkpointLoader) {
-        Objects.requireNonNull(buffer, "buffer");
-        Objects.requireNonNull(checkpointLoader, "checkpointLoader");
-        return new MergedTrackData.TrackData() {
-            @Override
-            public CompletionStage<BufferProgress> ensureAvailable(
-                    Duration position,
-                    PlaybackSpeed speed,
-                    PrefetchPlanner.Direction direction) {
-                return buffer.ensureAvailable(position, speed, direction)
-                        .thenApply(progress -> new BufferProgress(
-                                progress.bufferedBehind(),
-                                progress.bufferedAhead(),
-                                progress.minimumResumeSatisfied()));
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> checkpointFrames(SeekPoint point) {
-                return checkpointLoader.load(point);
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesBetween(
-                    Duration startInclusive,
-                    Duration endInclusive) {
-                return buffer.framesBetween(startInclusive, endInclusive);
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesAfter(
-                    SeekPoint checkpoint,
-                    Duration endExclusive) {
-                return buffer.framesAfter(checkpoint, endExclusive);
-            }
-
-            @Override
-            public BufferProgress progress(Duration position) {
-                PlaybackBuffer.BufferProgress progress = buffer.progress(position);
-                return new BufferProgress(
-                        progress.bufferedBehind(),
-                        progress.bufferedAhead(),
-                        progress.minimumResumeSatisfied());
-            }
-
-            @Override
-            public void close() {
-                buffer.close();
-            }
-        };
     }
 
     void play() {

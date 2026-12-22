@@ -10,10 +10,7 @@ import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -26,17 +23,9 @@ final class CheckpointCaptures {
     private CheckpointCaptures() {
     }
 
-    /** A capture of scene frames over a window that opens and closes at one point. */
+    /** A capture of global frames over a window that opens and closes at one point. */
     static BarrierCheckpointResult at(long captureTimeNanos, long serverTick, List<RawPacketFrame> frames) {
-        CapturePoint point = new CapturePoint(captureTimeNanos, serverTick, 0);
-        Map<TrackTarget, List<RawPacketFrame>> grouped = new LinkedHashMap<>();
-        for (RawPacketFrame frame : frames) {
-            TrackTarget target = frame.world().<TrackTarget>map(TrackTarget.World::new).orElseGet(TrackTarget.Global::new);
-            grouped.computeIfAbsent(target, ignored -> new ArrayList<>()).add(frame);
-        }
-        List<Contribution> contributions = new ArrayList<>();
-        grouped.forEach((target, list) -> contributions.add(new Contribution(target, list)));
-        return new BarrierCheckpointResult(point, point, contributions);
+        return of(captureTimeNanos, serverTick, new Contribution(new TrackTarget.Global(), frames));
     }
 
     /** A capture of explicit contributions over a window that opens and closes at one point. */

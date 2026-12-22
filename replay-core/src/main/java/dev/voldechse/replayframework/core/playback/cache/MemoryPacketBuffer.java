@@ -155,19 +155,16 @@ public final class MemoryPacketBuffer {
     }
 
     /**
-     * Returns frames at or after an exclusive checkpoint body offset and
-     * before the requested end time.
+     * Returns the frames from a seek point on and before the requested end
+     * time.
      */
-    public List<RawPacketFrame> framesAfter(SeekPoint checkpoint, Duration endExclusive) {
-        Objects.requireNonNull(checkpoint, "checkpoint");
+    public List<RawPacketFrame> framesAfter(SeekPoint point, Duration endExclusive) {
+        Objects.requireNonNull(point, "point");
         long endNanos = toNanos(endExclusive, "endExclusive");
-        if (endNanos < checkpoint.elapsedNanos()) {
-            throw new IllegalArgumentException("endExclusive precedes checkpoint");
-        }
         synchronized (lock) {
             List<RawPacketFrame> result = new ArrayList<>();
-            for (var entry : segments.tailMap(checkpoint.segmentOrdinal(), true).entrySet()) {
-                long fromOffset = entry.getKey() == checkpoint.segmentOrdinal() ? checkpoint.frameOffset() : 0L;
+            for (var entry : segments.tailMap(point.segmentOrdinal(), true).entrySet()) {
+                long fromOffset = entry.getKey() == point.segmentOrdinal() ? point.frameOffset() : 0L;
                 result.addAll(entry.getValue().after(fromOffset, endNanos));
             }
             result.sort(FRAME_ORDER);

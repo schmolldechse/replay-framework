@@ -83,7 +83,7 @@ final class TrackAnalysis {
             ReplaySegmentReader.DecodedSegment decoded;
             long started = System.nanoTime();
             try {
-                decoded = new ReplaySegmentReader().read(replay.path(ref.file()), track);
+                decoded = new ReplaySegmentReader().read(replay.path(ref.file()));
             } catch (IOException exception) {
                 findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
                 continue;
@@ -109,7 +109,7 @@ final class TrackAnalysis {
         for (ReplayDirectory.ArtifactRef ref : checkpointRefs) {
             totals.checkpoints++;
             try {
-                ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()), track);
+                ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()));
                 if (checkpoint.ordinal() != ref.ordinal()) {
                     findings.error(ref.file().path(),
                             "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
@@ -195,27 +195,16 @@ final class TrackAnalysis {
                         + ", but the index has " + barriers + " barriers");
             }
         }
-        for (SeekPoint point : index.points()) {
-            if (point.checkpointStored() != files.contains(point.checkpointOrdinal())) {
-                findings.error(path, "barrier " + point.checkpointOrdinal() + " says its checkpoint is "
-                        + (point.checkpointStored() ? "stored" : "not stored")
-                        + ", which the checkpoint files contradict");
+        for (int ordinal = 0; ordinal < barriers; ordinal++) {
+            boolean stored = index.points().get(ordinal).checkpointStored();
+            if (stored != files.contains(ordinal)) {
+                findings.error(path, "barrier " + ordinal + " says its checkpoint is "
+                        + (stored ? "stored" : "not stored") + ", which the checkpoint files contradict");
             }
         }
-        dev.voldechse.replayframework.format.index.BarrierTimeline timeline =
-                replay.manifest().barriers();
-        if (!timeline.isEmpty()) {
-            if (timeline.size() != barriers) {
-                findings.error(path, "has " + barriers + " barrier anchors, the manifest timeline has "
-                        + timeline.size() + " barriers");
-            }
-            for (SeekPoint point : index.points()) {
-                if (point.checkpointOrdinal() < timeline.size()
-                        && point.elapsedNanos() != timeline.elapsedNanos(point.checkpointOrdinal())) {
-                    findings.error(path, "barrier " + point.checkpointOrdinal()
-                            + " has a different time than the manifest barrier timeline");
-                }
-            }
+        if (replay.manifest().barriers().size() != barriers) {
+            findings.error(path, "has seek points for " + barriers + " barriers, the manifest has "
+                    + replay.manifest().barriers().size());
         }
         return index;
     }

@@ -17,9 +17,6 @@ import java.util.Optional;
  */
 public final class BarrierTimeline {
 
-    /** Marks a recording that has no barrier timeline yet. */
-    private static final BarrierTimeline EMPTY = new BarrierTimeline(List.of());
-
     private final List<Barrier> barriers;
 
     /**
@@ -41,27 +38,7 @@ public final class BarrierTimeline {
     }
 
     private BarrierTimeline(List<Barrier> barriers) {
-        Objects.requireNonNull(barriers, "barriers");
-        List<Barrier> copy = new ArrayList<>(barriers.size());
-        long previous = -1L;
-        for (int position = 0; position < barriers.size(); position++) {
-            Barrier barrier = Objects.requireNonNull(barriers.get(position), "barriers contains null");
-            if (barrier.ordinal() != position) {
-                throw new IllegalArgumentException(
-                        "barrier ordinals must be consecutive from zero, expected " + position);
-            }
-            if (position > 0 && barrier.elapsedNanos() < previous) {
-                throw new IllegalArgumentException("barrier times must be ordered");
-            }
-            previous = barrier.elapsedNanos();
-            copy.add(barrier);
-        }
-        this.barriers = List.copyOf(copy);
-    }
-
-    /** The empty timeline. */
-    public static BarrierTimeline empty() {
-        return EMPTY;
+        this.barriers = barriers;
     }
 
     /**
@@ -71,36 +48,16 @@ public final class BarrierTimeline {
      * @return immutable timeline
      */
     public static BarrierTimeline ofTimes(List<Long> elapsedNanos) {
-        Objects.requireNonNull(elapsedNanos, "elapsedNanos");
         List<Barrier> barriers = new ArrayList<>(elapsedNanos.size());
-        for (int ordinal = 0; ordinal < elapsedNanos.size(); ordinal++) {
-            Long elapsed = elapsedNanos.get(ordinal);
-            if (elapsed == null) {
-                throw new NullPointerException("elapsedNanos contains null");
+        long previous = 0L;
+        for (long elapsed : elapsedNanos) {
+            if (elapsed < previous) {
+                throw new IllegalArgumentException("barrier times must be ordered");
             }
-            barriers.add(new Barrier(ordinal, elapsed));
+            barriers.add(new Barrier(barriers.size(), elapsed));
+            previous = elapsed;
         }
-        return new BarrierTimeline(barriers);
-    }
-
-    /**
-     * Creates a timeline from explicitly numbered barriers.
-     *
-     * @param barriers barriers in ordinal order
-     * @return immutable timeline
-     */
-    public static BarrierTimeline ofBarriers(List<Barrier> barriers) {
-        return new BarrierTimeline(Objects.requireNonNull(barriers, "barriers"));
-    }
-
-    /** The barriers of a track index, in the same order. */
-    public static BarrierTimeline from(ReplayIndex index) {
-        Objects.requireNonNull(index, "index");
-        List<Long> times = new ArrayList<>(index.points().size());
-        for (SeekPoint point : index.points()) {
-            times.add(point.elapsedNanos());
-        }
-        return ofTimes(times);
+        return new BarrierTimeline(List.copyOf(barriers));
     }
 
     /** Whether this timeline has no barriers. */

@@ -5,11 +5,11 @@ import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 /**
  * The scene tracks of one playback: the global track and one track per
@@ -32,28 +33,12 @@ import java.util.concurrent.CompletionStage;
  */
 final class SceneTracks implements AutoCloseable {
 
-    private final MergedTrackData.Track global;
-    private final Map<String, MergedTrackData.Track> worlds;
+    private final MergedTrackData.TrackData global;
+    private final Map<String, MergedTrackData.TrackData> worlds;
     private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SceneQueries bridge;
     private final MergedTrackData timeline;
-
-    /**
-     * @param global the global track
-     * @param worlds the world tracks by world key
-     * @param reference the global track's index, used when no barrier timeline is available
-     * @param durationNanos the replay duration
-     * @param bridge locates players in frames of other worlds
-     */
-    SceneTracks(
-            MergedTrackData.Track global,
-            Map<String, MergedTrackData.Track> worlds,
-            ReplayIndex reference,
-            long durationNanos,
-            SceneQueries bridge) {
-        this(global, worlds, BarrierTimeline.from(reference), durationNanos, bridge);
-    }
 
     /**
      * @param global the global track
@@ -63,13 +48,13 @@ final class SceneTracks implements AutoCloseable {
      * @param bridge locates players in frames of other worlds
      */
     SceneTracks(
-            MergedTrackData.Track global,
-            Map<String, MergedTrackData.Track> worlds,
+            MergedTrackData.TrackData global,
+            Map<String, MergedTrackData.TrackData> worlds,
             BarrierTimeline barriers,
             long durationNanos,
             SceneQueries bridge) {
         this.global = Objects.requireNonNull(global, "global");
-        this.worlds = Map.copyOf(Objects.requireNonNull(worlds, "worlds"));
+        this.worlds = Collections.unmodifiableMap(new LinkedHashMap<>(worlds));
         this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.durationNanos = durationNanos;
         this.bridge = Objects.requireNonNull(bridge, "bridge");
@@ -90,32 +75,44 @@ final class SceneTracks implements AutoCloseable {
      *         replay never shows a player or a living entity
      */
     CompletionStage<List<ObserverAnchor>> firstAnchors() {
-        List<MergedTrackData.Track> tracks = new ArrayList<>(worlds.values());
-        return tracks.isEmpty()
-                ? CompletableFuture.completedFuture(List.of())
-                : firstAnchors(new MergedTrackData(tracks), 0);
+        return firstAnchors(0);
     }
 
-    private CompletionStage<List<ObserverAnchor>> firstAnchors(MergedTrackData shown, int ordinal) {
+    private CompletionStage<List<ObserverAnchor>> firstAnchors(int ordinal) {
         if (ordinal == barriers.size()) {
             return CompletableFuture.completedFuture(List.of());
         }
         BarrierTimeline.Barrier barrier = barriers.barriers().get(ordinal);
-        long end = ordinal + 1 < barriers.size() ? barriers.elapsedNanos(ordinal + 1) : durationNanos + 1L;
-        return shown.checkpointFrames(barrier)
-                .thenApply(bridge::observerAnchors)
+        Duration end = Duration.ofNanos(
+                ordinal + 1 < barriers.size() ? barriers.elapsedNanos(ordinal + 1) : durationNanos + 1L);
+        return anchors(track -> track.checkpoint(barrier).thenApply(ReplayCheckpoint::frames))
                 .thenCompose(anchors -> anchors.isEmpty()
-                        ? shown.framesAfter(barrier, Duration.ofNanos(end)).thenApply(bridge::observerAnchors)
+                        ? anchors(track -> track.framesAfter(barrier, end))
                         : CompletableFuture.completedFuture(anchors))
                 .thenCompose(anchors -> anchors.isEmpty()
-                        ? firstAnchors(shown, ordinal + 1)
+                        ? firstAnchors(ordinal + 1)
                         : CompletableFuture.completedFuture(anchors));
+    }
+
+    /** The anchors in some frames of every world, players first. */
+    private CompletionStage<List<ObserverAnchor>> anchors(
+            Function<MergedTrackData.TrackData, CompletionStage<List<RawPacketFrame>>> frames) {
+        List<CompletableFuture<List<ObserverAnchor>>> found = worlds.entrySet().stream()
+                .map(world -> frames.apply(world.getValue())
+                        .thenApply(read -> bridge.observerAnchors(world.getKey(), read))
+                        .toCompletableFuture())
+                .toList();
+        return CompletableFuture.allOf(found.toArray(CompletableFuture[]::new))
+                .thenApply(ignored -> found.stream()
+                        .flatMap(anchors -> anchors.join().stream())
+                        .sorted(Comparator.comparing(ObserverAnchor::kind))
+                        .toList());
     }
 
     /** Plays the given world from now on; the caller rebuilds the view afterwards. */
     void view(String world) {
         Objects.requireNonNull(world, "world");
-        MergedTrackData.Track track = worlds.get(world);
+        MergedTrackData.TrackData track = worlds.get(world);
         timeline.tracks(track == null ? List.of(global) : List.of(global, track));
     }
 
@@ -134,18 +131,16 @@ final class SceneTracks implements AutoCloseable {
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();
-        for (Map.Entry<String, MergedTrackData.Track> world : worlds.entrySet()) {
+        for (Map.Entry<String, MergedTrackData.TrackData> world : worlds.entrySet()) {
             if (viewedWorld.filter(world.getKey()::equals).isPresent()) {
                 continue;
             }
-            MergedTrackData.Track track = world.getValue();
-            SeekPoint anchor = track.anchor(barrier);
-            others.add(track.data().checkpointFrames(anchor)
-                    .thenCombine(track.data().framesAfter(anchor, end), (base, after) -> {
-                        List<RawPacketFrame> frames = new ArrayList<>(base.size() + after.size());
-                        frames.addAll(base);
+            MergedTrackData.TrackData track = world.getValue();
+            others.add(track.checkpoint(barrier)
+                    .thenCombine(track.framesAfter(barrier, end), (base, after) -> {
+                        List<RawPacketFrame> frames = base.frames();
                         frames.addAll(after);
-                        return bridge.players(frames);
+                        return bridge.players(world.getKey(), frames);
                     })
                     .toCompletableFuture());
         }
@@ -155,8 +150,8 @@ final class SceneTracks implements AutoCloseable {
 
     @Override
     public void close() {
-        global.data().close();
-        worlds.values().forEach(track -> track.data().close());
+        global.close();
+        worlds.values().forEach(MergedTrackData.TrackData::close);
     }
 
     /** Played players keep their names; a location read from another world fills in where none is known. */

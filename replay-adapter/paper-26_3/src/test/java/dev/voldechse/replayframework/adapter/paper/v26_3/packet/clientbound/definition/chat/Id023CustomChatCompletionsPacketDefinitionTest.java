@@ -339,7 +339,7 @@ final class Id023CustomChatCompletionsPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 23, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(23, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

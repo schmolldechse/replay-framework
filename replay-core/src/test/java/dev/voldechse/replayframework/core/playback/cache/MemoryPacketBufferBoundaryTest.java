@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.core.playback.cache;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import java.time.Duration;
@@ -25,7 +24,7 @@ class MemoryPacketBufferBoundaryTest {
                 List.of(0L, 12L, 24L));
 
         List<RawPacketFrame> result = buffer.framesAfter(
-                new SeekPoint(100L, 1, 2, 12L, true),
+                new SeekPoint(2, 12L, true),
                 Duration.ofNanos(102L));
 
         assertEquals(List.of(atBoundary, after), result);
@@ -42,7 +41,7 @@ class MemoryPacketBufferBoundaryTest {
         assertEquals(
                 List.of(anchorTail, laterSegment),
                 buffer.framesAfter(
-                        new SeekPoint(100L, 1, 2, 12L, true),
+                        new SeekPoint(2, 12L, true),
                         Duration.ofNanos(102L)));
     }
 
@@ -111,11 +110,6 @@ class MemoryPacketBufferBoundaryTest {
             int sequence,
             int packetId) {
         return new RawPacketFrame(
-                elapsedNanos,
-                serverTick,
-                sequence,
-                PacketPhase.PLAY,
-                packetId,
-                PacketPayload.copyOf(new byte[] {(byte) packetId}));
+                elapsedNanos, serverTick, sequence, packetId, PacketPayload.copyOf(new byte[] {(byte) packetId}));
     }
 }

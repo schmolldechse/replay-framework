@@ -51,7 +51,7 @@ class CheckpointAssemblerTest {
             30, "minecraft:test_sound", null, false, false);
 
     @Test
-    void ordersChecksAndNumbersTheScene() {
+    void ordersAndChecksTheScene() {
         CheckpointSnapshot snapshot = snapshot(List.of(
                 blueprint(SPAWN, "entity:10"),
                 blueprint(SOUND, "sound:1"),
@@ -64,11 +64,9 @@ class CheckpointAssemblerTest {
         List<RawPacketFrame> frames = frames(capture, new TrackTarget.World(WORLD));
         assertEquals(List.of("chunk:0,0", "entity:9", "entity:10"),
                 frames.stream().map(frame -> new String(frame.payload().toByteArray(), StandardCharsets.UTF_8)).toList());
-        assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
         assertEquals(List.of(10, 20, 20), frames.stream().map(RawPacketFrame::packetId).toList());
         assertEquals(POINT, capture.opening());
         assertEquals(POINT, capture.closing());
-        assertEquals(7L, frames.get(0).serverTick(), "frames carry the closing tick");
     }
 
     @Test
@@ -109,7 +107,6 @@ class CheckpointAssemblerTest {
                 capture.contributions().stream().map(BarrierCheckpointResult.Contribution::target).toList());
         assertEquals(List.of("b", "a"), frames(capture, subject).stream()
                 .map(frame -> new String(frame.payload().toByteArray(), StandardCharsets.UTF_8)).toList());
-        assertEquals(List.of(0, 1), frames(capture, subject).stream().map(RawPacketFrame::sequence).toList());
         assertEquals(1, frames(capture, containers).size());
     }
 

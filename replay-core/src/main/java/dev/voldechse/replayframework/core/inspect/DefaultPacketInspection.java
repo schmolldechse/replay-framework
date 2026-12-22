@@ -293,7 +293,7 @@ final class DefaultPacketInspection implements PacketInspection {
         Path target = directory.resolve("segment-" + track.id().value() + "-" + segment.ordinal());
         return reader.fetchVerified(replay, segment.artifact(), target).thenApplyAsync(path -> {
             try {
-                List<RawPacketFrame> frames = segmentReader.read(path, track).frames();
+                List<RawPacketFrame> frames = segmentReader.read(path).frames();
                 Files.delete(path);
                 segments.put(key, frames);
                 return frames;

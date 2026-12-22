@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2BlockSta
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.nio.ByteBuffer;
 import java.util.IdentityHashMap;
@@ -100,8 +99,8 @@ class Paper26_2BlockStateDecoderTest {
         BlockPos pos = packet instanceof ClientboundBlockEntityDataPacket data
                 ? data.getPos()
                 : ((ClientboundBlockUpdatePacket) packet).getPos();
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, packets.size(), PacketPhase.PLAY, 6,
-                PacketPayload.copyOf(ByteBuffer.allocate(Long.BYTES).putLong(pos.asLong()).array()));
+        RawPacketFrame frame = new RawPacketFrame(
+                0L, 0L, packets.size(), 6, PacketPayload.copyOf(ByteBuffer.allocate(Long.BYTES).putLong(pos.asLong()).array()));
         packets.put(frame, packet);
         return frame;
     }

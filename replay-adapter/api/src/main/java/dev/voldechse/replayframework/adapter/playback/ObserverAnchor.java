@@ -1,33 +1,26 @@
 package dev.voldechse.replayframework.adapter.playback;
 
-/** Version-neutral position candidate decoded from replay checkpoint state. */
-public record ObserverAnchor(
-        Kind kind,
-        double x,
-        double y,
-        double z,
-        float yaw,
-        float pitch,
-        java.util.Optional<String> world) {
+import java.util.Objects;
 
-    /** Creates an anchor whose recorded world is unknown. */
-    public ObserverAnchor(Kind kind, double x, double y, double z, float yaw, float pitch) {
-        this(kind, x, y, z, yaw, pitch, java.util.Optional.empty());
-    }
+/**
+ * Where a viewer can be placed to see something of the replay.
+ *
+ * @param kind what is there
+ * @param world the namespaced key of the recorded world
+ */
+public record ObserverAnchor(Kind kind, String world, double x, double y, double z, float yaw, float pitch) {
 
+    /** Validates that the position is finite. */
     public ObserverAnchor {
-        if (kind == null) {
-            throw new NullPointerException("kind");
-        }
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(world, "world");
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
                 || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
             throw new IllegalArgumentException("observer anchor must be finite");
         }
-        if (world == null) {
-            throw new NullPointerException("world");
-        }
     }
 
+    /** What is at an anchor, the best one first. */
     public enum Kind {
         PLAYER,
         ENTITY

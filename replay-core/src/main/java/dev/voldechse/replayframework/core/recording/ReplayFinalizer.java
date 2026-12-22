@@ -423,11 +423,6 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
             if (index.points().size() != artifacts.barriers().size()) {
                 throw new ArtifactValidationException("barrier timeline count is inconsistent");
             }
-            for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
-                if (index.points().get(ordinal).elapsedNanos() != artifacts.barriers().elapsedNanos(ordinal)) {
-                    throw new ArtifactValidationException("seek point time differs from the barrier timeline");
-                }
-            }
             Path trackDirectory = workspace.resolve(track.spec().directory()).normalize();
             if (!trackDirectory.startsWith(workspace)) {
                 throw new ArtifactValidationException("track directory escapes workspace");
@@ -712,7 +707,7 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
      */
     static void validateIndex(ReplayIndex index, int segmentCount) {
         SeekPoint first = index.points().getFirst();
-        if (first.elapsedNanos() != 0L || first.segmentOrdinal() != 0 || first.frameOffset() != 0L) {
+        if (first.segmentOrdinal() != 0 || first.frameOffset() != 0L) {
             throw new ArtifactValidationException("seek index does not contain the initial checkpoint");
         }
         if (index.segments().size() != segmentCount) {
@@ -730,14 +725,14 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
             ReplayIndex index,
             ReplayId replayId,
             Path trackDirectory) {
-        for (SeekPoint point : index.points()) {
-            Path file = checkpointFiles.get(point.checkpointOrdinal());
-            if (point.checkpointStored() != (file != null)) {
+        for (int ordinal = 0; ordinal < index.points().size(); ordinal++) {
+            Path file = checkpointFiles.get(ordinal);
+            if (index.points().get(ordinal).checkpointStored() != (file != null)) {
                 throw new ArtifactValidationException("checkpoint file does not match its seek point");
             }
             if (file != null) {
                 validateArtifact(file, trackDirectory, "checkpoints", "checkpoint",
-                        point.checkpointOrdinal(), replayId);
+                        ordinal, replayId);
             }
         }
         if (checkpointFiles.size() > index.points().size()) {

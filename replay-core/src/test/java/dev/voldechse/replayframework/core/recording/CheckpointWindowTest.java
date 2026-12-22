@@ -12,16 +12,16 @@ import dev.voldechse.replayframework.adapter.TestEvents;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,17 +54,14 @@ class CheckpointWindowTest {
                 workspace, queue, 0L, CheckpointCaptures.first(), periodic, new AtomicLong()));
 
         assertEquals(List.of(1, 2, 3, 4, 5), streamSequences(track));
-        List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(1), track.spec()).initializationFrames();
-        assertEquals(List.of(9, 3, 4), payloads(checkpoint), "the snapshot, then what the window captured");
-        assertEquals(List.of(0, 1, 2), checkpoint.stream().map(RawPacketFrame::sequence).toList());
-        for (RawPacketFrame frame : checkpoint) {
-            assertEquals(20L, frame.elapsedNanos(), "stamped with the barrier");
-            assertEquals(7L, frame.serverTick());
-        }
-        var anchor = track.index().points().get(1);
-        assertEquals(20L, anchor.elapsedNanos());
-        assertTrue(anchor.checkpointStored());
+        ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(track.checkpointFiles().get(1));
+        assertEquals(List.of(9), payloads(checkpoint.state()));
+        assertEquals(List.of(3, 4), payloads(checkpoint.window()), "what was captured while the state was read");
+        assertEquals(List.of(1L, 3L), checkpoint.window().stream().map(RawPacketFrame::elapsedNanos).toList(),
+                "timed from the opening of the window");
+        assertEquals(List.of(3, 4), checkpoint.window().stream().map(RawPacketFrame::sequence).toList(),
+                "their capture order holds across tracks");
+        assertTrue(track.index().points().get(1).checkpointStored());
     }
 
     @Test
@@ -80,17 +77,16 @@ class CheckpointWindowTest {
                 List.of(new Contribution(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
         AtomicLong started = new AtomicLong(Long.MIN_VALUE);
 
-        TrackWriter.TrackArtifacts track = overworld(record(
-                workspace, queue, 0L, first, CheckpointCaptures.at(200L, 6L, List.of()), started));
+        RecordingSegmentAppender.RecordingArtifacts artifacts = record(
+                workspace, queue, 0L, first, CheckpointCaptures.at(200L, 6L, List.of()), started);
+        TrackWriter.TrackArtifacts track = overworld(artifacts);
 
         assertEquals(100L, started.get(), "replay time zero is where the window closed");
         assertEquals(List.of(3), streamSequences(track));
-        List<RawPacketFrame> checkpoint = new ReplayCheckpointReader()
-                .read(track.checkpointFiles().get(0), track.spec()).initializationFrames();
-        assertEquals(List.of(9, 2), payloads(checkpoint));
-        assertEquals(0L, track.index().points().getFirst().elapsedNanos());
+        ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(track.checkpointFiles().get(0));
+        assertEquals(List.of(9, 2), payloads(checkpoint.frames()));
         assertEquals(50L, streamFrames(track).getFirst().elapsedNanos(), "later frames count from the start");
-        assertEquals(100L, track.index().points().get(1).elapsedNanos(),
+        assertEquals(BarrierTimeline.ofTimes(List.of(0L, 100L)), artifacts.barriers(),
                 "a later barrier is timed from the start the first checkpoint decided");
     }
 
@@ -182,7 +178,7 @@ class CheckpointWindowTest {
     private static List<RawPacketFrame> streamFrames(TrackWriter.TrackArtifacts track) throws Exception {
         List<RawPacketFrame> frames = new ArrayList<>();
         for (Path segment : track.segmentFiles()) {
-            frames.addAll(new ReplaySegmentReader().read(segment, track.spec()).frames());
+            frames.addAll(new ReplaySegmentReader().read(segment).frames());
         }
         return frames;
     }
@@ -196,9 +192,7 @@ class CheckpointWindowTest {
     }
 
     private static RawPacketFrame snapshot(int payload) {
-        return new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {(byte) payload}),
-                Optional.of(OVERWORLD));
+        return RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[] {(byte) payload}));
     }
 
     private static CapturedPacket packet(long time, int sequence) {

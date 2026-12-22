@@ -298,7 +298,7 @@ final class Id014ClearTitlesPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 14, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(14, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

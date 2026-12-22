@@ -9,7 +9,6 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -30,14 +29,6 @@ final class SeekEngine {
     private final ViewerStream bridge;
     private final Executor continuationExecutor;
 
-    SeekEngine(
-            ReplayIndex index,
-            Duration duration,
-            PlaybackTimeline.PlaybackData data,
-            ViewerStream bridge,
-            Executor continuationExecutor) {
-        this(BarrierTimeline.from(index), duration, data, bridge, continuationExecutor);
-    }
 
     SeekEngine(
             BarrierTimeline barriers,

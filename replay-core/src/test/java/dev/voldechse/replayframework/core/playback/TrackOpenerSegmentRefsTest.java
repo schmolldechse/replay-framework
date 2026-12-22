@@ -19,13 +19,13 @@ import org.junit.jupiter.api.Test;
 
 final class TrackOpenerSegmentRefsTest {
 
-    private static final SeekPoint START = new SeekPoint(0L, 0, 0, 0L, true);
+    private static final SeekPoint START = new SeekPoint(0, 0L, true);
 
     @Test
     void segmentWindowsComeFromTheIndexNotFromItsBarriers() {
         ReplayManifest manifest = manifest(100L, 2, BarrierTimeline.ofTimes(List.of(0L, 30L, 40L)));
         ReplayIndex index = ReplayIndex.of(
-                List.of(START, new SeekPoint(30L, 1, 0, 20L, false), new SeekPoint(40L, 2, 1, 0L, false)),
+                List.of(START, new SeekPoint(0, 20L, false), new SeekPoint(1, 0L, false)),
                 List.of(new SegmentWindow(10L, 25L, 3L), new SegmentWindow(40L, 50L, 2L)));
 
         List<SegmentCache.SegmentRef> segments =
@@ -63,14 +63,11 @@ final class TrackOpenerSegmentRefsTest {
     }
 
     @Test
-    void rejectsAnIndexThatDiffersFromTheSharedBarrierTimeline() {
-        ReplayIndex index = ReplayIndex.of(List.of(START, new SeekPoint(30L, 1, 0, 0L, false)), List.of());
+    void rejectsAnIndexWithAnotherNumberOfBarriersThanTheReplay() {
+        ReplayIndex index = ReplayIndex.of(List.of(START, new SeekPoint(0, 0L, false)), List.of());
 
         assertCorrupt(() -> TrackOpener.buildSegmentRefs(
                 manifest(100L, 0), new GlobalTrack(new TrackId(0)), index));
-        assertCorrupt(() -> TrackOpener.buildSegmentRefs(
-                manifest(100L, 0, BarrierTimeline.ofTimes(List.of(0L, 25L))),
-                new GlobalTrack(new TrackId(0)), index));
     }
 
     private static void assertCorrupt(org.junit.jupiter.api.function.Executable action) {

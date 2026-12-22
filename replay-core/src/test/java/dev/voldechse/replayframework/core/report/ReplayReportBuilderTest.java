@@ -10,7 +10,6 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
@@ -101,17 +100,17 @@ class ReplayReportBuilderTest {
     private void publish(LocalReplayStorage storage) throws Exception {
         Path source = root.resolve("source");
         String segment = "tracks/0/segments/00000000.segment";
-        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER, TRACK)) {
-            writer.append(new RawPacketFrame(0L, 1L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[4])));
+        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER)) {
+            writer.append(new RawPacketFrame(0L, 1L, 0, 7, PacketPayload.copyOf(new byte[4])));
             writer.finish();
         }
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
-        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
-                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 1L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[1])))));
+        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER)
+                .write(new ReplayCheckpoint(0, List.of(new RawPacketFrame(
+                        0L, 1L, 0, 7, PacketPayload.copyOf(new byte[1]))), List.of()));
         String index = "tracks/0/index.bin";
         new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(
-                List.of(new SeekPoint(0L, 0, 0, 0L, true)), List.of(new SegmentWindow(0L, 0L, 1L))));
+                List.of(new SeekPoint(0, 0L, true)), List.of(new SegmentWindow(0L, 0L, 1L))));
 
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
         files.add(file(source, ReplayManifest.ArtifactType.SEGMENT, segment));

@@ -91,7 +91,7 @@ public class StubPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames) {
+    public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
         return List.of();
     }
 
@@ -101,7 +101,7 @@ public class StubPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
+    public List<RecordedPlayer> players(String world, List<RawPacketFrame> frames) {
         return List.of();
     }
 

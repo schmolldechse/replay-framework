@@ -1,37 +1,23 @@
 package dev.voldechse.replayframework.format.index;
 
 /**
- * Where playback of a track resumes after one checkpoint barrier: the
- * barrier's checkpoint and the first frame after it.
+ * Where playback of a track resumes after one checkpoint barrier: the first
+ * frame after it, and whether the track has a checkpoint there.
  *
- * <p>A track has one seek point per barrier of the recording, and the point's
- * checkpoint ordinal is its position in the index. The checkpoint itself is a
- * separate artifact that exists only when the track had content at the
- * barrier.</p>
+ * <p>A track has one seek point per barrier of the recording, at the
+ * barrier's ordinal in its index. When the barrier was is said by the
+ * manifest, once for all tracks.</p>
  *
- * @param elapsedNanos replay time of the barrier in nanoseconds
- * @param checkpointOrdinal ordinal of the barrier
  * @param segmentOrdinal segment containing the first frame after the barrier
  * @param frameOffset offset of that frame in the uncompressed segment body
  * @param checkpointStored whether the barrier has a checkpoint artifact; a
  *     track without content at the barrier has none, and its state there is
  *     empty
  */
-public record SeekPoint(
-        long elapsedNanos,
-        int checkpointOrdinal,
-        int segmentOrdinal,
-        long frameOffset,
-        boolean checkpointStored) {
+public record SeekPoint(int segmentOrdinal, long frameOffset, boolean checkpointStored) {
 
     /** Validates the nonnegative wire coordinates. */
     public SeekPoint {
-        if (elapsedNanos < 0L) {
-            throw new IllegalArgumentException("elapsedNanos must not be negative");
-        }
-        if (checkpointOrdinal < 0) {
-            throw new IllegalArgumentException("checkpointOrdinal must not be negative");
-        }
         if (segmentOrdinal < 0) {
             throw new IllegalArgumentException("segmentOrdinal must not be negative");
         }

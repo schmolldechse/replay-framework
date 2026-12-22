@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.def
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -86,7 +85,7 @@ final class DiagnosticPacketDefinitionTestSupport {
             IncompatibleAdapterException failure = assertThrows(
                     IncompatibleAdapterException.class,
                     () -> definition.handlePlayback(
-                            new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, definition.packetId(), PacketPayload.copyOf(payload)),
+                            RawPacketFrame.untimed(definition.packetId(), PacketPayload.copyOf(payload)),
                             descriptor(definition),
                             codec,
                             null));

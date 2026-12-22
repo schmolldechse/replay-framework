@@ -222,7 +222,7 @@ final class Id005BlockDestructionPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 5, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(5, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundBlockDestructionPacket decoded) {

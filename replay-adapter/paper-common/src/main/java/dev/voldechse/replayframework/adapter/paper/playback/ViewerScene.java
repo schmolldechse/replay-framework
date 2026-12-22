@@ -22,14 +22,14 @@ public interface ViewerScene {
     SceneModel newModel();
 
     /** The players found in frames that are not played, such as another world's. */
-    List<RecordedPlayer> players(List<RawPacketFrame> frames);
+    List<RecordedPlayer> players(String world, List<RawPacketFrame> frames);
 
     /** Builds the state of a subject from its state track's frames. */
     Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames);
 
-    /** Builds the contents of a container from its world's block state track. */
+    /** Builds the contents of a container from its world's container track. */
     Optional<SubjectState> decodeBlock(BlockPosition position, List<RawPacketFrame> frames);
 
-    /** Where a viewer can be placed: the players and entities of a checkpoint. */
-    List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames);
+    /** Where a viewer can be placed: the players and entities that frames of a world spawn. */
+    List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames);
 }

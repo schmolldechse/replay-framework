@@ -338,7 +338,7 @@ final class Id010ChangeDifficultyPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 10, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(10, PacketPayload.copyOf(payload));
     }
 
     private static PacketCodec<Object> failingCodec(

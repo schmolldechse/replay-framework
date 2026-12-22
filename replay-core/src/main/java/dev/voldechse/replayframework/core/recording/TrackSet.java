@@ -34,7 +34,7 @@ final class TrackSet {
     private final WorldDimensions dimensions;
     private final Map<TrackKey, TrackWriter> tracks = new LinkedHashMap<>();
     /** The checkpoint barriers written so far, by ordinal. */
-    private final List<TrackWriter.Barrier> barriers = new ArrayList<>();
+    private final List<BarrierTimeline.Barrier> barriers = new ArrayList<>();
 
     TrackSet(Path workspace, String adapterId, ReplayBudget budget, WorldDimensions dimensions) {
         this.workspace = Objects.requireNonNull(workspace, "workspace");
@@ -53,7 +53,7 @@ final class TrackSet {
         try {
             created = TrackWriter.of(
                     target.describe(new TrackId(tracks.size()), this::dimension), workspace, adapterId, budget);
-            for (TrackWriter.Barrier barrier : barriers) {
+            for (BarrierTimeline.Barrier barrier : barriers) {
                 created.writeBarrier(barrier, List.of(), List.of());
             }
         } catch (IllegalArgumentException formatFailure) {
@@ -82,7 +82,7 @@ final class TrackSet {
      * @return every frame that was written to a checkpoint
      */
     List<RawPacketFrame> writeBarrier(
-            TrackWriter.Barrier barrier, List<Contribution> contributions, List<Folded> folded) throws IOException {
+            BarrierTimeline.Barrier barrier, List<Contribution> contributions, List<Folded> folded) throws IOException {
         Map<TrackKey, List<RawPacketFrame>> states = new HashMap<>();
         for (Contribution contribution : contributions) {
             if (!contribution.frames().isEmpty()) {
@@ -114,14 +114,14 @@ final class TrackSet {
      * The frames a track's stream held in a barrier's window.
      *
      * @param target the track
-     * @param frames the frames, in capture order
+     * @param frames the frames in capture order, timed from the opening of the window
      */
     record Folded(TrackTarget target, List<RawPacketFrame> frames) {
     }
 
     /** The checkpoint barriers written so far, shared by every track. */
     BarrierTimeline barrierTimeline() {
-        return BarrierTimeline.ofTimes(barriers.stream().map(TrackWriter.Barrier::elapsedNanos).toList());
+        return BarrierTimeline.ofTimes(barriers.stream().map(BarrierTimeline.Barrier::elapsedNanos).toList());
     }
 
     /** The checkpoint barriers written so far. */

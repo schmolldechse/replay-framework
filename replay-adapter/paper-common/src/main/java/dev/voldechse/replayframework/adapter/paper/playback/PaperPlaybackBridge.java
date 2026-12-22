@@ -76,7 +76,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     /** Set once, by whatever ends the playback first. */
     private final AtomicReference<Teardown> teardown = new AtomicReference<>();
     private final AtomicReference<ViewerRewriter> rewriter = new AtomicReference<>();
-    /** The recorded world the viewer watches; only its frames are sent. */
+    /** The recorded world the viewer watches; the frames it is given are of this world or of none. */
     private final AtomicReference<String> viewedWorld = new AtomicReference<>();
     private volatile Consumer<BlockInteraction> blockInteractions;
     private SceneModel model;
@@ -156,8 +156,8 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames) {
-        return scene.observerAnchors(Objects.requireNonNull(checkpointFrames, "checkpointFrames"));
+    public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
+        return scene.observerAnchors(world, frames);
     }
 
     @Override
@@ -179,11 +179,13 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         Objects.requireNonNull(through, "through");
         requireUsable("show");
         List<RawPacketFrame> replayed = replayable(frames, mode);
+        String world;
         synchronized (shownLock) {
-            observe(model, replayed);
+            world = shownWorld;
+            observe(model, world, replayed);
             shownPosition = through;
         }
-        enqueue(replayed);
+        enqueue(world, replayed);
     }
 
     @Override
@@ -192,12 +194,13 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         Objects.requireNonNull(through, "through");
         requireUsable("rebuild");
         List<RawPacketFrame> replayed = replayable(frames, PlaybackEmissionMode.RECONSTRUCTION);
+        String world = viewedWorld.get();
         // The new model is built aside; the old scene stays readable until it replaces it.
         SceneModel rebuilt = scene.newModel();
-        observe(rebuilt, replayed);
+        observe(rebuilt, world, replayed);
         synchronized (shownLock) {
             model = rebuilt;
-            shownWorld = viewedWorld.get();
+            shownWorld = world;
             shownPosition = through;
         }
         queue.enqueue(List.of(() -> {
@@ -211,7 +214,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 current.resetView();
             }
         }));
-        enqueue(replayed);
+        enqueue(world, replayed);
     }
 
     @Override
@@ -251,20 +254,20 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         return replayed;
     }
 
-    /** Notes the frames of every world, before the world filter. */
-    private void observe(SceneModel target, List<RawPacketFrame> frames) {
+    private void observe(SceneModel target, String world, List<RawPacketFrame> frames) {
         for (RawPacketFrame frame : frames) {
             PacketDescriptor descriptor = registry.find(
-                            frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                            PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                     .orElseThrow(() -> incompatible("replay packet descriptor disappeared from the verified registry"));
-            target.observe(frame, descriptor.typeName());
+            target.observe(world, frame, descriptor.typeName());
         }
     }
 
-    private void enqueue(List<RawPacketFrame> frames) {
+    /** @param world the recorded world the scene shows, which the frames are of */
+    private void enqueue(String world, List<RawPacketFrame> frames) {
         List<Runnable> operations = new ArrayList<>(frames.size());
         for (RawPacketFrame frame : frames) {
-            operations.add(() -> processFrame(frame));
+            operations.add(() -> processFrame(world, frame));
         }
         queue.enqueue(operations);
     }
@@ -320,8 +323,8 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
-        return scene.players(frames);
+    public List<RecordedPlayer> players(String world, List<RawPacketFrame> frames) {
+        return scene.players(world, frames);
     }
 
     private Optional<RecordedEntity> entity(int clientEntityId) {
@@ -416,31 +419,25 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(registry, "registry");
-        if (frame.phase() != PacketPhase.PLAY) {
-            return false;
-        }
         PacketDescriptor descriptor = registry.find(
-                        frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElse(null);
         return descriptor != null
                 && descriptor.replayable()
                 && (mode == PlaybackEmissionMode.LIVE || descriptor.checkpointRelevant())
-                && registry.replayAllowed(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId());
+                && registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId());
     }
 
-    private void processFrame(RawPacketFrame frame) {
-        if (isTerminal()) {
+    private void processFrame(String world, RawPacketFrame frame) {
+        // A client can only apply packets of the world it is in; a chunk of
+        // another dimension has a different height and breaks the connection.
+        // What was queued before the viewer changed worlds is out of date.
+        if (isTerminal() || !Objects.equals(world, viewedWorld.get())) {
             return;
         }
         PacketDescriptor descriptor = registry.find(
-                        frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElseThrow(() -> incompatible("replay packet descriptor disappeared from the verified registry"));
-        // A client can only apply packets of the world it is in; a chunk of
-        // another dimension has a different height and breaks the connection.
-        String world = viewedWorld.get();
-        if (world != null && !frame.appliesTo(world)) {
-            return;
-        }
         ViewerRewriter current = rewriter.get();
         if (current == null) {
             throw incompatible("playback identity context is not bound");
@@ -455,7 +452,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                     return;
                 }
                 PacketDescriptor output = result.outputPacketId()
-                        .map(packetId -> registry.find(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, packetId)
+                        .map(packetId -> registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)
                                 .filter(PacketDescriptor::replayable)
                                 .filter(candidate -> registry.replayAllowed(
                                         candidate.phase(), candidate.direction(), candidate.packetId()))
