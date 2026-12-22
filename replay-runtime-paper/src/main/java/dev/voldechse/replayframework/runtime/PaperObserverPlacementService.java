@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.runtime;
 
-import dev.voldechse.replayframework.core.playback.ObserverPlacementService;
+import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

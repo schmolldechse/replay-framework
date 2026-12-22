@@ -33,7 +33,10 @@ import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
+import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -195,8 +198,9 @@ class PlaybackSessionTest {
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 storage, new ReplayManifestCodec(types), verifier, directory.resolve("reader"));
         DiskSegmentCache cache = new DiskSegmentCache(directory.resolve("cache"), 1L << 20, reader);
-        PlaybackEventDispatcher events = new PlaybackEventDispatcher(Thread::startVirtualThread, ignored -> {
-        });
+        PlaybackEventDispatcher events = new PlaybackEventDispatcher(
+                new ReplayEventDispatcher(Thread::startVirtualThread, ignored -> {
+                }));
         events.subscribe(TestPlugin.enabled(), event -> {
             if (event instanceof ReplayEventPublisher.PlaybackCompleted completed) {
                 ends.add(completed.reason());

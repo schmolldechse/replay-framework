@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.core.playback.buffer;
 
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
-import dev.voldechse.replayframework.core.playback.cache.SegmentFrames;
 import java.io.IOException;
 
 /** Where the segments of a track come from. */
