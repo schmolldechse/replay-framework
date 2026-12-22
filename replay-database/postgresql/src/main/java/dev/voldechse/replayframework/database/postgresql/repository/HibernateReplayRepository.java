@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
 import dev.voldechse.replayframework.database.postgresql.query.PostgresReplayQueryCompiler;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,8 +56,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
             entity.setProtocolVersion(command.protocolVersion());
             entity.setFormatVersion(command.formatVersion());
             entity.setPayloadVersion(command.payloadVersion());
-            entity.setStorageBackend(command.storageBackend());
-            entity.setStorageKey(command.storageKey());
+            entity.setStoreId(null);
             entity.setDurationNanos(0L);
             entity.setTotalBytes(0L);
             entity.setPacketCount(0L);
@@ -188,6 +188,31 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
+    public ReplayRow place(ReplayId replayId, StoreId store) {
+        Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(store, "store");
+        return sessionFactory.inTransaction(session -> {
+            ReplayEntity entity = session.find(
+                    ReplayEntity.class,
+                    replayId.value(),
+                    LockMode.PESSIMISTIC_WRITE);
+            if (entity == null) {
+                throw new ReplayNotFoundException(replayId);
+            }
+            if (entity.getStatus() != RecordingStatus.FINALIZING) {
+                throw new ReplayStateException(replayId, RecordingStatus.FINALIZING);
+            }
+            if (entity.getStoreId() != null && !entity.getStoreId().equals(store.value())) {
+                throw new IllegalStateException(
+                        "replay " + replayId + " was placed in store " + entity.getStoreId());
+            }
+            entity.setStoreId(store.value());
+            session.flush();
+            return toRow(entity);
+        });
+    }
+
+    @Override
     public void delete(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
         sessionFactory.inTransaction(session -> {
@@ -241,8 +266,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
                 entity.getProtocolVersion(),
                 entity.getFormatVersion(),
                 entity.getPayloadVersion(),
-                entity.getStorageBackend(),
-                entity.getStorageKey(),
+                Optional.ofNullable(entity.getStoreId()).map(StoreId::new),
                 entity.getDurationNanos(),
                 entity.getTotalBytes(),
                 entity.getPacketCount(),

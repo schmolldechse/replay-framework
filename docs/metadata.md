@@ -365,5 +365,8 @@ in queries.
 
 Use `framework.replays()` for catalog lookup, paged query, summaries, and
 deletion. `delete(replayId)` transitions an available or failed replay through
-`DELETING`, removes its artifacts, then removes the catalog entry. Treat the
+`DELETING`, removes its artifacts from the store that holds them, then removes
+the catalog entry. When that store cannot be reached or is not listed on this
+server, the call fails and the replay stays as it is. A replay left in `DELETING`
+by an interrupted deletion is deleted by calling it again. Treat the
 operation as asynchronous and do not offer deleted content for playback.

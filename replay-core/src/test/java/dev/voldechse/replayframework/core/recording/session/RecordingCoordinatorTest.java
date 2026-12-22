@@ -35,7 +35,6 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
@@ -401,10 +400,7 @@ final class RecordingCoordinatorTest {
                 router,
                 repository,
                 scopeResolver,
-                new RecordingCoordinator.RecordingTarget(
-                        ReplayStorageBackend.LOCAL,
-                        ReplayId::toString,
-                        RecordingCoordinatorTest::staging),
+                RecordingCoordinatorTest::staging,
                 finalizationHandler,
                 TestLeases.manager(),
                 Thread::startVirtualThread,

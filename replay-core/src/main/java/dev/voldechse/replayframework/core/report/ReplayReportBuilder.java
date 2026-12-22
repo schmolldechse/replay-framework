@@ -6,11 +6,8 @@ import dev.voldechse.replayframework.analysis.ReplayDirectory;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.storage.ArtifactKey;
-import dev.voldechse.replayframework.storage.ReplayStorage;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -18,7 +15,6 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -34,33 +30,25 @@ public final class ReplayReportBuilder {
     private static final System.Logger LOGGER = System.getLogger(ReplayReportBuilder.class.getName());
 
     private final ReplayArtifactReader reader;
-    private final ReplayStorage storage;
     private final ReplayManifestCodec manifests;
     private final Path workDirectory;
     private final String generator;
-    private final ReplayRepository replays;
     private final AtomicBoolean busy = new AtomicBoolean();
 
     /**
      * Creates a builder.
      *
      * @param reader reads the manifest of a published replay
-     * @param replays the replay catalog, which knows each replay's manifest digest
-     * @param storage replay storage
      * @param manifests manifest codec
      * @param workDirectory private directory for the copies
      * @param generator name written into reports
      */
     public ReplayReportBuilder(
             ReplayArtifactReader reader,
-            ReplayRepository replays,
-            ReplayStorage storage,
             ReplayManifestCodec manifests,
             Path workDirectory,
             String generator) {
         this.reader = Objects.requireNonNull(reader, "reader");
-        this.replays = Objects.requireNonNull(replays, "replays");
-        this.storage = Objects.requireNonNull(storage, "storage");
         this.manifests = Objects.requireNonNull(manifests, "manifests");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory").toAbsolutePath().normalize();
         this.generator = Objects.requireNonNull(generator, "generator");
@@ -78,15 +66,14 @@ public final class ReplayReportBuilder {
             throw new FeatureUnavailableException("another replay report is being built");
         }
         try {
-            ReplayManifest manifest = reader
-                    .openVerified(replayId, ReplayArtifactReader.catalogDigest(replays, replayId))
-                    .manifest();
+            ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(replayId);
             Files.createDirectories(workDirectory);
             Path copy = Files.createTempDirectory(workDirectory, "report-");
             try {
-                manifests.write(copy.resolve("manifest.json"), manifest);
-                for (ReplayManifest.ArtifactFile file : manifest.files()) {
-                    fetch(replayId, file, copy);
+                manifests.write(copy.resolve("manifest.json"), replay.manifest());
+                for (ReplayManifest.ArtifactFile file : replay.manifest().files()) {
+                    // A file the store does not have stays missing, and the report says so.
+                    reader.copyUnverified(replay, file, copy.resolve(file.path()));
                 }
                 return new ReplayReportCodec().encode(new ReplayAnalyzer(generator, ReplayAnalyzer.DEFAULT_BUCKET)
                         .analyze(ReplayDirectory.open(copy)));
@@ -95,16 +82,6 @@ public final class ReplayReportBuilder {
             }
         } finally {
             busy.set(false);
-        }
-    }
-
-    /** A file that storage does not have stays missing, and the report says so. */
-    private void fetch(ReplayId replayId, ReplayManifest.ArtifactFile file, Path copy) throws IOException {
-        ArtifactKey key = ArtifactKey.of(file.path());
-        if (storage.exists(replayId, key)) {
-            Path target = copy.resolve(file.path());
-            Files.createDirectories(target.getParent());
-            storage.fetch(replayId, key, Optional.empty(), target);
         }
     }
 

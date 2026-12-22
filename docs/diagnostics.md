@@ -417,8 +417,8 @@ server finds the relay in its
   WebSockets included, and everything else to the viewer. SvelteKit and its
   Bun adapter have no WebSocket support, which is why the relay runs as its
   own process.
-- A server serves only the replays its storage reaches; with `LOCAL` storage
-  those of its own disk.
+- A server serves only the replays in the [stores](configuration.md#stores) it
+  lists; with a `local` store those of its own disk.
 
 ### Protocol
 

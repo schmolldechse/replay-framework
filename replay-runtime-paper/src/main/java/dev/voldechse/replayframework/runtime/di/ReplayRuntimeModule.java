@@ -10,10 +10,10 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.replay.ReplayService;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
@@ -57,6 +57,8 @@ import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.server.PaperObserverPlacementService;
 import dev.voldechse.replayframework.runtime.server.PaperServerProbe;
 import dev.voldechse.replayframework.runtime.server.PaperWorldDimensions;
+import dev.voldechse.replayframework.runtime.storage.StorageProviders;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -77,6 +79,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     private final Consumer<String> logger;
     private final JavaPlugin plugin;
     private final RelaySessions relaySessions;
+    private final ReplayStores stores;
     private volatile DefaultReplayDiagnosticsService diagnosticsService;
 
     public ReplayRuntimeModule(
@@ -88,6 +91,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.stores = StorageProviders.open(configuration.storage(), plugin.getDataFolder().toPath());
         this.runtimeExecutor = newRuntimeExecutor();
         this.relaySessions = new RelaySessions(relayAccess(configuration.viewer()), runtimeExecutor);
     }
@@ -106,8 +110,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayRuntimeConfiguration.class).toInstance(configuration);
         bind(ReplayRuntimeConfiguration.PostgresSettings.class)
                 .toInstance(configuration.postgresql());
-        bind(ReplayRuntimeConfiguration.StorageSettings.class)
-                .toInstance(configuration.storage());
+        bind(ReplayStores.class).toInstance(stores);
         bind(ReplayRuntimeConfiguration.RecordingSettings.class)
                 .toInstance(configuration.recording());
         bind(ReplayRuntimeConfiguration.PlaybackSettings.class)
@@ -124,11 +127,9 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
-        install(new StorageSelectionModule(configuration.storage()));
         install(new PostgresModule(toPostgresConfiguration()));
         install(new RecordingRuntimeModule(
                 adapter,
-                ReplayStorageBackend.valueOf(configuration.storage().backend().name()),
                 configuration.recording().workspaceRoot(),
                 configuration.recording().publishRetryWindow()));
         install(new PlaybackRuntimeModule());
@@ -165,12 +166,13 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Provides
     @Singleton
     ReplayArtifactReader provideArtifactReader(
-            dev.voldechse.replayframework.storage.ReplayStorage storage,
+            ReplayRepository catalog,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier verifier,
             ReplayDiagnostics diagnostics) {
         return new ReplayArtifactReader(
-                storage,
+                stores,
+                catalog,
                 manifestCodec,
                 verifier,
                 configuration.playback().workDirectory(),
@@ -180,7 +182,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Provides
     @Singleton
     ReplayArtifactPublisher provideArtifactPublisher(
-            dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier verifier,
             ReplayDiagnostics diagnostics,
@@ -189,7 +190,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 .resolve("artifact-publisher")
                 .normalize();
         return new ReplayArtifactPublisher(
-                storage,
                 manifestCodec,
                 verifier,
                 workDirectory,
@@ -235,8 +235,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Singleton
     DefaultReplayDiagnosticsService provideDiagnosticsService(
             ReplayArtifactReader reader,
-            ReplayRepository replayRepository,
-            dev.voldechse.replayframework.storage.ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ReplayAdapter adapter,
             Clock clock,
@@ -252,15 +250,12 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
                 settings.inspector().enabled(),
                 reader,
-                replayRepository,
                 adapter,
                 configuration.playback().workDirectory().resolve("inspections"),
                 runtimeExecutor);
         diagnosticsService = new DefaultReplayDiagnosticsService(
                 new ReplayReportBuilder(
                         reader,
-                        replayRepository,
-                        storage,
                         manifestCodec,
                         configuration.playback().workDirectory().resolve("reports"),
                         "ReplayFramework " + plugin.getPluginMeta().getVersion()),
@@ -338,6 +333,16 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     }
 
     /** Stops the runtime executor; backend-specific resources are closed by the plugin. */
+    /** Closes everything the module opened, when no runtime came of it that would close its stores. */
+    public void discard() {
+        close();
+        try {
+            stores.close();
+        } catch (IOException failure) {
+            logger.accept("Replay Framework could not close its stores: " + failure.getMessage());
+        }
+    }
+
     @Override
     public void close() {
         // Browsers hear of the shutdown before what they read closes under them.

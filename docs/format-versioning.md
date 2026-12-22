@@ -121,12 +121,15 @@ adapter. The result is the API type `ReplayCompatibility`:
 | `UnknownRequiredFeatures(features)` | the replay requires features this framework does not know | `UNSUPPORTED_FORMAT` |
 | `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
 | `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
+| `StoreMissing(storeId)` | the [store](configuration.md#stores) that holds the replay is not configured on this server | `STORAGE_ERROR` |
 
 - **Playback** runs the check when it opens a replay and fails with an
   `IncompatibleReplayException` that carries the result.
 - **Listings.** `ReplaySummary.compatibility()` gives the result for every
-  replay of a catalog query, judged from the catalog alone: format version,
-  adapter, protocol and payload version. Features and the registry
+  replay of a catalog query, judged from the catalog alone: store, format
+  version, adapter, protocol and payload version. A store counts as missing
+  once every store of the server has answered since the start; one that was
+  not in use then is asked again, for another server may use it by now. Features and the registry
   fingerprint are only in the manifest and are checked when the replay is
   opened.
 - **Artifacts.** A segment, index or checkpoint whose binary version cannot

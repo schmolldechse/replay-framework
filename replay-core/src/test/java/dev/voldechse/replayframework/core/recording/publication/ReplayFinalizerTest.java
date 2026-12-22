@@ -31,10 +31,11 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
@@ -53,6 +54,7 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -302,6 +304,75 @@ final class ReplayFinalizerTest {
     }
 
     @Test
+    void theCatalogKnowsTheStoreBeforeTheFirstFileIsWritten(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory, Duration.ZERO);
+        try {
+            fixture.stageFailures.set(1000);
+            RecordingSession session = fixture.start();
+            assertEquals(Optional.empty(), fixture.repository.row().store());
+
+            assertEquals(RecordingStatus.FAILED, session.stop().toCompletableFuture().join().status());
+
+            assertEquals(1, fixture.stages.get());
+            assertEquals(fixture.storage.identity(), fixture.repository.row().store());
+            assertTrue(fixture.repository.row().store().isPresent());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aPlacedRecordingStaysInItsStoreWhenNewOnesGoElsewhere(@TempDir Path temporaryDirectory) throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            fixture.repository.availableFailures.set(1);
+            fixture.repository.onAvailableFailure = fixture.finalizer::suspend;
+            RecordingSession session = fixture.start();
+            session.stop().toCompletableFuture().handle((ignored, failure) -> null).join();
+            Optional<StoreId> placed = fixture.repository.row().store();
+            // What an attempt left in the old store is incomplete, so the publication has to go there again.
+            fixture.storage.delete(fixture.replayId);
+
+            LocalReplayStorage active = new LocalReplayStorage(temporaryDirectory.resolve("new-storage"));
+            fixture.leaseManager.release(fixture.replayId);
+            assertTrue(fixture.newFinalizer(Duration.ofHours(1), new ReplayStores(
+                    Map.of("old", fixture.storage, "new", active), "new"))
+                    .resume(fixture.replayId, fixture.workspace));
+
+            eventually(() -> !Files.exists(fixture.workspace));
+            assertEquals(RecordingStatus.AVAILABLE, fixture.repository.row().status());
+            assertEquals(placed, fixture.repository.row().store());
+            assertTrue(fixture.storage.exists(fixture.replayId, ArtifactKey.of("manifest.json")));
+            assertFalse(active.exists(fixture.replayId, ArtifactKey.of("manifest.json")));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void aSealedRecordingThatWasNotPlacedYetGoesToTheActiveStore(@TempDir Path temporaryDirectory)
+            throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            fixture.finalizer.suspend();
+            session.stop().toCompletableFuture().handle((ignored, failure) -> null).join();
+
+            LocalReplayStorage active = new LocalReplayStorage(temporaryDirectory.resolve("new-storage"));
+            fixture.leaseManager.release(fixture.replayId);
+            assertTrue(fixture.newFinalizer(Duration.ofHours(1), new ReplayStores(
+                    Map.of("old", fixture.storage, "new", active), "new"))
+                    .resume(fixture.replayId, fixture.workspace));
+
+            eventually(() -> !Files.exists(fixture.workspace));
+            assertEquals(active.identity(), fixture.repository.row().store());
+            assertTrue(active.exists(fixture.replayId, ArtifactKey.of("manifest.json")));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
     void anEndedRetryWindowFailsTheRecordingAndKeepsItsWorkspace(
             @TempDir Path temporaryDirectory) throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory, Duration.ZERO);
@@ -388,7 +459,8 @@ final class ReplayFinalizerTest {
         LocalReplayStorage storage = new LocalReplayStorage(
                 temporaryDirectory.resolve("recovery-storage"));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                catalog,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
@@ -422,7 +494,8 @@ final class ReplayFinalizerTest {
         LocalReplayStorage storage = new LocalReplayStorage(
                 temporaryDirectory.resolve("recovery-storage"));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                catalog,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
@@ -451,7 +524,8 @@ final class ReplayFinalizerTest {
         LocalReplayStorage storage = new LocalReplayStorage(
                 temporaryDirectory.resolve("recovery-storage"));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                catalog,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
@@ -571,6 +645,7 @@ final class ReplayFinalizerTest {
                 new java.util.concurrent.atomic.AtomicInteger();
         private final java.util.concurrent.atomic.AtomicInteger stages =
                 new java.util.concurrent.atomic.AtomicInteger();
+        private final ReplayStores stores;
         private final ReplayArtifactPublisher publisher;
         private final ReplayAdapter adapter;
         private final ReplayFinalizer finalizer;
@@ -612,8 +687,8 @@ final class ReplayFinalizerTest {
                     Duration.ofSeconds(30),
                     Duration.ofSeconds(10),
                     UUID.fromString("44444444-4444-4444-4444-444444444444"));
+            stores = FakeStorage.only(failingStorage());
             publisher = new ReplayArtifactPublisher(
-                    failingStorage(),
                     new ReplayManifestCodec(),
                     new ArtifactIntegrityVerifier(),
                     temporaryDirectory.resolve("publisher-work"));
@@ -635,10 +710,7 @@ final class ReplayFinalizerTest {
                             List.of(),
                             CapturePolicy.builder().build(),
                             recordingRequest.participants()),
-                    new RecordingCoordinator.RecordingTarget(
-                            ReplayStorageBackend.LOCAL,
-                            ReplayId::toString,
-                            ignored -> workspace),
+                    ignored -> workspace,
                     finalizer,
                     leaseManager,
                     Thread::startVirtualThread,
@@ -671,8 +743,13 @@ final class ReplayFinalizerTest {
         }
 
         private ReplayFinalizer newFinalizer(Duration retryWindow) {
+            return newFinalizer(retryWindow, stores);
+        }
+
+        private ReplayFinalizer newFinalizer(Duration retryWindow, ReplayStores stores) {
             return new ReplayFinalizer(
                     repository,
+                    stores,
                     publisher,
                     new dev.voldechse.replayframework.format.index.ReplayIndexWriter(),
                     adapter,
@@ -788,8 +865,7 @@ final class ReplayFinalizerTest {
                 0,
                 1,
                 1,
-                ReplayStorageBackend.LOCAL,
-                replayId.toString(),
+                Optional.empty(),
                 0L,
                 0L,
                 0L,
@@ -867,6 +943,11 @@ final class ReplayFinalizerTest {
             ReplayRow updated = TestCatalog.after(current, command);
             rows.put(command.replayId(), updated);
             return updated;
+        }
+
+        @Override
+        public ReplayRow place(ReplayId replayId, StoreId store) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

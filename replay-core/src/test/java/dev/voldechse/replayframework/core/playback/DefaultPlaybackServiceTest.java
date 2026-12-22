@@ -26,8 +26,8 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
@@ -53,9 +53,9 @@ import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
-import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -152,7 +152,7 @@ final class DefaultPlaybackServiceTest {
                 replayId, "replay", "", RecordingStatus.AVAILABLE,
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
-                ReplayStorageBackend.LOCAL, replayId.toString(),
+                storage.identity(),
                 manifest.durationNanos(), 0L, 0L, 0L, 0L,
                 Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
                 Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
@@ -201,6 +201,7 @@ final class DefaultPlaybackServiceTest {
                 PacketRegistry.of(List.of()).fingerprint(), 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
+        storage.establishIdentity();
         StagingReplay staging = storage.stage(replayId);
         for (String path : List.of(checkpoint, segment, index, "manifest.json")) {
             storage.put(staging, ArtifactKey.of(path), source.resolve(path));
@@ -260,7 +261,8 @@ final class DefaultPlaybackServiceTest {
             }
         };
         ReplayArtifactReader artifactReader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                repository,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("artifact-work"));
@@ -271,7 +273,6 @@ final class DefaultPlaybackServiceTest {
                 new ReplayEventDispatcher(Runnable::run, ignored -> {
                 }));
         return new DefaultPlaybackService(
-                repository,
                 artifactReader,
                 adapter,
                 segmentCache,
@@ -334,46 +335,22 @@ final class DefaultPlaybackServiceTest {
         }
 
         @Override
+        public ReplayRow place(ReplayId replayId, StoreId store) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void delete(ReplayId replayId) {
             throw new UnsupportedOperationException();
         }
     }
 
-    private static final class CountingStorage implements ReplayStorage {
+    private static final class CountingStorage extends FakeStorage {
         private final AtomicInteger existsCalls = new AtomicInteger();
-
-        @Override
-        public StagingReplay stage(ReplayId replayId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void put(StagingReplay staging, ArtifactKey key, Path source) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void publish(StagingReplay staging) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Path fetch(
-                ReplayId replayId,
-                ArtifactKey key,
-                Optional<ByteRange> range,
-                Path target) {
-            throw new UnsupportedOperationException();
-        }
 
         @Override
         public boolean exists(ReplayId replayId, ArtifactKey key) {
             existsCalls.incrementAndGet();
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void delete(ReplayId replayId) {
             throw new UnsupportedOperationException();
         }
     }

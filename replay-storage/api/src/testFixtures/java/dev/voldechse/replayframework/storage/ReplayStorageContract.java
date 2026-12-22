@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.storage;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,8 +11,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,6 +45,9 @@ public abstract class ReplayStorageContract {
     /** Creates the backend under test using the supplied temporary root. */
     protected abstract ReplayStorage createStorage(Path root);
 
+    /** Opens the store of {@link #createStorage} once more, as another server would. */
+    protected abstract ReplayStorage reopenStorage();
+
     @BeforeEach
     void setUp() throws IOException {
         storage = createStorage(root);
@@ -56,6 +62,44 @@ public abstract class ReplayStorageContract {
         if (cacheRoot != null) {
             deleteTree(cacheRoot);
         }
+    }
+
+    @Test
+    void carriesNoIdentityBeforeItIsEstablished() throws IOException {
+        assertEquals(Optional.empty(), storage.identity());
+        assertFalse(Files.exists(root.resolve("store.json")));
+    }
+
+    @Test
+    void keepsItsIdentityForEveryServerAndEveryReplay() throws IOException {
+        StoreId established = storage.establishIdentity();
+
+        assertEquals(Optional.of(established), storage.identity());
+        assertEquals(established, storage.establishIdentity());
+
+        StagingReplay staging = stage();
+        put(staging, "manifest.json", new byte[] {'{', '}'});
+        storage.publish(staging);
+        storage.delete(REPLAY_ID);
+
+        ReplayStorage reopened = reopenStorage();
+        assertEquals(Optional.of(established), reopened.identity());
+        assertEquals(established, reopened.establishIdentity());
+    }
+
+    @Test
+    void givesServersThatStartTogetherOneIdentity() throws Exception {
+        ReplayStorage other = reopenStorage();
+        List<Callable<StoreId>> servers = List.of(
+                storage::establishIdentity, other::establishIdentity,
+                storage::establishIdentity, other::establishIdentity);
+        Set<StoreId> identities = new HashSet<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Future<StoreId> identity : executor.invokeAll(servers)) {
+                identities.add(identity.get());
+            }
+        }
+        assertEquals(Set.of(storage.identity().orElseThrow()), identities);
     }
 
     @Test

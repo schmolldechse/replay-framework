@@ -11,7 +11,6 @@ import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
@@ -72,7 +71,7 @@ public final class RecordingCoordinator {
             CaptureRouter captureRouter,
             ReplayRepository replayRepository,
             ScopeResolver scopeResolver,
-            RecordingTarget recordingTarget,
+            Function<ReplayId, Path> workspaceFactory,
             FinalizationHandler finalizationHandler,
             RecordingLeaseManager leaseManager,
             Executor executor,
@@ -92,7 +91,7 @@ public final class RecordingCoordinator {
                 adapter,
                 replayRepository,
                 scopeResolver,
-                recordingTarget,
+                workspaceFactory,
                 leaseManager,
                 failures,
                 sceneWatches,
@@ -443,18 +442,6 @@ public final class RecordingCoordinator {
     @FunctionalInterface
     public interface ScopeResolver {
         ResolvedRecordingScope resolve(RecordingRequest request);
-    }
-
-    /** Opaque storage selection supplied by runtime composition. */
-    public record RecordingTarget(
-            ReplayStorageBackend storageBackend,
-            Function<ReplayId, String> storageKeyFactory,
-            Function<ReplayId, Path> stagingDirectoryFactory) {
-        public RecordingTarget {
-            Objects.requireNonNull(storageBackend, "storageBackend");
-            Objects.requireNonNull(storageKeyFactory, "storageKeyFactory");
-            Objects.requireNonNull(stagingDirectoryFactory, "stagingDirectoryFactory");
-        }
     }
 
     /** Finalization boundary; the coordinator delegates to it exactly once. */

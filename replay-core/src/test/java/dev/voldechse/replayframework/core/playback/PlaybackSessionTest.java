@@ -30,6 +30,7 @@ import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.TestPlugin;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
@@ -185,8 +186,8 @@ class PlaybackSessionTest {
         ArtifactIntegrityVerifier verifier = new ArtifactIntegrityVerifier();
         WorldDimension overworld = new WorldDimension("minecraft:overworld", -64, 384);
         ReplayArtifactPublisher.PublishedReplay published = new ReplayArtifactPublisher(
-                storage, new ReplayManifestCodec(TrackTypes.BUILT_IN.with(NoteTrack.TYPE)), verifier,
-                directory.resolve("publisher")).publish(new ReplayArtifactPublisher.PublishRequest(
+                new ReplayManifestCodec(TrackTypes.BUILT_IN.with(NoteTrack.TYPE)), verifier,
+                directory.resolve("publisher")).publish(storage, new ReplayArtifactPublisher.PublishRequest(
                         replayId, ADAPTER, 0, REGISTRY.fingerprint(), 1, DURATION.toNanos(),
                         BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(
@@ -196,7 +197,10 @@ class PlaybackSessionTest {
                                 files(new NoteTrack(new TrackId(3), "Alex"), 4, 50, 150)),
                         List.of()));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, new ReplayManifestCodec(types), verifier, directory.resolve("reader"));
+                FakeStorage.only(storage),
+                ReplayCatalogStub.available(
+                        published.manifest(), published.manifestSha256(), storage.establishIdentity()),
+                new ReplayManifestCodec(types), verifier, directory.resolve("reader"));
         DiskSegmentCache cache = new DiskSegmentCache(directory.resolve("cache"), 1L << 20, reader);
         PlaybackEventDispatcher events = new PlaybackEventDispatcher(
                 new ReplayEventDispatcher(Thread::startVirtualThread, ignored -> {
@@ -207,7 +211,7 @@ class PlaybackSessionTest {
             }
         });
         service = new DefaultPlaybackService(
-                ReplayCatalogStub.available(published.manifest(), published.manifestSha256()), reader, adapter(), cache,
+                reader, adapter(), cache,
                 new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader(),
                 Thread::startVirtualThread, new PlaybackCoordinator(), events, new ReplayDiagnostics(),
                 (player, candidates) -> placement);

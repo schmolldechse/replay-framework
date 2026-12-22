@@ -7,7 +7,8 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -31,11 +32,21 @@ public interface ReplayRepository {
     /** Executes the supported catalog query and returns an immutable page. */
     ReplayPage<ReplayRow> page(ReplayQuery query);
 
-    /** Applies one compare-and-transition lifecycle operation atomically. */
     /** Different text values of a metadata key among available replays, sorted. */
     List<String> metadataValues(Key key, int limit);
 
+    /** Applies one compare-and-transition lifecycle operation atomically. */
     ReplayRow transition(ReplayTransition command);
+
+    /**
+     * Records the store that receives the artifacts, before the first of them
+     * is written. A replay stays in the store it was placed in.
+     *
+     * @throws ReplayStateException when the replay is
+     *     not {@link RecordingStatus#FINALIZING}
+     * @throws IllegalStateException when the replay was placed in another store
+     */
+    ReplayRow place(ReplayId replayId, StoreId store);
 
     /** Deletes catalog data after the replay has entered {@link RecordingStatus#DELETING}. */
     void delete(ReplayId replayId);
@@ -49,8 +60,6 @@ public interface ReplayRepository {
             int protocolVersion,
             int formatVersion,
             int payloadVersion,
-            ReplayStorageBackend storageBackend,
-            String storageKey,
             Instant createdAt,
             Document metadata) {
 
@@ -69,8 +78,6 @@ public interface ReplayRepository {
             if (payloadVersion < 0) {
                 throw new IllegalArgumentException("payloadVersion must not be negative");
             }
-            Objects.requireNonNull(storageBackend, "storageBackend");
-            requireNonBlank(storageKey, "storageKey");
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(metadata, "metadata");
         }
@@ -167,7 +174,11 @@ public interface ReplayRepository {
         }
     }
 
-    /** Immutable replay catalog read model. */
+    /**
+     * Immutable replay catalog read model.
+     *
+     * @param store the store that holds the artifacts; empty as long as none was written
+     */
     record ReplayRow(
             ReplayId replayId,
             String title,
@@ -180,8 +191,7 @@ public interface ReplayRepository {
             int protocolVersion,
             int formatVersion,
             int payloadVersion,
-            ReplayStorageBackend storageBackend,
-            String storageKey,
+            Optional<StoreId> store,
             long durationNanos,
             long totalBytes,
             long packetCount,
@@ -208,8 +218,7 @@ public interface ReplayRepository {
             if (protocolVersion < 0 || formatVersion < 1 || payloadVersion < 0) {
                 throw new IllegalArgumentException("version values must not be negative");
             }
-            Objects.requireNonNull(storageBackend, "storageBackend");
-            requireNonBlank(storageKey, "storageKey");
+            Objects.requireNonNull(store, "store");
             requireNonNegative(durationNanos, "durationNanos");
             requireNonNegative(totalBytes, "totalBytes");
             requireNonNegative(packetCount, "packetCount");

@@ -2,19 +2,23 @@ package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * The one place that decides whether a replay can be played with the active
  * adapter. See {@code docs/format-versioning.md}.
  *
  * <p>{@link #of(ReplayManifest, AdapterDescriptor)} is the complete check.
- * {@link #ofCatalog(Identity, AdapterDescriptor)} uses only what the catalog
- * stores, for listings without fetching the manifest; it cannot see the
- * registry fingerprint, which the complete check adds when the replay is
- * opened. Required features are not checked here: reading a manifest with an
+ * {@link #ofCatalog} uses only what the catalog stores and what the stores
+ * said about themselves, for listings without fetching the manifest; it cannot
+ * see the registry fingerprint, which the complete check adds when the replay
+ * is opened. Required features are not checked here: reading a manifest with an
  * unknown one already fails.</p>
  */
 public final class CompatibilityCheck {
@@ -33,9 +37,9 @@ public final class CompatibilityCheck {
      */
     public static ReplayCompatibility of(ReplayManifest manifest, AdapterDescriptor adapter) {
         Objects.requireNonNull(manifest, "manifest");
-        ReplayCompatibility catalog = ofCatalog(Identity.of(manifest), adapter);
-        if (!catalog.playable()) {
-            return catalog;
+        ReplayCompatibility identity = of(Identity.of(manifest), adapter);
+        if (!identity.playable()) {
+            return identity;
         }
         if (!adapter.registryFingerprint().equals(manifest.registryFingerprint())) {
             return new ReplayCompatibility.AdapterMismatch(
@@ -45,14 +49,23 @@ public final class CompatibilityCheck {
     }
 
     /**
-     * Checks a replay by the identity the catalog stores.
+     * Checks a replay by its catalog row.
      *
-     * @param replay the replay's identity
+     * @param replay the catalog row
+     * @param missingStores the stores this server does not have
      * @param adapter the active adapter
      * @return the result; the registry fingerprint is not checked
      */
-    public static ReplayCompatibility ofCatalog(Identity replay, AdapterDescriptor adapter) {
+    public static ReplayCompatibility ofCatalog(
+            ReplayRepository.ReplayRow replay, Set<StoreId> missingStores, AdapterDescriptor adapter) {
         Objects.requireNonNull(replay, "replay");
+        Optional<StoreId> missing = replay.store().filter(missingStores::contains);
+        return missing.isPresent()
+                ? new ReplayCompatibility.StoreMissing(missing.get().toString())
+                : of(Identity.of(replay), adapter);
+    }
+
+    private static ReplayCompatibility of(Identity replay, AdapterDescriptor adapter) {
         Objects.requireNonNull(adapter, "adapter");
         ReplayFormatVersions.Artifact manifest = ReplayFormatVersions.Artifact.MANIFEST;
         if (!manifest.readable(replay.formatVersion())) {
@@ -78,13 +91,18 @@ public final class CompatibilityCheck {
      * @param protocolVersion Minecraft protocol version
      * @param payloadVersion adapter payload version
      */
-    public record Identity(int formatVersion, String adapterId, int protocolVersion, int payloadVersion) {
+    private record Identity(int formatVersion, String adapterId, int protocolVersion, int payloadVersion) {
         /** Validates the adapter identifier. */
-        public Identity {
+        private Identity {
             Objects.requireNonNull(adapterId, "adapterId");
         }
 
-        static Identity of(ReplayManifest manifest) {
+        private static Identity of(ReplayRepository.ReplayRow replay) {
+            return new Identity(replay.formatVersion(), replay.adapterId(),
+                    replay.protocolVersion(), replay.payloadVersion());
+        }
+
+        private static Identity of(ReplayManifest manifest) {
             return new Identity(manifest.format(), manifest.adapterId(),
                     manifest.protocolVersion(), manifest.payloadVersion());
         }

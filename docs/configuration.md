@@ -1,7 +1,7 @@
 # Configuration
 
 The Paper runtime reads `plugins/ReplayFramework/config.json`. If the file is
-missing, it creates a formatted Local-storage template with every option during
+missing, it creates a formatted template with one store in a directory during
 bootstrap. An existing file is only read, never rewritten. The loader validates
 the complete JSON shape, rejects unknown fields, requires positive durations and
 limits, and resolves filesystem paths relative to the runtime plugin data
@@ -16,8 +16,7 @@ config.json has 2 problems:
 - recording.maxSegmentDuration: must be positive
 ```
 
-`storage.s3` and `storage.sftp` are checked only when `storage.backend`
-selects them. Names such as `LOCAL` or `FILE` may be written in any case.
+Names such as `local` or `FILE` may be written in any case.
 
 `_version` is the version of the file's layout. The server manages it: it
 writes `1` into a new file and reads a file without it as version 1. Do not
@@ -68,79 +67,99 @@ packaged migrations before Hibernate validates the schema. Protect
 `config.json` using normal server filesystem permissions; the database password
 is configured as a JSON string.
 
-## Artifact storage
+## Stores
 
-Choose one backend through `storage.backend`: `LOCAL`, `S3`, or `SFTP`. The
-runtime stores replay artifacts in the selected backend and records their
-location and backend in PostgreSQL.
-
-### Local storage
+A store is one place that holds replays: a directory, a prefix in an S3 bucket
+or a path on an SFTP server. `storage.stores` lists the stores of this server
+by a name of your choice, and `storage.active` names the one that receives new
+recordings. `type` selects the kind of store: `local`, `s3` or `sftp`.
 
 ```json
 {
   "storage": {
-    "backend": "LOCAL",
-    "local": {
-      "root": "replay-storage"
+    "active": "main",
+    "stores": {
+      "main": {
+        "type": "local",
+        "root": "replay-storage"
+      }
     }
   }
 }
 ```
 
-`root` is relative to `plugins/ReplayFramework/`. Keep it on durable storage
-with enough room for replay artifacts and operational backups.
+### How a replay is found again
 
-### Amazon S3
+Every store carries its own identity in `store.json`, which the runtime writes
+before the first replay goes into it. PostgreSQL records that identity with
+each replay, not the name and not the settings. A replay is played, reported on
+and deleted in the store that holds it, whichever store is active by then.
+
+| What you do | What happens |
+|---|---|
+| Make another store active | New recordings go there. Keep the old store in the list, and its replays stay playable and can be deleted. |
+| Rename a store in the configuration | Nothing. |
+| Move a store, also to another kind of storage | Copy everything including `store.json` and change the settings of the store; its replays are found at the new place. Remove the old copy or take it out of the list: two stores with one identity are refused. |
+| Take a store out of the list | Its replays stay in the catalog. They are listed as not playable, and deleting one is refused and changes nothing. |
+| Start with an empty directory, for example because a disk is not mounted | The directory counts as another store. Nothing is deleted or reported as damaged. |
+| Let several servers share one PostgreSQL database | Each server plays and deletes the replays in the stores it lists. Servers that list the same bucket or SFTP path share its replays. |
+
+Do not edit or delete `store.json`, and include it in backups. When a store is
+lost for good, its catalog entries can still be deleted: list a store that
+contains nothing but a `store.json` with the old identity, which the reason of
+an unplayable replay names.
+
+### Directory (`local`)
+
+`root` is relative to `plugins/ReplayFramework/` and defaults to
+`replay-storage`. Keep it on durable storage with enough room for replay
+artifacts and operational backups.
+
+### Amazon S3 (`s3`)
 
 ```json
 {
-  "storage": {
-    "backend": "S3",
-    "s3": {
-      "bucket": "my-replays",
-      "prefix": "production",
-      "region": "eu-central-1",
-      "credentialProvider": "DEFAULT_CHAIN",
-      "maxAttempts": 3,
-      "baseBackoff": "PT0.1S",
-      "maxBackoff": "PT2S"
-    }
-  }
+  "type": "s3",
+  "bucket": "my-replays",
+  "prefix": "production",
+  "region": "eu-central-1",
+  "credentialProvider": "DEFAULT_CHAIN",
+  "maxAttempts": 3,
+  "baseBackoff": "PT0.1S",
+  "maxBackoff": "PT2S"
 }
 ```
 
-Optional S3 fields are `endpointOverride`, `pathStyleAccessEnabled`, and
-`profileName`. The default credential provider is `DEFAULT_CHAIN`; prefer the
-host's IAM role or an external credential chain over static secrets in the
-configuration file. Use a restrictive bucket policy scoped to the chosen
-prefix.
+Only `bucket` is required. Optional fields besides those shown are
+`endpointOverride`, `pathStyleAccessEnabled`, and `profileName`. The default
+credential provider is `DEFAULT_CHAIN`; prefer the host's IAM role or an
+external credential chain over static secrets in the configuration file. Use a
+restrictive bucket policy scoped to the chosen prefix.
 
-### SFTP
+### SFTP (`sftp`)
 
 ```json
 {
-  "storage": {
-    "backend": "SFTP",
-    "sftp": {
-      "host": "storage.example.net",
-      "port": 22,
-      "username": "replay",
-      "basePath": "/srv/replays",
-      "knownHostsFile": "ssh/known_hosts",
-      "authentication": "PRIVATE_KEY",
-      "privateKeyFile": "ssh/id_ed25519",
-      "poolSize": 4
-    }
-  }
+  "type": "sftp",
+  "host": "storage.example.net",
+  "port": 22,
+  "username": "replay",
+  "basePath": "/srv/replays",
+  "knownHostsFile": "ssh/known_hosts",
+  "authentication": "PRIVATE_KEY",
+  "privateKeyFile": "ssh/id_ed25519",
+  "poolSize": 4
 }
 ```
 
-SFTP supports `SSH_AGENT`, `PRIVATE_KEY`, and password-based authentication as
-configured by the runtime. Keep `knownHostsFile` populated and use a verified
-host key. `privateKeyFile`, `knownHostsFile`, and all password/passphrase
-references are relative to the plugin directory. Use `passwordEnv` and
-`privateKeyPassphraseEnv` for environment-variable names rather than writing
-SFTP secrets into JSON.
+`host`, `username`, `basePath` and `knownHostsFile` are required.
+`authentication` is `SSH_AGENT` (the default), `PRIVATE_KEY` or `PASSWORD`.
+Keep `knownHostsFile` populated and use a verified host key. `privateKeyFile`
+and `knownHostsFile` are relative to the plugin directory. `passwordEnv` and
+`privateKeyPassphraseEnv` name environment variables, so no SFTP secret is
+written into JSON. The further fields are `acquireTimeout`, `connectTimeout`,
+`operationTimeout`, `closeTimeout`, `maxAttempts`, `baseBackoff` and
+`maxBackoff`.
 
 ## Recording resources
 
@@ -229,7 +248,7 @@ limits the decoded frames of one playback session, shared by all its tracks.
 Size it for the densest part of your replays: a segment with a million frames
 takes about 100 MiB, and smooth playback through a burst holds the current and
 the next segment. Set `maxParallelFetches` conservatively for
-the storage backend and server I/O capacity.
+the stores and server I/O capacity.
 
 `cacheMaxBytes` is the budget of the segment cache on the disk. The cache takes
 its contents from `cacheRoot` when the server starts: it removes download
@@ -335,11 +354,11 @@ the publication.
 
 ## Operational guidance
 
-- Back up PostgreSQL and the artifact backend together; a catalog entry without
+- Back up PostgreSQL and the stores together; a catalog entry without
   its artifact, or an orphaned artifact, is not a usable replay backup.
-- Monitor available disk space for Local storage, recording workspaces, and the
+- Monitor available disk space for local stores, recording workspaces, and the
   playback cache.
-- Treat the selected storage backend as part of replay durability. A completed
+- Treat the stores as part of replay durability. A completed
   `AVAILABLE` recording has passed publication and integrity checks, but later
   external deletion or credential changes can still make it unreadable.
 - Change configuration while the runtime is stopped, then restart Paper. The

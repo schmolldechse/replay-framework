@@ -16,22 +16,26 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.S3Client;
 
 class S3ReplayStorageTest extends ReplayStorageContract {
 
     private static final List<S3ReplayStorage> backends = new CopyOnWriteArrayList<>();
-    private S3ReplayStorage backend;
+    private S3StorageConfiguration configuration;
+    private Path forbiddenRoot;
+    private String accessKey;
+    private String secretKey;
 
     @Override
     protected ReplayStorage createStorage(Path root) {
         String endpoint = requiredProperty("replay.s3.test.endpoint");
         String bucket = requiredProperty("replay.s3.test.bucket");
         String region = requiredProperty("replay.s3.test.region");
-        String accessKey = requiredProperty("replay.s3.test.access-key");
-        String secretKey = requiredProperty("replay.s3.test.secret-key");
+        accessKey = requiredProperty("replay.s3.test.access-key");
+        secretKey = requiredProperty("replay.s3.test.secret-key");
 
-        S3StorageConfiguration configuration = S3StorageConfiguration.builder()
+        forbiddenRoot = root;
+        configuration = S3StorageConfiguration.builder()
                 .bucket(bucket)
                 .prefix("contract-" + System.nanoTime())
                 .region(Region.of(region))
@@ -41,15 +45,14 @@ class S3ReplayStorageTest extends ReplayStorageContract {
                 .baseBackoff(Duration.ofMillis(1))
                 .maxBackoff(Duration.ofMillis(1))
                 .build();
+        return reopenStorage();
+    }
 
-        S3AsyncClient client = S3AsyncClient.builder()
-                .region(configuration.region())
-                .endpointOverride(configuration.endpointOverride().orElseThrow())
-                .forcePathStyle(configuration.pathStyleAccessEnabled())
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(accessKey, secretKey)))
-                .build();
-        backend = new S3ReplayStorage(client, configuration, root);
+    @Override
+    protected ReplayStorage reopenStorage() {
+        S3Client client = S3StorageProvider.client(configuration, StaticCredentialsProvider.create(
+                AwsBasicCredentials.create(accessKey, secretKey)));
+        S3ReplayStorage backend = new S3ReplayStorage(client, configuration, forbiddenRoot);
         backends.add(backend);
         return backend;
     }

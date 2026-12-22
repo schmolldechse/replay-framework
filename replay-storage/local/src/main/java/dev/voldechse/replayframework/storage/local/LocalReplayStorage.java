@@ -5,9 +5,12 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
+import dev.voldechse.replayframework.storage.identity.StoreId;
+import dev.voldechse.replayframework.storage.identity.StoreMarker;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.FileAlreadyExistsException;
@@ -37,10 +40,13 @@ public final class LocalReplayStorage implements ReplayStorage {
     private static final ArtifactKey MANIFEST_KEY = ArtifactKey.of("manifest.json");
     private static final String UPLOAD_PART_PREFIX = ".replay-storage-upload-";
     private static final String FETCH_PART_PREFIX = ".replay-storage-fetch-";
+    private static final int MARKER_WAIT_ATTEMPTS = 50;
+    private static final long MARKER_WAIT_MILLIS = 20L;
 
     private final Path root;
     private final Path stagingRoot;
     private final Path publishedRoot;
+    private final Path marker;
     private final ConcurrentHashMap<ReplayId, ReplayHandle> activeHandles =
             new ConcurrentHashMap<>();
     private final ConcurrentHashMap<ReplayId, ReentrantReadWriteLock> lifecycleLocks =
@@ -55,6 +61,52 @@ public final class LocalReplayStorage implements ReplayStorage {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.stagingRoot = this.root.resolve(".staging");
         this.publishedRoot = this.root.resolve("replays");
+        this.marker = this.root.resolve(StoreMarker.FILE);
+    }
+
+    @Override
+    public Optional<StoreId> identity() throws IOException {
+        if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("store identity is not a regular file: " + marker);
+        }
+        return Optional.of(StoreMarker.decode(Files.readAllBytes(marker)));
+    }
+
+    @Override
+    public StoreId establishIdentity() throws IOException {
+        Optional<StoreId> carried = identity();
+        if (carried.isPresent()) {
+            return carried.get();
+        }
+        ensureDirectory(root);
+        StoreId created = StoreId.random();
+        try (FileChannel output = FileChannel.open(
+                marker, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            ByteBuffer content = ByteBuffer.wrap(StoreMarker.encode(created));
+            while (content.hasRemaining()) {
+                output.write(content);
+            }
+            output.force(true);
+            return created;
+        } catch (FileAlreadyExistsException another) {
+            return identityBeingWritten();
+        }
+    }
+
+    /** Another server created the file a moment ago; its content follows at once. */
+    private StoreId identityBeingWritten() throws IOException {
+        for (int attempt = 1; Files.size(marker) == 0L && attempt <= MARKER_WAIT_ATTEMPTS; attempt++) {
+            try {
+                Thread.sleep(MARKER_WAIT_MILLIS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("interrupted while another server gives the store its identity");
+            }
+        }
+        return StoreMarker.decode(Files.readAllBytes(marker));
     }
 
     @Override

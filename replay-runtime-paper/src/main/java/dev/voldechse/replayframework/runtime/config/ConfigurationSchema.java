@@ -1,27 +1,30 @@
 package dev.voldechse.replayframework.runtime.config;
 
-import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.migration.Migrations;
 import dev.voldechse.replayframework.api.document.node.Document;
-import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.OPTIONAL_TEXT;
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.OPTIONAL_URI;
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.POSITIVE_DURATION;
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.RELATIVE_PATH;
 
 /**
  * The shape of {@code config.json}: one schema per section, the defaults of
  * optional values, and the example values of required ones that only the
  * generated file contains.
  *
- * <p>The backend sections {@code storage.s3} and {@code storage.sftp} are
- * checked only when selected, so a half-filled section of an unused backend
- * never stops the server.</p>
+ * <p>What a store can be configured with is known to its storage provider and
+ * not listed here.</p>
  */
 final class ConfigurationSchema {
 
@@ -32,52 +35,6 @@ final class ConfigurationSchema {
     static final Migrations VERSIONS = Migrations.builder(1).key(VERSION_KEY).assumeWhenAbsent(1).build();
 
     private ConfigurationSchema() {
-    }
-
-    // value codecs shared by the sections
-
-    static final Codec<Duration> POSITIVE_DURATION =
-            Codecs.DURATION.validate(value -> !value.isZero() && !value.isNegative(), "must be positive");
-
-    static final Codec<Optional<String>> OPTIONAL_TEXT =
-            Codecs.STRING.xmap(text -> text.isEmpty() ? Optional.empty() : Optional.of(text), value -> value.orElse(""));
-
-    static final Codec<Optional<String>> ENVIRONMENT_NAME = OPTIONAL_TEXT.validate(
-            name -> name.isEmpty() || name.get().matches("[A-Za-z_][A-Za-z0-9_]*"),
-            "must be a valid environment name");
-
-    static final Codec<Optional<URI>> OPTIONAL_URI = Codecs.STRING.xmap(
-            text -> text.isEmpty() ? Optional.<URI>empty() : Optional.of(uri(text)),
-            value -> value.map(URI::toString).orElse(""));
-
-    /** A path below the plugin data directory, still unresolved. */
-    static final Codec<Path> RELATIVE_PATH = Codecs.STRING.xmap(ConfigurationSchema::relative, Path::toString);
-
-    static final Codec<Optional<Path>> OPTIONAL_RELATIVE_PATH = Codecs.STRING.xmap(
-            text -> text.isEmpty() ? Optional.<Path>empty() : Optional.of(relative(text)),
-            value -> value.map(Path::toString).orElse(""));
-
-    private static URI uri(String text) {
-        try {
-            return URI.create(text);
-        } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("must be a valid URI", invalid);
-        }
-    }
-
-    private static Path relative(String text) {
-        if (text.isBlank()) {
-            throw new IllegalArgumentException("must not be blank");
-        }
-        Path path = Path.of(text);
-        if (path.isAbsolute() || path.getRoot() != null) {
-            throw new IllegalArgumentException("must be relative to the plugin data directory");
-        }
-        Path normalized = path.normalize();
-        if (normalized.getNameCount() > 0 && normalized.getName(0).toString().equals("..")) {
-            throw new IllegalArgumentException("must remain below the plugin data directory");
-        }
-        return path;
     }
 
     /** {@code postgresql}; every value is required. */
@@ -116,98 +73,24 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code storage.local}. */
-    static final class Local {
-        static final Field<Path> ROOT = RELATIVE_PATH.field("root").withDefault(Path.of("replay-storage"));
-
-        static final Schema SCHEMA = Schema.builder().strict().field(ROOT).build();
-
-        private Local() {
-        }
-    }
-
-    /** {@code storage.s3}; checked only when selected. */
-    static final class S3 {
-        static final Field<String> BUCKET = Codecs.STRING.field("bucket").withDefault("");
-        static final Field<String> PREFIX = Codecs.STRING.field("prefix").withDefault("");
-        static final Field<String> REGION = Codecs.STRING.field("region").withDefault("eu-central-1");
-        static final Field<Optional<URI>> ENDPOINT_OVERRIDE =
-                OPTIONAL_URI.field("endpointOverride").withDefault(Optional.empty());
-        static final Field<Boolean> PATH_STYLE_ACCESS =
-                Codecs.BOOLEAN.field("pathStyleAccessEnabled").withDefault(false);
-        static final Field<String> CREDENTIAL_PROVIDER =
-                Codecs.STRING.field("credentialProvider").withDefault("DEFAULT_CHAIN");
-        static final Field<Optional<String>> PROFILE_NAME =
-                OPTIONAL_TEXT.field("profileName").withDefault(Optional.empty());
-        static final Field<Integer> MAX_ATTEMPTS = Codecs.INT.field("maxAttempts").withDefault(3);
-        static final Field<Duration> BASE_BACKOFF =
-                POSITIVE_DURATION.field("baseBackoff").withDefault(Duration.ofMillis(100));
-        static final Field<Duration> MAX_BACKOFF =
-                POSITIVE_DURATION.field("maxBackoff").withDefault(Duration.ofSeconds(2));
-
-        static final Schema SCHEMA = Schema.builder().strict().fields(List.of(
-                BUCKET, PREFIX, REGION, ENDPOINT_OVERRIDE, PATH_STYLE_ACCESS, CREDENTIAL_PROVIDER,
-                PROFILE_NAME, MAX_ATTEMPTS, BASE_BACKOFF, MAX_BACKOFF)).build();
-
-        private S3() {
-        }
-    }
-
-    /** {@code storage.sftp}; checked only when selected. Secrets stay in the environment. */
-    static final class Sftp {
-        static final Field<String> HOST = Codecs.STRING.field("host").withDefault("");
-        static final Field<Integer> PORT = Codecs.INT.field("port").withDefault(22);
-        static final Field<String> USERNAME = Codecs.STRING.field("username").withDefault("");
-        static final Field<String> BASE_PATH = Codecs.STRING.field("basePath").withDefault("");
-        static final Field<Optional<Path>> KNOWN_HOSTS_FILE =
-                OPTIONAL_RELATIVE_PATH.field("knownHostsFile").withDefault(Optional.empty());
-        static final Field<String> AUTHENTICATION = Codecs.STRING.field("authentication").withDefault("SSH_AGENT");
-        static final Field<Optional<Path>> PRIVATE_KEY_FILE =
-                OPTIONAL_RELATIVE_PATH.field("privateKeyFile").withDefault(Optional.empty());
-        static final Field<Optional<String>> PASSWORD_ENV =
-                ENVIRONMENT_NAME.field("passwordEnv").withDefault(Optional.empty());
-        static final Field<Optional<String>> PASSPHRASE_ENV =
-                ENVIRONMENT_NAME.field("privateKeyPassphraseEnv").withDefault(Optional.empty());
-        static final Field<Integer> POOL_SIZE = Codecs.INT.field("poolSize").withDefault(4);
-        static final Field<Duration> ACQUIRE_TIMEOUT =
-                POSITIVE_DURATION.field("acquireTimeout").withDefault(Duration.ofSeconds(5));
-        static final Field<Duration> CONNECT_TIMEOUT =
-                POSITIVE_DURATION.field("connectTimeout").withDefault(Duration.ofSeconds(10));
-        static final Field<Duration> OPERATION_TIMEOUT =
-                POSITIVE_DURATION.field("operationTimeout").withDefault(Duration.ofSeconds(30));
-        static final Field<Duration> CLOSE_TIMEOUT =
-                POSITIVE_DURATION.field("closeTimeout").withDefault(Duration.ofSeconds(10));
-        static final Field<Integer> MAX_ATTEMPTS = Codecs.INT.field("maxAttempts").withDefault(3);
-        static final Field<Duration> BASE_BACKOFF =
-                POSITIVE_DURATION.field("baseBackoff").withDefault(Duration.ofMillis(100));
-        static final Field<Duration> MAX_BACKOFF =
-                POSITIVE_DURATION.field("maxBackoff").withDefault(Duration.ofSeconds(2));
-
-        static final Schema SCHEMA = Schema.builder().strict().fields(List.of(
-                HOST, PORT, USERNAME, BASE_PATH, KNOWN_HOSTS_FILE, AUTHENTICATION, PRIVATE_KEY_FILE,
-                PASSWORD_ENV, PASSPHRASE_ENV, POOL_SIZE, ACQUIRE_TIMEOUT, CONNECT_TIMEOUT,
-                OPERATION_TIMEOUT, CLOSE_TIMEOUT, MAX_ATTEMPTS, BASE_BACKOFF, MAX_BACKOFF)).build();
-
-        private Sftp() {
-        }
-    }
-
     /**
-     * {@code storage}. The backend sections are plain values here and are
-     * checked against {@link Local}, {@link S3} and {@link Sftp} by the loader.
+     * {@code storage}. A store is a plain object here; the loader checks it
+     * against the schema of the provider its {@code type} selects.
      */
     static final class Storage {
-        static final Field<ReplayRuntimeConfiguration.StorageType> BACKEND =
-                Codecs.enumOf(ReplayRuntimeConfiguration.StorageType.class).field("backend");
-        static final Field<Node> LOCAL = Codecs.NODE.field("local").withDefault(Local.SCHEMA.defaults());
-        static final Field<Node> S3_SECTION = Codecs.NODE.field("s3").withDefault(S3.SCHEMA.defaults());
-        static final Field<Node> SFTP_SECTION = Codecs.NODE.field("sftp").withDefault(Sftp.SCHEMA.defaults());
+        static final String TYPE = "type";
 
-        static final Schema SCHEMA = Schema.builder().strict()
-                .fields(List.of(BACKEND, LOCAL, S3_SECTION, SFTP_SECTION)).build();
+        static final Field<String> ACTIVE = Codecs.STRING.field("active");
+        static final Field<Map<String, Document>> STORES = Codecs.mapOf(Codecs.DOCUMENT).field("stores");
+
+        static final Schema SCHEMA = Schema.builder().strict().fields(List.of(ACTIVE, STORES)).build();
 
         static final Document EXAMPLE = Document.builder()
-                .put(BACKEND, ReplayRuntimeConfiguration.StorageType.LOCAL)
+                .put(ACTIVE, "main")
+                .put(STORES, Map.of("main", Document.builder()
+                        .put(TYPE, "local")
+                        .put("root", "replay-storage")
+                        .build()))
                 .build();
 
         private Storage() {

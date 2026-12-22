@@ -20,7 +20,6 @@ dependencies {
     implementation(project(":replay-storage:sftp"))
     implementation(project(":replay-database:postgresql"))
     implementation(libs.guice)
-    implementation(libs.aws.s3)
     compileOnly(libs.paper.api)
 
     testImplementation(libs.junit.jupiter)
@@ -87,6 +86,7 @@ val pluginLibraries = listOf(
     libs.flyway.postgresql,
     libs.postgresql,
     libs.aws.s3,
+    libs.aws.apache5.client,
     libs.sshj,
     libs.zstd.jni,
 ).map { it.get() }

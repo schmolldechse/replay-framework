@@ -11,7 +11,6 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.ReplayFeatures;
@@ -60,7 +59,6 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
     private final Executor executor;
     private final AtomicInteger openCount = new AtomicInteger();
     private final Set<DefaultPacketInspection> open = ConcurrentHashMap.newKeySet();
-    private final ReplayRepository replays;
     private volatile boolean closed;
 
     /**
@@ -68,7 +66,6 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
      *
      * @param enabled whether the configuration allows inspections
      * @param reader reads published replays
-     * @param replays the replay catalog, which knows each replay's manifest digest
      * @param adapter the active adapter, which decodes packets of its replays
      * @param workDirectory private directory for temporary files
      * @param executor executor for file work and decoding
@@ -76,13 +73,11 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
     public DefaultPacketInspectionService(
             boolean enabled,
             ReplayArtifactReader reader,
-            ReplayRepository replays,
             ReplayAdapter adapter,
             Path workDirectory,
             Executor executor) {
         this.enabled = enabled;
         this.reader = Objects.requireNonNull(reader, "reader");
-        this.replays = Objects.requireNonNull(replays, "replays");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");
@@ -123,8 +118,7 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
     }
 
     private PacketInspection openNow(ReplayId replayId) throws IOException {
-        ReplayArtifactReader.VerifiedReplay replay =
-                reader.openVerified(replayId, ReplayArtifactReader.catalogDigest(replays, replayId));
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(replayId);
         Files.createDirectories(workDirectory);
         Path directory = Files.createTempDirectory(workDirectory, "inspect-");
         return inspection(replay, directory, diagnostics(replay, directory));

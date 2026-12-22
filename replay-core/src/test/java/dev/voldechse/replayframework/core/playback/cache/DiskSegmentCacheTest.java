@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
@@ -20,7 +22,6 @@ import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
-import dev.voldechse.replayframework.storage.StagingReplay;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
@@ -126,7 +127,7 @@ class DiskSegmentCacheTest {
         ArtifactFile artifact = artifact(content);
         SlowStorage storage = new SlowStorage(content);
         DiskSegmentCache cache = cache(directory, 1024L, storage);
-        ReplayArtifactReader.VerifiedReplay replay = replay(artifact);
+        ReplayArtifactReader.VerifiedReplay replay = replay(artifact, storage);
         List<FutureTask<CacheEntryLease>> callers = new ArrayList<>();
         for (int caller = 0; caller < 3; caller++) {
             FutureTask<CacheEntryLease> task = new FutureTask<>(() -> cache.ensureAvailable(replay, ref(artifact)));
@@ -152,7 +153,7 @@ class DiskSegmentCacheTest {
         ArtifactFile artifact = artifact(content);
         SlowStorage storage = new SlowStorage(content);
         DiskSegmentCache cache = cache(directory, 1024L, storage);
-        ReplayArtifactReader.VerifiedReplay replay = replay(artifact);
+        ReplayArtifactReader.VerifiedReplay replay = replay(artifact, storage);
         FutureTask<CacheEntryLease> leaving = new FutureTask<>(() -> cache.ensureAvailable(replay, ref(artifact)));
         Thread leavingThread = Thread.startVirtualThread(leaving);
         assertTrue(storage.begun.tryAcquire(10L, TimeUnit.SECONDS));
@@ -178,7 +179,7 @@ class DiskSegmentCacheTest {
         DiskSegmentCache cache = cache(directory, 1024L, storage);
         ArtifactFile artifact = artifact(content);
 
-        try (CacheEntryLease lease = cache.ensureAvailable(replay(artifact), ref(artifact))) {
+        try (CacheEntryLease lease = cache.ensureAvailable(replay(artifact, storage), ref(artifact))) {
             assertArrayEquals(content, Files.readAllBytes(lease.path()));
         }
 
@@ -196,8 +197,8 @@ class DiskSegmentCacheTest {
         storage.proceed.release();
         DiskSegmentCache cache = cache(directory, 4L, storage);
 
-        CacheEntryLease inUse = cache.ensureAvailable(replay(artifact(kept)), ref(artifact(kept)));
-        CacheEntryLease without = cache.ensureAvailable(replay(artifact(other)), ref(artifact(other)));
+        CacheEntryLease inUse = cache.ensureAvailable(replay(artifact(kept), storage), ref(artifact(kept)));
+        CacheEntryLease without = cache.ensureAvailable(replay(artifact(other), storage), ref(artifact(other)));
 
         assertTrue(Files.exists(inUse.path()));
         assertFalse(without.cached());
@@ -214,7 +215,8 @@ class DiskSegmentCacheTest {
 
     private static DiskSegmentCache cache(Path directory, long maxBytes, ReplayStorage storage) {
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                ReplayCatalogStub.empty(),
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 directory.resolve("reader-work"));
@@ -248,12 +250,16 @@ class DiskSegmentCacheTest {
     }
 
     private static ReplayArtifactReader.VerifiedReplay replay(ArtifactFile artifact) {
+        return replay(artifact, new NoStorage());
+    }
+
+    private static ReplayArtifactReader.VerifiedReplay replay(ArtifactFile artifact, ReplayStorage storage) {
         List<ArtifactFile> files = new ArrayList<>(List.of(artifact));
         files.add(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64)));
         ReplayManifest manifest = ReplayManifest.of(
                 REPLAY_ID.toString(), "paper-26.2", 0, "fingerprint", 1, 4_000_000_000L,
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(new GlobalTrack(new TrackId(0))), files);
-        return new ReplayArtifactReader.VerifiedReplay(REPLAY_ID, manifest);
+        return new ReplayArtifactReader.VerifiedReplay(REPLAY_ID, manifest, storage);
     }
 
     private static String sha256(byte[] content) {
@@ -265,35 +271,11 @@ class DiskSegmentCacheTest {
     }
 
     /** A storage that holds nothing, so a lookup that reaches it shows in the failure. */
-    private static class NoStorage implements ReplayStorage {
-        @Override
-        public StagingReplay stage(ReplayId replayId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void put(StagingReplay staging, ArtifactKey key, Path source) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void publish(StagingReplay staging) {
-            throw new UnsupportedOperationException();
-        }
-
+    private static class NoStorage extends FakeStorage {
         @Override
         public Path fetch(ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target)
                 throws IOException {
             throw new IOException("NoStorage");
-        }
-
-        @Override
-        public boolean exists(ReplayId replayId, ArtifactKey key) {
-            return false;
-        }
-
-        @Override
-        public void delete(ReplayId replayId) {
         }
     }
 

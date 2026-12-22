@@ -13,7 +13,7 @@ Prepare a Paper server with the following components:
   their pinned builds.
 - A reachable PostgreSQL database. The framework uses it for the replay
   catalog, lifecycle state, leases, and metadata revisions.
-- One artifact storage choice: Local filesystem, Amazon S3, or SFTP.
+- A store for the replays: a directory, Amazon S3, or SFTP.
 
 The runtime executes Flyway migrations before Hibernate initializes. The
 database user therefore needs permission to create and migrate the framework
@@ -33,11 +33,11 @@ schema.
    only plays replays ([server sends](virtual-observer.md#server-sends)).
 4. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
-5. Stop the server, configure PostgreSQL and the desired storage backend, then
+5. Stop the server, configure PostgreSQL and the desired [stores](configuration.md#stores), then
    start it again.
 
-The generated configuration intentionally contains development-safe Local
-storage defaults but not production database credentials. See
+The generated configuration intentionally contains a store in a local
+directory but not production database credentials. See
 [Configuration](configuration.md) before attempting a production start.
 
 On successful bootstrap, the runtime registers `ReplayFramework` with Paper's
@@ -396,5 +396,5 @@ methods from it; the command tree itself is not part of the framework.
 - Provide a viewer experience with [Playback](playback.md) and
   [prepare the viewer](playback.md#prepare-the-viewer).
 - Add typed fields and catalog search through [Metadata](metadata.md).
-- Tune database, artifact storage, and resource budgets in
+- Tune database, stores, and resource budgets in
   [Configuration](configuration.md).

@@ -1,12 +1,14 @@
 package dev.voldechse.replayframework.runtime.config;
 
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.node.Document;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,39 +19,64 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReplayConfigurationLoaderTest {
 
     @Test
-    void createsSafeLocalDefaultsOnFirstLoadAndKeepsExistingSelection() throws Exception {
+    void createsSafeLocalDefaultsOnFirstLoadAndLeavesTheFileAlone() throws Exception {
         Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-");
         ReplayConfigurationLoader loader = newLoader();
 
         ReplayRuntimeConfiguration first = loader.load(dataDirectory);
         Path configFile = dataDirectory.resolve("config.json");
         assertFalse(Files.notExists(configFile));
-        assertEquals(ReplayRuntimeConfiguration.StorageType.LOCAL, first.storage().backend());
-        assertFalse(first.toString().contains("REPLAY_DATABASE_PASSWORD"));
+        assertEquals("main", first.storage().active());
+        assertEquals(Set.of("main"), first.storage().stores().keySet());
+        assertEquals("local", first.storage().stores().get("main").provider().type());
 
-        String customized = Files.readString(configFile).replace("\"LOCAL\"", "\"S3\"");
+        String customized = Files.readString(configFile).replace("replay-storage", "elsewhere");
         Files.writeString(configFile, customized);
         ReplayRuntimeConfiguration second = loader.load(dataDirectory);
 
-        assertEquals(ReplayRuntimeConfiguration.StorageType.S3, second.storage().backend());
+        assertEquals(Document.builder().put("root", "elsewhere").build(),
+                second.storage().stores().get("main").values());
         assertEquals(customized, Files.readString(configFile));
     }
 
     @Test
-    void rejectsUnknownStorageBackendBeforeRuntimeComposition() throws Exception {
-        Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-invalid-");
-        ReplayConfigurationLoader loader = newLoader();
-        loader.load(dataDirectory);
-        Path configFile = dataDirectory.resolve("config.json");
-        Files.writeString(
-                configFile,
-                Files.readString(configFile).replace("\"LOCAL\"", "\"NOT_A_BACKEND\""));
+    void takesSeveralStoresAndTheOneForNewRecordings() throws Exception {
+        ReplayRuntimeConfiguration.StorageSettings storage = loadStores("archive", """
+                {
+                  "main": {"type": "local", "root": "replay-storage"},
+                  "archive": {"type": "s3", "bucket": "replays", "region": "us-east-1"}
+                }""").storage();
 
-        IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class,
-                () -> loader.load(dataDirectory));
-        assertEquals("storage.backend: expected one of [LOCAL, S3, SFTP], got \"NOT_A_BACKEND\"",
-                failure.getMessage());
+        assertEquals("archive", storage.active());
+        assertEquals(List.of("main", "archive"), List.copyOf(storage.stores().keySet()));
+        assertEquals("s3", storage.stores().get("archive").provider().type());
+        assertFalse(storage.toString().contains("replays"), "the settings may tell where a store lies");
+    }
+
+    @Test
+    void namesTheStoreWhoseSettingsAreWrong() {
+        assertEquals("storage.stores.main.type: expected one of [local, memory, s3, sftp], got \"ftp\"",
+                problemOf("main", "{\"main\": {\"type\": \"ftp\"}}"));
+        assertEquals("storage.stores.main.type: required", problemOf("main", "{\"main\": {}}"));
+        assertEquals("storage.stores.main.bucket: unknown field",
+                problemOf("main", "{\"main\": {\"type\": \"local\", \"bucket\": \"replays\"}}"));
+        assertEquals("storage: active must name one of the stores [main], got \"archive\"",
+                problemOf("archive", "{\"main\": {\"type\": \"local\"}}"));
+        assertEquals("storage: active must name one of the stores [], got \"main\"", problemOf("main", "{}"));
+    }
+
+    private static String problemOf(String active, String stores) {
+        return assertThrows(IllegalArgumentException.class, () -> loadStores(active, stores)).getMessage();
+    }
+
+    private static ReplayRuntimeConfiguration loadStores(String active, String stores) throws Exception {
+        Path dataDirectory = Files.createTempDirectory("replay-config-loader-stores-");
+        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        JsonObject storage = root.getAsJsonObject("storage");
+        storage.addProperty("active", active);
+        storage.add("stores", JsonParser.parseString(stores));
+        Files.writeString(dataDirectory.resolve("config.json"), root.toString());
+        return newLoader().load(dataDirectory);
     }
 
     /** The default file as the loader wrote it before the document kit, password filled in. */
@@ -69,40 +96,12 @@ class ReplayConfigurationLoaderTest {
                 "statementTimeout": "PT20S"
               },
               "storage": {
-                "backend": "LOCAL",
-                "local": {
-                  "root": "replay-storage"
-                },
-                "s3": {
-                  "bucket": "",
-                  "prefix": "",
-                  "region": "eu-central-1",
-                  "endpointOverride": "",
-                  "pathStyleAccessEnabled": false,
-                  "credentialProvider": "DEFAULT_CHAIN",
-                  "profileName": "",
-                  "maxAttempts": 3,
-                  "baseBackoff": "PT0.1S",
-                  "maxBackoff": "PT2S"
-                },
-                "sftp": {
-                  "host": "",
-                  "port": 22,
-                  "username": "",
-                  "basePath": "",
-                  "knownHostsFile": "",
-                  "authentication": "SSH_AGENT",
-                  "privateKeyFile": "",
-                  "passwordEnv": "",
-                  "privateKeyPassphraseEnv": "",
-                  "poolSize": 4,
-                  "acquireTimeout": "PT5S",
-                  "connectTimeout": "PT10S",
-                  "operationTimeout": "PT30S",
-                  "closeTimeout": "PT10S",
-                  "maxAttempts": 3,
-                  "baseBackoff": "PT0.1S",
-                  "maxBackoff": "PT2S"
+                "active": "main",
+                "stores": {
+                  "main": {
+                    "type": "local",
+                    "root": "replay-storage"
+                  }
                 }
               },
               "recording": {
@@ -165,9 +164,7 @@ class ReplayConfigurationLoaderTest {
 
         ReplayRuntimeConfiguration configuration = newLoader().load(dataDirectory);
 
-        assertEquals(ReplayRuntimeConfiguration.StorageType.LOCAL, configuration.storage().backend());
-        assertEquals(dataDirectory.toAbsolutePath().resolve("replay-storage").normalize(),
-                configuration.storage().localRoot());
+        assertEquals("main", configuration.storage().active());
         assertEquals(Duration.ofSeconds(1), configuration.playback().maximumOutboundDelay());
         assertEquals(Duration.ofMillis(250), configuration.playback().diagnostics().slowLoadThreshold());
         assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
@@ -208,8 +205,7 @@ class ReplayConfigurationLoaderTest {
         JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
         root.addProperty("_version", 1);
         Files.writeString(configFile, root.toString());
-        assertEquals(ReplayRuntimeConfiguration.StorageType.LOCAL,
-                newLoader().load(dataDirectory).storage().backend());
+        assertEquals("main", newLoader().load(dataDirectory).storage().active());
 
         root.addProperty("_version", 2);
         Files.writeString(configFile, root.toString());
@@ -227,8 +223,9 @@ class ReplayConfigurationLoaderTest {
         root.getAsJsonObject("postgresql").addProperty("maximumPoolSize", "eight");
         root.getAsJsonObject("recording").addProperty("maxSegmentDuration", "PT0S");
         root.getAsJsonObject("playback").addProperty("workDirectory", "../outside");
-        root.getAsJsonObject("storage").addProperty("backend", "SFTP");
-        root.getAsJsonObject("storage").getAsJsonObject("sftp").addProperty("passwordEnv", "not a name");
+        root.getAsJsonObject("storage").getAsJsonObject("stores").add("remote", JsonParser.parseString("""
+                {"type": "sftp", "host": "storage.example.net", "username": "replay", "basePath": "/srv",
+                 "knownHostsFile": "known_hosts", "passwordEnv": "not a name"}"""));
         root.addProperty("colour", "purple");
         Files.writeString(configFile, root.toString());
 
@@ -241,22 +238,7 @@ class ReplayConfigurationLoaderTest {
                 - recording.maxSegmentDuration: must be positive
                 - playback.workDirectory: must remain below the plugin data directory
                 - colour: unknown field
-                - storage.sftp.passwordEnv: must be a valid environment name""", failure.getMessage());
-    }
-
-    @Test
-    void ignoresMalformedUnselectedBackendSections() throws Exception {
-        Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-unselected-");
-        ReplayConfigurationLoader loader = newLoader();
-        loader.load(dataDirectory);
-        Path configFile = dataDirectory.resolve("config.json");
-        JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
-        root.getAsJsonObject("storage").add("s3", new JsonArray());
-        Files.writeString(configFile, new GsonBuilder().setPrettyPrinting().create().toJson(root));
-
-        assertEquals(
-                ReplayRuntimeConfiguration.StorageType.LOCAL,
-                loader.load(dataDirectory).storage().backend());
+                - storage.stores.remote.passwordEnv: must be a valid environment name""", failure.getMessage());
     }
 
     @Test
@@ -388,6 +370,6 @@ class ReplayConfigurationLoaderTest {
     }
 
     private static ReplayConfigurationLoader newLoader() {
-        return new ReplayConfigurationLoader();
+        return dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.loader();
     }
 }

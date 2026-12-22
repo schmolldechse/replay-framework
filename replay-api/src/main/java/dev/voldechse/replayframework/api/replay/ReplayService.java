@@ -54,7 +54,9 @@ public interface ReplayService {
 
     /**
      * Deletes a replay and its artifacts asynchronously. Available and failed replays can be
-     * deleted; for any other the stage fails with a status conflict.
+     * deleted, and one whose deletion was started before and did not finish; for any other the
+     * stage fails with a status conflict. When the store that holds the artifacts cannot be
+     * reached or is not configured on this server, the stage fails and the replay stays as it is.
      *
      * @param replayId replay identifier
      * @return stage completed after deletion

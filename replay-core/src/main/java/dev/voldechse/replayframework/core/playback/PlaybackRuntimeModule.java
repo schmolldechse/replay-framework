@@ -14,7 +14,6 @@ import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSe
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
 import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
@@ -39,7 +38,6 @@ public final class PlaybackRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     DefaultPlaybackService providePlaybackService(
-            ReplayRepository repository,
             ReplayArtifactReader artifactReader,
             ReplayAdapter adapter,
             SegmentCache sharedSegmentCache,
@@ -53,7 +51,6 @@ public final class PlaybackRuntimeModule extends AbstractModule {
             ObserverPlacementService observerPlacementService,
             PlaybackDiagnosticsSettings diagnosticsSettings) {
         return new DefaultPlaybackService(
-                repository,
                 artifactReader,
                 adapter,
                 sharedSegmentCache,

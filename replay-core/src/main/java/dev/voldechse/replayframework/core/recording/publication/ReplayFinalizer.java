@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.core.recording.session.DefaultRecordingSession;
@@ -28,6 +29,7 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.file.Files;
@@ -66,6 +68,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
     private static final Duration RETRY_MAX = Duration.ofMinutes(5);
 
     private final ReplayRepository replayRepository;
+    private final ReplayStores stores;
     private final MarkerWriter markerWriter;
     private final ReplayArtifactPublisher artifactPublisher;
     private final ReplayIndexWriter indexWriter;
@@ -88,6 +91,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
 
     public ReplayFinalizer(
             ReplayRepository replayRepository,
+            ReplayStores stores,
             ReplayArtifactPublisher artifactPublisher,
             ReplayIndexWriter indexWriter,
             ReplayAdapter adapter,
@@ -97,12 +101,13 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             Clock clock,
             Consumer<Path> workspaceCleanup,
             Duration retryWindow) {
-        this(replayRepository, artifactPublisher, indexWriter, adapter, leaseManager, markerWriter,
+        this(replayRepository, stores, artifactPublisher, indexWriter, adapter, leaseManager, markerWriter,
                 executor, clock, workspaceCleanup, retryWindow, RETRY_BASE);
     }
 
     ReplayFinalizer(
             ReplayRepository replayRepository,
+            ReplayStores stores,
             ReplayArtifactPublisher artifactPublisher,
             ReplayIndexWriter indexWriter,
             ReplayAdapter adapter,
@@ -115,6 +120,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             Duration retryBase) {
         this.markerWriter = Objects.requireNonNull(markerWriter, "markerWriter");
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
+        this.stores = Objects.requireNonNull(stores, "stores");
         this.artifactPublisher = Objects.requireNonNull(artifactPublisher, "artifactPublisher");
         this.indexWriter = Objects.requireNonNull(indexWriter, "indexWriter");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
@@ -371,8 +377,10 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "replay artifact validation", failure);
         }
         ReplayArtifactPublisher.PublishRequest request = request(job.replayId, seal.artifacts(), descriptor, tracks);
+        StoreId store = place(job, row);
         ReplayArtifactPublisher.PublishedReplay published = step(
-                ReplayFailureCode.STORAGE_ERROR, "replay artifact publish", () -> artifactPublisher.publish(request));
+                ReplayFailureCode.STORAGE_ERROR, "replay artifact publish",
+                () -> artifactPublisher.publish(stores.holding(job.replayId, store), request));
         try {
             validateManifest(published.manifest(), job.replayId, seal.artifacts(), descriptor);
         } catch (RuntimeException failure) {
@@ -387,6 +395,21 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         job.markAvailable();
         cleanupWorkspace(workspace);
         releaseLease(job);
+    }
+
+    /**
+     * The store the recording goes to: the one an earlier attempt placed it in, even if new
+     * recordings go elsewhere by now, else the active one. The catalog knows it before the first
+     * file is written, so whatever an attempt leaves behind can be found and deleted.
+     */
+    private StoreId place(Job job, ReplayRepository.ReplayRow row) {
+        if (row.store().isPresent()) {
+            return row.store().get();
+        }
+        StoreId active = step(ReplayFailureCode.STORAGE_ERROR, "store for new recordings", stores::active);
+        step(ReplayFailureCode.DATABASE_ERROR, "replay store in the catalog",
+                () -> replayRepository.place(job.replayId, active));
+        return active;
     }
 
     private AdapterDescriptor compatibleAdapter(ReplayRepository.ReplayRow row) {

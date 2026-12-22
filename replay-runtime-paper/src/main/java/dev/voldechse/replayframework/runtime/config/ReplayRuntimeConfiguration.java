@@ -1,13 +1,18 @@
 package dev.voldechse.replayframework.runtime.config;
 
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Objects;
-import java.util.Set;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** Immutable, validated configuration consumed by the Paper runtime modules. */
 public final class ReplayRuntimeConfiguration {
@@ -19,49 +24,6 @@ public final class ReplayRuntimeConfiguration {
     private final DiagnosticsSettings diagnostics;
     private final ViewerSettings viewer;
     private final EditorSettings editor;
-
-    /**
-     * Compatibility constructor for callers created before shutdown timeout
-     * became part of the runtime configuration.
-     */
-    public ReplayRuntimeConfiguration(
-            PostgresSettings postgresql,
-            StorageSettings storage,
-            RecordingSettings recording,
-            PlaybackSettings playback) {
-        this(postgresql, storage, recording, playback,
-                new ShutdownSettings(Duration.ofSeconds(30)));
-    }
-
-    public ReplayRuntimeConfiguration(
-            PostgresSettings postgresql,
-            StorageSettings storage,
-            RecordingSettings recording,
-            PlaybackSettings playback,
-            ShutdownSettings shutdown) {
-        this(postgresql, storage, recording, playback, shutdown, DiagnosticsSettings.FILES);
-    }
-
-    public ReplayRuntimeConfiguration(
-            PostgresSettings postgresql,
-            StorageSettings storage,
-            RecordingSettings recording,
-            PlaybackSettings playback,
-            ShutdownSettings shutdown,
-            DiagnosticsSettings diagnostics) {
-        this(postgresql, storage, recording, playback, shutdown, diagnostics, ViewerSettings.NONE);
-    }
-
-    public ReplayRuntimeConfiguration(
-            PostgresSettings postgresql,
-            StorageSettings storage,
-            RecordingSettings recording,
-            PlaybackSettings playback,
-            ShutdownSettings shutdown,
-            DiagnosticsSettings diagnostics,
-            ViewerSettings viewer) {
-        this(postgresql, storage, recording, playback, shutdown, diagnostics, viewer, EditorSettings.OFF);
-    }
 
     public ReplayRuntimeConfiguration(
             PostgresSettings postgresql,
@@ -262,12 +224,6 @@ public final class ReplayRuntimeConfiguration {
         }
     }
 
-    public enum StorageType {
-        LOCAL,
-        S3,
-        SFTP
-    }
-
     /** PostgreSQL connection values, including the configured password. */
     public static final class PostgresSettings {
         private final String jdbcUrl;
@@ -372,181 +328,41 @@ public final class ReplayRuntimeConfiguration {
         }
     }
 
-    /** Storage selection and the backend values needed by the selected module. */
-    public static final class StorageSettings {
-        private final StorageType backend;
-        private final Path localRoot;
-        private final Optional<S3Settings> s3;
-        private final Optional<SftpSettings> sftp;
-
-        public StorageSettings(
-                StorageType backend,
-                Path localRoot,
-                Optional<S3Settings> s3,
-                Optional<SftpSettings> sftp) {
-            this.backend = Objects.requireNonNull(backend, "backend");
-            this.localRoot = Objects.requireNonNull(localRoot, "localRoot")
-                    .toAbsolutePath().normalize();
-            this.s3 = Objects.requireNonNull(s3, "s3");
-            this.sftp = Objects.requireNonNull(sftp, "sftp");
-        }
-
-        public StorageType backend() {
-            return backend;
-        }
-
-        public Path localRoot() {
-            return localRoot;
-        }
-
-        public Optional<S3Settings> s3() {
-            return s3;
-        }
-
-        public Optional<SftpSettings> sftp() {
-            return sftp;
-        }
-
-        @Override
-        public String toString() {
-            return "StorageSettings[backend=" + backend + ", localRoot=<configured>]";
+    /**
+     * The stores of this server.
+     *
+     * @param active the name of the store that receives new recordings
+     * @param stores every store by its name, in the order of the file
+     */
+    public record StorageSettings(String active, Map<String, StoreSettings> stores) {
+        /** Validates that new recordings have a store. */
+        public StorageSettings {
+            Objects.requireNonNull(active, "active");
+            stores = Collections.unmodifiableMap(new LinkedHashMap<>(stores));
+            if (!stores.containsKey(active)) {
+                throw new IllegalArgumentException(
+                        "active must name one of the stores " + stores.keySet() + ", got \"" + active + "\"");
+            }
         }
     }
 
-    /** Raw S3 values; the S3 module performs its established backend validation. */
-    public static final class S3Settings {
-        private final String bucket;
-        private final String prefix;
-        private final String region;
-        private final Optional<URI> endpointOverride;
-        private final boolean pathStyleAccessEnabled;
-        private final String credentialProvider;
-        private final Optional<String> profileName;
-        private final int maxAttempts;
-        private final Duration baseBackoff;
-        private final Duration maxBackoff;
-
-        public S3Settings(
-                String bucket,
-                String prefix,
-                String region,
-                Optional<URI> endpointOverride,
-                boolean pathStyleAccessEnabled,
-                String credentialProvider,
-                Optional<String> profileName,
-                int maxAttempts,
-                Duration baseBackoff,
-                Duration maxBackoff) {
-            this.bucket = Objects.requireNonNull(bucket, "bucket");
-            this.prefix = Objects.requireNonNull(prefix, "prefix");
-            this.region = requireNonBlank(region, "region");
-            this.endpointOverride = Objects.requireNonNull(endpointOverride, "endpointOverride");
-            this.pathStyleAccessEnabled = pathStyleAccessEnabled;
-            this.credentialProvider = requireNonBlank(credentialProvider, "credentialProvider");
-            this.profileName = Objects.requireNonNull(profileName, "profileName");
-            this.maxAttempts = maxAttempts;
-            this.baseBackoff = Objects.requireNonNull(baseBackoff, "baseBackoff");
-            this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
+    /**
+     * One store.
+     *
+     * @param provider opens stores of its type
+     * @param values its settings, which fit the schema of the provider
+     */
+    public record StoreSettings(StorageProvider provider, Document values) {
+        /** Validates the store. */
+        public StoreSettings {
+            Objects.requireNonNull(provider, "provider");
+            Objects.requireNonNull(values, "values");
         }
 
-        public String bucket() { return bucket; }
-        public String prefix() { return prefix; }
-        public String region() { return region; }
-        public Optional<URI> endpointOverride() { return endpointOverride; }
-        public boolean pathStyleAccessEnabled() { return pathStyleAccessEnabled; }
-        public String credentialProvider() { return credentialProvider; }
-        public Optional<String> profileName() { return profileName; }
-        public int maxAttempts() { return maxAttempts; }
-        public Duration baseBackoff() { return baseBackoff; }
-        public Duration maxBackoff() { return maxBackoff; }
-
+        /** Names the type only; the values may tell where the store lies. */
         @Override
         public String toString() {
-            return "S3Settings[bucket=<configured>, region=" + region
-                    + ", credentialProvider=" + credentialProvider + ']';
-        }
-    }
-
-    /** Raw SFTP values; authentication secrets are kept as environment references. */
-    public static final class SftpSettings {
-        private final String host;
-        private final int port;
-        private final String username;
-        private final String basePath;
-        private final Optional<Path> knownHostsFile;
-        private final String authentication;
-        private final Optional<Path> privateKeyFile;
-        private final Optional<String> passwordEnv;
-        private final Optional<String> privateKeyPassphraseEnv;
-        private final int poolSize;
-        private final Duration acquireTimeout;
-        private final Duration connectTimeout;
-        private final Duration operationTimeout;
-        private final Duration closeTimeout;
-        private final int maxAttempts;
-        private final Duration baseBackoff;
-        private final Duration maxBackoff;
-
-        public SftpSettings(
-                String host,
-                int port,
-                String username,
-                String basePath,
-                Optional<Path> knownHostsFile,
-                String authentication,
-                Optional<Path> privateKeyFile,
-                Optional<String> passwordEnv,
-                Optional<String> privateKeyPassphraseEnv,
-                int poolSize,
-                Duration acquireTimeout,
-                Duration connectTimeout,
-                Duration operationTimeout,
-                Duration closeTimeout,
-                int maxAttempts,
-                Duration baseBackoff,
-                Duration maxBackoff) {
-            this.host = Objects.requireNonNull(host, "host");
-            this.port = port;
-            this.username = Objects.requireNonNull(username, "username");
-            this.basePath = Objects.requireNonNull(basePath, "basePath");
-            this.knownHostsFile = Objects.requireNonNull(knownHostsFile, "knownHostsFile");
-            this.authentication = requireNonBlank(authentication, "authentication");
-            this.privateKeyFile = Objects.requireNonNull(privateKeyFile, "privateKeyFile");
-            this.passwordEnv = Objects.requireNonNull(passwordEnv, "passwordEnv");
-            this.privateKeyPassphraseEnv = Objects.requireNonNull(
-                    privateKeyPassphraseEnv, "privateKeyPassphraseEnv");
-            this.poolSize = poolSize;
-            this.acquireTimeout = Objects.requireNonNull(acquireTimeout, "acquireTimeout");
-            this.connectTimeout = Objects.requireNonNull(connectTimeout, "connectTimeout");
-            this.operationTimeout = Objects.requireNonNull(operationTimeout, "operationTimeout");
-            this.closeTimeout = Objects.requireNonNull(closeTimeout, "closeTimeout");
-            this.maxAttempts = maxAttempts;
-            this.baseBackoff = Objects.requireNonNull(baseBackoff, "baseBackoff");
-            this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
-        }
-
-        public String host() { return host; }
-        public int port() { return port; }
-        public String username() { return username; }
-        public String basePath() { return basePath; }
-        public Optional<Path> knownHostsFile() { return knownHostsFile; }
-        public String authentication() { return authentication; }
-        public Optional<Path> privateKeyFile() { return privateKeyFile; }
-        public Optional<String> passwordEnv() { return passwordEnv; }
-        public Optional<String> privateKeyPassphraseEnv() { return privateKeyPassphraseEnv; }
-        public int poolSize() { return poolSize; }
-        public Duration acquireTimeout() { return acquireTimeout; }
-        public Duration connectTimeout() { return connectTimeout; }
-        public Duration operationTimeout() { return operationTimeout; }
-        public Duration closeTimeout() { return closeTimeout; }
-        public int maxAttempts() { return maxAttempts; }
-        public Duration baseBackoff() { return baseBackoff; }
-        public Duration maxBackoff() { return maxBackoff; }
-
-        @Override
-        public String toString() {
-            return "SftpSettings[host=<configured>, username=<configured>, authentication="
-                    + authentication + ']';
+            return "StoreSettings[type=" + provider.type() + ']';
         }
     }
 

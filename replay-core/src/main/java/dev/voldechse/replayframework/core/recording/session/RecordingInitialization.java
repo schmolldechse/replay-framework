@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -112,8 +113,6 @@ final class RecordingInitialization {
     private ReplayRepository.ReplayCreate replayCreate() {
         AdapterDescriptor descriptor = Objects.requireNonNull(
                 services.adapter().descriptor(), "adapter.descriptor");
-        RecordingCoordinator.RecordingTarget target = services.recordingTarget();
-        String storageKey = requireStorageKey(target.storageKeyFactory().apply(replayId));
         return new ReplayRepository.ReplayCreate(
                 replayId,
                 request.title(),
@@ -122,8 +121,6 @@ final class RecordingInitialization {
                 descriptor.protocolVersion(),
                 ReplayFormatVersions.Artifact.MANIFEST.current(),
                 descriptor.payloadVersion(),
-                target.storageBackend(),
-                storageKey,
                 Instant.now(),
                 Document.empty());
     }
@@ -233,8 +230,7 @@ final class RecordingInitialization {
     private void startWriter(DefaultRecordingSession session, CompletableFuture<Void> begun) {
         ReplayAdapter adapter = services.adapter();
         Path workspace = Objects.requireNonNull(
-                services.recordingTarget().stagingDirectoryFactory().apply(session.replayId()),
-                "stagingDirectoryFactory returned null");
+                services.workspaceFactory().apply(session.replayId()), "workspaceFactory returned null");
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 request.options().checkpointInterval(),
                 adapter.checkpointEncoder(),
@@ -276,14 +272,6 @@ final class RecordingInitialization {
                         new CheckpointTask.Containers()));
     }
 
-    private static String requireStorageKey(String storageKey) {
-        Objects.requireNonNull(storageKey, "storageKey");
-        if (storageKey.isBlank()) {
-            throw new IllegalArgumentException("storage key must not be blank");
-        }
-        return storageKey;
-    }
-
     /** A step that failed, with the code and the name the catalog and the caller are told. */
     private static final class StepFailure extends RuntimeException {
         private final ReplayFailureCode code;
@@ -310,7 +298,7 @@ final class RecordingInitialization {
             ReplayAdapter adapter,
             ReplayRepository replayRepository,
             RecordingCoordinator.ScopeResolver scopeResolver,
-            RecordingCoordinator.RecordingTarget recordingTarget,
+            Function<ReplayId, Path> workspaceFactory,
             RecordingLeaseManager leaseManager,
             RecordingFailures failures,
             SceneWatches sceneWatches,
@@ -322,7 +310,7 @@ final class RecordingInitialization {
             Objects.requireNonNull(adapter, "adapter");
             Objects.requireNonNull(replayRepository, "replayRepository");
             Objects.requireNonNull(scopeResolver, "scopeResolver");
-            Objects.requireNonNull(recordingTarget, "recordingTarget");
+            Objects.requireNonNull(workspaceFactory, "workspaceFactory");
             Objects.requireNonNull(leaseManager, "leaseManager");
             Objects.requireNonNull(failures, "failures");
             Objects.requireNonNull(sceneWatches, "sceneWatches");

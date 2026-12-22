@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":replay-api"))
     implementation(project(":replay-core"))
+    implementation(project(":replay-storage:api"))
     implementation(libs.guice)
     implementation(libs.hikari)
     implementation(libs.hibernate.core)
@@ -14,7 +15,7 @@ dependencies {
     runtimeOnly(libs.postgresql)
     testCompileOnly(libs.paper.api)
     testImplementation(project(":replay-format"))
-    testImplementation(project(":replay-storage:api"))
+    testImplementation(project(":replay-storage:local"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)

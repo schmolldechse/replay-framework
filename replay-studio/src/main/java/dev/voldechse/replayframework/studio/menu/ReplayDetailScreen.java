@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.studio.menu;
 
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
 import dev.voldechse.replayframework.studio.gui.ButtonStyle;
@@ -75,6 +76,17 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
     private boolean playable() {
         return summary.status() == RecordingStatus.AVAILABLE && summary.compatibility().playable();
+    }
+
+    /**
+     * A replay whose deletion did not finish can be deleted again. One in a store this server
+     * does not have cannot be deleted from here.
+     */
+    private boolean deletable() {
+        return switch (summary.status()) {
+            case AVAILABLE, FAILED, DELETING -> !(summary.compatibility() instanceof ReplayCompatibility.StoreMissing);
+            case INITIALIZING, RECORDING, FINALIZING -> false;
+        };
     }
 
     @Override
@@ -157,8 +169,7 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
                 menus.play(click.player(), summary.replayId());
             });
         }
-        boolean deletable = summary.status() == RecordingStatus.AVAILABLE || summary.status() == RecordingStatus.FAILED;
-        if (state.delete() && deletable) {
+        if (state.delete() && deletable()) {
             controls.button(key("replay-studio.gui.menu-delete.button"), ButtonStyle.DANGER, "trash",
                     (click, entered) -> click.open(new ReplayDeleteScreen(menus, summary, refreshList)));
         }

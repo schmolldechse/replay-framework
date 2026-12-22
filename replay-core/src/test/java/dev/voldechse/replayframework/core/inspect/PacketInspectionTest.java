@@ -23,9 +23,9 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -48,6 +48,7 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -204,20 +205,15 @@ class PacketInspectionTest {
     }
 
     private DefaultPacketInspectionService service(boolean enabled, ReplayAdapter adapter) {
-        ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(),
-                root.resolve("downloads"));
-        ReplayRepository replays = ReplayCatalogStub.available(REPLAY, manifestSha256());
-        return new DefaultPacketInspectionService(
-                enabled, reader, replays, adapter, root.resolve("inspections"), Runnable::run);
-    }
-
-    private String manifestSha256() {
         try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(Files.readAllBytes(root.resolve("source").resolve("manifest.json"))));
-        } catch (IOException | java.security.NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
+            ReplayArtifactReader reader = new ReplayArtifactReader(
+                    FakeStorage.only(storage),
+                    ReplayCatalogStub.available(root.resolve("source").resolve("manifest.json"), storage),
+                    new ReplayManifestCodec(), new ArtifactIntegrityVerifier(), root.resolve("downloads"));
+            return new DefaultPacketInspectionService(
+                    enabled, reader, adapter, root.resolve("inspections"), Runnable::run);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
         }
     }
 

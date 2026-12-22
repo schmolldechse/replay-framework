@@ -315,7 +315,8 @@ flowchart LR
 - `FAILED`: the replay is not playable. Inspect `failureCode()` and the safe
   diagnostic description. It can be deleted and keeps its failure while it is
   `DELETING`.
-- `DELETING`: the catalog entry and artifact are being removed.
+- `DELETING`: the catalog entry and artifact are being removed. When the store
+  fails meanwhile, the replay stays in this state and can be deleted again.
 
 Queue overflow, adapter failure, a lost lease, corruption, an incompatible
 adapter, an internal failure, an interrupted server, or a storage or database
@@ -464,7 +465,7 @@ A checkpoint that takes longer than two minutes fails the recording.
 Each recording writes its transient files below
 `<recording.workspaceRoot>/recordings/<replayId>`: segments, checkpoints, the
 local index and the optional diagnostics file. The workspace is not part of the
-published replay; playback reads the storage backend.
+published replay; playback reads the store.
 
 - When a recording ends, the finalizer seals its workspace: it writes the
   index of every track and `tracks.json`, then `sealed.json` as the commit

@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -93,8 +95,8 @@ class TrackOpenerTest {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ArtifactIntegrityVerifier verifier = new ArtifactIntegrityVerifier();
         TerrainTrack terrain = new TerrainTrack(new TrackId(1), "minecraft:overworld");
-        var published = new ReplayArtifactPublisher(storage, codec, verifier, root.resolve("publisher"))
-                .publish(new ReplayArtifactPublisher.PublishRequest(
+        var published = new ReplayArtifactPublisher(codec, verifier, root.resolve("publisher"))
+                .publish(storage, new ReplayArtifactPublisher.PublishRequest(
                         REPLAY, ADAPTER, 777, "f".repeat(64), 1, 20L, BARRIERS,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
                                         new GlobalTrack(new TrackId(0)), global, List.of(), Map.of()),
@@ -102,7 +104,7 @@ class TrackOpenerTest {
                                         terrain, index, List.of(), Map.of(0, firstFile, 2, thirdFile))),
                         List.of()));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, codec, verifier, root.resolve("reader"));
+                FakeStorage.only(storage), ReplayCatalogStub.empty(), codec, verifier, root.resolve("reader"));
         TrackOpener opener = new TrackOpener(
                 reader,
                 (replay, segment) -> {
@@ -110,6 +112,6 @@ class TrackOpenerTest {
                 },
                 new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader());
         return opener.open(
-                new ReplayArtifactReader.VerifiedReplay(REPLAY, published.manifest()), terrain);
+                new ReplayArtifactReader.VerifiedReplay(REPLAY, published.manifest(), storage), terrain);
     }
 }

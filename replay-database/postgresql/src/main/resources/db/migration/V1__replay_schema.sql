@@ -9,8 +9,6 @@ CREATE TYPE replay_failure_code AS ENUM
    'DATABASE_ERROR', 'CORRUPT_DATA', 'INCOMPATIBLE_ADAPTER', 'UNSUPPORTED_FORMAT',
    'INTERNAL_ERROR');
 
-CREATE TYPE replay_storage_backend AS ENUM ('LOCAL', 'S3', 'SFTP');
-
 CREATE TYPE replay_metadata_revision_operation AS ENUM ('SET', 'REMOVE', 'REPLACE');
 
 CREATE TABLE replay (
@@ -25,8 +23,9 @@ CREATE TABLE replay (
     protocol_version INTEGER NOT NULL CHECK (protocol_version >= 0),
     format_version INTEGER NOT NULL CHECK (format_version >= 1),
     payload_version INTEGER NOT NULL CHECK (payload_version >= 0),
-    storage_backend replay_storage_backend NOT NULL,
-    storage_key TEXT NOT NULL CHECK (length(btrim(storage_key)) > 0),
+    -- The identity in the store.json of the store that holds the artifacts;
+    -- set before the first of them is written, NULL as long as there is none.
+    store_id UUID,
     duration_nanos BIGINT NOT NULL DEFAULT 0 CHECK (duration_nanos >= 0),
     total_bytes BIGINT NOT NULL DEFAULT 0 CHECK (total_bytes >= 0),
     packet_count BIGINT NOT NULL DEFAULT 0 CHECK (packet_count >= 0),
@@ -49,7 +48,8 @@ CREATE TABLE replay (
     ),
     CONSTRAINT replay_available_complete CHECK (
         status <> 'AVAILABLE'
-        OR (completion_reason IS NOT NULL AND completed_at IS NOT NULL AND manifest_sha256 IS NOT NULL)
+        OR (completion_reason IS NOT NULL AND completed_at IS NOT NULL
+            AND manifest_sha256 IS NOT NULL AND store_id IS NOT NULL)
     ),
     CONSTRAINT replay_failed_diagnosed CHECK (
         status <> 'FAILED'
@@ -59,7 +59,11 @@ CREATE TABLE replay (
         completion_reason IS NULL OR status IN ('AVAILABLE', 'DELETING')
     ),
     CONSTRAINT replay_failure_only_failed CHECK (
-        failure_code IS NULL OR status = 'FAILED'
+        -- A failed replay can be deleted and keeps its failure meanwhile.
+        failure_code IS NULL OR status IN ('FAILED', 'DELETING')
+    ),
+    CONSTRAINT replay_store_after_recording CHECK (
+        store_id IS NULL OR status NOT IN ('INITIALIZING', 'RECORDING')
     )
 );
 

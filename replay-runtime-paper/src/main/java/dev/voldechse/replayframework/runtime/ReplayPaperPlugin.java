@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.replay.ReplayService;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
@@ -34,13 +35,14 @@ import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
 import dev.voldechse.replayframework.runtime.listener.PluginOwnershipListener;
 import dev.voldechse.replayframework.runtime.listener.ViewerDisconnectListener;
-import dev.voldechse.replayframework.storage.ReplayStorage;
+import dev.voldechse.replayframework.runtime.storage.StorageProviders;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -68,7 +70,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         final ReplayAdapter adapter;
         final ReplayRuntimeConfiguration configuration;
         try {
-            configuration = new ReplayConfigurationLoader().load(getDataFolder().toPath());
+            configuration = new ReplayConfigurationLoader(StorageProviders.load(getClass().getClassLoader()))
+                    .load(getDataFolder().toPath());
             // Paper-bound protocol and world ports are created before the
             // bootstrap worker starts so no NMS factory runs off-thread.
             adapterHandle = PaperAdapterSelector.open(
@@ -179,7 +182,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     configuration.shutdown().timeout(),
                     getLogger()::warning);
         } catch (Throwable failure) {
-            module.close();
+            module.discard();
             throw failure;
         }
     }
@@ -275,6 +278,9 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             serviceRegistered.set(true);
             runtimeState = state;
             maintenance.startPeriodic();
+            // In the background, for a remote store that is away answers late.
+            state.injector().getInstance(Executor.class)
+                    .execute(state.injector().getInstance(ReplayStores.class)::survey);
             getLogger().info("Replay Framework enabled on Java "
                     + Runtime.version().feature());
         } catch (Throwable bootstrapFailure) {
@@ -367,7 +373,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                         "$1$2<redacted>")
                 .replaceAll("\\r?\\n", " | ");
         if (sanitized.length() > 2000) {
-            sanitized = sanitized.substring(0, 2000) + "…";
+            sanitized = sanitized.substring(0, 2000) + "â€¦";
         }
         return failure.getClass().getSimpleName() + ": " + sanitized;
     }
@@ -522,7 +528,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeStep("segment cache", () -> injector.getInstance(DiskSegmentCache.class).close(), logger);
             closeStep("events", () -> injector.getInstance(ReplayEventDispatcher.class).close(), logger);
             closeStep("paper adapter resources", adapterResourcesCloser::run, logger);
-            closeStep("storage", () -> injector.getInstance(ReplayStorage.class).close(), logger);
+            closeStep("storage", () -> injector.getInstance(ReplayStores.class).close(), logger);
             closeStep("database", () -> injector.getInstance(HibernateSessionFactory.class).close(), logger);
             closeStep("runtime executor", module::close, logger);
         }

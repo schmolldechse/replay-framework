@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,8 +26,6 @@ class RepositoryPortValidationTest {
                         1,
                         1,
                         1,
-                        ReplayStorageBackend.LOCAL,
-                        "replays/id",
                         Instant.now(),
                         Document.empty()));
     }

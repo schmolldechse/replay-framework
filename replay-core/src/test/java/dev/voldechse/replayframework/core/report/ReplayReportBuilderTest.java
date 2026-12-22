@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.report;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,7 @@ import dev.voldechse.replayframework.analysis.ReplayReportCodec;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
@@ -68,6 +70,18 @@ class ReplayReportBuilderTest {
     }
 
     @Test
+    void reportsAFileTheStoreLost() throws Exception {
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"));
+        publish(storage);
+        Files.delete(root.resolve("storage/replays").resolve(REPLAY.toString())
+                .resolve("tracks/0/segments/00000000.segment"));
+
+        ReplayReport report = new ReplayReportCodec().decode(builder(storage).build(REPLAY));
+
+        assertFalse(report.verification().passed());
+    }
+
+    @Test
     void failsForAnUnknownReplayAndStaysUsable() throws Exception {
         LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"));
         ReplayReportBuilder unknown = builder(storage, ReplayCatalogStub.empty());
@@ -78,24 +92,17 @@ class ReplayReportBuilderTest {
         assertTrue(builder(storage).build(REPLAY).length > 0);
     }
 
-    private ReplayReportBuilder builder(LocalReplayStorage storage) {
-        return builder(storage, ReplayCatalogStub.available(REPLAY, manifestSha256()));
+    private ReplayReportBuilder builder(LocalReplayStorage storage) throws Exception {
+        return builder(storage,
+                ReplayCatalogStub.available(root.resolve("source").resolve("manifest.json"), storage));
     }
 
     private ReplayReportBuilder builder(LocalReplayStorage storage, ReplayRepository replays) {
         ReplayManifestCodec manifests = new ReplayManifestCodec();
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, manifests, new ArtifactIntegrityVerifier(), root.resolve("downloads"));
-        return new ReplayReportBuilder(reader, replays, storage, manifests, root.resolve("reports"), "test");
-    }
-
-    private String manifestSha256() {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(Files.readAllBytes(root.resolve("source").resolve("manifest.json"))));
-        } catch (java.io.IOException | java.security.NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
+                FakeStorage.only(storage), replays, manifests, new ArtifactIntegrityVerifier(),
+                root.resolve("downloads"));
+        return new ReplayReportBuilder(reader, manifests, root.resolve("reports"), "test");
     }
 
     private void publish(LocalReplayStorage storage) throws Exception {

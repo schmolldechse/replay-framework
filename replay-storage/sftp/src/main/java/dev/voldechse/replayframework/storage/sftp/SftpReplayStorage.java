@@ -5,6 +5,8 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
+import dev.voldechse.replayframework.storage.identity.StoreId;
+import dev.voldechse.replayframework.storage.identity.StoreMarker;
 import net.schmizz.sshj.sftp.FileAttributes;
 import net.schmizz.sshj.sftp.FileMode;
 import net.schmizz.sshj.sftp.OpenMode;
@@ -67,6 +69,60 @@ public final class SftpReplayStorage implements ReplayStorage {
         this.forbiddenTargetRoot = forbiddenTargetRoot == null
                 ? null
                 : forbiddenTargetRoot.toAbsolutePath().normalize();
+    }
+
+    @Override
+    public Optional<StoreId> identity() throws IOException {
+        return connectionPool.execute(lease -> readIdentity(lease.sftp()));
+    }
+
+    @Override
+    public StoreId establishIdentity() throws IOException {
+        return connectionPool.execute(lease -> {
+            SFTPClient sftp = lease.sftp();
+            Optional<StoreId> carried = readIdentity(sftp);
+            if (carried.isPresent()) {
+                return carried.get();
+            }
+            StoreId created = StoreId.random();
+            byte[] content = StoreMarker.encode(created);
+            String complete = markerPath() + "." + created + PART_SUFFIX;
+            createExclusiveFile(sftp, complete);
+            try {
+                try (RemoteFile file = sftp.open(complete, EnumSet.of(OpenMode.WRITE))) {
+                    file.write(0L, content, 0, content.length);
+                }
+                // A plain rename refuses a target that exists, so one server wins with a complete file.
+                sftp.rename(complete, markerPath());
+                return created;
+            } catch (IOException refused) {
+                deleteIfExists(sftp, complete);
+                // The server does not say why it refuses a target that exists.
+                return readIdentity(sftp).orElseThrow(() -> refused);
+            }
+        });
+    }
+
+    private Optional<StoreId> readIdentity(SFTPClient sftp) throws IOException {
+        if (!exists(sftp, markerPath())) {
+            return Optional.empty();
+        }
+        long size = requireRegularFile(sftp, markerPath()).getSize();
+        if (size > IO_BUFFER_SIZE) {
+            throw new IOException("store identity is larger than any identity");
+        }
+        byte[] content = new byte[(int) size];
+        try (RemoteFile remote = sftp.open(markerPath(), Set.of(OpenMode.READ))) {
+            int offset = 0;
+            while (offset < content.length) {
+                int read = remote.read(offset, content, offset, content.length - offset);
+                if (read <= 0) {
+                    throw new EOFException("store identity ended early");
+                }
+                offset += read;
+            }
+        }
+        return Optional.of(StoreMarker.decode(content));
     }
 
     @Override
@@ -558,6 +614,10 @@ public final class SftpReplayStorage implements ReplayStorage {
 
     private ReentrantReadWriteLock lockFor(ReplayId replayId) {
         return lifecycleLocks.computeIfAbsent(replayId, ignored -> new ReentrantReadWriteLock());
+    }
+
+    private String markerPath() {
+        return join(configuration.basePath(), StoreMarker.FILE);
     }
 
     private String stagingPath(ReplayId replayId) {

@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,13 +26,22 @@ public class TestCatalog implements ReplayRepository {
     };
     private ReplayRow row;
 
+    /** A catalog without a replay. */
+    public TestCatalog() {
+    }
+
+    /** A catalog that knows a replay already. */
+    public TestCatalog(ReplayRow row) {
+        this.row = row;
+    }
+
     @Override
     public synchronized ReplayRow create(ReplayCreate command) {
         row = new ReplayRow(
                 command.replayId(), command.title(), command.description(), RecordingStatus.INITIALIZING,
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 command.adapterId(), command.protocolVersion(), command.formatVersion(), command.payloadVersion(),
-                command.storageBackend(), command.storageKey(), 0L, 0L, 0L, 0L, 0L, Optional.empty(),
+                Optional.empty(), 0L, 0L, 0L, 0L, 0L, Optional.empty(),
                 command.createdAt(), Optional.empty(), Optional.empty(), Document.empty(), 0L, 0L);
         return row;
     }
@@ -63,11 +73,34 @@ public class TestCatalog implements ReplayRepository {
                 row.replayId(), row.title(), row.description(), command.nextStatus(),
                 command.completionReason(), command.failure().map(FailureDetails::code),
                 command.failure().map(FailureDetails::description), row.adapterId(),
-                row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.storageBackend(),
-                row.storageKey(), metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
+                row.protocolVersion(), row.formatVersion(), row.payloadVersion(), row.store(),
+                metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
                 metrics.segmentCount(), metrics.checkpointCount(), Optional.of(metrics.manifestSha256()),
                 row.createdAt(), command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
                 command.completedAt(), row.metadata(), row.metadataRevision(), row.entityVersion() + 1L);
+    }
+
+    @Override
+    public synchronized ReplayRow place(ReplayId replayId, StoreId store) {
+        if (find(replayId).filter(known -> known.status() == RecordingStatus.FINALIZING).isEmpty()) {
+            throw new ReplayStateException(replayId, RecordingStatus.FINALIZING);
+        }
+        if (row.store().filter(placed -> !placed.equals(store)).isPresent()) {
+            throw new IllegalStateException("placed elsewhere");
+        }
+        row = in(row, Optional.of(store));
+        return row;
+    }
+
+    /** The row with another store. */
+    public static ReplayRow in(ReplayRow row, Optional<StoreId> store) {
+        return new ReplayRow(
+                row.replayId(), row.title(), row.description(), row.status(), row.completionReason(),
+                row.failureCode(), row.failureDescription(), row.adapterId(), row.protocolVersion(),
+                row.formatVersion(), row.payloadVersion(), store, row.durationNanos(), row.totalBytes(),
+                row.packetCount(), row.segmentCount(), row.checkpointCount(), row.manifestSha256(),
+                row.createdAt(), row.startedAt(), row.completedAt(), row.metadata(), row.metadataRevision(),
+                row.entityVersion() + 1L);
     }
 
     public synchronized ReplayRow row() {
@@ -80,12 +113,15 @@ public class TestCatalog implements ReplayRepository {
     }
 
     @Override
-    public ReplayPage<ReplayRow> page(ReplayQuery query) {
-        throw new UnsupportedOperationException();
+    public synchronized ReplayPage<ReplayRow> page(ReplayQuery query) {
+        return new ReplayPage<>(row == null ? List.of() : List.of(row), Optional.empty());
     }
 
     @Override
-    public void delete(ReplayId replayId) {
-        throw new UnsupportedOperationException();
+    public synchronized void delete(ReplayId replayId) {
+        if (find(replayId).filter(known -> known.status() == RecordingStatus.DELETING).isEmpty()) {
+            throw new ReplayStateException(replayId, RecordingStatus.DELETING);
+        }
+        row = null;
     }
 }

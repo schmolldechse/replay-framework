@@ -9,8 +9,8 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.RecordingService;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
@@ -34,18 +34,15 @@ import java.util.concurrent.Executor;
 /** Internal Guice composition for the recording pipeline. */
 public final class RecordingRuntimeModule extends AbstractModule {
     private final ReplayAdapter adapter;
-    private final ReplayStorageBackend storageBackend;
     private final RecordingWorkspaces workspaces;
     private final java.time.Duration publishRetryWindow;
 
     public RecordingRuntimeModule(
             ReplayAdapter adapter,
-            ReplayStorageBackend storageBackend,
             Path workspaceRoot,
             java.time.Duration publishRetryWindow) {
         this.publishRetryWindow = Objects.requireNonNull(publishRetryWindow, "publishRetryWindow");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.storageBackend = Objects.requireNonNull(storageBackend, "storageBackend");
         this.workspaces = new RecordingWorkspaces(workspaceRoot);
     }
 
@@ -67,15 +64,6 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 request.scope().regions(),
                 CapturePolicy.builder().build(),
                 request.participants());
-    }
-
-    @Provides
-    @Singleton
-    RecordingCoordinator.RecordingTarget provideRecordingTarget() {
-        return new RecordingCoordinator.RecordingTarget(
-                storageBackend,
-                dev.voldechse.replayframework.api.id.ReplayId::toString,
-                workspaces::create);
     }
 
     @Provides
@@ -116,6 +104,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Singleton
     ReplayFinalizer provideReplayFinalizer(
             ReplayRepository repository,
+            ReplayStores stores,
             ReplayArtifactPublisher artifactPublisher,
             ReplayIndexWriter indexWriter,
             ReplayAdapter replayAdapter,
@@ -126,6 +115,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
             ReplayDiagnostics diagnostics) {
         ReplayFinalizer finalizer = new ReplayFinalizer(
                 repository,
+                stores,
                 artifactPublisher,
                 indexWriter,
                 replayAdapter,
@@ -152,7 +142,6 @@ public final class RecordingRuntimeModule extends AbstractModule {
             CaptureRouter captureRouter,
             ReplayRepository repository,
             RecordingCoordinator.ScopeResolver scopeResolver,
-            RecordingCoordinator.RecordingTarget target,
             ReplayFinalizer finalizer,
             RecordingLeaseManager leaseManager,
             Executor executor,
@@ -166,7 +155,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 captureRouter,
                 repository,
                 scopeResolver,
-                target,
+                workspaces::create,
                 finalizer,
                 leaseManager,
                 executor,

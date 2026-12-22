@@ -5,14 +5,18 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
+import dev.voldechse.replayframework.storage.identity.StoreId;
+import dev.voldechse.replayframework.storage.identity.StoreMarker;
+import software.amazon.awssdk.core.exception.AbortedException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -21,6 +25,7 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.channels.FileChannel;
 import java.nio.file.FileAlreadyExistsException;
@@ -35,21 +40,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 
 /**
  * S3-compatible implementation of the internal replay storage port.
  *
- * <p>The SDK's asynchronous client is used because it uploads and downloads
- * large objects in parts; callers wait for it on their virtual thread.</p>
+ * <p>Every request blocks the virtual thread of the caller. An artifact is one
+ * segment, checkpoint or index and far below the size S3 takes in one request.</p>
  */
 public final class S3ReplayStorage implements ReplayStorage {
 
@@ -58,8 +60,12 @@ public final class S3ReplayStorage implements ReplayStorage {
     private static final String STAGE_LOCK = ".stage-lock";
     private static final String FETCH_PART_PREFIX = ".replay-storage-fetch-";
     private static final int DELETE_BATCH_SIZE = 1_000;
+    /** The object exists already. */
+    private static final int PRECONDITION_FAILED = 412;
+    /** Another conditional write of the same object is going on. */
+    private static final int CONFLICT = 409;
 
-    private final S3AsyncClient client;
+    private final S3Client client;
     private final S3StorageConfiguration configuration;
     private final Path forbiddenTargetRoot;
     private final ConcurrentHashMap<ReplayId, ReplayHandle> activeHandles =
@@ -69,13 +75,13 @@ public final class S3ReplayStorage implements ReplayStorage {
     private boolean closed;
 
     /** Creates an S3 backend without a local target-root restriction. */
-    public S3ReplayStorage(S3AsyncClient client, S3StorageConfiguration configuration) {
+    public S3ReplayStorage(S3Client client, S3StorageConfiguration configuration) {
         this(client, configuration, null);
     }
 
     /** Creates an S3 backend with an optional local root used by backend contract tests. */
     public S3ReplayStorage(
-            S3AsyncClient client,
+            S3Client client,
             S3StorageConfiguration configuration,
             Path forbiddenTargetRoot) {
         this.client = Objects.requireNonNull(client, "client");
@@ -83,6 +89,53 @@ public final class S3ReplayStorage implements ReplayStorage {
         this.forbiddenTargetRoot = forbiddenTargetRoot == null
                 ? null
                 : forbiddenTargetRoot.toAbsolutePath().normalize();
+    }
+
+    @Override
+    public Optional<StoreId> identity() throws IOException {
+        return whileOpen(this::readIdentity);
+    }
+
+    @Override
+    public StoreId establishIdentity() throws IOException {
+        return whileOpen(() -> {
+            Optional<StoreId> carried = readIdentity();
+            if (carried.isPresent()) {
+                return carried.get();
+            }
+            StoreId created = StoreId.random();
+            byte[] content = StoreMarker.encode(created);
+            try {
+                request(() -> client.putObject(
+                        PutObjectRequest.builder()
+                                .bucket(configuration.bucket())
+                                .key(markerKey())
+                                .ifNoneMatch("*")
+                                .contentLength((long) content.length)
+                                .build(),
+                        RequestBody.fromBytes(content)));
+                return created;
+            } catch (S3Exception refused) {
+                if (refused.statusCode() != PRECONDITION_FAILED && refused.statusCode() != CONFLICT) {
+                    throw refused;
+                }
+                return readIdentity().orElseThrow(() ->
+                        new IOException("another server is giving the store its identity", refused));
+            }
+        });
+    }
+
+    private Optional<StoreId> readIdentity() throws IOException {
+        try {
+            return Optional.of(StoreMarker.decode(request(() -> client.getObject(
+                    GetObjectRequest.builder()
+                            .bucket(configuration.bucket())
+                            .key(markerKey())
+                            .build(),
+                    ResponseTransformer.toBytes())).asByteArray()));
+        } catch (NoSuchKeyException absent) {
+            return Optional.empty();
+        }
     }
 
     @Override
@@ -105,14 +158,14 @@ public final class S3ReplayStorage implements ReplayStorage {
                 if (hasObjects(stagingPrefix(replayId))) {
                     throw new FileAlreadyExistsException("stale staging exists: " + replayId);
                 }
-                await(client.putObject(
+                request(() -> client.putObject(
                         PutObjectRequest.builder()
                                 .bucket(configuration.bucket())
                                 .key(stagingPrefix(replayId) + STAGE_LOCK)
                                 .ifNoneMatch("*")
                                 .contentLength(0L)
                                 .build(),
-                        AsyncRequestBody.fromBytes(new byte[0])));
+                        RequestBody.fromBytes(new byte[0])));
                 staged = true;
                 return handle;
             } finally {
@@ -134,14 +187,14 @@ public final class S3ReplayStorage implements ReplayStorage {
             try {
                 handle.requireOpen();
                 Path file = regularFile(source);
-                return await(client.putObject(
+                return request(() -> client.putObject(
                         PutObjectRequest.builder()
                                 .bucket(configuration.bucket())
                                 .key(stagingArtifactKey(handle.replayId, key))
                                 .ifNoneMatch("*")
                                 .contentLength(Files.size(file))
                                 .build(),
-                        AsyncRequestBody.fromFile(file)));
+                        RequestBody.fromFile(file)));
             } finally {
                 handle.lock.readLock().unlock();
             }
@@ -209,8 +262,11 @@ public final class S3ReplayStorage implements ReplayStorage {
                         .key(publishedArtifactKey(replayId, key));
                 range.ifPresent(bytes -> request.range(
                         "bytes=" + bytes.startInclusive() + "-" + (bytes.endExclusive() - 1)));
-                GetObjectResponse response = await(client.getObject(
-                        request.build(), AsyncResponseTransformer.toFile(temporary)));
+                GetObjectResponse response;
+                try (OutputStream output = Files.newOutputStream(temporary)) {
+                    response = request(() -> client.getObject(
+                            request.build(), ResponseTransformer.toOutputStream(output)));
+                }
                 long expected = range.map(ByteRange::length).orElse(response.contentLength());
                 if (Files.size(temporary) != expected) {
                     throw new EOFException("fetched byte count does not match requested range");
@@ -268,7 +324,7 @@ public final class S3ReplayStorage implements ReplayStorage {
     }
 
     private void copy(String source, String destination) throws IOException {
-        await(client.copyObject(CopyObjectRequest.builder()
+        request(() -> client.copyObject(CopyObjectRequest.builder()
                 .bucket(configuration.bucket())
                 .key(destination)
                 .copySource(encodeCopySource(configuration.bucket(), source))
@@ -278,23 +334,14 @@ public final class S3ReplayStorage implements ReplayStorage {
 
     /** Every key with the prefix, in order. */
     private List<String> list(String prefix) throws IOException {
-        List<String> keys = new ArrayList<>();
-        String continuation = null;
-        do {
-            ListObjectsV2Response page = await(client.listObjectsV2(ListObjectsV2Request.builder()
-                    .bucket(configuration.bucket())
-                    .prefix(prefix)
-                    .continuationToken(continuation)
-                    .build()));
-            page.contents().stream().map(S3Object::key).filter(Objects::nonNull).forEach(keys::add);
-            continuation = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
-        } while (continuation != null);
-        keys.sort(null);
-        return keys;
+        return request(() -> client.listObjectsV2Paginator(ListObjectsV2Request.builder()
+                .bucket(configuration.bucket())
+                .prefix(prefix)
+                .build()).contents().stream().map(S3Object::key).sorted().toList());
     }
 
     private boolean hasObjects(String prefix) throws IOException {
-        return !await(client.listObjectsV2(ListObjectsV2Request.builder()
+        return !request(() -> client.listObjectsV2(ListObjectsV2Request.builder()
                 .bucket(configuration.bucket())
                 .prefix(prefix)
                 .maxKeys(1)
@@ -307,7 +354,7 @@ public final class S3ReplayStorage implements ReplayStorage {
                     .subList(start, Math.min(start + DELETE_BATCH_SIZE, keys.size())).stream()
                     .map(key -> ObjectIdentifier.builder().key(key).build())
                     .toList();
-            DeleteObjectsResponse response = await(client.deleteObjects(DeleteObjectsRequest.builder()
+            DeleteObjectsResponse response = request(() -> client.deleteObjects(DeleteObjectsRequest.builder()
                     .bucket(configuration.bucket())
                     .delete(builder -> builder.objects(batch).quiet(true))
                     .build()));
@@ -319,7 +366,7 @@ public final class S3ReplayStorage implements ReplayStorage {
 
     private boolean headExists(String key) throws IOException {
         try {
-            await(client.headObject(HeadObjectRequest.builder()
+            request(() -> client.headObject(HeadObjectRequest.builder()
                     .bucket(configuration.bucket())
                     .key(key)
                     .build()));
@@ -359,6 +406,10 @@ public final class S3ReplayStorage implements ReplayStorage {
             throw new IOException("fetch target must be outside the backend storage root");
         }
         return normalized;
+    }
+
+    private String markerKey() {
+        return prefixWithSlash() + StoreMarker.FILE;
     }
 
     private String stagingPrefix(ReplayId replayId) {
@@ -405,21 +456,15 @@ public final class S3ReplayStorage implements ReplayStorage {
         }
     }
 
-    /** Waits for a request of the client; its failure is thrown as it is. */
-    private static <T> T await(CompletableFuture<T> request) throws IOException {
+    /** Sends a request; interrupting the caller ends it the way the storage contract says. */
+    private static <T> T request(Operation<T> request) throws IOException {
         try {
-            return request.get();
-        } catch (InterruptedException interrupted) {
-            request.cancel(true);
+            return request.run();
+        } catch (AbortedException aborted) {
             Thread.currentThread().interrupt();
-            throw new InterruptedIOException("interrupted while waiting for S3");
-        } catch (ExecutionException failure) {
-            switch (failure.getCause()) {
-                case IOException io -> throw io;
-                case RuntimeException runtime -> throw runtime;
-                case Error error -> throw error;
-                case null, default -> throw new IOException("S3 request failed", failure);
-            }
+            InterruptedIOException interrupted = new InterruptedIOException("interrupted while waiting for S3");
+            interrupted.initCause(aborted);
+            throw interrupted;
         }
     }
 

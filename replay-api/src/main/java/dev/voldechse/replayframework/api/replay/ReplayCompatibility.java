@@ -9,9 +9,9 @@ import java.util.Collections;
 /**
  * Whether this server can play a replay, and if not, why.
  *
- * <p>A replay is playable when its format is supported and the active
- * adapter is the one it was recorded with. Every other result names what is
- * missing, so a replay browser can say why a replay cannot be played before
+ * <p>A replay is playable when its format is supported, the active adapter is
+ * the one it was recorded with and the store that holds its files is
+ * configured on this server. Every other result names what is missing, so a replay browser can say why a replay cannot be played before
  * a viewer tries. See {@code docs/format-versioning.md}.</p>
  */
 public sealed interface ReplayCompatibility {
@@ -105,6 +105,25 @@ public sealed interface ReplayCompatibility {
         @Override
         public String describe() {
             return "the active adapter cannot play the replay: " + reason;
+        }
+    }
+
+    /**
+     * The store that holds the replay's files is not configured on this
+     * server. The replay can neither be played nor deleted from here.
+     *
+     * @param storeId the identity of the store, as its {@code store.json} names it
+     * @since 1.0
+     */
+    record StoreMissing(String storeId) implements ReplayCompatibility {
+        /** Validates the store identity. */
+        public StoreMissing {
+            Objects.requireNonNull(storeId, "storeId");
+        }
+
+        @Override
+        public String describe() {
+            return "the replay lies in store " + storeId + ", which is not configured on this server";
         }
     }
 }

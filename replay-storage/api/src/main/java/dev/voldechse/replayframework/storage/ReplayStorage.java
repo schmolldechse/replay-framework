@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.storage;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -17,6 +18,22 @@ import java.util.Optional;
  * backend paths and credentials behind this boundary.</p>
  */
 public interface ReplayStorage {
+
+    /**
+     * Reads the identity the store carries.
+     *
+     * @return the identity; empty as long as no replay was ever put into the store
+     * @throws IOException when the store could not be asked, or its identity is damaged
+     */
+    Optional<StoreId> identity() throws IOException;
+
+    /**
+     * Gives the store an identity unless it carries one. Of several callers,
+     * also on other servers, one succeeds and all get its identity.
+     *
+     * @return the identity the store carries from now on
+     */
+    StoreId establishIdentity() throws IOException;
 
     /**
      * Creates one open staging area for a replay.

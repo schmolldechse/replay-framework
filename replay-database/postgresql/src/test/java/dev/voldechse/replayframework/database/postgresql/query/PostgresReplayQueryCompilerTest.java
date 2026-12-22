@@ -11,7 +11,6 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import java.time.Instant;
@@ -177,8 +176,7 @@ class PostgresReplayQueryCompilerTest {
                 774,
                 1,
                 1,
-                ReplayStorageBackend.LOCAL,
-                "test/replay",
+                Optional.empty(),
                 0,
                 0,
                 0,

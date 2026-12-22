@@ -47,7 +47,6 @@ public final class ReplayArtifactPublisher {
     private static final int UPLOAD_PARALLELISM = 4;
     private static final Duration STALE_WORK_GRACE = Duration.ofHours(1);
 
-    private final ReplayStorage storage;
     private final ReplayManifestCodec manifestCodec;
     private final ArtifactIntegrityVerifier integrityVerifier;
     private final Path workDirectory;
@@ -57,18 +56,15 @@ public final class ReplayArtifactPublisher {
     /**
      * Creates a publisher.
      *
-     * @param storage storage port
      * @param manifestCodec manifest codec
      * @param integrityVerifier artifact metadata verifier
      * @param workDirectory private local directory for generated commit markers
      */
     public ReplayArtifactPublisher(
-            ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
             Path workDirectory) {
         this(
-                storage,
                 manifestCodec,
                 integrityVerifier,
                 workDirectory,
@@ -76,23 +72,20 @@ public final class ReplayArtifactPublisher {
     }
 
     public ReplayArtifactPublisher(
-            ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
             Path workDirectory,
             ReplayDiagnostics diagnostics) {
-        this(storage, manifestCodec, integrityVerifier, workDirectory, diagnostics,
+        this(manifestCodec, integrityVerifier, workDirectory, diagnostics,
                 Clock.systemUTC());
     }
 
     public ReplayArtifactPublisher(
-            ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
             Path workDirectory,
             ReplayDiagnostics diagnostics,
             Clock clock) {
-        this.storage = Objects.requireNonNull(storage, "storage");
         this.manifestCodec = Objects.requireNonNull(manifestCodec, "manifestCodec");
         this.integrityVerifier = Objects.requireNonNull(integrityVerifier, "integrityVerifier");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory")
@@ -106,16 +99,18 @@ public final class ReplayArtifactPublisher {
     /**
      * Stages, describes and uploads a complete replay, then publishes it atomically.
      *
+     * @param storage the storage of the store the replay was placed in
      * @param request immutable replay publication input
      * @return the published manifest and its digest
      * @throws IOException when a file could not be read or the storage failed; the replay is not
      *     published then
      */
-    public PublishedReplay publish(PublishRequest request) throws IOException {
+    public PublishedReplay publish(ReplayStorage storage, PublishRequest request) throws IOException {
+        Objects.requireNonNull(storage, "storage");
         Objects.requireNonNull(request, "request");
         Path work = createWorkDirectory(request.replayId());
         try {
-            return publishInto(work, request);
+            return publishInto(storage, work, request);
         } finally {
             deleteWorkDirectory(work);
         }
@@ -126,7 +121,8 @@ public final class ReplayArtifactPublisher {
      * did not learn of it; it is not uploaded again. Whatever else an earlier attempt left behind is
      * removed first, so a retry starts from a clean staging area.
      */
-    private PublishedReplay publishInto(Path work, PublishRequest request) throws IOException {
+    private PublishedReplay publishInto(ReplayStorage storage, Path work, PublishRequest request)
+            throws IOException {
         List<ArtifactSpec> specs = artifactSpecs(request);
         if (storage.exists(request.replayId(), ArtifactKey.of(MANIFEST_PATH))) {
             List<ArtifactFile> files = new ArrayList<>();
@@ -141,16 +137,17 @@ public final class ReplayArtifactPublisher {
         // changed, and the integrity verifier refuses anything but a regular file.
         List<ArtifactFile> files = Parallel.map(specs, UPLOAD_PARALLELISM, spec -> {
             ArtifactFile file = describe(spec);
-            measuredPut(staging, ArtifactKey.of(file.path()), spec.source());
+            measuredPut(storage, staging, ArtifactKey.of(file.path()), spec.source());
             return file;
         });
         PublishedReplay published = writeManifest(work, request, files);
-        measuredPut(staging, ArtifactKey.of(MANIFEST_PATH), work.resolve(MANIFEST_PATH));
+        measuredPut(storage, staging, ArtifactKey.of(MANIFEST_PATH), work.resolve(MANIFEST_PATH));
         storage.publish(staging);
         return published;
     }
 
-    private void measuredPut(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
+    private void measuredPut(ReplayStorage storage, StagingReplay staging, ArtifactKey key, Path source)
+            throws IOException {
         diagnostics.measureStorage(Files.size(source), () -> {
             storage.put(staging, key, source);
             return null;

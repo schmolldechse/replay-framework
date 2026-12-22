@@ -37,7 +37,7 @@ the call or delivered as the cause of the returned stage's
 |---|---|
 | `ReplayNotFoundException` | no replay has this ID |
 | `ReplayStateException` | the replay's status does not allow the operation |
-| `IncompatibleReplayException` | this server cannot read or play the replay |
+| `IncompatibleReplayException` | this server cannot read or play the replay, or lacks the store that holds it |
 | `CorruptReplayException` | the stored artifacts are damaged |
 | `ReplayStorageException` | the database or artifact storage failed |
 | `RecordingFailedException` | a recording could not be started or stopped |

@@ -558,7 +558,7 @@ PlaybackBufferOptions buffer = PlaybackBufferOptions.builder()
 ```
 
 All durations, byte budgets, and the fetch limit must be positive. Start with
-the runtime defaults unless a particular audience or storage backend justifies
+the runtime defaults unless a particular audience or store justifies
 different resource use. Larger prefetch windows can improve remote-storage
 playback but increase cache and memory pressure; use per-session budgets to
 keep concurrent viewers predictable.

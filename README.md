@@ -2,7 +2,7 @@
 
 Replay Framework records what happens on a Paper server as Minecraft network
 packets and plays it back to any player, with its own timeline per viewer.
-Recordings are stored in a configurable storage backend and listed in a
+Recordings are stored in configurable stores and listed in a
 PostgreSQL catalog with typed, revisioned metadata.
 
 The framework is a library for plugin developers. It provides a public Java
@@ -60,7 +60,7 @@ Further versions are supported by adding an adapter that implements the
 [version contract](docs/virtual-observer.md#version-contract).
 
 The runtime needs no other server plugin. It requires a PostgreSQL database,
-even when artifacts use Local storage.
+even when the replays lie in a local directory.
 
 ## Documentation
 
@@ -72,7 +72,7 @@ Using the framework:
 | [Recording](docs/recording.md) | scopes, participants, observers, budgets and the recording lifecycle |
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
-| [Configuration](docs/configuration.md) | PostgreSQL, artifact storage and resource limits |
+| [Configuration](docs/configuration.md) | PostgreSQL, stores and resource limits |
 | [API compatibility](docs/api-compatibility.md) | what an integration may rely on: versioning, failures and nullness |
 | [Documents](replay-document/README.md) | the document kit: typed fields, codecs, records, schemas, migrations and JSON files |
 

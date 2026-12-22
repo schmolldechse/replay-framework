@@ -1,37 +1,34 @@
 package dev.voldechse.replayframework.runtime.config;
 
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.document.node.Document;
-import dev.voldechse.replayframework.api.document.node.Node;
-import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Diagnostics;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Editor;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Inspector;
-import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Local;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Playback;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.PlaybackDiagnostics;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Postgres;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Recording;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Relay;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Root;
-import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.S3;
-import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Sftp;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Shutdown;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Storage;
+import dev.voldechse.replayframework.runtime.storage.StorageProviders;
+import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-
-import static dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration.StorageType;
 
 /**
  * Loads and validates {@code config.json}, the one configuration file of the
@@ -44,8 +41,15 @@ import static dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfigur
 public final class ReplayConfigurationLoader {
     private static final String CONFIG_FILE = "config.json";
 
-    /** Creates a loader; it holds no state, so one may load many times. */
-    public ReplayConfigurationLoader() {
+    private final StorageProviders providers;
+
+    /**
+     * Creates a loader, which may load many times.
+     *
+     * @param providers the kinds of stores a configuration may use
+     */
+    public ReplayConfigurationLoader(StorageProviders providers) {
+        this.providers = Objects.requireNonNull(providers, "providers");
     }
 
     /**
@@ -89,34 +93,36 @@ public final class ReplayConfigurationLoader {
         }
     }
 
-    /** Every problem of the file: the schema, and the sections of the selected storage backend. */
-    private static List<DocumentException> validate(Document document) {
+    /** Every problem of the file: its schema, and each store against the schema of its provider. */
+    private List<DocumentException> validate(Document document) {
         List<DocumentException> problems = new ArrayList<>(Root.SCHEMA.validate(document));
-        Document storage = section(document, "storage");
-        validateNested(storage, Storage.LOCAL.name(), Local.SCHEMA, problems);
-        Optional<StorageType> backend;
+        Map<String, Document> stores;
         try {
-            backend = Storage.BACKEND.readFrom(storage);
+            stores = Storage.STORES.readFrom(section(document, "storage")).orElse(Map.of());
         } catch (DocumentException alreadyReported) {
-            backend = Optional.empty();
+            stores = Map.of();
         }
-        if (backend.equals(Optional.of(StorageType.S3))) {
-            validateNested(storage, Storage.S3_SECTION.name(), S3.SCHEMA, problems);
-        } else if (backend.equals(Optional.of(StorageType.SFTP))) {
-            validateNested(storage, Storage.SFTP_SECTION.name(), Sftp.SCHEMA, problems);
-        }
+        stores.forEach((name, store) -> {
+            for (DocumentException problem : validateStore(store)) {
+                problems.add(problem.within(name).within(Storage.STORES.name()).within("storage"));
+            }
+        });
         return problems;
     }
 
-    private static void validateNested(Document storage, String key, Schema schema, List<DocumentException> problems) {
-        Node node = storage.node(key).filter(found -> !found.isNull()).orElse(Document.empty());
-        if (!(node instanceof Document section)) {
-            problems.add(DocumentException.wrongType("object", node).within(key).within("storage"));
-            return;
+    private List<DocumentException> validateStore(Document store) {
+        try {
+            return provider(store).settings().validate(store.without(Storage.TYPE));
+        } catch (DocumentException untyped) {
+            return List.of(untyped);
         }
-        for (DocumentException problem : schema.validate(section)) {
-            problems.add(problem.within(key).within("storage"));
-        }
+    }
+
+    private StorageProvider provider(Document store) {
+        return store.require(Storage.TYPE, Codecs.STRING.<StorageProvider>xmap(
+                type -> providers.find(type).orElseThrow(() -> new IllegalArgumentException(
+                        "expected one of " + providers.types() + ", got \"" + type + "\"")),
+                StorageProvider::type));
     }
 
     private static String describe(List<DocumentException> problems) {
@@ -128,14 +134,14 @@ public final class ReplayConfigurationLoader {
                 .collect(Collectors.joining("\n", "config.json has " + problems.size() + " problems:\n", ""));
     }
 
-    private static ReplayRuntimeConfiguration read(Document document, Path root) {
+    private ReplayRuntimeConfiguration read(Document document, Path root) {
         ReplayRuntimeConfiguration.ViewerSettings viewer = build("", () -> new ReplayRuntimeConfiguration.ViewerSettings(
                 document.require(Root.VIEWER_URL),
                 section(document, "relay").require(Relay.URL),
                 section(document, "relay").require(Relay.TOKEN)));
         return build("", () -> new ReplayRuntimeConfiguration(
                 readPostgres(section(document, "postgresql")),
-                readStorage(section(document, "storage"), root),
+                readStorage(section(document, "storage")),
                 readRecording(section(document, "recording"), root),
                 readPlayback(section(document, "playback"), root),
                 new ReplayRuntimeConfiguration.ShutdownSettings(section(document, "shutdown").require(Shutdown.TIMEOUT)),
@@ -159,54 +165,12 @@ public final class ReplayConfigurationLoader {
                 postgres.require(Postgres.STATEMENT_TIMEOUT)));
     }
 
-    private static ReplayRuntimeConfiguration.StorageSettings readStorage(Document storage, Path root) {
-        StorageType backend = storage.require(Storage.BACKEND);
-        Path localRoot = root.resolve(section(storage, Storage.LOCAL.name()).require(Local.ROOT)).normalize();
-        if (backend == StorageType.LOCAL && Files.isSymbolicLink(localRoot)) {
-            throw new IllegalArgumentException("storage.local.root must not be a symbolic link");
-        }
-        Optional<ReplayRuntimeConfiguration.S3Settings> s3 = backend == StorageType.S3
-                ? Optional.of(readS3(section(storage, Storage.S3_SECTION.name())))
-                : Optional.empty();
-        Optional<ReplayRuntimeConfiguration.SftpSettings> sftp = backend == StorageType.SFTP
-                ? Optional.of(readSftp(section(storage, Storage.SFTP_SECTION.name()), root))
-                : Optional.empty();
-        return new ReplayRuntimeConfiguration.StorageSettings(backend, localRoot, s3, sftp);
-    }
-
-    private static ReplayRuntimeConfiguration.S3Settings readS3(Document s3) {
-        return build("storage.s3", () -> new ReplayRuntimeConfiguration.S3Settings(
-                s3.require(S3.BUCKET),
-                s3.require(S3.PREFIX),
-                s3.require(S3.REGION),
-                s3.require(S3.ENDPOINT_OVERRIDE),
-                s3.require(S3.PATH_STYLE_ACCESS),
-                s3.require(S3.CREDENTIAL_PROVIDER),
-                s3.require(S3.PROFILE_NAME),
-                s3.require(S3.MAX_ATTEMPTS),
-                s3.require(S3.BASE_BACKOFF),
-                s3.require(S3.MAX_BACKOFF)));
-    }
-
-    private static ReplayRuntimeConfiguration.SftpSettings readSftp(Document sftp, Path root) {
-        return build("storage.sftp", () -> new ReplayRuntimeConfiguration.SftpSettings(
-                sftp.require(Sftp.HOST),
-                sftp.require(Sftp.PORT),
-                sftp.require(Sftp.USERNAME),
-                sftp.require(Sftp.BASE_PATH),
-                sftp.require(Sftp.KNOWN_HOSTS_FILE).map(path -> root.resolve(path).normalize()),
-                sftp.require(Sftp.AUTHENTICATION),
-                sftp.require(Sftp.PRIVATE_KEY_FILE).map(path -> root.resolve(path).normalize()),
-                sftp.require(Sftp.PASSWORD_ENV),
-                sftp.require(Sftp.PASSPHRASE_ENV),
-                sftp.require(Sftp.POOL_SIZE),
-                sftp.require(Sftp.ACQUIRE_TIMEOUT),
-                sftp.require(Sftp.CONNECT_TIMEOUT),
-                sftp.require(Sftp.OPERATION_TIMEOUT),
-                sftp.require(Sftp.CLOSE_TIMEOUT),
-                sftp.require(Sftp.MAX_ATTEMPTS),
-                sftp.require(Sftp.BASE_BACKOFF),
-                sftp.require(Sftp.MAX_BACKOFF)));
+    private ReplayRuntimeConfiguration.StorageSettings readStorage(Document storage) {
+        Map<String, ReplayRuntimeConfiguration.StoreSettings> stores = new LinkedHashMap<>();
+        storage.require(Storage.STORES).forEach((name, store) -> stores.put(name,
+                new ReplayRuntimeConfiguration.StoreSettings(provider(store), store.without(Storage.TYPE))));
+        return build("storage", () -> new ReplayRuntimeConfiguration.StorageSettings(
+                storage.require(Storage.ACTIVE), stores));
     }
 
     private static ReplayRuntimeConfiguration.RecordingSettings readRecording(Document recording, Path root) {

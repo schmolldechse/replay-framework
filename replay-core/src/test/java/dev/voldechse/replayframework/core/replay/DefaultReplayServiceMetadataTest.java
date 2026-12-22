@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,15 +15,10 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.storage.ArtifactKey;
-import dev.voldechse.replayframework.storage.ByteRange;
-import dev.voldechse.replayframework.storage.ReplayStorage;
-import dev.voldechse.replayframework.storage.StagingReplay;
-import java.nio.file.Path;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -48,7 +44,7 @@ class DefaultReplayServiceMetadataTest {
         ReplayRepository repository = new StubRepository(row(replayId, values));
         DefaultReplayService service = new DefaultReplayService(
                 repository,
-                new NoopStorage(),
+                FakeStorage.only(new FakeStorage()),
                 () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
                 new MetadataDecoder(registry),
                 Runnable::run);
@@ -82,8 +78,7 @@ class DefaultReplayServiceMetadataTest {
                 782,
                 1,
                 1,
-                ReplayStorageBackend.LOCAL,
-                "replays/" + replayId,
+                Optional.empty(),
                 0L,
                 0L,
                 0L,
@@ -131,35 +126,7 @@ class DefaultReplayServiceMetadataTest {
         }
 
         @Override
-        public void delete(ReplayId replayId) {
-            throw new UnsupportedOperationException();
-        }
-    }
-
-    private static final class NoopStorage implements ReplayStorage {
-        @Override
-        public StagingReplay stage(ReplayId replayId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void put(StagingReplay staging, ArtifactKey key, Path source) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void publish(StagingReplay staging) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Path fetch(
-                ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public boolean exists(ReplayId replayId, ArtifactKey key) {
+        public ReplayRow place(ReplayId replayId, StoreId store) {
             throw new UnsupportedOperationException();
         }
 

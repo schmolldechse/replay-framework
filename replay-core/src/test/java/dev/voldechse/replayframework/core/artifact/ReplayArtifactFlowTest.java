@@ -7,7 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
+import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
@@ -20,7 +24,6 @@ import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
-import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,12 +61,11 @@ class ReplayArtifactFlowTest {
         RecordingStorage storage = new RecordingStorage();
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
-                storage,
                 codec,
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("publisher-work"));
 
-        ReplayArtifactPublisher.PublishedReplay published = publisher.publish(new ReplayArtifactPublisher.PublishRequest(
+        ReplayArtifactPublisher.PublishedReplay published = publisher.publish(storage, new ReplayArtifactPublisher.PublishRequest(
                         REPLAY_ID,
                         "paper-26.2",
                         0,
@@ -102,12 +104,11 @@ class ReplayArtifactFlowTest {
         Path checkpoint = write(temporaryDirectory, "checkpoint", "checkpoint-bytes");
         RecordingStorage storage = new RecordingStorage();
         ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
-                storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("publisher-work"));
 
-        publisher.publish(new ReplayArtifactPublisher.PublishRequest(
+        publisher.publish(storage, new ReplayArtifactPublisher.PublishRequest(
                         REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(
                                 new ReplayArtifactPublisher.TrackFiles(
@@ -148,11 +149,10 @@ class ReplayArtifactFlowTest {
         };
 
         new ReplayArtifactPublisher(
-                storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("publisher-work"))
-                .publish(new ReplayArtifactPublisher.PublishRequest(
+                .publish(storage, new ReplayArtifactPublisher.PublishRequest(
                         REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
                                 new GlobalTrack(new TrackId(0)), index, segments, Map.of())), List.of()));
@@ -169,14 +169,13 @@ class ReplayArtifactFlowTest {
         RecordingStorage storage = new RecordingStorage();
         storage.failureKey = "tracks/0/segments/00000000.segment";
         ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
-                storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("publisher-work"));
 
         assertThrows(
                 IOException.class,
-                () -> publisher.publish(new ReplayArtifactPublisher.PublishRequest(
+                () -> publisher.publish(storage, new ReplayArtifactPublisher.PublishRequest(
                                 REPLAY_ID,
                                 "paper-26.2",
                                 0,
@@ -203,7 +202,6 @@ class ReplayArtifactFlowTest {
         Files.setLastModifiedTime(fresh, FileTime.from(now));
 
         new ReplayArtifactPublisher(
-                new RecordingStorage(),
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 work,
@@ -224,11 +222,12 @@ class ReplayArtifactFlowTest {
         storage.publishedArtifacts.put("manifest.json", codec.encode(manifest));
         storage.publishedArtifacts.put("tracks/0/index.bin", "corrupted-index".getBytes());
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                catalog(storage, manifest),
                 codec,
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
-        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")));
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID);
         Path target = write(temporaryDirectory, "target.bin", "keep-existing-target");
 
         assertThrows(
@@ -249,11 +248,12 @@ class ReplayArtifactFlowTest {
         storage.publishedArtifacts.put("tracks/0/index.bin", indexBytes);
         Path workDirectory = temporaryDirectory.resolve("reader-work");
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                FakeStorage.only(storage),
+                catalog(storage, manifest),
                 codec,
                 new ArtifactIntegrityVerifier(),
                 workDirectory);
-        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")));
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID);
 
         // The target must share the download's directory, or the atomic move
         // fails where the system temp is another filesystem (WSL /tmp vs /mnt/c).
@@ -269,31 +269,75 @@ class ReplayArtifactFlowTest {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = manifestWithIndex("expected-index".getBytes());
         RecordingStorage storage = new RecordingStorage();
-        byte[] stored = codec.encode(manifest);
-        storage.publishedArtifacts.put("manifest.json", stored);
-        ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, codec, new ArtifactIntegrityVerifier(),
-                temporaryDirectory.resolve("reader-work"));
+        storage.publishedArtifacts.put("manifest.json", codec.encode(manifest));
 
         assertThrows(
                 CorruptReplayArtifactException.class,
-                () -> reader.openVerified(REPLAY_ID, sha256("another manifest".getBytes())));
+                () -> reader(temporaryDirectory, storage, ReplayCatalogStub.available(
+                        manifest, sha256("another manifest".getBytes()), storage.id())).openVerified(REPLAY_ID));
 
-        assertEquals(manifest, reader.openVerified(REPLAY_ID, sha256(stored)).manifest());
+        assertEquals(manifest, reader(temporaryDirectory, storage, catalog(storage, manifest))
+                .openVerified(REPLAY_ID).manifest());
     }
 
     @Test
     void readerReportsMissingManifestAsUnavailable(@TempDir Path temporaryDirectory) {
         RecordingStorage storage = new RecordingStorage();
+        ReplayManifest manifest = manifestWithIndex("expected-index".getBytes());
+
+        assertThrows(
+                CorruptReplayArtifactException.class,
+                () -> reader(temporaryDirectory, storage, catalog(storage, manifest)).openVerified(REPLAY_ID));
+    }
+
+    @Test
+    void readerOpensAReplayInTheStoreTheCatalogNamesAndNotInTheActiveOne(@TempDir Path temporaryDirectory)
+            throws IOException {
+        byte[] index = "expected-index".getBytes();
+        ReplayManifest manifest = manifestWithIndex(index);
+        RecordingStorage old = new RecordingStorage();
+        old.publishedArtifacts.put("manifest.json", new ReplayManifestCodec().encode(manifest));
+        old.publishedArtifacts.put("tracks/0/index.bin", index);
+        RecordingStorage active = new RecordingStorage();
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage,
+                new ReplayStores(Map.of("old", old, "active", active), "active"),
+                catalog(old, manifest),
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
 
-        assertThrows(
-                CorruptReplayArtifactException.class,
-                () -> reader.openVerified(REPLAY_ID, "0".repeat(64)));
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID);
+        Path target = temporaryDirectory.resolve("index.bin");
+        reader.fetchVerified(replay, manifest.files().getFirst(), target);
+
+        assertArrayEquals(index, Files.readAllBytes(target));
+    }
+
+    @Test
+    void readerSaysThatAStoreIsMissingInsteadOfCallingTheReplayCorrupt(@TempDir Path temporaryDirectory) {
+        ReplayManifest manifest = manifestWithIndex("expected-index".getBytes());
+        RecordingStorage elsewhere = new RecordingStorage();
+
+        IncompatibleReplayException failure = assertThrows(IncompatibleReplayException.class,
+                () -> reader(temporaryDirectory, new RecordingStorage(), catalog(elsewhere, manifest))
+                        .openVerified(REPLAY_ID));
+
+        assertEquals(new ReplayCompatibility.StoreMissing(elsewhere.id().toString()), failure.compatibility());
+    }
+
+    private static ReplayArtifactReader reader(
+            Path directory, RecordingStorage storage, ReplayRepository catalog) {
+        return new ReplayArtifactReader(
+                FakeStorage.only(storage),
+                catalog,
+                new ReplayManifestCodec(),
+                new ArtifactIntegrityVerifier(),
+                directory.resolve("reader-work"));
+    }
+
+    private static ReplayRepository catalog(RecordingStorage storage, ReplayManifest manifest) {
+        return ReplayCatalogStub.available(
+                manifest, sha256(new ReplayManifestCodec().encode(manifest)), storage.id());
     }
 
     private static ReplayManifest manifestWithIndex(byte[] bytes) {
@@ -340,7 +384,7 @@ class ReplayArtifactFlowTest {
         assertEquals(List.of("put:manifest.json", "publish"), events.subList(events.size() - 2, events.size()));
     }
 
-    private static class RecordingStorage implements ReplayStorage {
+    private static class RecordingStorage extends FakeStorage {
 
         private final List<String> events = Collections.synchronizedList(new ArrayList<>());
         private final List<Path> putSources = Collections.synchronizedList(new ArrayList<>());

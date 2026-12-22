@@ -106,7 +106,7 @@ public final class RecordingRecoveryService {
             // its workspace. Its lease row stays: it dates how long the publication has waited.
             return;
         }
-        if (isPublished(lease.replayId())) {
+        if (isPublished(row.get())) {
             counters.publishedManifestDiagnostics++;
         }
         if (fail(row.get())) {
@@ -115,9 +115,9 @@ public final class RecordingRecoveryService {
         release(lease);
     }
 
-    private boolean isPublished(ReplayId replayId) {
+    private boolean isPublished(ReplayRepository.ReplayRow replay) {
         try {
-            return artifactReader.isPublished(replayId);
+            return artifactReader.isPublished(replay);
         } catch (IOException | RuntimeException unavailable) {
             // Only reported, so it does not keep the recording from being failed.
             return false;

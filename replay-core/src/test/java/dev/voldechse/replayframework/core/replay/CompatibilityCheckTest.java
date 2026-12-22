@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackId;
@@ -53,9 +57,26 @@ class CompatibilityCheckTest {
     @Test
     void catalogCheckRejectsNewerFormats() {
         ReplayCompatibility result = CompatibilityCheck.ofCatalog(
-                new CompatibilityCheck.Identity(2, "paper-26.3", 776, 3), ADAPTER);
+                row(manifest(2, "paper-26.3", 776, 3, FINGERPRINT), new FakeStorage()),
+                Set.of(), ADAPTER);
 
         assertEquals(new ReplayCompatibility.UnsupportedFormat(2, 1), result);
+    }
+
+    @Test
+    void catalogCheckNamesAMissingStoreBeforeAnythingElse() {
+        FakeStorage elsewhere = new FakeStorage();
+        ReplayRepository.ReplayRow replay = row(manifest(1, "paper-26.2", 775, 1, FINGERPRINT), elsewhere);
+
+        assertEquals(new ReplayCompatibility.StoreMissing(elsewhere.id().toString()),
+                CompatibilityCheck.ofCatalog(replay, Set.of(elsewhere.id()), ADAPTER));
+        assertEquals(new ReplayCompatibility.AdapterMissing("paper-26.2", 775),
+                CompatibilityCheck.ofCatalog(replay, Set.of(), ADAPTER));
+    }
+
+    private static ReplayRepository.ReplayRow row(ReplayManifest manifest, FakeStorage storage) {
+        return ReplayCatalogStub.available(manifest, "0".repeat(64), storage.id())
+                .find(ReplayId.parse(manifest.replayId())).orElseThrow();
     }
 
     private static ReplayManifest manifest(

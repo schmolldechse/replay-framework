@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(project(":replay-storage:api"))
     implementation(libs.sshj)
-    implementation(libs.guice)
     testImplementation(testFixtures(project(":replay-storage:api")))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

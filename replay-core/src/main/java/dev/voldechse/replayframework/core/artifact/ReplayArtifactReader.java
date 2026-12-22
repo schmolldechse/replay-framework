@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +37,8 @@ public final class ReplayArtifactReader {
 
     private static final String MANIFEST_PATH = "manifest.json";
 
-    private final ReplayStorage storage;
+    private final ReplayStores stores;
+    private final ReplayRepository catalog;
     private final ReplayManifestCodec manifestCodec;
     private final ArtifactIntegrityVerifier integrityVerifier;
     private final Path workDirectory;
@@ -45,18 +47,21 @@ public final class ReplayArtifactReader {
     /**
      * Creates a reader with a private local download workspace.
      *
-     * @param storage storage port
+     * @param stores the stores of this server
+     * @param catalog the replay catalog, which knows each replay's store and manifest digest
      * @param manifestCodec manifest codec
      * @param integrityVerifier artifact verifier
      * @param workDirectory private local download workspace
      */
     public ReplayArtifactReader(
-            ReplayStorage storage,
+            ReplayStores stores,
+            ReplayRepository catalog,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
             Path workDirectory) {
         this(
-                storage,
+                stores,
+                catalog,
                 manifestCodec,
                 integrityVerifier,
                 workDirectory,
@@ -64,12 +69,14 @@ public final class ReplayArtifactReader {
     }
 
     public ReplayArtifactReader(
-            ReplayStorage storage,
+            ReplayStores stores,
+            ReplayRepository catalog,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
             Path workDirectory,
             ReplayDiagnostics diagnostics) {
-        this.storage = Objects.requireNonNull(storage, "storage");
+        this.stores = Objects.requireNonNull(stores, "stores");
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.manifestCodec = Objects.requireNonNull(manifestCodec, "manifestCodec");
         this.integrityVerifier = Objects.requireNonNull(integrityVerifier, "integrityVerifier");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory")
@@ -79,55 +86,68 @@ public final class ReplayArtifactReader {
     }
 
     /**
-     * The manifest digest the catalog recorded for an available replay.
+     * Whether a replay has a published manifest, without reading it. One that
+     * was never placed in a store has none.
      *
-     * @param repository the replay catalog
-     * @param replayId replay identity
-     * @return the digest to pass to {@link #openVerified(ReplayId, String)}
-     * @throws IOException when the catalog knows no digest of the replay
+     * @param replay the catalog row of the replay
+     * @return whether the commit marker exists
      */
-    public static String catalogDigest(ReplayRepository repository, ReplayId replayId) throws IOException {
-        ReplayRepository.ReplayRow replay = repository.find(Objects.requireNonNull(replayId, "replayId"))
+    public boolean isPublished(ReplayRepository.ReplayRow replay) throws IOException {
+        Objects.requireNonNull(replay, "replay");
+        return replay.store().isPresent()
+                && isPublished(replay.replayId(), holding(replay.replayId(), replay.store().get()));
+    }
+
+    /**
+     * Opens an available replay in the store the catalog names: fetches its
+     * manifest and checks it against the catalog.
+     *
+     * @param replayId replay identity to open
+     * @return verified manifest, bound to the store it was read from
+     * @throws ReplayNotFoundException when the catalog does not know the replay
+     * @throws ReplayStateException when the replay is not available
+     */
+    public VerifiedReplay openVerified(ReplayId replayId) throws IOException {
+        ReplayRepository.ReplayRow replay = catalog.find(Objects.requireNonNull(replayId, "replayId"))
                 .orElseThrow(() -> new ReplayNotFoundException(replayId));
         if (replay.status() != RecordingStatus.AVAILABLE) {
             throw new ReplayStateException(replayId, RecordingStatus.AVAILABLE);
         }
-        return replay.manifestSha256().orElseThrow(() -> new CorruptReplayArtifactException(
+        String digest = replay.manifestSha256().orElseThrow(() -> new CorruptReplayArtifactException(
                 "available replay has no manifest digest: " + replayId));
-    }
-
-    /**
-     * Whether a replay has a published manifest, without reading it.
-     *
-     * @param replayId replay identity
-     * @return whether the commit marker exists
-     */
-    public boolean isPublished(ReplayId replayId) throws IOException {
-        Objects.requireNonNull(replayId, "replayId");
-        return stored(replayId, () -> storage.exists(replayId, ArtifactKey.of(MANIFEST_PATH)));
-    }
-
-    /**
-     * Fetches and validates the replay commit marker.
-     *
-     * @param replayId replay identity to open
-     * @param expectedManifestSha256 the lowercase SHA-256 of the manifest the catalog recorded
-     *     when it published the replay; any other manifest is rejected as corrupt
-     * @return verified manifest and its replay identity
-     */
-    public VerifiedReplay openVerified(ReplayId replayId, String expectedManifestSha256) throws IOException {
-        Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(expectedManifestSha256, "expectedManifestSha256");
-        if (!isPublished(replayId)) {
+        ReplayStorage storage = holding(replayId, replay.store().orElseThrow(
+                () -> new CorruptReplayArtifactException("available replay names no store: " + replayId)));
+        if (!isPublished(replayId, storage)) {
             throw new CorruptReplayArtifactException("replay manifest is not published: " + replayId);
         }
         Path download = createWorkFile(".manifest-", ".json.part");
         try {
-            Path fetched = fetch(replayId, ArtifactKey.of(MANIFEST_PATH), download);
-            return readVerifiedManifest(replayId, fetched, expectedManifestSha256);
+            Path fetched = fetch(storage, replayId, ArtifactKey.of(MANIFEST_PATH), download);
+            ReplayManifest manifest = readVerifiedManifest(replayId, fetched, digest);
+            requireConsistent(replay, manifest);
+            return new VerifiedReplay(replayId, manifest, storage);
         } finally {
             deleteQuietly(download);
         }
+    }
+
+    private static void requireConsistent(ReplayRepository.ReplayRow replay, ReplayManifest manifest)
+            throws CorruptReplayArtifactException {
+        if (!replay.adapterId().equals(manifest.adapterId())
+                || replay.protocolVersion() != manifest.protocolVersion()
+                || replay.formatVersion() != manifest.format()
+                || replay.payloadVersion() != manifest.payloadVersion()
+                || replay.durationNanos() != manifest.durationNanos()) {
+            throw new CorruptReplayArtifactException("catalog and replay manifest are inconsistent");
+        }
+    }
+
+    private boolean isPublished(ReplayId replayId, ReplayStorage storage) throws IOException {
+        return stored(replayId, () -> storage.exists(replayId, ArtifactKey.of(MANIFEST_PATH)));
+    }
+
+    private ReplayStorage holding(ReplayId replayId, StoreId store) throws IOException {
+        return stored(replayId, () -> stores.holding(replayId, store));
     }
 
     /**
@@ -163,7 +183,7 @@ public final class ReplayArtifactReader {
         refuseSymbolicLink(normalizedTarget);
         Path download = createWorkFile(".artifact-", ".download");
         try {
-            Path fetched = fetch(replay.replayId(), ArtifactKey.of(expected.path()), download);
+            Path fetched = fetch(replay.storage(), replay.replayId(), ArtifactKey.of(expected.path()), download);
             if (!download.equals(fetched.toAbsolutePath().normalize())) {
                 throw new IOException("storage returned an unexpected download path");
             }
@@ -175,7 +195,26 @@ public final class ReplayArtifactReader {
         }
     }
 
-    private Path fetch(ReplayId replayId, ArtifactKey key, Path target) throws IOException {
+    /**
+     * Copies one manifest member as the store has it, damaged or not, for a
+     * report on the replay.
+     *
+     * @param replay verified replay handle
+     * @param artifact exact artifact value from the verified manifest
+     * @param target local target
+     * @return whether the store has the artifact
+     */
+    public boolean copyUnverified(VerifiedReplay replay, ArtifactFile artifact, Path target) throws IOException {
+        Objects.requireNonNull(replay, "replay");
+        ArtifactKey key = ArtifactKey.of(exactManifestMember(replay.manifest(), artifact).path());
+        if (!stored(replay.replayId(), () -> replay.storage().exists(replay.replayId(), key))) {
+            return false;
+        }
+        fetch(replay.storage(), replay.replayId(), key, target);
+        return true;
+    }
+
+    private Path fetch(ReplayStorage storage, ReplayId replayId, ArtifactKey key, Path target) throws IOException {
         return stored(replayId, () -> storage.fetch(replayId, key, Optional.empty(), target));
     }
 
@@ -190,7 +229,7 @@ public final class ReplayArtifactReader {
         }
     }
 
-    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256)
+    private ReplayManifest readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256)
             throws IOException {
         Path normalized = fetched.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
@@ -206,7 +245,7 @@ public final class ReplayArtifactReader {
                 throw new CorruptReplayArtifactException(
                         "replay manifest identity does not match requested replay: " + replayId);
             }
-            return new VerifiedReplay(replayId, manifest);
+            return manifest;
         } catch (UnsupportedReplayFormatException exception) {
             // Not damage: the caller reports what this framework is missing.
             throw exception;
@@ -256,13 +295,20 @@ public final class ReplayArtifactReader {
         }
     }
 
-    /** Immutable handle proving that the requested manifest matched its replay identity. */
-    public record VerifiedReplay(ReplayId replayId, ReplayManifest manifest) {
+    /**
+     * Immutable handle proving that the requested manifest matched its replay identity.
+     *
+     * @param replayId the replay
+     * @param manifest its manifest
+     * @param storage the storage of the store the manifest was read from, where every member lies
+     */
+    public record VerifiedReplay(ReplayId replayId, ReplayManifest manifest, ReplayStorage storage) {
 
         /** Validates the identity binding retained by this handle. */
         public VerifiedReplay {
             Objects.requireNonNull(replayId, "replayId");
             Objects.requireNonNull(manifest, "manifest");
+            Objects.requireNonNull(storage, "storage");
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new IllegalArgumentException("manifest does not belong to replayId");
             }

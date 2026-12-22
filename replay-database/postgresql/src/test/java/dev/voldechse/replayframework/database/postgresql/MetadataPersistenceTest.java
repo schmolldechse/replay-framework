@@ -14,7 +14,6 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
@@ -126,8 +125,6 @@ class MetadataPersistenceTest {
                 774,
                 1,
                 1,
-                ReplayStorageBackend.LOCAL,
-                "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),
                 dev.voldechse.replayframework.api.document.node.Document.empty()));
 
@@ -156,7 +153,7 @@ class MetadataPersistenceTest {
         try (Connection connection = dataSource.getConnection();
                 PreparedStatement statement = connection.prepareStatement(
                         "select pg_typeof(status)::text, "
-                                + "pg_typeof(storage_backend)::text, "
+                                + "pg_typeof(store_id)::text, "
                                 + "pg_typeof(metadata)::text, "
                                 + "(select pg_typeof(operation)::text from metadata_revision "
                                 + "where replay_id = r.id and revision = 1) "
@@ -165,7 +162,7 @@ class MetadataPersistenceTest {
             try (ResultSet result = statement.executeQuery()) {
                 assertTrue(result.next());
                 assertEquals("replay_status", result.getString(1));
-                assertEquals("replay_storage_backend", result.getString(2));
+                assertEquals("uuid", result.getString(2));
                 assertEquals("jsonb", result.getString(3));
                 assertEquals("replay_metadata_revision_operation", result.getString(4));
             }
@@ -185,8 +182,6 @@ class MetadataPersistenceTest {
                 774,
                 1,
                 1,
-                ReplayStorageBackend.LOCAL,
-                "integration/" + replayId,
                 Instant.parse("2026-12-15T12:00:00Z"),
                 dev.voldechse.replayframework.api.document.node.Document.empty()));
 
@@ -269,11 +264,10 @@ class MetadataPersistenceTest {
         ReplayId created = new ReplayId(id);
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 created, title, description, "paper-26_2", 774, 1, 1,
-                ReplayStorageBackend.LOCAL, "integration/" + created,
                 Instant.parse("2026-12-08T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()));
         searched.add(created);
         execute("update replay set status = 'AVAILABLE', completion_reason = 'MANUAL', completed_at = now(),"
-                        + " manifest_sha256 = repeat('0', 64), duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
+                        + " manifest_sha256 = repeat('0', 64), store_id = gen_random_uuid(), duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
                 Duration.ofSeconds(seconds).toNanos(), category, id);
         return created;
     }
@@ -307,7 +301,7 @@ class MetadataPersistenceTest {
         Instant createdAt = Instant.parse("2026-12-09T10:00:00Z");
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Failed replay", "", "paper-26_2", 774, 1, 1,
-                ReplayStorageBackend.LOCAL, "integration/" + replayId, createdAt,
+                createdAt,
                 dev.voldechse.replayframework.api.document.node.Document.empty()));
         replayRepository.transition(new ReplayRepository.ReplayTransition(
                 replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.INITIALIZING,
@@ -347,7 +341,6 @@ class MetadataPersistenceTest {
         replayId = ReplayId.random();
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
-                ReplayStorageBackend.LOCAL, "integration/" + replayId,
                 Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()));
         Match match = new Match("duel",
                 List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),

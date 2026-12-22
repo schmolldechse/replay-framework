@@ -22,7 +22,7 @@ flowchart TD
     core --> adapterApi
     core --> format
     core --> storage
-    core --> database
+    database -->|implements its catalog ports| core
 ```
 
 Only `replay-api` is an integration dependency. The runtime selects the adapter
@@ -67,6 +67,7 @@ The `package-info.java` of each says what belongs to it.
 
 | Package | Owns |
 |---|---|
+| `artifact` | which store holds a replay, and how its files get there and back |
 | `recording.session` | starting recordings, their sessions, leases and failures |
 | `recording.writer` | the queue and the single writer of a recording: checkpoints, budget, diagnostics |
 | `recording.track` | the files of each track and the barriers they share |
@@ -101,7 +102,7 @@ flowchart TD
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]
     finalizing --> prepare["Seal workspace (index, tracks, commit marker),<br/>validate artifacts, build manifest"]
-    prepare --> publish["Publish to Local, S3, or SFTP"]
+    prepare --> publish["Place in the active store<br/>and publish there"]
     publish --> available["Transition catalog to AVAILABLE"]
     publish -->|storage or database unreachable| retry["Repeat with backoff until the retry window ends;<br/>a restart continues from the seal"]
     retry --> publish
@@ -290,8 +291,18 @@ the eviction order survives a restart.
 
 PostgreSQL is the source of truth for replay lifecycle state, fixed replay
 fields, typed metadata JSON, revision history, and recording leases. The
-artifact backend is the source of replay payload bytes. The framework records
-the selected backend and storage key with each catalog entry.
+stores are the source of replay payload bytes. The catalog row of a replay names
+the store that holds it by the identity the store carries in its `store.json`.
+`ReplayStores` resolves that identity to one of the configured stores, and every
+reader, report and deletion goes through it; the active store only matters when
+a sealed recording is placed, right before its first file is written.
+
+A storage module brings a `StorageProvider`: the type name, the schema of its
+settings and how to open a store. The runtime finds providers through
+`META-INF/services` in the framework's own jar, as it finds the adapters, and
+knows none of them by name. Another kind of storage is a module with a provider
+that passes `ReplayStorageContract`, and one line in the build of the runtime.
+Providers of other plugins are not loaded.
 
 Metadata values are registered at runtime through typed keys. The core owns
 conversion between typed API values and JSON; the repository owns the atomic

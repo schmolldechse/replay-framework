@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 final class SftpReplayStorageTest extends ReplayStorageContract {
 
     private static final List<SftpReplayStorage> BACKENDS = new CopyOnWriteArrayList<>();
-    private SftpReplayStorage backend;
+    private SftpStorageConfiguration configuration;
+    private Path forbiddenRoot;
 
     @Override
     protected ReplayStorage createStorage(Path root) {
@@ -32,7 +33,8 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
         String configuredBasePath = requiredProperty("replay.sftp.test.base-path");
         String basePath = configuredBasePath + "/contract-" + System.nanoTime();
 
-        SftpStorageConfiguration configuration = SftpStorageConfiguration.builder()
+        forbiddenRoot = root;
+        configuration = SftpStorageConfiguration.builder()
                 .host(host)
                 .port(port)
                 .username(username)
@@ -49,7 +51,12 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
                 .maxBackoff(Duration.ofMillis(1))
                 .build();
 
-        backend = new SftpReplayStorage(configuration, root);
+        return reopenStorage();
+    }
+
+    @Override
+    protected ReplayStorage reopenStorage() {
+        SftpReplayStorage backend = new SftpReplayStorage(configuration, forbiddenRoot);
         BACKENDS.add(backend);
         return backend;
     }

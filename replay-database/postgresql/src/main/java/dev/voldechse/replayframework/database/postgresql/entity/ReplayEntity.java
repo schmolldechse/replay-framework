@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -72,14 +71,9 @@ public class ReplayEntity {
     @Column(name = "payload_version", nullable = false)
     private int payloadVersion;
 
-    /** Native PostgreSQL enum identifying the selected artifact backend. */
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "storage_backend", nullable = false, columnDefinition = "replay_storage_backend")
-    private ReplayStorageBackend storageBackend;
-
-    @Column(name = "storage_key", nullable = false)
-    private String storageKey;
+    /** The store that holds the artifacts; {@code null} as long as none was written. */
+    @Column(name = "store_id")
+    private UUID storeId;
 
     @Column(name = "duration_nanos", nullable = false)
     private long durationNanos;
@@ -218,20 +212,12 @@ public class ReplayEntity {
         this.payloadVersion = payloadVersion;
     }
 
-    public ReplayStorageBackend getStorageBackend() {
-        return storageBackend;
+    public UUID getStoreId() {
+        return storeId;
     }
 
-    public void setStorageBackend(ReplayStorageBackend storageBackend) {
-        this.storageBackend = storageBackend;
-    }
-
-    public String getStorageKey() {
-        return storageKey;
-    }
-
-    public void setStorageKey(String storageKey) {
-        this.storageKey = storageKey;
+    public void setStoreId(UUID storeId) {
+        this.storeId = storeId;
     }
 
     public long getDurationNanos() {
