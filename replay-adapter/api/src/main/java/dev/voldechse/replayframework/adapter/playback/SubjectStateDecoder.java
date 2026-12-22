@@ -6,11 +6,11 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.List;
 import java.util.Optional;
 
-/** Builds the recorded state of a subject from the frames of its subject state track. */
+/** Builds the recorded state of a subject from the frames of its subject track. */
 public interface SubjectStateDecoder {
 
     /**
-     * The state of a subject from the frames of its state track: the
+     * The state of a subject from the frames of its track: the
      * checkpoint at the playback position's barrier, then the frames up to
      * the position.
      */

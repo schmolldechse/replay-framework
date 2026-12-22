@@ -7,7 +7,7 @@ import java.util.Optional;
 /**
  * The subject whose state a packet describes: a player whose own connection
  * received it, or an entity whose inventory was read. A recording keeps such
- * packets in the subject's state track instead of the scene.
+ * packets in the subject's track instead of the scene.
  *
  * @param subject the subject
  * @param label the name a person gave the subject: a player's name or the

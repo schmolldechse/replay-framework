@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 560" width="1140" height="560" role="img" aria-labelledby="t d">
 <title id="t">Tracks of a recording during playback</title>
-<desc id="d">Five tracks over two and a half minutes with checkpoints at every 30-second barrier. Tracks created later have anchors but no checkpoint files before their first packet. A viewer watching the nether seeks to 1:45: the timeline reads checkpoint 3 and the frames up to 1:45 of the global and the nether track. The overworld track is scanned for players only when the player list is requested, the state track of player A only when its state is requested, and the donkey's state track is not read.</desc>
+<desc id="d">Tracks over two and a half minutes with checkpoints at every 30-second barrier. Tracks created later have anchors but no checkpoint files before their first packet. A viewer watching the nether seeks to 1:45: the timeline reads checkpoint 3 and the frames up to 1:45 of the global track and of the terrain and world tracks of the nether, drawn as one lane. The world track of the overworld is read only when the player list is requested, the track of player A only when its state is requested, and the donkey's track is not read.</desc>
 <style>
   svg { --bg:#ffffff; --panel:#f6f8fa; --fg:#1f2328; --muted:#59636e; --grid:#d1d9e0; --on:#ffffff;
         --blue:#0969da; --blue-fill:#ddf4ff; --amber:#9a6700; --amber-fill:#fff8c5;
@@ -41,7 +41,7 @@
 <text class="tick-t" x="774" y="94" text-anchor="middle">#4  2:00</text>
 <g>
 <rect x="648" y="110" width="63" height="42" rx="6" style="fill:var(--blue-fill);stroke:var(--blue);stroke-width:1.2"/>
-<text class="lane-t" x="32" y="128">GLOBAL</text>
+<text class="lane-t" x="32" y="128">global</text>
 <text class="m" x="32" y="145">track 0 · chat, tab list</text>
 <line class="base" x1="270" y1="131" x2="900" y2="131"/>
 <line class="frame" x1="271.7" y1="123" x2="271.7" y2="139"/>
@@ -110,8 +110,8 @@
 </g>
 <g>
 <rect x="648" y="168" width="63" height="42" rx="6" style="fill:var(--amber-fill);stroke:var(--amber);stroke-width:1.2"/>
-<text class="lane-t" x="32" y="186">WORLD minecraft:overworld</text>
-<text class="m" x="32" y="203">track 1</text>
+<text class="lane-t" x="32" y="186">world minecraft:overworld</text>
+<text class="m" x="32" y="203">track 2</text>
 <line class="base" x1="270" y1="189" x2="900" y2="189"/>
 <line class="frame" x1="271.7" y1="180" x2="271.7" y2="198"/>
 <line class="frame" x1="272.2" y1="182" x2="272.2" y2="196"/>
@@ -541,13 +541,13 @@
 <path class="cp" d="M522 181 l8 8 l-8 8 l-8 -8z" style="fill:var(--fg);stroke:var(--bg)"/>
 <path class="cp" d="M648 181 l8 8 l-8 8 l-8 -8z" style="fill:var(--fg);stroke:var(--bg)"/>
 <path class="cp" d="M774 181 l8 8 l-8 8 l-8 -8z" style="fill:var(--fg);stroke:var(--bg)"/>
-<text class="role" x="924" y="186" style="fill:var(--amber)">recordedPlayers()</text>
-<text class="m" x="924" y="203">scanned, nothing sent</text>
+<text class="role" x="924" y="186" style="fill:var(--amber)">players()</text>
+<text class="m" x="924" y="203">read, nothing sent</text>
 </g>
 <g>
 <rect x="648" y="226" width="63" height="42" rx="6" style="fill:var(--blue-fill);stroke:var(--blue);stroke-width:1.2"/>
-<text class="lane-t" x="32" y="244">WORLD minecraft:the_nether</text>
-<text class="m" x="32" y="261">track 11</text>
+<text class="lane-t" x="32" y="244">terrain, world minecraft:the_nether</text>
+<text class="m" x="32" y="261">tracks 12 and 13</text>
 <line class="base" x1="270" y1="247" x2="900" y2="247"/>
 <line class="frame" x1="586.7" y1="239" x2="586.7" y2="255"/>
 <line class="frame" x1="587.1" y1="240" x2="587.1" y2="254"/>
@@ -748,7 +748,7 @@
 </g>
 <g>
 <rect x="648" y="284" width="63" height="42" rx="6" style="fill:var(--pink-fill);stroke:var(--pink);stroke-width:1.2"/>
-<text class="lane-t" x="32" y="302">STATE player A</text>
+<text class="lane-t" x="32" y="302">subject player A</text>
 <text class="m" x="32" y="319">track 3</text>
 <line class="base" x1="270" y1="305" x2="900" y2="305"/>
 <line class="frame" x1="271.7" y1="297" x2="271.7" y2="313"/>
@@ -798,8 +798,8 @@
 <text class="m" x="924" y="319">decoded on request</text>
 </g>
 <g opacity=".5">
-<text class="lane-t" x="32" y="360">STATE donkey</text>
-<text class="m" x="32" y="377">track 8</text>
+<text class="lane-t" x="32" y="360">subject donkey</text>
+<text class="m" x="32" y="377">track 10</text>
 <line class="base" x1="270" y1="363" x2="900" y2="363"/>
 <line class="frame" x1="439.7" y1="352" x2="439.7" y2="374"/>
 <line class="frame" x1="607.2" y1="355" x2="607.2" y2="371"/>

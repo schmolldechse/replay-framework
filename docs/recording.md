@@ -139,7 +139,7 @@ maps are never changed.
 policy, every packet definition declares one capture disposition:
 
 - `SCENE` packets enter the scene,
-- `RECIPIENT_STATE` packets enter the receiving player's state track,
+- `RECIPIENT_STATE` packets enter the track of the receiving player,
 - `CONFIGURABLE` packets are captured only when the policy allows them,
 - `DISCARD` packets are connection-control, unsupported or viewer-local data
   and never become recording data.
@@ -329,8 +329,8 @@ keeps its workspace and its `FINALIZING` row, and the next start publishes it.
 
 ## Internal recording pipeline
 
-`start(...)` is an asynchronous activation sequence rather than a direct
-capture toggle. The coordinator first inserts the catalog row as
+`start(...)` returns at once; the start itself runs on a virtual thread, one
+step after the other. The coordinator first inserts the catalog row as
 `INITIALIZING`, acquires the recording lease, verifies the selected adapter and
 packet registry and resolves the platform scope.
 
@@ -394,7 +394,9 @@ While the window is open the packets the recording captures wait in the
 session queue, which counts them against `maxQueueBytes`; a window longer than
 the queue holds ends the recording with `QUEUE_OVERFLOW`. Once the window
 closes, the writer writes them to the stream, and every frame of the window is
-also folded into the checkpoint, after the state it was read over. A checkpoint therefore describes its closing point, as if it
+also folded into the checkpoint, after the state it was read over. A chunk
+that did not change since the last complete checkpoint is not stored again
+([parts and bases](recording-tracks.md#parts-and-bases)). A checkpoint therefore describes its closing point, as if it
 had been read in an instant: a block that changed after its chunk was read is
 in the checkpoint through its own frame, and an entity that moved after the
 opening point has its movement applied. A chunk that unloads in the window is

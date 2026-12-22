@@ -12,7 +12,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * Discard the update before capture but do not replace the observer's selection;
  * the common policy drops it before decoding the slot.</p>
  *
- * <p>Not part of the recipient's state track: the server does not send every
+ * <p>Not part of the recipient's track: the server does not send every
  * change of a player's own inventory or selected slot, so Argus reads both
  * every tick instead (see {@code Paper26_3SubjectStates}).</p>
  */

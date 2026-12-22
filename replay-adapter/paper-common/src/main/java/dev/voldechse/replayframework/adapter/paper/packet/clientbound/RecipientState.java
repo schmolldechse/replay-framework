@@ -6,7 +6,7 @@ import java.util.function.Predicate;
 /**
  * Whether a packet describes the state of its recipient: its inventory,
  * selected slot, health or experience. A recording keeps such a packet in
- * the recipient's state track instead of the scene.
+ * the recipient's track instead of the scene.
  */
 public abstract sealed class RecipientState {
 

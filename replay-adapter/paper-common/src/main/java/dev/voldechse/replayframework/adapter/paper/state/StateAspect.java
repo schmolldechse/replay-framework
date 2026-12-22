@@ -67,7 +67,7 @@ public interface StateAspect<S, R> {
     /** Starts rebuilding the state of one subject from its packets. */
     Decoding decoding();
 
-    /** Rebuilds the aspect from the packets of one state track, in order. */
+    /** Rebuilds the aspect from the packets of one track, in order. */
     interface Decoding {
 
         /** Applies the packet if it belongs to this aspect. Returns whether it did. */

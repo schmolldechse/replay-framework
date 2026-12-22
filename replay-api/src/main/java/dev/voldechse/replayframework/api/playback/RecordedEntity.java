@@ -27,7 +27,7 @@ import org.bukkit.potion.PotionEffect;
  * @param equipment worn and held items by slot
  * @param effects its active effects
  * @param flags visible states
- * @param subject its state track, when the recording has one; query it with
+ * @param subject its track, when the recording has one; query it with
  *                {@link PlaybackScene#state(RecordedSubject)}
  */
 public record RecordedEntity(
@@ -57,7 +57,7 @@ public record RecordedEntity(
         Objects.requireNonNull(subject, "subject");
     }
 
-    /** Returns this entity with the given state track subject. */
+    /** Returns this entity with the given subject. */
     public RecordedEntity withSubject(Optional<RecordedSubject> stateSubject) {
         return new RecordedEntity(id, type, location, customName, health, maxHealth,
                 equipment, effects, flags, stateSubject);

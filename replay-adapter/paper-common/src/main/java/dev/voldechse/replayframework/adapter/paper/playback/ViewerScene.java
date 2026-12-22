@@ -13,7 +13,7 @@ import java.util.Optional;
 /**
  * What a viewer's playback knows about the scene: a model of the players,
  * entities and containers that the frames it plays describe, and the decoding
- * of state tracks.
+ * of subject and container tracks.
  * Implemented once per version, because it reads Minecraft packets.
  */
 public interface ViewerScene {
@@ -24,7 +24,7 @@ public interface ViewerScene {
     /** The players found in frames that are not played, such as another world's. */
     List<RecordedPlayer> players(String world, List<RawPacketFrame> frames);
 
-    /** Builds the state of a subject from its state track's frames. */
+    /** Builds the state of a subject from the frames of its track. */
     Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames);
 
     /** Builds the contents of a container from its world's container track. */

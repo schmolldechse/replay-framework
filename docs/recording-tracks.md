@@ -12,72 +12,99 @@ another world is read only when someone asks for it.
 
 ## Track types
 
-| Type | Keyed by | Role | Contents | Read during playback |
-|---|---|---|---|---|
-| `replay:global` | nothing | scene | world-wide packets: chat, tab list, player profiles, scoreboard and teams | always |
-| `replay:world` | world | scene | the scene of one world: chunks, blocks, entities, effects, boss bars, time, weather, border | the viewed world always; other worlds when players there are queried |
-| `replay:subject_state` | subject | state | the state of one subject that the scene does not show | when the subject's state is queried |
-| `replay:block_state` | world | state | the contents of the containers of one world: chests, barrels, furnaces and more | when a container's contents are queried |
+| Type | One per | Contents | Read during playback |
+|---|---|---|---|
+| `replay:global` | recording | what applies in every world: chat, tab list, player profiles, scoreboard and teams | always |
+| `replay:terrain` | world | the chunks of one world: blocks, light, biomes and block entities | the viewed world |
+| `replay:world` | world | everything else in the scene of one world: entities, effects, boss bars, time, weather, border | the viewed world; other worlds when their players are asked for |
+| `replay:subject` | subject | the state of one subject that the scene does not show | when the subject's state is asked for |
+| `replay:container` | world | the contents of the containers of one world: chests, barrels, furnaces and more | when a container's contents are asked for |
 
-A recording has exactly one `replay:global` track, one `replay:world` track
-per recorded world, one `replay:subject_state` track per recorded subject and
-one `replay:block_state` track per world with containers. The global track
-exists from the start; other tracks are created by their first frame or by a
-checkpoint contribution with content.
+A recording has exactly one `replay:global` track, which exists from the
+start. Every other track is created by its first frame or by the first
+checkpoint that has something for it.
 
-The typed model keeps each type's metadata apart. `TrackSpec` is a sealed
-interface with one record per type: `GlobalTrack` carries only its ID,
-`WorldTrack` adds the world and its dimension, `BlockStateTrack` adds the
-world, and `SubjectStateTrack` adds the subject metadata and its presence
-intervals. `TrackKey` is the sealed key of the same four variants, and
-`TrackTypeId` is the namespaced type in the manifest. Each type's runtime
-implementation in `TrackTypeRegistry` owns its display name and its typed
-checkpoint task; there is no universal optional-field descriptor, and no
-code switches over a closed enum to decide what a track type is. A new track
-type is a new sealed variant with its own key, task, target, checkpoint
-contribution and playback service.
+Terrain has a track of its own because it is nearly all of what a replay
+stores, hardly changes and is needed by nobody but the viewer who watches
+that world. Finding out who is in another world reads the `replay:world`
+track alone.
 
-For example, a four-minute recording of two players who travelled from the
-overworld into the nether, while a few chest minecarts and donkeys were in
-view, consists of these tracks:
+### What a track type is
 
-| ID | Type | Key | Segments | Size |
-|---:|---|---|---:|---:|
-| 0 | `replay:global` | | 8 | 32 KB |
-| 1 | `replay:world` | `minecraft:overworld` | 8 | 28.5 MB |
-| 2, 3 | `replay:subject_state` | the two players | 3 and 8 | 3 KB and 9 KB |
-| 4 to 7, 10 | `replay:subject_state` | five chest minecarts | 1 each | under 1 KB each |
-| 8, 9 | `replay:subject_state` | two donkeys with chests | 1 and 2 | under 1 KB each |
-| 11 | `replay:world` | `minecraft:the_nether` | 7 | 11.9 MB |
+`TrackType` describes a type once: its identifier, the record that describes
+a track of it, how that record is stored in the manifest, and what its frames
+are:
 
-Nearly all of the data is scene. A viewer in the nether reads tracks 0 and
-11; the overworld's 28.5 MB stay untouched until the viewer switches to it.
-
-## Typed capture targets
-
-Every captured packet carries exactly one `CaptureTarget` in its
-`CaptureContext`, set by the adapter. A target is a sealed variant, not a
-mutable route that a later source can overwrite, so a packet can never claim
-two tracks:
-
-| Target | Track | Frame world |
+| `Content` | Frames are | Who reads them |
 |---|---|---|
-| `SubjectState(subject)` | `replay:subject_state` track of that subject | none |
-| `BlockState` | `replay:block_state` track of its world | its world |
-| `GlobalScene` | `replay:global` track | none, applies in every world |
-| `WorldScene` | `replay:world` track of its world | its world |
-| `SubjectPresence(subject, present)` | presence event for that subject's track; carries no packet | none |
+| `SCENE` | packets that show the viewer the scene | the timeline |
+| `STATE` | packets that describe a state nobody sees in the scene | queries |
+| `OWN` | anything else, defined by the feature the type belongs to | that feature |
+
+Each description is a record of its own (`GlobalTrack`, `TerrainTrack`,
+`WorldTrack`, `SubjectTrack`, `ContainerTrack`) and has only the fields its
+type needs. `TrackKey` identifies a track within a recording. `TrackTypes`
+lists the types a reader knows.
+
+`TrackSpec`, `TrackType` and the capture target `TrackTarget` are open, so
+a track type can be added without changing any of the existing ones:
+
+1. a record that implements `TrackSpec`, and its `TrackType` with the
+   feature it belongs to;
+2. a `TrackTarget` for the frames it captures;
+3. a reader for its content: a subclass of `StateTracks` for a state, or
+   the feature's own code for `OWN` frames.
+
+The recording writes it like any other track, the replay analysis checks it
+and the viewer shows it. A framework that does not know the type plays the
+replay without it when its feature is optional
+(see [format versioning](format-versioning.md#manifest)). The tests prove this
+with `NoteTrack`, a type no code of the framework knows.
+
+### Example
+
+A recording of two players who travelled from the overworld into the nether,
+while a few chest minecarts and donkeys were in view, consists of these
+tracks:
+
+| ID | Type | Of |
+|---:|---|---|
+| 0 | `replay:global` | |
+| 1, 2 | `replay:terrain`, `replay:world` | `minecraft:overworld` |
+| 3, 4 | `replay:subject` | the two players |
+| 5 to 9 | `replay:subject` | five chest minecarts |
+| 10, 11 | `replay:subject` | two donkeys with chests |
+| 12, 13 | `replay:terrain`, `replay:world` | `minecraft:the_nether` |
+
+A viewer in the nether reads tracks 0, 12 and 13; the overworld stays
+untouched until the viewer switches to it.
+
+## Capture events
+
+What an adapter captures is a `CaptureEvent`: a `CapturedPacket`, or a
+`SubjectPresence` that says a subject came or left. Every event names exactly
+one `TrackTarget`, so it can never belong to two tracks:
+
+| Target | Track |
+|---|---|
+| `Global` | `replay:global` |
+| `Terrain(world)` | `replay:terrain` of that world |
+| `World(world)` | `replay:world` of that world |
+| `Subject(subject)` | `replay:subject` of that subject |
+| `Container(world)` | `replay:container` of that world |
 
 - A packet names a subject when its definition declares it as the
   recipient's own state (`RecipientState`), when it is a configured
   viewer-local payload that is kept as perspective data, or when Argus
   sampled it for an entity.
-- A packet is block state when Argus read it from a container block; see
-  [containers](#containers).
-- A packet is global scene when its definition says it is world-wide, or
+- A packet belongs to a container track when Argus read it from a container
+  block; see [containers](#containers).
+- A packet is global when its definition says it is world-wide, or
   when Argus reads a server value such as the tab list or the scoreboard.
-  The scoreboard and teams never enter a subject state track.
-- Every other packet belongs to the world it was observed in.
+  The scoreboard and teams never enter a subject track.
+- Every other packet belongs to the world it was observed in: to its terrain
+  when its definition says so (chunks, light, biomes, block changes and
+  block entities), and to its scene otherwise.
 
 Argus splits its observation into typed parts: `GlobalValues` reads server
 values and writes only to `GlobalSceneSink`; `WorldScene` reads eyes and world
@@ -105,7 +132,7 @@ when nobody named it), and an entity track has a `type` such as
 
 The scene already shows what every client sees of an entity: equipment,
 health where the client gets it, effects, flags and type-specific metadata.
-A `replay:subject_state` track holds only what no client sees without
+A `replay:subject` track holds only what no client sees without
 opening the subject or being it.
 
 Not recorded: the item a player holds on its cursor, its abilities, and the
@@ -114,13 +141,13 @@ blocks are recorded per world, see [containers](#containers).
 
 ### State sources
 
-A state track is filled by one of two sources. Both produce the native
-packets the server sends a client that views the subject, so a state track
-is packet-based like every other track.
+A subject track is filled by one of two sources. Both produce the native
+packets the server sends a client that views the subject, so a subject track
+is packet-based like every other track of the framework.
 
 - **Observed.** The server always sends a player its health, food and
   experience. The player's own `set_health` and `set_experience` describe
-  their recipient and go to its state track.
+  their recipient and go to its track.
 - **Sampled.** The adapter's `SubjectStates` (Argus) reads the state on the server thread
   and emits packets when its signature changed. They are recorded although
   capture takes none of these types from network traffic (see
@@ -162,7 +189,7 @@ Everything else follows that decision:
   stretch is never shown.
 
 Blocks have no presence. A chunk that leaves the coverage or unloads gets a
-removal for each block the recording knew in it, in the block state track,
+removal for each block the recording knew in it, in the container track,
 and the chunk is read completely when it returns.
 
 ## Containers
@@ -170,7 +197,7 @@ and the chunk is read completely when it returns.
 Blocks hold items too: chests, barrels, shulker boxes, hoppers. Nobody
 receives their contents without opening them, and a world can hold
 thousands of them. They are therefore not subjects with a track each, but
-share one `replay:block_state` track per world, in which every frame names
+share one `replay:container` track per world, in which every frame names
 its block.
 
 | Recorded | Not recorded |
@@ -205,18 +232,30 @@ closes: the frames the stream wrote meanwhile are folded into it (see
 
 | Type | Checkpoint contents |
 |---|---|
-| `replay:world` | the scene of that world within the watch's coverage, including the boss bars with a player in the coverage |
 | `replay:global` | the tab list, all online player profiles and the recorded scoreboard with its teams |
-| `replay:subject_state` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
-| `replay:block_state` | the contents of every container of that world within the coverage |
+| `replay:terrain` | every chunk of that world within the coverage, with its block entities |
+| `replay:world` | the scene of that world within the coverage, including the boss bars with a player in it |
+| `replay:subject` | the complete state of its subject, built like the packets a client receives on join or when opening the subject; an online player is included even when a world change leaves it outside every selected chunk |
+| `replay:container` | the contents of every container of that world within the coverage |
 
-The checkpoint planner turns the watch coverage and kept subjects into typed
-`CheckpointTask` variants through `TrackTypeRegistry`: one global task, a
-world task and a block-state task per covered world, and one subject task per
-kept subject. The snapshotter returns a separate typed contribution per
-`TrackKey` (`Scene`, `Subject` or `BlockState`). Empty contributions create
-no track, while a non-empty contribution at the first barrier creates its
-track just like a captured frame.
+`CheckpointTask` has one variant per type, and the snapshot returns one
+contribution per track. Empty contributions create no track, while the first
+one with content creates it just like a captured frame.
+
+### Parts and bases
+
+The state in a checkpoint consists of **parts**, each with a key. Terrain has
+one part per chunk; the other tracks have a single part. A large state is
+mostly the same from one barrier to the next, so a checkpoint may name an
+earlier one as its **base** and store only the parts that differ; a part that
+is listed without frames is taken from the base.
+
+- A state below 64 KiB is always stored completely, because a base would cost
+  a second read and save next to nothing.
+- Once the changes make up more than a quarter of the state, the checkpoint
+  is stored completely and becomes the base of those that follow.
+- A base has no base of its own. A seek therefore reads at most two
+  checkpoint files of a track.
 
 All tracks share one persisted `BarrierTimeline` in the manifest. Every
 barrier has one ordinal and one replay time for the entire recording. Each
@@ -233,9 +272,9 @@ checkpoint files before its first packet.
 
 Playback seeks on the shared `BarrierTimeline`, not on a reference track's
 index, and answers barrier *n* with the checkpoint of ordinal *n* of every
-track it reads, or an empty one where the anchor stores none. Scene playback,
-subject state queries, block state queries and other-world player lookups all
-use the same barrier timeline.
+track it reads, or an empty one where the anchor stores none. The scene, the
+state queries and the lookup of players in other worlds all use the same
+barriers.
 
 The index holds nothing else about frames: no entry per frame, only the
 anchors and, for every segment, the time window and the number of frames it
@@ -259,16 +298,21 @@ Frames are written in segment and checkpoint format version 1 (see
 | Field | Encoding |
 |---|---|
 | record length | VarInt |
-| time | unsigned VarLong, nanoseconds since the previous frame of the segment or checkpoint |
+| time | unsigned VarLong, nanoseconds since the previous frame of the segment |
 | server tick | zigzag VarLong, ticks since the previous frame |
 | sequence within the tick | VarInt |
 | packet ID | VarInt |
 | payload | the packet body |
 
-Phase and world are properties of the track; every frame is a PLAY frame.
-The first frame of a segment or checkpoint is relative to its start. A
-frame header takes 6 to 10 bytes, and segments are compressed on top of
-that.
+The world is a property of the track, and every packet is a PLAY packet, so
+neither is stored with a frame. The first frame of a segment is relative to
+its start. A frame header takes 6 to 10 bytes, and segments are compressed on
+top of that.
+
+A checkpoint stores its state without times, because all of it applies at the
+barrier. The frames of its window follow, with times that count from the
+opening of the window. The time of a barrier is written once, in the
+manifest.
 
 The sequence is unique within a server tick across all tracks, so frames of
 several tracks merge into one exact order by time, tick and sequence.
@@ -291,7 +335,7 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
 {
-  "format": 2,
+  "format": 1,
   "requiredFeatures": [],
   "optionalFeatures": [],
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
@@ -307,9 +351,10 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   ],
   "tracks": [
     { "id": 0, "type": "replay:global" },
-    { "id": 1, "type": "replay:world", "world": "minecraft:overworld",
+    { "id": 1, "type": "replay:terrain", "world": "minecraft:overworld" },
+    { "id": 2, "type": "replay:world", "world": "minecraft:overworld",
       "dimension": { "type": "minecraft:overworld", "minY": -64, "height": 384 } },
-    { "id": 8, "type": "replay:subject_state",
+    { "id": 10, "type": "replay:subject",
       "subject": { "kind": "entity", "id": "f5b00f08-9d7b-4a1e-bece-bf486047152f",
         "type": "minecraft:donkey", "name": "Rudi" },
       "presence": [ { "fromNanos": 0, "untilNanos": 61300000000 }, { "fromNanos": 90200000000 } ] }
@@ -330,11 +375,10 @@ has a dimension, and a `replay:world` track without one is not a valid
 replay. A recording fails when the server knows no dimension for a world it
 captures.
 
-A `replay:subject_state` track stores its subject and its
+A `replay:subject` track stores its subject and its
 [presence](#presence), in time order and without overlap. No other type has
-one. A `replay:block_state` track stores the world whose containers it
-holds. Manifest format 2 has no legacy `kind` field or `GLOBAL`/`WORLD`/
-`STATE`/`BLOCK_STATE` values.
+one. The `replay:terrain` and `replay:container` tracks store the world they
+belong to. A track of an optional feature also names that `feature`.
 
 Track IDs are small integers assigned in order of creation. How the
 manifest, the binary files and the adapter payload are versioned, and which
@@ -343,44 +387,41 @@ versions a framework reads, is described in
 
 ## Playback
 
-![Five tracks with checkpoints every 30 seconds. A viewer in the nether seeks to 1:45: the timeline reads checkpoint 3 and the following frames of the global and the nether track. The overworld track is read only for the player list, player A's state track only for a state query, and the donkey's state track is not read.](images/recording-tracks-playback.svg)
+![Tracks with checkpoints every 30 seconds. A viewer in the nether seeks to 1:45: the timeline reads checkpoint 3 and the following frames of the global track and of the nether's terrain and world tracks. The overworld's world track is read only for the player list, player A's track only for a state query, and the donkey's track is not read.](images/recording-tracks-playback.svg)
 
-- **Opening.** Playback reads the index of every track and checks it against
-  the manifest: the segments of its windows and the checkpoint files of its
-  anchors must be exactly the files the manifest lists. Segments are read
-  only when their frames are requested, through the shared segment cache.
-- **Timeline.** `MergedTrackData` merges the global track and the viewed
-  world's track into one stream. A seek starts at the floor barrier of the
-  shared `BarrierTimeline` and reads the checkpoint of the same ordinal from
-  each track's own anchors.
+- **Opening.** Playback reads the index of every scene track and checks it
+  against the manifest: the segments of its windows and the checkpoint files
+  of its anchors must be exactly the files the manifest lists. Segments are
+  read only when their frames are needed, through the shared segment cache.
+- **Scene.** `PlayedTracks` merges the global track and the viewed world's
+  terrain and world tracks into one stream. A seek starts at the barrier
+  before its target and reads the checkpoint of that ordinal from each track:
+  terrain first, because a client needs the chunks before what is in them,
+  then the global track, then the world.
 - **World switch.** `PlaybackSession.switchWorld(...)` lets the integration
-  move the viewer, replaces the world track of the timeline and rebuilds the
-  scene at the current position, like a seek. The viewer's world must have
+  move the viewer, plays the tracks of the other world and builds its scene
+  at the current position, like a seek. The viewer's world must have
   the build limits of the recorded dimension (see below).
 - **Other worlds.** `PlaybackScene.players()` reads, for every
-  world the viewer does not watch, that world's checkpoint at the floor
-  barrier and its frames up to the current position. The adapter scans them
-  for players and their positions (`SceneQueries.players(frames)`).
-- **State.** `PlaybackSession.state(subject)` opens the subject's track on
-  first use, reads its checkpoint at the floor barrier and its frames up to
-  the current position, and lets the adapter decode them
-  (`SubjectStateDecoder.decodeState`). `SubjectStateTracks` owns this path
-  separately from block state playback.
+  world the viewer does not watch, the checkpoint of its world track at the
+  barrier before and its frames up to the current position, without its
+  terrain. The adapter finds the players and their positions in them
+  (`SceneQueries.players(world, frames)`).
+- **States.** `PlaybackScene.state(subject)` and
+  `PlaybackScene.container(world, position)` open the track they need on
+  first use. `StateTracks` reads the checkpoint at the barrier before the
+  position and the frames up to it; its two subclasses only say what a
+  question names, where a state begins and how it is decoded.
+  `SubjectStates` starts at the presence the position lies in and lets the
+  adapter decode the state (`SubjectStateDecoder.decodeState`).
+  `ContainerStates` lets it find the latest frame of the block, by the
+  position every container packet starts with, and load its data into a fresh
+  block entity of its type (`BlockStateDecoder.decodeBlock`).
 
-- **Containers.** `PlaybackSession.container(world, position)` opens the
-  world's block state track on first use and reads it like a state track.
-  The adapter finds the latest frame of the position by the position every
-  block state packet starts with, without decoding the others, and loads
-  its data into a fresh block entity of its type
-  (`BlockStateDecoder.decodeBlock`). `BlockStateTracks` owns this path and
-  never consults subject presence.
+A state that was read stays in memory until a question needs another one;
+asking again at the same moment costs no reading or decoding.
 
-State tracks and block state tracks keep the checkpoint of their last
-barrier and the last decoded result; a query whose barrier and frames are
-unchanged costs no reading or decoding.
-
-Queries that may read a track outside the timeline return a
-`CompletionStage`.
+Questions that may read a track return a `CompletionStage`.
 
 ## API
 
@@ -442,7 +483,7 @@ for (RecordedEntity entity : scene.entities()) {
 `entities()` lists every entity of the viewed world at the current
 position; `entity(int)` resolves an entity ID the viewer's client knows.
 Both are answered from the scene packets already played and need no I/O.
-`subject()` is present when the entity has a state track.
+`subject()` is present when the entity has a track of its own.
 
 ### Interactions
 

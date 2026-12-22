@@ -17,8 +17,9 @@ identity. Its values are in `src/app.css`.
   holds tokens, element defaults and a few text helpers; it has no rules for
   components. They style themselves in their `<style>` block with `var(--…)`.
 - **Data colors.** Track kinds keep one color everywhere, in this order:
-  `GLOBAL` blue, `WORLD` orange, `STATE` aqua, `BLOCK_STATE` yellow. The order
-  keeps neighbours apart for protanopia and deuteranopia.
+  global blue, world orange, subject aqua, container yellow, terrain pink. The
+  order keeps neighbours apart for protanopia and deuteranopia. A kind the
+  viewer does not know is gray.
 - **Status.** The status colors (healthy, warning, stall, failure) are
   reserved. A status always appears with an icon and a label.
 - **In game.** The prefix, colors and hover texts of the messages of

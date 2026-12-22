@@ -70,7 +70,7 @@ public final class StateAspects<S> {
         return packets;
     }
 
-    /** Rebuilds the state of a subject from the packets of its state track. */
+    /** Rebuilds the state of a subject from the packets of its track. */
     public Optional<SubjectState> decode(RecordedSubject.Kind kind, List<Object> packets) {
         List<StateAspect.Decoding> decodings = new ArrayList<>();
         for (StateAspect<S, ?> aspect : aspects) {

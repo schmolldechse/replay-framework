@@ -43,17 +43,15 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 | **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
-The binary artifacts start at version `1`. The manifest container is at
-version `2`: it carries one shared barrier timeline and typed track records.
-Version 1 is intentionally not read because nothing has been released yet;
-the framework reads only its current versions and a replay written before
-the typed track model is reported as an unsupported format.
+Every version starts at `1` with the first release. Until then the formats
+change without a new version, and a replay written by an earlier build may
+not be readable.
 
 ## Manifest
 
 ```json
 {
-  "format": 2,
+  "format": 1,
   "requiredFeatures": [],
   "optionalFeatures": ["diagnostics"],
   "replayId": "d01d7054-2756-4908-8414-3a88f3221e31",
@@ -77,21 +75,26 @@ the typed track model is reported as an unsupported format.
 - **Unknown fields.** Past that gate a reader ignores unknown top-level fields
   and unknown fields inside objects it knows. A writer only writes a field
   that a feature or the container version defines.
-- **Unknown values.** Track types, subject kinds and file types are closed
-  lists of a container version. A track's `type` is a namespaced
-  `TrackTypeId` such as `replay:world`; `replay:global`,
-  `replay:world`, `replay:subject_state` and `replay:block_state` are the
-  built-ins, and each carries only its own fields. The manifest's
-  `barriers` list is the shared `BarrierTimeline`: each entry's position is
-  its ordinal and its `elapsedNanos` is the barrier time every track index
-  must agree with. A new one comes with a required feature or a
+- **Tracks.** A track's `type` is a namespaced identifier. The built-in types
+  are `replay:global`, `replay:terrain`, `replay:world`, `replay:subject` and
+  `replay:container`; each carries only its own fields. A type a feature
+  brings also names that `feature`. A reader that does not know the type
+  leaves the track out when the feature is optional, and lists its files as
+  files of that feature, so they are still verified. A track type that is
+  unknown and names no optional feature is damage.
+- **Barriers.** The `barriers` list is the `BarrierTimeline` all tracks share:
+  the position of an entry is its ordinal, its `elapsedNanos` its time. The
+  first barrier lies at the start and none after the end.
+- **Unknown values.** Subject kinds and file types are closed lists of a
+  container version. A new one comes with a required feature or a
   new container version, so a value that is unknown past the gate is damage.
 - **Files of a feature** have the type `FEATURE` and name their feature.
   They lie outside the track directories, and their feature must be listed
   in `requiredFeatures` or `optionalFeatures`. Because the type is the same
   for every feature, a reader parses the files of features it does not know.
-  This is how data is added that an older reader may ignore: an optional
-  feature brings files of its own, never tracks.
+- **Data an older reader may ignore** comes with an optional feature: as a
+  file when it belongs to the replay as a whole, and as a track when it is
+  a stream over time.
   Playback fetches only the files of the tracks it plays;
   the [replay analysis](diagnostics.md#replay-analysis) verifies every file listed.
 
@@ -164,10 +167,10 @@ model, the reader and the writer of its artifact:
 | Package | Contents |
 | --- | --- |
 | `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame` |
-| `format.track` | `TrackSpec` variants (`GlobalTrack`, `WorldTrack`, `SubjectStateTrack`, `BlockStateTrack`), `TrackKey`, `TrackTypeId`, `SubjectSpec`, `Presence`, `WorldScope`, `TrackSubject`, `TrackNames` |
+| `format.track` | `TrackType`, `TrackTypes`, `TrackSpec` with `GlobalTrack`, `TerrainTrack`, `WorldTrack`, `SubjectTrack` and `ContainerTrack`, `TrackKey`, `SubjectSpec`, `Presence`, `TrackSubject`, `TrackNames` |
 | `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
-| `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
+| `format.checkpoint` | `ReplayCheckpoint`, `StatePart`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
 | `format.index` | `ReplayIndex`, `SeekPoint`, `SegmentWindow`, `BarrierTimeline`, `ReplayIndexReader`, `ReplayIndexWriter` |
 | `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
 | `format.internal` | shared encoding, not API and left out of the Javadoc |
@@ -231,7 +234,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 2 | 1 | 1 | 1 | typed track model: tracks carry a namespaced `type` (`replay:global`, `replay:world`, `replay:subject_state`, `replay:block_state`) and only their own fields (`world`, `dimension`, `subject`, `presence`); `presence` and `subject` are structured as in the manifest example. The manifest persists the shared `barriers` timeline. Every track index keeps one anchor per barrier and one time window per segment, with no entry per frame; a checkpoint file exists only where a track had content at the barrier. Segment and checkpoint headers hold no compression code; the version fixes it |
+| 1 | 1 | 1 | 1 | first format: typed [tracks](recording-tracks.md) with the fields their type defines, one shared `barriers` timeline, an index per track with one anchor per barrier and one time window per segment, checkpoints made of parts that may name a base. Segment and checkpoint headers hold no compression code; the version fixes it |
 
 ## Limits
 

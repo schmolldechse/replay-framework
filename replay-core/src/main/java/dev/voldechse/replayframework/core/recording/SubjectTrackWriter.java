@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
 
-/** Writes the state track of one subject and when the subject was part of the recording. */
+/** Writes the track of one subject and when the subject was part of the recording. */
 final class SubjectTrackWriter extends TrackWriter {
 
     private static final long ABSENT = -1L;

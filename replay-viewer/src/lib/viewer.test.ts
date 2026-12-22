@@ -193,7 +193,7 @@ describe("segment lanes", () => {
 		]);
 	});
 
-	test("draw slow segments on top and keep the name of a single state track", () => {
+	test("draw slow segments on top and keep the name of a single subject track", () => {
 		const [lane] = segmentLanes([row("1:0", "replay:subject", "Player", true), row("1:1", "replay:subject", "Player")]);
 		expect(lane?.name).toBe("Player");
 		expect(lane?.segments.map((segment) => segment.key)).toEqual(["1:1", "1:0"]);

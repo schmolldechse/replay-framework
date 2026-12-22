@@ -63,11 +63,9 @@ flowchart LR
     route --> tracks["Tracks of the recording"]
 ```
 
-Each source covers what the others cannot. Every captured packet carries
-one typed `CaptureTarget` naming the track type that receives it
-(`GlobalScene`, `WorldScene`, `SubjectState`, `BlockState` or the
-presence event `SubjectPresence`), so each kind of packet has exactly one
-source and no scene change is recorded twice. Scoreboard and player-list
+Each source covers what the others cannot. Everything captured names the one
+[track](recording-tracks.md#capture-events) it belongs to, so each kind of
+packet has exactly one source and no scene change is recorded twice. Scoreboard and player-list
 values are global scene values and can only enter the global track.
 
 | Source | Delivers |
@@ -76,7 +74,7 @@ values are global scene values and can only enter the global track.
 | sampled world state | the values of a world and of the server: spawn, border, clocks, weather, boss bars and the player list, see [ambient packets](#ambient-packets) |
 | sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
 | ears | chat that every online player received |
-| own state | the recipient's own health and experience, kept in its state track |
+| own state | the recipient's own health and experience, kept in its track |
 | server sends | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
 Every packet that no eye received is published once for each watch that
@@ -409,7 +407,7 @@ that is recorded from the scene only, is not taken.
 The scene shows what every client sees of an entity. Some state is visible
 only to the entity itself or to whoever opens it: a player's inventory, its
 health and experience, the chest of a llama. Argus records it per subject,
-in a state track of its own:
+in a track of its own:
 
 - Argus reads a player's inventory and selected slot every tick and
   publishes the slots that changed. The player's own connection is not
@@ -425,10 +423,10 @@ in a state track of its own:
   it changed. Every entity of the coverage is seen every tick, so the tick
   it comes and goes is exact.
 - When a subject comes into a watch's coverage, its complete state is
-  published, so a state track can be started at any checkpoint.
+  published, so its track can be started at any checkpoint.
 - Containers such as chests are read completely when their chunk is loaded
   and in the coverage, and after that one block at a time, in the tick after
-  the server changed it. They are recorded in one block state track per
+  the server changed it. They are recorded in one container track per
   world.
 
 Which entities have such state, and how playback reads it, is described in
@@ -437,13 +435,13 @@ Which entities have such state, and how playback reads it, is described in
 ## Worlds
 
 A recording can span several worlds, because companions follow players
-through portals. Every world is recorded in a track of its own; chat, the
+through portals. Every world is recorded in tracks of its own; chat, the
 tab list and other world-wide packets go to the global track and apply
 everywhere.
 
 A client can show one world at a time: a chunk of another dimension has a
 different height and breaks the client's connection. Playback therefore
-sends a viewer the global track and one world track. It starts with the
+sends a viewer the global track and the tracks of one world. It starts with the
 world of the anchor the viewer is placed at and switches when the
 integration calls `PlaybackSession.switchWorld(...)`, which also lets it move
 the viewer into a world of the new dimension. The recorded dimension is part of

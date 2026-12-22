@@ -22,9 +22,10 @@ builds a first integration step by step.
   plugin or player count can see them. A recording therefore does not
   depend on who is online, and nobody is missing from it, not even the
   recorded players themselves.
-- **Tracks** keep a recording's data apart: one global track, one track per
-  world and one per subject with private state, such as a player's inventory
-  or the chest of a llama. Playback reads only what the viewer watches.
+- **Tracks** keep a recording's data apart: one global track, the terrain and
+  the scene of each world, and one track per subject with private state, such
+  as a player's inventory or the chest of a llama. Playback reads only what
+  the viewer watches.
 - **Playback** rebuilds the scene from checkpoints and packet deltas on each
   viewer's own timeline, with seeking, five speeds and buffering against
   remote storage.

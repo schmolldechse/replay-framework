@@ -287,7 +287,7 @@ final class TrackAnalysis {
     /**
      * Warns once per track and packet type when a segment frame of the scene
      * has a type the adapter never takes from traffic.
-     * Checkpoints and state tracks hold what the adapter built itself, which is
+     * Checkpoints and the tracks of subjects and containers hold what the adapter built itself, which is
      * not bound to that rule. Diagnostics from before the flag existed leave it
      * unknown.
      */

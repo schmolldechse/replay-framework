@@ -6,11 +6,11 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.List;
 import java.util.Optional;
 
-/** Builds the recorded contents of a block from the frames of its world's block state track. */
+/** Builds the recorded contents of a block from the frames of its world's container track. */
 public interface BlockStateDecoder {
 
     /**
-     * The state of a block from the frames of its world's block state track:
+     * The state of a block from the frames of its world's container track:
      * the checkpoint at the playback position's barrier, then the frames up
      * to the position.
      */
