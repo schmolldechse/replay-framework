@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.Contribution;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ScenePackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,10 +41,10 @@ abstract class CheckpointPart {
      * Reads at the opening point what cannot be spread over ticks.
      *
      * @param world the version's reading of the world
-     * @param scope what the checkpoint covers
+     * @param coverage what the checkpoint covers
      * @param chunks the chunks the checkpoint reads, by world
      */
-    void open(DetachedWorld world, RecordingScope scope, Map<String, List<ChunkRef>> chunks) {
+    void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
     }
 
     /** Takes the part's share of one chunk. */
@@ -64,8 +64,8 @@ abstract class CheckpointPart {
         }
 
         @Override
-        void open(DetachedWorld world, RecordingScope scope, Map<String, List<ChunkRef>> chunks) {
-            packets = world.globalPackets(scope, task.scoreboard());
+        void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
+            packets = world.globalPackets(coverage, task.scoreboard());
         }
 
         @Override
@@ -84,9 +84,9 @@ abstract class CheckpointPart {
         }
 
         @Override
-        void open(DetachedWorld world, RecordingScope scope, Map<String, List<ChunkRef>> chunks) {
+        void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
             chunks.forEach((key, refs) ->
-                    packets.put(key, new ArrayList<>(world.worldPackets(scope, key, refs))));
+                    packets.put(key, new ArrayList<>(world.worldPackets(coverage, key, refs))));
         }
 
         @Override
@@ -113,7 +113,7 @@ abstract class CheckpointPart {
         }
 
         @Override
-        void open(DetachedWorld world, RecordingScope scope, Map<String, List<ChunkRef>> chunks) {
+        void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
             states = world.subjectPackets(task.kept().get());
         }
 

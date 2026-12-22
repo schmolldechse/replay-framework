@@ -2,18 +2,17 @@ package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.CapturePoint;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.LongSupplier;
@@ -207,7 +206,7 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
             opening = Objects.requireNonNull(points.get(), "points returned null");
             Map<String, List<ChunkRef>> byWorld = new TreeMap<>();
             chunks.forEach(chunk -> byWorld.computeIfAbsent(chunk.worldKey(), _ -> new ArrayList<>()).add(chunk));
-            parts.forEach(part -> part.open(world, request.scope(), byWorld));
+            parts.forEach(part -> part.open(world, request.coverage(), byWorld));
         }
 
         private CheckpointSnapshot buildSnapshot(CapturePoint closing) {
@@ -217,26 +216,19 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
         }
 
         private void plan() {
-            RecordingScope scope = request.scope();
-            Map<String, List<ChunkBounds>> regions = regionsByWorld(scope);
-            Set<String> requested = new LinkedHashSet<>();
-            scope.worlds().forEach(key -> requested.add(key.toString()));
             if (parts.stream().noneMatch(CheckpointPart::readsChunks)) {
                 step = Step.OPEN;
                 return;
             }
-            List<String> selected = server.worldKeys().stream()
-                    .map(world -> StableText.require(world, "worldKey"))
-                    .distinct()
-                    .sorted()
-                    .filter(world -> requested.isEmpty() || requested.contains(world))
-                    .filter(world -> regions.isEmpty() || regions.containsKey(world))
-                    .toList();
+            Coverage coverage = request.coverage();
+            Set<String> worlds = new TreeSet<>(coverage.worlds());
+            worlds.retainAll(server.worldKeys());
             List<ChunkRef> chosen = new ArrayList<>();
-            if (scope.chunkLoadingPolicy() == ChunkLoadingPolicy.LOADED_ONLY) {
-                for (String world : selected) {
+            if (request.chunkLoading() == ChunkLoadingPolicy.LOADED_ONLY) {
+                for (String world : worlds) {
+                    List<Coverage.Area> areas = coverage.areas(world);
                     for (ChunkRef chunk : server.loadedChunks(world)) {
-                        if (isInsideAnyRegion(world, chunk, regions)) {
+                        if (areas.stream().anyMatch(area -> area.touchesChunk(chunk.x(), chunk.z()))) {
                             chosen.add(chunk);
                         }
                     }
@@ -245,13 +237,10 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
                 step = Step.OPEN;
                 return;
             }
-            if (scope.regions().isEmpty()) {
-                throw new IllegalArgumentException("PRELOAD_SCOPE requires bounded regions");
-            }
-            for (String world : selected) {
-                for (ChunkBounds bounds : regions.getOrDefault(world, List.of())) {
-                    for (int x = bounds.minX; x <= bounds.maxX; x++) {
-                        for (int z = bounds.minZ; z <= bounds.maxZ; z++) {
+            for (String world : worlds) {
+                for (Coverage.Area area : coverage.areas(world)) {
+                    for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
+                        for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
                             chosen.add(new ChunkRef(world, x, z));
                         }
                     }
@@ -300,36 +289,5 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
 
     private static List<ChunkRef> distinctSorted(List<ChunkRef> chunks) {
         return new ArrayList<>(new LinkedHashSet<>(chunks.stream().sorted(ChunkRef.ORDER).toList()));
-    }
-
-    private static Map<String, List<ChunkBounds>> regionsByWorld(RecordingScope scope) {
-        Map<String, List<ChunkBounds>> regions = new HashMap<>();
-        for (CuboidRegion region : scope.regions()) {
-            regions.computeIfAbsent(region.world().toString(), ignored -> new ArrayList<>())
-                    .add(ChunkBounds.from(region));
-        }
-        return regions;
-    }
-
-    private static boolean isInsideAnyRegion(String world, ChunkRef chunk, Map<String, List<ChunkBounds>> regions) {
-        List<ChunkBounds> bounds = regions.get(world);
-        if (bounds == null) {
-            return regions.isEmpty();
-        }
-        return bounds.stream().anyMatch(bound -> bound.contains(chunk));
-    }
-
-    private record ChunkBounds(int minX, int maxX, int minZ, int maxZ) {
-        private static ChunkBounds from(CuboidRegion region) {
-            return new ChunkBounds(
-                    Math.floorDiv(region.min().x(), 16),
-                    Math.floorDiv(region.max().x(), 16),
-                    Math.floorDiv(region.min().z(), 16),
-                    Math.floorDiv(region.max().z(), 16));
-        }
-
-        private boolean contains(ChunkRef chunk) {
-            return chunk.x() >= minX && chunk.x() <= maxX && chunk.z() >= minZ && chunk.z() <= maxZ;
-        }
     }
 }

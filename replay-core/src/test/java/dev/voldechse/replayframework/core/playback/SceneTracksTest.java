@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +46,6 @@ class SceneTracksTest {
         assertEquals(List.of(1, 2), sequences(scene.timeline()));
         scene.view("minecraft:the_nether");
         assertEquals(List.of(1, 3), sequences(scene.timeline()));
-        assertEquals(List.of(1, 2, 3), sequences(scene.all()));
     }
 
     @Test
@@ -86,6 +87,37 @@ class SceneTracksTest {
         assertTrue(merged.getFirst().inScene());
     }
 
+    /** A recording that follows players starts without a world when none of them is online. */
+    @Test
+    void aViewerStartsWhereTheReplayFirstShowsSomebody() {
+        ReplayIndex index = ReplayIndex.of(List.of(
+                new SeekPoint(0L, 0, 0, 0L, true),
+                new SeekPoint(50L, 1, 0, 0L, true),
+                new SeekPoint(80L, 2, 0, 0L, true)), List.of());
+        FakeTrack nether = new FakeTrack(List.of(frame(60L, 2), frame(70L, 3)));
+        FakeTrack end = new FakeTrack(List.of(frame(90L, 4)));
+        FakeBridge bridge = new FakeBridge();
+        bridge.anchored = frame -> frame.sequence() >= 3;
+        SceneTracks scene = new SceneTracks(
+                MergedTrackData.Track.of(new FakeTrack(List.of()), index),
+                Map.of("minecraft:the_nether", MergedTrackData.Track.of(nether, index),
+                        "minecraft:the_end", MergedTrackData.Track.of(end, index)),
+                index, 100L, bridge);
+
+        List<ObserverAnchor> anchors = scene.firstAnchors().toCompletableFuture().join();
+
+        assertEquals(List.of(3.0), anchors.stream().map(ObserverAnchor::x).toList(),
+                "the first moment that shows somebody, and nothing after it");
+    }
+
+    @Test
+    void aReplayThatNeverShowsAnybodyHasNoPlaceForAViewer() {
+        SceneTracks scene = scene(new FakeTrack(List.of()),
+                Map.of("minecraft:overworld", new FakeTrack(List.of(frame(20L, 2)))), new FakeBridge());
+
+        assertEquals(List.of(), scene.firstAnchors().toCompletableFuture().join());
+    }
+
     private static SceneTracks scene(FakeTrack global, Map<String, FakeTrack> worlds, FakeBridge bridge) {
         Map<String, MergedTrackData.Track> tracks = new LinkedHashMap<>();
         worlds.forEach((world, track) -> tracks.put(world, MergedTrackData.Track.of(track, INDEX)));
@@ -109,11 +141,15 @@ class SceneTracksTest {
         private List<RecordedPlayer> played = List.of();
         private List<RecordedPlayer> found = List.of();
         private final List<List<Integer>> scanned = new ArrayList<>();
+        private Predicate<RawPacketFrame> anchored = frame -> false;
 
         @Override
-        public List<dev.voldechse.replayframework.adapter.playback.ObserverAnchor> observerAnchors(
-                List<RawPacketFrame> checkpointFrames) {
-            return List.of();
+        public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> frames) {
+            return frames.stream()
+                    .filter(anchored)
+                    .map(frame -> new ObserverAnchor(
+                            ObserverAnchor.Kind.PLAYER, frame.sequence(), 64.0, 0.0, 0.0F, 0.0F))
+                    .toList();
         }
 
         @Override
@@ -160,7 +196,10 @@ class SceneTracksTest {
         @Override
         public CompletionStage<List<RawPacketFrame>> framesAfter(SeekPoint checkpoint, Duration endExclusive) {
             requestedAfter = checkpoint;
-            return CompletableFuture.completedFuture(frames);
+            return CompletableFuture.completedFuture(frames.stream()
+                    .filter(frame -> frame.elapsedNanos() >= checkpoint.elapsedNanos()
+                            && frame.elapsedNanos() < endExclusive.toNanos())
+                    .toList());
         }
 
         @Override

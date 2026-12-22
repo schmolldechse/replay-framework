@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
@@ -31,21 +31,21 @@ public interface DetachedWorld {
      * Detaches the global scene packets of one checkpoint: values that belong
      * to no world, such as the player list and the scoreboard.
      *
-     * @param scope the scope the checkpoint covers
+     * @param coverage what the checkpoint covers
      * @param scoreboard the scoreboard the recording records
      */
-    List<PacketBlueprint> globalPackets(RecordingScope scope, ScoreboardSource scoreboard);
+    List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard);
 
     /**
      * Detaches the world scene of one world: its world values, entities and
      * their scene packets for the given chunks. It does not read subjects,
      * blocks or global values.
      *
-     * @param scope the scope the checkpoint covers
+     * @param coverage what the checkpoint covers
      * @param world the namespaced world key
      * @param chunks the selected chunks of that world
      */
-    List<PacketBlueprint> worldPackets(RecordingScope scope, String world, List<ChunkRef> chunks);
+    List<PacketBlueprint> worldPackets(Coverage coverage, String world, List<ChunkRef> chunks);
 
     /**
      * Detaches the complete state of subjects, wherever they are: a player who

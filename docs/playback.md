@@ -44,9 +44,8 @@ Studio (`replay-studio`) is the complete example.
 ## Place the observer
 
 Observer placement completes before the first checkpoint is applied. The
-default, used when no placement is supplied, derives a position from a player
-or entity in the first replay checkpoint and uses the viewer's current
-world. Integrations that create a dedicated replay world should select it
+default, used when no placement is supplied, derives a position from the first
+player or entity the replay shows and uses the viewer's current world. Integrations that create a dedicated replay world should select it
 explicitly:
 
 ```java
@@ -71,10 +70,11 @@ shows first, with the dimension it was recorded in:
 ```
 
 Automatic placement prefers a replayed player, falls back to another replayed
-entity, and tests candidate positions around that anchor. It fails the open
-operation when the checkpoint has no usable anchor. This is preferable to
-placing the observer at an unrelated spawn location where the replay chunks
-are not visible.
+entity, and tests candidate positions around that anchor. It takes the first
+moment of the replay that shows either: a recording that follows players shows
+no world before one of them is there. It fails the open operation when the
+whole replay has no usable anchor. This is preferable to placing the observer
+at an unrelated spawn location where the replay chunks are not visible.
 
 An integration can instead select an exact position:
 

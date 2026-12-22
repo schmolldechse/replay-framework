@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import io.papermc.paper.adventure.PaperAdventure;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -10,9 +11,6 @@ import org.bukkit.craftbukkit.map.CraftMapCursor;
 import org.bukkit.craftbukkit.map.RenderData;
 import org.bukkit.map.MapCursor;
 import dev.voldechse.replayframework.adapter.paper.argus.MapValue;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -46,10 +44,10 @@ public final class Paper26_2Maps extends MapValue {
             "replay-framework:map-viewer".getBytes(StandardCharsets.UTF_8));
 
     private final ServerLevel level;
-    private final Supplier<RecordingScope> coverage;
+    private final Supplier<Coverage> coverage;
     private ServerPlayer viewer;
 
-    public Paper26_2Maps(ServerLevel level, Supplier<RecordingScope> coverage) {
+    public Paper26_2Maps(ServerLevel level, Supplier<Coverage> coverage) {
         this.level = Objects.requireNonNull(level, "level");
         this.coverage = Objects.requireNonNull(coverage, "coverage");
     }
@@ -57,10 +55,10 @@ public final class Paper26_2Maps extends MapValue {
     @Override
     protected SortedMap<Integer, State> scan() {
         Set<Integer> referenced = new HashSet<>();
-        RecordingScope area = coverage.get();
+        Coverage area = coverage.get();
         String world = level.dimension().identifier().toString();
         for (Entity entity : level.getAllEntities()) {
-            if (ScopeMembership.contains(area, world, entity.getX(), entity.getY(), entity.getZ())) {
+            if (area.contains(world, entity.getX(), entity.getZ())) {
                 refer(entity, referenced);
             }
         }
@@ -153,14 +151,11 @@ public final class Paper26_2Maps extends MapValue {
     }
 
     /** The chunks of the covered areas of this world. */
-    private static Set<Long> chunks(RecordingScope area, String world) {
+    private static Set<Long> chunks(Coverage coverage, String world) {
         Set<Long> chunks = new HashSet<>();
-        for (CuboidRegion region : area.regions()) {
-            if (!region.world().asString().equals(world)) {
-                continue;
-            }
-            for (int x = region.min().x() >> 4; x <= region.max().x() >> 4; x++) {
-                for (int z = region.min().z() >> 4; z <= region.max().z() >> 4; z++) {
+        for (Coverage.Area area : coverage.areas(world)) {
+            for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
+                for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
                     chunks.add(ChunkPos.pack(x, z));
                 }
             }

@@ -1,8 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.argus.ScoreboardValue;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.Collection;
 import java.util.HashSet;
@@ -50,10 +49,10 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
     /** The lines a client shows of a sidebar. */
     private static final int SIDEBAR_LINES = 15;
 
-    private final Supplier<RecordingScope> coverage;
+    private final Supplier<Coverage> coverage;
     private final ScoreboardSource source;
 
-    public Paper26_3Scoreboard(Supplier<RecordingScope> coverage, ScoreboardSource source) {
+    public Paper26_3Scoreboard(Supplier<Coverage> coverage, ScoreboardSource source) {
         this.coverage = Objects.requireNonNull(coverage, "coverage");
         this.source = Objects.requireNonNull(source, "source");
     }
@@ -223,11 +222,7 @@ public final class Paper26_3Scoreboard extends ScoreboardValue {
     }
 
     private boolean covered(Entity entity) {
-        return ScopeMembership.contains(
-                coverage.get(),
-                entity.level().dimension().identifier().toString(),
-                entity.getX(),
-                entity.getY(),
-                entity.getZ());
+        return coverage.get().contains(
+                        entity.level().dimension().identifier().toString(), entity.getX(), entity.getZ());
     }
 }

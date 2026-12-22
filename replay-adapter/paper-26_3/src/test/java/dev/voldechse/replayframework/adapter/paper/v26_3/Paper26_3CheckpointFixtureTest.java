@@ -13,15 +13,16 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -298,7 +299,7 @@ final class Paper26_3CheckpointFixtureTest {
 
     private static BarrierCheckpointRequest request() {
         return new BarrierCheckpointRequest(
-                RecordingScope.builder().build(), List.of(new CheckpointTask.Worlds()));
+                Coverage.NOTHING, ChunkLoadingPolicy.LOADED_ONLY, List.of(new CheckpointTask.Worlds()));
     }
 
     private static List<RawPacketFrame> scene(BarrierCheckpointResult result) {

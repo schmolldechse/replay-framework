@@ -8,10 +8,11 @@ import java.util.List;
 public interface SceneQueries {
 
     /**
-     * Decodes ordered observer anchors from an initial checkpoint. Native
-     * packet interpretation remains owned by the versioned adapter.
+     * Decodes where a viewer can be placed to see what the frames spawn,
+     * players first. Native packet interpretation remains owned by the
+     * versioned adapter.
      */
-    List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames);
+    List<ObserverAnchor> observerAnchors(List<RawPacketFrame> frames);
 
     /**
      * What the viewer's scene shows, as one consistent copy at the position

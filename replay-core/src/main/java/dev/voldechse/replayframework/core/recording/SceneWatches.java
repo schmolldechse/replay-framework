@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Map;
 import java.util.Objects;
@@ -34,26 +34,26 @@ final class SceneWatches {
     }
 
     /**
-     * The scope a checkpoint must cover. A checkpoint must hold what the
-     * stream after it refers to, which is everything the observers see at
-     * that moment; observers that follow players move, so it is asked each
-     * time. The watch is open before the first checkpoint, so it always exists.
+     * What a checkpoint must cover. A checkpoint must hold what the stream
+     * after it refers to, which is everything the observers see at that
+     * moment; observers that follow players move, so it is asked each time.
+     * The watch is open before the first checkpoint, so it always exists.
      */
-    RecordingScope checkpointScope(RecordingSessionId sessionId) {
-        SceneObservation.Watch watch = watches.get(sessionId);
-        if (watch == null) {
-            throw new IllegalStateException("recording has no watch: " + sessionId);
-        }
-        return watch.coverage();
+    Coverage checkpointCoverage(RecordingSessionId sessionId) {
+        return watch(sessionId).coverage();
     }
 
     /** The subjects whose state a recording keeps now; a checkpoint holds the state of exactly these. */
     Set<TrackSubject> checkpointSubjects(RecordingSessionId sessionId) {
+        return watch(sessionId).subjects();
+    }
+
+    private SceneObservation.Watch watch(RecordingSessionId sessionId) {
         SceneObservation.Watch watch = watches.get(sessionId);
         if (watch == null) {
             throw new IllegalStateException("recording has no watch: " + sessionId);
         }
-        return watch.subjects();
+        return watch;
     }
 
     /** Closes the watch of a recording, if it has one. */

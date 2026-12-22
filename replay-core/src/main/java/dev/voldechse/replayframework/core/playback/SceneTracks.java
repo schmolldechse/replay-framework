@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
@@ -80,12 +81,35 @@ final class SceneTracks implements AutoCloseable {
         return timeline;
     }
 
-    /** All scene tracks as one, for choosing where the viewer starts. */
-    MergedTrackData all() {
-        List<MergedTrackData.Track> tracks = new ArrayList<>();
-        tracks.add(global);
-        tracks.addAll(worlds.values());
-        return new MergedTrackData(tracks);
+    /**
+     * Where a viewer can first be placed so that it sees something. A
+     * recording that follows players shows no world until the first of them is
+     * there, so the start of a replay need not have any such place.
+     *
+     * @return the anchors of the earliest moment that has any; empty when the
+     *         replay never shows a player or a living entity
+     */
+    CompletionStage<List<ObserverAnchor>> firstAnchors() {
+        List<MergedTrackData.Track> tracks = new ArrayList<>(worlds.values());
+        return tracks.isEmpty()
+                ? CompletableFuture.completedFuture(List.of())
+                : firstAnchors(new MergedTrackData(tracks), 0);
+    }
+
+    private CompletionStage<List<ObserverAnchor>> firstAnchors(MergedTrackData shown, int ordinal) {
+        if (ordinal == barriers.size()) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        BarrierTimeline.Barrier barrier = barriers.barriers().get(ordinal);
+        long end = ordinal + 1 < barriers.size() ? barriers.elapsedNanos(ordinal + 1) : durationNanos + 1L;
+        return shown.checkpointFrames(barrier)
+                .thenApply(bridge::observerAnchors)
+                .thenCompose(anchors -> anchors.isEmpty()
+                        ? shown.framesAfter(barrier, Duration.ofNanos(end)).thenApply(bridge::observerAnchors)
+                        : CompletableFuture.completedFuture(anchors))
+                .thenCompose(anchors -> anchors.isEmpty()
+                        ? firstAnchors(shown, ordinal + 1)
+                        : CompletableFuture.completedFuture(anchors));
     }
 
     /** Plays the given world from now on; the caller rebuilds the view afterwards. */

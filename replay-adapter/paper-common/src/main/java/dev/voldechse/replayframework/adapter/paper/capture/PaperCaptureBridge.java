@@ -526,8 +526,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
     /**
      * Publishes a packet no eye received, once for every watch that covers
-     * it. A packet of its whole world, or one without a position, goes to
-     * every watch of that world.
+     * it. A packet of its whole world has no position; one that applies in
+     * every world goes to every watch that sees anything.
      */
     private void publishCovered(
             CaptureBridge.PacketSink publishSink,
@@ -537,8 +537,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             CaptureContext context,
             TrackTarget target,
             BlockPosition position) {
-        for (UUID observation : argus.covering(
-                context.world().map(Key::asString).orElse(null), position)) {
+        for (UUID observation : argus.covering(target, position)) {
             publishSink.accept(new CapturedPacket(
                     point, observation, target, context.disposition(), context.normalizedChat(), packetId, payload));
         }

@@ -2,11 +2,9 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -16,7 +14,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class BlockStatesTest {
@@ -24,15 +21,11 @@ class BlockStatesTest {
     private static final UUID OBSERVATION = UUID.randomUUID();
     private static final String WORLD = "minecraft:overworld";
     /** Four chunks: 0..1 on both axes. */
-    private static final RecordingScope COVERAGE = RecordingScope.builder()
-            .addRegion(new CuboidRegion(Key.key(WORLD),
-                    new BlockPosition(0, 0, 0), new BlockPosition(31, 15, 31)))
-            .build();
+    private static final Coverage COVERAGE = new Coverage(List.of(
+            new Coverage.Area(WORLD, 0, 0, 31, 31)));
     /** Chunks far from the first coverage. */
-    private static final RecordingScope OTHER_COVERAGE = RecordingScope.builder()
-            .addRegion(new CuboidRegion(Key.key(WORLD),
-                    new BlockPosition(160, 0, 160), new BlockPosition(175, 15, 175)))
-            .build();
+    private static final Coverage OTHER_COVERAGE = new Coverage(List.of(
+            new Coverage.Area(WORLD, 160, 160, 175, 175)));
     private static final BlockPosition CHEST = new BlockPosition(1, 64, 1);
     private static final BlockPosition BARREL = new BlockPosition(2, 64, 1);
 
@@ -201,14 +194,14 @@ class BlockStatesTest {
 
             @Override
             public List<WatchValue<?>> serverValues(
-                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                java.util.function.Supplier<Coverage> coverage,
                 dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
                 return List.of();
             }
 
             @Override
             public List<WatchValue<?>> worldValues(
-                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage) {
+                    String world, java.util.function.Supplier<Coverage> coverage) {
                 return List.of();
             }
 
@@ -219,7 +212,7 @@ class BlockStatesTest {
 
             @Override
             public List<SubjectSample> subjects(
-                    String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+                    String world, Collection<Coverage.Area> areas, java.util.function.Predicate<Object> changed) {
                 return List.of();
             }
 

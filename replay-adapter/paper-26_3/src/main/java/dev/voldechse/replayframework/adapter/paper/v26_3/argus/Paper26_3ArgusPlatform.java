@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.function.Supplier;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
@@ -11,7 +11,6 @@ import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
 import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import java.util.ArrayList;
@@ -38,6 +37,10 @@ import org.spigotmc.SpigotWorldConfig;
 
 /** Paper 26.3 implementation of everything Argus needs from the server. */
 public final class Paper26_3ArgusPlatform implements ArgusPlatform {
+
+    /** Entities below the void damage height or above every build limit are not worth a recording. */
+    private static final double LOWEST_ENTITY_Y = -2048.0D;
+    private static final double HIGHEST_ENTITY_Y = 2048.0D;
 
     private static final String TYPE_PREFIX = "play.clientbound.";
 
@@ -98,7 +101,7 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage) {
+    public List<WatchValue<?>> worldValues(String world, Supplier<Coverage> coverage) {
         ServerLevel level = level(world);
         List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
         values.add(new Paper26_3BossBars(level, coverage, bossBars));
@@ -107,7 +110,7 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<WatchValue<?>> serverValues(Supplier<RecordingScope> coverage, ScoreboardSource scoreboard) {
+    public List<WatchValue<?>> serverValues(Supplier<Coverage> coverage, ScoreboardSource scoreboard) {
         return List.of(new Paper26_3PlayerList(), new Paper26_3Scoreboard(coverage, scoreboard));
     }
 
@@ -129,12 +132,12 @@ public final class Paper26_3ArgusPlatform implements ArgusPlatform {
     }
 
     @Override
-    public List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, Predicate<Object> changed) {
+    public List<SubjectSample> subjects(String world, Collection<Coverage.Area> areas, Predicate<Object> changed) {
         List<AABB> boxes = new ArrayList<>(areas.size());
-        for (CuboidRegion area : areas) {
+        for (Coverage.Area area : areas) {
             boxes.add(new AABB(
-                    area.min().x(), area.min().y(), area.min().z(),
-                    area.max().x() + 1.0D, area.max().y() + 1.0D, area.max().z() + 1.0D));
+                    area.minX(), LOWEST_ENTITY_Y, area.minZ(),
+                    area.maxX() + 1.0D, HIGHEST_ENTITY_Y, area.maxZ() + 1.0D));
         }
         return Paper26_3SubjectStates.samples(level(world), boxes, changed);
     }

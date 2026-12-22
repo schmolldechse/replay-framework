@@ -1,9 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarValue;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,10 +17,10 @@ import net.minecraft.server.level.ServerPlayer;
 public final class Paper26_3BossBars extends BossBarValue<ServerBossEvent> {
 
     private final ServerLevel level;
-    private final Supplier<RecordingScope> coverage;
+    private final Supplier<Coverage> coverage;
     private final BossBarRegistry registry;
 
-    public Paper26_3BossBars(ServerLevel level, Supplier<RecordingScope> coverage, BossBarRegistry registry) {
+    public Paper26_3BossBars(ServerLevel level, Supplier<Coverage> coverage, BossBarRegistry registry) {
         this.level = Objects.requireNonNull(level, "level");
         this.coverage = Objects.requireNonNull(coverage, "coverage");
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -49,12 +48,8 @@ public final class Paper26_3BossBars extends BossBarValue<ServerBossEvent> {
     private boolean covered(ServerPlayer player) {
         return !player.hasDisconnected()
                 && player.level() == level
-                && ScopeMembership.contains(
-                        coverage.get(),
-                        level.dimension().identifier().toString(),
-                        player.getX(),
-                        player.getY(),
-                        player.getZ());
+                && coverage.get().contains(
+                        level.dimension().identifier().toString(), player.getX(), player.getZ());
     }
 
     @Override

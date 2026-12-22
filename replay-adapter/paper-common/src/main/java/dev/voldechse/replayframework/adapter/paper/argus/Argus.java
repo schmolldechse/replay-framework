@@ -1,16 +1,14 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -61,11 +59,11 @@ public final class Argus implements SceneObservation, AutoCloseable {
         this.sinks = Objects.requireNonNull(sinks, "sinks");
     }
 
-    /** The scope a watch on this request sees when it opens. */
-    private RecordingScope coverage(Request request) {
+    /** What a watch on this request sees when it opens. */
+    private Coverage coverage(Request request) {
         List<EyeSpec> eyes = new ArrayList<>(fixedEyes(request));
         ArgusWatch.followed(request, online).forEach(player -> eyes.add(player.eye()));
-        return ArgusWatch.coverage(request.scope(), eyes);
+        return ArgusWatch.coverage(eyes);
     }
 
     /**
@@ -85,19 +83,17 @@ public final class Argus implements SceneObservation, AutoCloseable {
     }
 
     /**
-     * The observations whose watch covers a packet that no eye received, such
-     * as one the server sends around a position. A watch is the only boundary
-     * of its recording. May be called from any thread.
+     * The observations whose recording something belongs to that no eye
+     * receives. What applies in every world belongs to every recording that
+     * sees anything. May be called from any thread.
      *
-     * @param world namespaced world key; {@code null} when the packet belongs
-     *              to no known world, which only a recording of everything takes
-     * @param position block the packet concerns; {@code null} when it concerns
-     *                 its whole world
+     * @param target the track it belongs to
+     * @param position the block it happened at, or {@code null} when it concerns its whole world
      */
-    public List<UUID> covering(String world, BlockPosition position) {
+    public List<UUID> covering(TrackTarget target, BlockPosition position) {
         List<UUID> observations = new ArrayList<>(1);
         for (ArgusWatch watch : routed) {
-            if (watch.covers(world, position)) {
+            if (watch.covers(target, position)) {
                 observations.add(watch.observationId());
             }
         }

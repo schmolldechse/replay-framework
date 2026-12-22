@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Maps;
 import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Scoreboard;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
@@ -18,7 +19,6 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -75,29 +75,24 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
     }
 
     @Override
-    public List<PacketBlueprint> globalPackets(RecordingScope scope, ScoreboardSource scoreboard) {
+    public List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard) {
         List<PacketBlueprint> packets = new ArrayList<>();
-        if (scope.worlds().isEmpty() && server.getWorlds().isEmpty()) {
-            return packets;
-        }
-        String listWorld = scope.worlds().stream()
-                .map(net.kyori.adventure.key.Key::asString)
-                .min(String::compareTo)
-                .orElseGet(() -> server.getWorlds().getFirst().getKey().toString());
+        // They belong to no world; a blueprint names one only to be ordered by it.
+        String listWorld = server.getWorlds().getFirst().getKey().toString();
         addValue(packets, new Paper26_3PlayerList(), listWorld);
-        addValue(packets, new Paper26_3Scoreboard(() -> scope, scoreboard), listWorld);
+        addValue(packets, new Paper26_3Scoreboard(() -> coverage, scoreboard), listWorld);
         return packets;
     }
 
     @Override
-    public List<PacketBlueprint> worldPackets(RecordingScope scope, String worldKey, List<ChunkRef> chunks) {
+    public List<PacketBlueprint> worldPackets(Coverage coverage, String worldKey, List<ChunkRef> chunks) {
         ServerLevel level = handle(worldKey);
         Set<ChunkCoordinate> selected = new HashSet<>();
         for (ChunkRef chunk : chunks) {
             selected.add(new ChunkCoordinate(chunk.x(), chunk.z()));
         }
         List<PacketBlueprint> packets = new ArrayList<>();
-        addGlobalPackets(packets, level, worldKey, scope);
+        addGlobalPackets(packets, level, worldKey, coverage);
         addEntityPackets(packets, level, worldKey, selected);
         return packets;
     }
@@ -148,10 +143,10 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
             List<PacketBlueprint> packets,
             ServerLevel level,
             String worldKey,
-            RecordingScope scope) {
+            Coverage coverage) {
         List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
-        values.add(new Paper26_3BossBars(level, () -> scope, bossBars));
-        values.add(new Paper26_3Maps(level, () -> scope));
+        values.add(new Paper26_3BossBars(level, () -> coverage, bossBars));
+        values.add(new Paper26_3Maps(level, () -> coverage));
         values.forEach(value -> addValue(packets, value, worldKey));
         // PlayerList owns one server-wide value; include it in every world's scoped state.
         packets.add(blueprint(

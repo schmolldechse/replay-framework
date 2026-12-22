@@ -326,7 +326,8 @@ final class RecordingInitialization {
     /** One task per track type that has state at a barrier; what each covers is known when the checkpoint opens. */
     private BarrierCheckpointRequest checkpointRequest(RecordingSessionId sessionId) {
         return new BarrierCheckpointRequest(
-                services.sceneWatches().checkpointScope(sessionId),
+                services.sceneWatches().checkpointCoverage(sessionId),
+                request.scope().chunkLoadingPolicy(),
                 List.of(
                         new CheckpointTask.Global(request.options().scoreboard()),
                         new CheckpointTask.Worlds(),

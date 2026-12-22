@@ -16,6 +16,7 @@ import com.mojang.serialization.Lifecycle;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -30,7 +31,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Pape
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -235,7 +236,7 @@ final class Id113SetTimePacketDefinitionTest {
                 Runnable::run);
 
         var checkpoint = encoder.capture(new BarrierCheckpointRequest(
-                RecordingScope.builder().build(), List.of(new CheckpointTask.Worlds())))
+                Coverage.NOTHING, ChunkLoadingPolicy.LOADED_ONLY, List.of(new CheckpointTask.Worlds())))
                 .toCompletableFuture()
                 .join();
 

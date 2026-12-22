@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,7 +33,7 @@ final class BlockStates {
     private final BlockStateSink sink;
     private final UUID observationId;
     private final Map<Chunk, Map<BlockPosition, Long>> known = new HashMap<>();
-    private List<ChunkArea> areas = List.of();
+    private Coverage followed = Coverage.NOTHING;
     private Set<Chunk> covered = Set.of();
 
     BlockStates(ArgusPlatform platform, BlockStateSink sink, UUID observationId) {
@@ -48,10 +48,9 @@ final class BlockStates {
      *
      * @param changed the blocks the server changed since the last tick, by world
      */
-    void tick(RecordingScope coverage, Map<String, Set<BlockPosition>> changed) {
-        List<ChunkArea> now = areas(coverage);
-        if (!now.equals(areas)) {
-            cover(now);
+    void tick(Coverage coverage, Map<String, Set<BlockPosition>> changed) {
+        if (!coverage.equals(followed)) {
+            cover(coverage);
         }
         for (Chunk chunk : covered) {
             if (!known.containsKey(chunk)) {
@@ -69,15 +68,18 @@ final class BlockStates {
     }
 
     /** Rebuilds the chunks to follow; the coverage is a new object every tick but rarely covers new chunks. */
-    private void cover(List<ChunkArea> now) {
+    private void cover(Coverage now) {
         Set<Chunk> chunks = chunks(now);
+        followed = now;
+        if (chunks.equals(covered)) {
+            return;
+        }
         for (Chunk chunk : List.copyOf(known.keySet())) {
             if (!chunks.contains(chunk)) {
                 forget(chunk);
             }
         }
         covered = chunks;
-        areas = now;
     }
 
     /** Reads a chunk completely, if it is loaded. */
@@ -123,35 +125,16 @@ final class BlockStates {
     }
 
     /** Every chunk the coverage touches, in a stable order. */
-    static Set<Chunk> chunks(RecordingScope coverage) {
-        return chunks(areas(coverage));
-    }
-
-    private static List<ChunkArea> areas(RecordingScope coverage) {
-        return coverage.regions().stream()
-                .map(region -> new ChunkArea(
-                        region.world().asString(),
-                        region.min().x() >> 4,
-                        region.max().x() >> 4,
-                        region.min().z() >> 4,
-                        region.max().z() >> 4))
-                .toList();
-    }
-
-    private static Set<Chunk> chunks(List<ChunkArea> areas) {
+    static Set<Chunk> chunks(Coverage coverage) {
         Set<Chunk> chunks = new LinkedHashSet<>();
-        for (ChunkArea area : areas) {
-            for (int x = area.minX(); x <= area.maxX(); x++) {
-                for (int z = area.minZ(); z <= area.maxZ(); z++) {
+        for (Coverage.Area area : coverage.areas()) {
+            for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
+                for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
                     chunks.add(new Chunk(area.world(), x, z));
                 }
             }
         }
         return chunks;
-    }
-
-    /** The chunk rectangle of one covered region. */
-    private record ChunkArea(String world, int minX, int maxX, int minZ, int maxZ) {
     }
 
     /** A chunk of a world. */

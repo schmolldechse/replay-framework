@@ -268,9 +268,10 @@ and none of another, and the core does not look at a packet's position. A
 region recording therefore contains its regions plus the margin its eyes see.
 
 Packets the server hook or a player connection deliver have no eye. Argus
-assigns them to the watches whose coverage contains their position, or, for
-a packet of a whole world such as chat, whose coverage is in that world.
-Stream and checkpoint so share one boundary.
+assigns them to the watches whose coverage contains their position. A packet
+of a whole world goes to the watches whose coverage is in that world, and one
+that applies in every world, such as chat, to the watches that cover
+anything. Stream and checkpoint so share one boundary.
 
 Filtering scene packets one by one by position would corrupt movement. The
 tracker sends entity movement as steps relative to the last position:
@@ -289,8 +290,15 @@ the other untouched.
 A watch reports its coverage: one rectangle per open eye, over the full
 height of its world, refreshed every tick. Every checkpoint asks for it at
 the moment it is taken; the first checkpoint is taken once the watch is
-open, so it asks like every other. While a watch has no eye, its coverage is
-the requested scope.
+open, so it asks like every other.
+
+A watch without an eye covers nothing. A scope that names a world, or
+nothing, asks for what its players see there, not for the world itself: while
+none of them is online, or once the last of them has been gone for longer
+than the grace period, no packet of a place is recorded, every subject and
+container has left the recording, and a checkpoint holds the global values
+only. A replay may therefore start, end or pause without a world; a viewer
+is placed where it [first shows something](playback.md#place-the-observer).
 
 A checkpoint and the stream that follows it must describe the same area,
 otherwise a seek would restore a scene the following packets do not fit.

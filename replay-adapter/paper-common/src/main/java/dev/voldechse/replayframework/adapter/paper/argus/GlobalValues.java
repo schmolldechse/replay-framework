@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.List;
 import java.util.Objects;
@@ -23,7 +23,7 @@ final class GlobalValues {
             ArgusPlatform platform,
             GlobalSceneSink sink,
             UUID observationId,
-            Supplier<RecordingScope> coverage,
+            Supplier<Coverage> coverage,
             ScoreboardSource scoreboard) {
         Objects.requireNonNull(platform, "platform");
         this.observationId = Objects.requireNonNull(observationId, "observationId");

@@ -1,13 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
 import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.format.track.TrackSubject;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,7 +51,7 @@ final class SubjectStates {
      *
      * @param changed whether the server changed an object since the last tick
      */
-    void tick(RecordingScope coverage, Predicate<Object> changed) {
+    void tick(Coverage coverage, Predicate<Object> changed) {
         sample(coverage, changed);
         present = Set.copyOf(known.keySet());
     }
@@ -64,14 +61,10 @@ final class SubjectStates {
         return present;
     }
 
-    private void sample(RecordingScope coverage, Predicate<Object> changed) {
-        Map<String, List<CuboidRegion>> byWorld = new LinkedHashMap<>();
-        for (CuboidRegion region : coverage.regions()) {
-            byWorld.computeIfAbsent(region.world().asString(), ignored -> new ArrayList<>()).add(region);
-        }
+    private void sample(Coverage coverage, Predicate<Object> changed) {
         Set<TrackSubject> seen = new HashSet<>();
-        for (Map.Entry<String, List<CuboidRegion>> world : byWorld.entrySet()) {
-            for (SubjectSample sample : platform.subjects(world.getKey(), world.getValue(), changed)) {
+        for (String world : coverage.worlds()) {
+            for (SubjectSample sample : platform.subjects(world, coverage.areas(world), changed)) {
                 TrackSubject subject = sample.subject().subject();
                 if (!seen.add(subject)) {
                     continue;

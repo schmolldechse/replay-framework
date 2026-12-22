@@ -1,14 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -50,7 +48,7 @@ public interface ArgusPlatform {
      *
      * @param coverage what the watch that follows them sees right now
      */
-    List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage);
+    List<WatchValue<?>> worldValues(String world, Supplier<Coverage> coverage);
 
     /**
      * The values of the whole server, such as the player list and the
@@ -59,7 +57,7 @@ public interface ArgusPlatform {
      * @param coverage what the watch that follows them sees right now
      * @param scoreboard the scoreboard of its scene
      */
-    List<WatchValue<?>> serverValues(Supplier<RecordingScope> coverage, ScoreboardSource scoreboard);
+    List<WatchValue<?>> serverValues(Supplier<Coverage> coverage, ScoreboardSource scoreboard);
 
     /** Returns every online player, read on the server thread. */
     List<PlayerAnchor> players();
@@ -72,7 +70,7 @@ public interface ArgusPlatform {
      *
      * @param changed whether the server changed an object, such as an inventory
      */
-    List<SubjectSample> subjects(String world, Collection<CuboidRegion> areas, Predicate<Object> changed);
+    List<SubjectSample> subjects(String world, Collection<Coverage.Area> areas, Predicate<Object> changed);
 
     /**
      * Looks at the blocks of one chunk with state the scene does not show,

@@ -5,8 +5,9 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointResult.Contributio
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CapturePoint;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.TrackTarget;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -73,6 +74,7 @@ final class CheckpointCaptures {
     static CheckpointScheduler scheduler(Duration interval, CheckpointEncoder encoder) {
         return new CheckpointScheduler(
                 interval, encoder,
-                () -> new BarrierCheckpointRequest(RecordingScope.builder().build(), List.of()));
+                () -> new BarrierCheckpointRequest(
+                        Coverage.NOTHING, ChunkLoadingPolicy.LOADED_ONLY, List.of()));
     }
 }

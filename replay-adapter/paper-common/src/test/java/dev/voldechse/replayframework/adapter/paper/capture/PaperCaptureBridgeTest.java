@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.SubjectPresence;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.format.track.TrackSubject;
@@ -152,6 +153,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         capture(bridge, alex, PublicityHooks.SOUND);
@@ -169,6 +171,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.CHAT);
@@ -194,6 +197,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
         Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
 
@@ -210,6 +214,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
         Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
         hooks.connect(bridge, PublicityHooks.NOTCH);
@@ -226,6 +231,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         capture(bridge, alex, PublicityHooks.CHAT);
@@ -253,15 +259,10 @@ class PaperCaptureBridgeTest {
         Field sinkField = PaperCaptureBridge.class.getDeclaredField("sink");
         sinkField.setAccessible(true);
         sinkField.set(bridge, sink);
-
-        argus(bridge).watch(new SceneObservation.Request(
-                UUID.randomUUID(), RecordingScope.builder().build(),
-                // Follows nobody, so the watch needs no eyes of the test platform.
-                Set.of(UUID.randomUUID()), ObserverOptions.defaults()));
     }
 
-    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
-    private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
+    /** Opens a recording of a region of the overworld; returns its observation. */
+    private static UUID watchTheOverworld(PaperCaptureBridge bridge) throws Exception {
         UUID observation = UUID.randomUUID();
         argus(bridge).watch(new SceneObservation.Request(
                 observation,
@@ -270,6 +271,12 @@ class PaperCaptureBridgeTest {
                         new BlockPosition(0, 0, 0), new BlockPosition(15, 15, 15))).build(),
                 Set.of(),
                 ObserverOptions.defaults()));
+        return observation;
+    }
+
+    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
+    private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
+        UUID observation = watchTheOverworld(bridge);
         captureState(bridge).world(RecipientStateHooks.PLAYER_ID, "minecraft:overworld");
         argus(bridge).tick();
         return observation;
@@ -864,13 +871,13 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<Coverage> coverage) {
             return List.of();
         }
 
         @Override
         public List<WatchValue<?>> serverValues(
-                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                java.util.function.Supplier<Coverage> coverage,
                 dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
             return List.of();
         }
@@ -882,7 +889,7 @@ class PaperCaptureBridgeTest {
 
         @Override
         public List<SubjectSample> subjects(
-                String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+                String world, Collection<Coverage.Area> areas, java.util.function.Predicate<Object> changed) {
             if (!keepsPlayer) {
                 return List.of();
             }

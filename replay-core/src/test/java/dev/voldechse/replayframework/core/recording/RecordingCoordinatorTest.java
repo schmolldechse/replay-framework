@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
@@ -137,8 +138,8 @@ final class RecordingCoordinatorTest {
         };
         SceneObservation observation = request -> new SceneObservation.Watch() {
             @Override
-            public RecordingScope coverage() {
-                return request.scope();
+            public Coverage coverage() {
+                return Coverage.NOTHING;
             }
 
             @Override

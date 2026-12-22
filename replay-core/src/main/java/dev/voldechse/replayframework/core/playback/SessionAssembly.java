@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
-import dev.voldechse.replayframework.api.replay.CorruptReplayException;
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
@@ -24,9 +23,7 @@ import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -156,7 +153,7 @@ final class SessionAssembly {
                             parts.global(), parts.worlds(), parts.barriers(), manifest.durationNanos(), bridge);
                     buildTimeline(manifest, parts.barriers());
                     wireStateAndInteractions(verified, parts.barriers());
-                    return placeViewer(parts);
+                    return placeViewer();
                 })
                 .thenCompose(ignored -> timeline.prepare())
                 .thenApply(this::register);
@@ -273,35 +270,25 @@ final class SessionAssembly {
     }
 
     /**
-     * Places the viewer by the initial checkpoint, lets the timeline play the
-     * recorded world the viewer was placed for, and isolates the viewer from
-     * the live world. The viewer's world is checked against that recorded
-     * world before the viewer moves, so no scene reaches a client of another
-     * dimension.
+     * Places the viewer where the replay first shows something, lets the
+     * timeline play the recorded world the viewer was placed for, and isolates
+     * the viewer from the live world. The viewer's world is checked against
+     * that recorded world before the viewer moves, so no scene reaches a
+     * client of another dimension.
      */
-    private CompletionStage<Void> placeViewer(SceneParts parts) {
-        BarrierTimeline.Barrier initialBarrier = parts.barriers()
-                .seekFloor(Duration.ZERO)
-                .orElseThrow(() -> corrupt("replay has no initial checkpoint"));
-        return scene.all().checkpointFrames(initialBarrier)
-                .thenCompose(this::placeObserver)
-                .thenRun(bridge::activateReplayIsolation);
-    }
-
-    private CompletionStage<Void> placeObserver(List<RawPacketFrame> initialFrames) {
+    private CompletionStage<Void> placeViewer() {
         if (dimensions.all().isEmpty()) {
-            return CompletableFuture.failedFuture(new CorruptReplayException("replay contains no recorded world", null));
+            return CompletableFuture.failedFuture(
+                    new ViewerPlacementException("the replay shows no world: nobody was there while it was recorded"));
         }
         ObserverPlacement placement = request.observerPlacement().orElseGet(
                 () -> ObserverPlacement.automatic(request.viewer().getWorld()));
-        if (placement instanceof ObserverPlacement.Fixed fixed) {
-            return placeFixed(fixed);
-        }
-        if (placement instanceof ObserverPlacement.Automatic automatic) {
-            return placeAutomatic(automatic, initialFrames);
-        }
-        return CompletableFuture.failedFuture(
-                new IllegalStateException("Unsupported observer placement"));
+        CompletionStage<Void> placed = switch (placement) {
+            case ObserverPlacement.Fixed fixed -> placeFixed(fixed);
+            case ObserverPlacement.Automatic automatic ->
+                    scene.firstAnchors().thenCompose(anchors -> placeAutomatic(automatic, anchors));
+        };
+        return placed.thenRun(bridge::activateReplayIsolation);
     }
 
     /** The viewer stands where the integration says; the first recorded world that fits it is shown. */
@@ -327,8 +314,7 @@ final class SessionAssembly {
      */
     private CompletionStage<Void> placeAutomatic(
             ObserverPlacement.Automatic automatic,
-            List<RawPacketFrame> initialFrames) {
-        List<ObserverAnchor> anchors = bridge.observerAnchors(initialFrames);
+            List<ObserverAnchor> anchors) {
         if (anchors.isEmpty()) {
             return CompletableFuture.failedFuture(new ViewerPlacementException(
                     "Replay contains no safe observer anchor"));

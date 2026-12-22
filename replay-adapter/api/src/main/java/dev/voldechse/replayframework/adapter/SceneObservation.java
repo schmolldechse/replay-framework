@@ -66,12 +66,11 @@ public interface SceneObservation {
     interface Watch extends AutoCloseable {
 
         /**
-         * Returns what the observers see right now: the chunks of every
-         * open observer. Checkpoints of the recording cover it, so a seek
-         * restores a scene the following stream fits. May be called from any
-         * thread.
+         * Returns what the observers see right now; nothing while there is no
+         * observer. Checkpoints of the recording cover it, so a seek restores
+         * a scene the following stream fits. May be called from any thread.
          */
-        RecordingScope coverage();
+        Coverage coverage();
 
         /**
          * Returns the subjects whose state the recording keeps right now:

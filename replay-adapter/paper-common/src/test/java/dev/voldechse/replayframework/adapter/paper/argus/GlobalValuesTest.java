@@ -2,10 +2,9 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,7 +46,7 @@ class GlobalValuesTest {
                     global.add(packet);
                 },
                 OBSERVATION,
-                () -> RecordingScope.builder().build(),
+                () -> Coverage.NOTHING,
                 ScoreboardSource.mainBoard());
 
         values.tick();
@@ -57,7 +56,7 @@ class GlobalValuesTest {
     }
 
     private static ArgusPlatform platform(
-            java.util.function.Function<Supplier<RecordingScope>, List<WatchValue<?>>> serverValues) {
+            java.util.function.Function<Supplier<Coverage>, List<WatchValue<?>>> serverValues) {
         return new ArgusPlatform() {
             @Override
             public ArgusEye openEye(EyeSpec spec, Consumer<Object> packets) {
@@ -90,12 +89,12 @@ class GlobalValuesTest {
             }
 
             @Override
-            public List<WatchValue<?>> serverValues(Supplier<RecordingScope> coverage, ScoreboardSource source) {
+            public List<WatchValue<?>> serverValues(Supplier<Coverage> coverage, ScoreboardSource source) {
                 return serverValues.apply(coverage);
             }
 
             @Override
-            public List<WatchValue<?>> worldValues(String world, Supplier<RecordingScope> coverage) {
+            public List<WatchValue<?>> worldValues(String world, Supplier<Coverage> coverage) {
                 return List.of();
             }
 
@@ -106,7 +105,7 @@ class GlobalValuesTest {
 
             @Override
             public List<SubjectSample> subjects(
-                    String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+                    String world, Collection<Coverage.Area> areas, java.util.function.Predicate<Object> changed) {
                 return List.of();
             }
 

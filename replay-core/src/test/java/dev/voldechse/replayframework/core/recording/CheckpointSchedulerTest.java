@@ -3,7 +3,8 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -72,6 +73,7 @@ final class CheckpointSchedulerTest {
         return new CheckpointScheduler(
                 interval,
                 encoder,
-                () -> new BarrierCheckpointRequest(RecordingScope.builder().build(), List.of()));
+                () -> new BarrierCheckpointRequest(
+                        Coverage.NOTHING, ChunkLoadingPolicy.LOADED_ONLY, List.of()));
     }
 }

@@ -3,10 +3,9 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,7 +13,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
-import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class SubjectStatesTest {
@@ -24,10 +22,8 @@ class SubjectStatesTest {
             new CaptureSubject(TrackSubject.player(UUID.randomUUID()), "Alex");
     private static final CaptureSubject LLAMA =
             new CaptureSubject(TrackSubject.entity(UUID.randomUUID()), "minecraft:llama");
-    private static final RecordingScope COVERAGE = RecordingScope.builder()
-            .addRegion(new CuboidRegion(Key.key("minecraft:overworld"),
-                    new BlockPosition(0, 0, 0), new BlockPosition(15, 15, 15)))
-            .build();
+    private static final Coverage COVERAGE = new Coverage(List.of(
+            new Coverage.Area("minecraft:overworld", 0, 0, 15, 15)));
 
     private final List<String> published = new ArrayList<>();
     /** What happened to the recording, in order: "+label" entered, "-label" left, "state" a packet. */
@@ -226,14 +222,14 @@ class SubjectStatesTest {
 
             @Override
             public List<WatchValue<?>> serverValues(
-                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                java.util.function.Supplier<Coverage> coverage,
                 dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
                 return List.of();
             }
 
             @Override
             public List<WatchValue<?>> worldValues(
-                    String world, java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage) {
+                    String world, java.util.function.Supplier<Coverage> coverage) {
                 return List.of();
             }
 
@@ -244,7 +240,7 @@ class SubjectStatesTest {
 
             @Override
             public List<SubjectSample> subjects(
-                    String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+                    String world, Collection<Coverage.Area> areas, java.util.function.Predicate<Object> changed) {
                 assertEquals("minecraft:overworld", world);
                 return current;
             }

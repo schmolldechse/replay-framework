@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.Coverage;
 import java.util.function.Supplier;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership;
@@ -34,7 +34,7 @@ final class WorldScene {
             WorldSceneSink sink,
             UUID observationId,
             String world,
-            Supplier<RecordingScope> coverage) {
+            Supplier<Coverage> coverage) {
         this.services = services;
         this.sink = Objects.requireNonNull(sink, "sink");
         this.observationId = observationId;

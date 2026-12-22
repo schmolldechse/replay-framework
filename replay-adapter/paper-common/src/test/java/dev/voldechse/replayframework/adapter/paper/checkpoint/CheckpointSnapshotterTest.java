@@ -9,13 +9,11 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ScenePackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSubject;
@@ -34,7 +32,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
-import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 /** The snapshotter spreads a checkpoint's chunks over ticks within a budget, whichever recording asked. */
@@ -92,15 +89,13 @@ class CheckpointSnapshotterTest {
     }
 
     @Test
-    void takesTheLoadedChunksOfTheScopesRegionsOnly() {
+    void takesTheLoadedChunksOfTheCoverageOnly() {
         server.loaded(6); // chunks (0,0) (1,0) (0,1) (1,1) (0,2) (1,2)
-        RecordingScope scope = RecordingScope.builder()
-                .addRegion(new CuboidRegion(Key.key(WORLD), new BlockPosition(0, 0, 0), new BlockPosition(15, 255, 31)))
-                .build();
+        Coverage coverage = new Coverage(List.of(new Coverage.Area(WORLD, 0, 0, 15, 31)));
         CheckpointSnapshotter snapshotter = snapshotter(100);
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new BarrierCheckpointRequest(scope, List.of(new CheckpointTask.Worlds())))
+                snapshotter.snapshot(request(coverage, List.of(new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
 
@@ -123,15 +118,13 @@ class CheckpointSnapshotterTest {
     @Test
     void waitsForTheChunksOfAPreloadingScopeAndLetsGoOfThem() {
         CheckpointSnapshotter snapshotter = snapshotter(100);
-        RecordingScope scope = RecordingScope.builder()
-                .addRegion(new CuboidRegion(Key.key(WORLD), new BlockPosition(0, 0, 0), new BlockPosition(31, 255, 15)))
-                .chunkLoadingPolicy(ChunkLoadingPolicy.PRELOAD_SCOPE)
-                .build();
+        Coverage coverage = new Coverage(List.of(new Coverage.Area(WORLD, 0, 0, 31, 15)));
         CompletableFuture<Void> loaded = new CompletableFuture<>();
         server.holdResult = loaded;
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new BarrierCheckpointRequest(scope, List.of(new CheckpointTask.Worlds())))
+                snapshotter.snapshot(new BarrierCheckpointRequest(
+                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
         server.tick();
@@ -151,14 +144,12 @@ class CheckpointSnapshotterTest {
     @Test
     void failsTheSnapshotAndLetsGoOfItsChunksWhenTheWorldFails() {
         CheckpointSnapshotter snapshotter = snapshotter(100);
-        RecordingScope scope = RecordingScope.builder()
-                .addRegion(new CuboidRegion(Key.key(WORLD), new BlockPosition(0, 0, 0), new BlockPosition(15, 255, 15)))
-                .chunkLoadingPolicy(ChunkLoadingPolicy.PRELOAD_SCOPE)
-                .build();
+        Coverage coverage = new Coverage(List.of(new Coverage.Area(WORLD, 0, 0, 15, 15)));
         world.failOpening = true;
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(new BarrierCheckpointRequest(scope, List.of(new CheckpointTask.Worlds())))
+                snapshotter.snapshot(new BarrierCheckpointRequest(
+                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
         server.tick();
@@ -185,8 +176,7 @@ class CheckpointSnapshotterTest {
     void eachTrackTypeReadsItsOwnShare() {
         server.loaded(2);
         TrackSubject subject = TrackSubject.player(UUID.randomUUID());
-        CheckpointSnapshot done = run(snapshotter(100), new BarrierCheckpointRequest(
-                RecordingScope.builder().build(), List.of(
+        CheckpointSnapshot done = run(snapshotter(100), request(EVERYTHING, List.of(
                         new CheckpointTask.Global(ScoreboardSource.mainBoard()),
                         new CheckpointTask.Worlds(),
                         new CheckpointTask.Subjects(() -> Set.of(subject)),
@@ -204,8 +194,7 @@ class CheckpointSnapshotterTest {
         TrackSubject early = TrackSubject.player(new UUID(0L, 1L));
         TrackSubject late = TrackSubject.entity(new UUID(0L, 2L));
         kept.add(early);
-        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter(100).snapshot(new BarrierCheckpointRequest(
-                RecordingScope.builder().build(), List.of(new CheckpointTask.Subjects(() -> Set.copyOf(kept)))))
+        CompletableFuture<CheckpointSnapshot> snapshot = snapshotter(100).snapshot(request(EVERYTHING, List.of(new CheckpointTask.Subjects(() -> Set.copyOf(kept)))))
                 .toCompletableFuture();
         kept.add(late);
         server.tick();
@@ -218,12 +207,9 @@ class CheckpointSnapshotterTest {
         Set<TrackSubject> kept = new HashSet<>();
         TrackSubject inTheLoadedChunk = TrackSubject.entity(new UUID(0L, 3L));
         server.holdResult = new CompletableFuture<>();
-        RecordingScope scope = RecordingScope.builder()
-                .chunkLoadingPolicy(ChunkLoadingPolicy.PRELOAD_SCOPE)
-                .addRegion(new CuboidRegion(Key.key(WORLD), new BlockPosition(0, 0, 0), new BlockPosition(15, 64, 15)))
-                .build();
+        Coverage coverage = new Coverage(List.of(new Coverage.Area(WORLD, 0, 0, 15, 15)));
         CompletableFuture<CheckpointSnapshot> snapshot = snapshotter(100).snapshot(new BarrierCheckpointRequest(
-                scope, List.of(new CheckpointTask.Worlds(), new CheckpointTask.Subjects(() -> Set.copyOf(kept)))))
+                coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Worlds(), new CheckpointTask.Subjects(() -> Set.copyOf(kept)))))
                 .toCompletableFuture();
         server.tick();
         kept.add(inTheLoadedChunk);
@@ -240,13 +226,32 @@ class CheckpointSnapshotterTest {
         for (int index = 0; index < 500; index++) {
             many.add(TrackSubject.entity(new UUID(1L, index)));
         }
-        run(snapshotter(100), new BarrierCheckpointRequest(
-                RecordingScope.builder().build(), List.of(new CheckpointTask.Subjects(() -> {
+        run(snapshotter(100), request(EVERYTHING, List.of(new CheckpointTask.Subjects(() -> {
                     asked.incrementAndGet();
                     return many;
                 }))));
 
         assertEquals(1, asked.get());
+    }
+
+    @Test
+    void aRecordingThatSeesNothingHasNoWorldInItsCheckpoint() {
+        server.loaded(4);
+
+        CheckpointSnapshot done = run(snapshotter(100), request(Coverage.NOTHING, List.of(
+                new CheckpointTask.Global(ScoreboardSource.mainBoard()), new CheckpointTask.Worlds(),
+                new CheckpointTask.Containers())));
+
+        assertEquals(List.of(TrackKey.global()),
+                done.contributions().stream().map(contribution -> contribution.target().key()).toList());
+        assertEquals(List.of(), world.chunks);
+    }
+
+    /** Covers every chunk the fake server has loaded. */
+    private static final Coverage EVERYTHING = new Coverage(List.of(new Coverage.Area(WORLD, -1000, -1000, 1000, 1000)));
+
+    private static BarrierCheckpointRequest request(Coverage coverage, List<CheckpointTask> tasks) {
+        return new BarrierCheckpointRequest(coverage, ChunkLoadingPolicy.LOADED_ONLY, tasks);
     }
 
     private static Set<TrackKey> subjects(CheckpointSnapshot snapshot) {
@@ -283,7 +288,7 @@ class CheckpointSnapshotterTest {
     }
 
     private static BarrierCheckpointRequest worldRequest() {
-        return new BarrierCheckpointRequest(RecordingScope.builder().build(), List.of(new CheckpointTask.Worlds()));
+        return request(EVERYTHING, List.of(new CheckpointTask.Worlds()));
     }
 
     private static final class FakeServer implements SnapshotServer {
@@ -352,12 +357,12 @@ class CheckpointSnapshotterTest {
         }
 
         @Override
-        public List<PacketBlueprint> globalPackets(RecordingScope scope, ScoreboardSource scoreboard) {
+        public List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard) {
             return List.of();
         }
 
         @Override
-        public List<PacketBlueprint> worldPackets(RecordingScope scope, String world, List<ChunkRef> chunks) {
+        public List<PacketBlueprint> worldPackets(Coverage coverage, String world, List<ChunkRef> chunks) {
             if (failOpening) {
                 throw new IllegalStateException("opening failed");
             }
