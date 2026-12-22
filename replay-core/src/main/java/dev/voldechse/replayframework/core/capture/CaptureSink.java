@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.capture;
 
-import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 
 /**

@@ -1,10 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.world;
 
-import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2TestSnapshotSource;
-
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
-import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,21 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
-import dev.voldechse.replayframework.adapter.CheckpointTask;
-import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2TestSnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.Paper26_2ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;

@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CapturedPacket;
-import dev.voldechse.replayframework.adapter.TestEvents;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.TestEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;

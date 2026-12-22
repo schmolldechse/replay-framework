@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.nio.ByteBuffer;
@@ -35,7 +36,7 @@ final class ClientStateProbe extends StubPlaybackBridge {
 
     @Override
     protected void deliver(java.util.List<RawPacketFrame> frames,
-            dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+            PlaybackEmissionMode mode) {
         for (RawPacketFrame frame : frames) {
             send(frame);
         }

@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;

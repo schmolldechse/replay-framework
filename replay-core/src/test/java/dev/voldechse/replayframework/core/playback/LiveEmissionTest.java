@@ -3,8 +3,8 @@ package dev.voldechse.replayframework.core.playback;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.playback.FrameCursor;
-import dev.voldechse.replayframework.adapter.playback.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.time.Duration;

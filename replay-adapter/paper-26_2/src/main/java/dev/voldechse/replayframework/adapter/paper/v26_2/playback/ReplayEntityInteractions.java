@@ -1,8 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.playback;
 
-import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
-
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;

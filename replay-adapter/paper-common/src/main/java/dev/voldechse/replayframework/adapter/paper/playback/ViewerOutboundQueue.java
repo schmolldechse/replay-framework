@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
-import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
+import dev.voldechse.replayframework.adapter.playback.viewer.OutboundBacklog;
 import io.netty.channel.Channel;
 import java.time.Duration;
 import java.util.ArrayDeque;

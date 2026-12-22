@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core;
 
-import dev.voldechse.replayframework.adapter.Coverage;
-import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 
 /** Observation without eyes: its watches see nothing. */

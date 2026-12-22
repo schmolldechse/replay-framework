@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
-import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
-import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
+import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.viewer.OutboundBacklog;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.ArrayList;

@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.scene.BlockStateDecoder;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.RawPacketFrame;

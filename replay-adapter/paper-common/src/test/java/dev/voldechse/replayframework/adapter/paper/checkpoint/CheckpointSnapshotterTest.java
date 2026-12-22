@@ -5,12 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.CheckpointTask;
-import dev.voldechse.replayframework.adapter.Coverage;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ChunkPackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;

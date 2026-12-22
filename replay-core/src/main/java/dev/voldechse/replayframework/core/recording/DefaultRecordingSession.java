@@ -1,27 +1,27 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.MarkerKey;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
-import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.MarkResult;
+import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.capture.CaptureSink;
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 

@@ -1,9 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.Coverage;
-import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;

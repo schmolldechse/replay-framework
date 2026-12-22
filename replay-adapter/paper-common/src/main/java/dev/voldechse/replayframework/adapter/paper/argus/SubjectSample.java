@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;

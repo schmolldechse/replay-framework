@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.List;

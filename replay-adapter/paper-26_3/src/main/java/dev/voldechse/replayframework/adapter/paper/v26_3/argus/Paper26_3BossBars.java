@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarValue;
 import java.util.List;

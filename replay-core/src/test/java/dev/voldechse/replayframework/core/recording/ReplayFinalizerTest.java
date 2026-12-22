@@ -1,30 +1,36 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.api.ReplayDefaults;
-import dev.voldechse.replayframework.api.recording.RecordingOptions;
-import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
-import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.MarkResult;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
@@ -60,11 +66,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ReplayFinalizerTest {
 
@@ -722,7 +723,7 @@ final class ReplayFinalizerTest {
         };
         return new ReplayAdapter() {
             @Override
-            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+            public SceneObservation sceneObservation() {
                 return new dev.voldechse.replayframework.core.FakeSceneObservation();
             }
 

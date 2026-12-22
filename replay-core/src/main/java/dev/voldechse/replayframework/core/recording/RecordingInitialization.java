@@ -1,18 +1,18 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
-import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.ReplayRepository;

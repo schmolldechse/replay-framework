@@ -3,9 +3,9 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.BarrierCheckpointResult.Contribution;
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult.Contribution;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;

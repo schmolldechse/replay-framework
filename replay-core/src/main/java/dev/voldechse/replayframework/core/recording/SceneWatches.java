@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;

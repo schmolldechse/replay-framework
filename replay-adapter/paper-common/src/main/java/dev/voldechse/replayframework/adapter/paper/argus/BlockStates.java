@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import java.util.HashMap;
 import java.util.LinkedHashSet;

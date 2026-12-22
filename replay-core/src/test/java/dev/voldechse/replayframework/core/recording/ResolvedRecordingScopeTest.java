@@ -3,11 +3,11 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.TestEvents;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.TestEvents;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.PacketPayload;

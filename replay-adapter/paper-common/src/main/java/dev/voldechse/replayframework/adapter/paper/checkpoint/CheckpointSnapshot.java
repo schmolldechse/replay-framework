@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import java.util.List;
 import java.util.Objects;
 

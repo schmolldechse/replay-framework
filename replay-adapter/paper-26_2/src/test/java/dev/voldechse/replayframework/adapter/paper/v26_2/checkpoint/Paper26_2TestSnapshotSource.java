@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;

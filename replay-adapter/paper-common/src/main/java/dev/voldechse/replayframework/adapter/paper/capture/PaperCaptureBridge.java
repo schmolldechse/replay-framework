@@ -1,16 +1,16 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.adapter.SubjectPresence;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.SubjectPresence;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusSinks;

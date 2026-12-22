@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
+import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackDiagnostic;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;

@@ -1,14 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3;
 
-import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolSnapshot;
-import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.AbstractReplayAdapter;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
+import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolSnapshot;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import java.util.Optional;
 import java.util.function.Function;
 import org.bukkit.entity.Player;
@@ -80,7 +81,7 @@ public final class Paper26_3ReplayAdapter extends AbstractReplayAdapter {
     }
 
     @Override
-    public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+    public SceneObservation sceneObservation() {
         return ((dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge) captureBridge())
                 .sceneObservation();
     }

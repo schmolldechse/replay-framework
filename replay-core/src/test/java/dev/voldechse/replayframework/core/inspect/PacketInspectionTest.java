@@ -6,15 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.inspect.FieldWalker;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
@@ -223,7 +224,7 @@ class PacketInspectionTest {
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
         return new ReplayAdapter() {
             @Override
-            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+            public SceneObservation sceneObservation() {
                 return new dev.voldechse.replayframework.core.FakeSceneObservation();
             }
 

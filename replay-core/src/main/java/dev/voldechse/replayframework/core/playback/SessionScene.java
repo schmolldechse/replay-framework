@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.ShownScene;
+import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;

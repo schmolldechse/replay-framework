@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
@@ -75,14 +75,14 @@ class ArgusTest {
                         @Override
                         public void presence(
                                 UUID observationId,
-                                dev.voldechse.replayframework.adapter.CaptureSubject subject,
+                                CaptureSubject subject,
                                 boolean present) {
                         }
 
                         @Override
                         public void state(
                                 UUID observationId,
-                                dev.voldechse.replayframework.adapter.CaptureSubject subject,
+                                CaptureSubject subject,
                                 Object packet) {
                         }
                     },

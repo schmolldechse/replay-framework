@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;

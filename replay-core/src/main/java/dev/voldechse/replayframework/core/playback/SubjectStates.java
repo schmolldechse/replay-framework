@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.scene.SubjectStateDecoder;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;

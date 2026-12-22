@@ -6,14 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
-import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
-import dev.voldechse.replayframework.adapter.playback.FrameCursor;
-import dev.voldechse.replayframework.adapter.playback.ShownPosition;
-import dev.voldechse.replayframework.adapter.playback.ShownScene;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
+import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
+import dev.voldechse.replayframework.adapter.playback.viewer.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
@@ -53,7 +53,7 @@ class PaperPlaybackBridgeTest {
         assertEquals(1, reported.size());
         assertSame(failure, reported.getFirst());
         assertThrows(IllegalStateException.class,
-                () -> bridge.rebuild(List.of(), dev.voldechse.replayframework.adapter.playback.ShownPosition.START));
+                () -> bridge.rebuild(List.of(), ShownPosition.START));
     }
 
     @Test

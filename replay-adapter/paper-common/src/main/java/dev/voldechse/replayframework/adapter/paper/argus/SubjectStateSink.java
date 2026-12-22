@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import java.util.UUID;
 
 /** Receives the subject state and presence observations of a watch. */

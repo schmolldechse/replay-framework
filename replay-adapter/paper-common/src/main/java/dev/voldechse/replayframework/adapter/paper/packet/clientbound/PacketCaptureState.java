@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import java.util.Optional;
 import java.util.UUID;
 

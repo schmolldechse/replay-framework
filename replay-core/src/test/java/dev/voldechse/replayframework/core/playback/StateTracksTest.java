@@ -3,8 +3,8 @@ package dev.voldechse.replayframework.core.playback;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
-import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.scene.BlockStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.scene.SubjectStateDecoder;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;

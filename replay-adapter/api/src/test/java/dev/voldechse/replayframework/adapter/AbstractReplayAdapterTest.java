@@ -1,6 +1,13 @@
 package dev.voldechse.replayframework.adapter;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -10,7 +17,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
 /** Contract tests shared by all adapter implementations, with no NMS types. */
 class AbstractReplayAdapterTest {

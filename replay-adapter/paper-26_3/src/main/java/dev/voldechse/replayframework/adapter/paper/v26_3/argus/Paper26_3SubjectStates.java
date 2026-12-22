@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.argus;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.v26_3.state.Paper26_3StateAspects;

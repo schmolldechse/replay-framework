@@ -4,16 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CaptureEvent;
-import dev.voldechse.replayframework.adapter.CapturedPacket;
-import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.adapter.SubjectPresence;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.SubjectPresence;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
@@ -893,7 +894,7 @@ class PaperCaptureBridgeTest {
             if (!keepsPlayer) {
                 return List.of();
             }
-            dev.voldechse.replayframework.adapter.CaptureSubject player = new dev.voldechse.replayframework.adapter.CaptureSubject(
+            CaptureSubject player = new CaptureSubject(
                     TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
             return List.of(new SubjectSample(player, true, () -> 1L, () -> List::of));
         }

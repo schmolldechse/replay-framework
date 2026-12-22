@@ -1,7 +1,9 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.FrameCursor;
-import dev.voldechse.replayframework.adapter.playback.ShownPosition;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import dev.voldechse.replayframework.adapter.playback.viewer.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.core.async.TestOwner;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
@@ -11,8 +13,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Proves that linear playback and seek sequences produce the same client state

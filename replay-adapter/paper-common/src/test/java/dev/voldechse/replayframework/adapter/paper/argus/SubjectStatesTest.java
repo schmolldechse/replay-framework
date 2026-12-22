@@ -2,8 +2,8 @@ package dev.voldechse.replayframework.adapter.paper.argus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;

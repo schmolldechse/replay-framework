@@ -1,17 +1,16 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
-import java.util.List;
-import java.util.function.Consumer;
-import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
-
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import io.netty.channel.Channel;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**

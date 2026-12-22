@@ -1,13 +1,14 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import java.time.Duration;
 import java.util.Objects;
@@ -82,7 +83,7 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.adapter.playback.ViewerInteractions.EntityInteraction interaction) {
+            ViewerInteractions.EntityInteraction interaction) {
         delegate.playbackEntityInteracted(
                 sessionId, replayId, viewerId, interaction.entity(), interaction.attack(), interaction.hand());
     }
@@ -91,7 +92,7 @@ final class PlaybackEventDispatcher implements ReplayEventPublisher {
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.adapter.playback.ViewerInteractions.BlockInteraction interaction) {
+            ViewerInteractions.BlockInteraction interaction) {
         delegate.playbackBlockInteracted(sessionId, replayId, viewerId, interaction);
     }
 

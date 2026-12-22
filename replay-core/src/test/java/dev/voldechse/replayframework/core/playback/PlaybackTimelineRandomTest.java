@@ -3,9 +3,9 @@ package dev.voldechse.replayframework.core.playback;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
-import dev.voldechse.replayframework.adapter.playback.OutboundBacklog;
-import dev.voldechse.replayframework.adapter.playback.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.OutboundBacklog;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;

@@ -6,11 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
@@ -509,7 +510,7 @@ final class PlaybackSessionIsolationTest {
         PacketRegistry registry = PacketRegistry.of(List.of());
         ReplayAdapter adapter = new ReplayAdapter() {
             @Override
-            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+            public SceneObservation sceneObservation() {
                 return new dev.voldechse.replayframework.core.FakeSceneObservation();
             }
 

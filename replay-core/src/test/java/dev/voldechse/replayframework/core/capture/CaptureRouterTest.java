@@ -5,12 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureEvent;
-import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.TestEvents;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.TestEvents;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
@@ -87,7 +88,7 @@ final class CaptureRouterTest {
     void aPresenceEventCarriesNoPacketAndNeedsNoRegisteredOne() {
         List<CaptureEvent> accepted = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, accepted, null));
-        dev.voldechse.replayframework.adapter.CaptureSubject alex = new dev.voldechse.replayframework.adapter.CaptureSubject(
+        CaptureSubject alex = new CaptureSubject(
                 TrackSubject.player(java.util.UUID.randomUUID()), "Alex");
 
         router.accept(TestEvents.presence(1L, 1L, 0, alex, true));

@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.state;
 
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
@@ -37,7 +38,7 @@ public final class StateAspects<S> {
      * @param changed whether the server changed an object, such as an inventory
      */
     public Optional<SubjectSample> sample(
-            S subject, dev.voldechse.replayframework.adapter.CaptureSubject captured, Predicate<Object> changed) {
+            S subject, CaptureSubject captured, Predicate<Object> changed) {
         List<StateAspect<S, ?>> due = new ArrayList<>();
         boolean mayHaveChanged = false;
         for (StateAspect<S, ?> aspect : aspects) {

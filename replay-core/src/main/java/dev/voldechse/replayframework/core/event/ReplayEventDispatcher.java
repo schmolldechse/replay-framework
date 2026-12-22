@@ -1,6 +1,16 @@
 package dev.voldechse.replayframework.core.event;
 
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackBufferChanged;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackCompleted;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSeeked;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSpeedChanged;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackStatusChanged;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingCompleted;
+import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingStatusChanged;
+
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -10,29 +20,20 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.core.ownership.Owned;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import dev.voldechse.replayframework.core.ownership.Owned;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.bukkit.plugin.Plugin;
-
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackBufferChanged;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackCompleted;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSeeked;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSpeedChanged;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackStatusChanged;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingCompleted;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingStatusChanged;
 
 /** Shared asynchronous event source for recording and playback lifecycle events. */
 public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned, AutoCloseable {
@@ -195,7 +196,7 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.adapter.playback.ViewerInteractions.BlockInteraction interaction) {
+            ViewerInteractions.BlockInteraction interaction) {
         publish(new ReplayEventPublisher.PlaybackBlockInteracted(
                 sessionId, replayId, viewerId, interaction.world(), interaction.position(),
                 interaction.block(), interaction.hand(), Instant.now()));

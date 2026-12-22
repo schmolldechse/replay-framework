@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CapturePoint;
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.CapturePoint;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import java.time.Duration;
 import java.util.ArrayList;

@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
-import dev.voldechse.replayframework.adapter.playback.FrameCursor;
-import dev.voldechse.replayframework.adapter.playback.ShownPosition;
-import dev.voldechse.replayframework.adapter.playback.ViewerStream;
-import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.adapter.playback.viewer.FrameCursor;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.ViewerStream;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;

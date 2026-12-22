@@ -1,8 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
-import dev.voldechse.replayframework.adapter.playback.SceneQueries;
-
+import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.scene.SceneQueries;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.core.async.Parallel;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;

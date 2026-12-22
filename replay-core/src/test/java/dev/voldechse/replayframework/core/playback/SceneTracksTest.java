@@ -5,8 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
-import dev.voldechse.replayframework.adapter.playback.SceneQueries;
+import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.scene.SceneQueries;
+import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.core.playback.buffer.BufferWindow;
@@ -198,8 +199,8 @@ class SceneTracksTest {
         }
 
         @Override
-        public dev.voldechse.replayframework.adapter.playback.ShownScene shown() {
-            return dev.voldechse.replayframework.adapter.playback.ShownScene.EMPTY;
+        public ShownScene shown() {
+            return ShownScene.EMPTY;
         }
 
         @Override

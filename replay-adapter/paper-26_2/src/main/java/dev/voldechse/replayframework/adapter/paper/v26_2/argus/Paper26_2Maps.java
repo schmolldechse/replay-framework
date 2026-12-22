@@ -1,27 +1,23 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.paper.argus.MapValue;
 import io.papermc.paper.adventure.PaperAdventure;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
-import java.util.UUID;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.saveddata.maps.MapDecoration;
-import org.bukkit.craftbukkit.map.CraftMapCursor;
-import org.bukkit.craftbukkit.map.RenderData;
-import org.bukkit.map.MapCursor;
-import dev.voldechse.replayframework.adapter.paper.argus.MapValue;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ClientboundMapItemDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -31,10 +27,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.saveddata.maps.MapDecoration;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
+import org.bukkit.craftbukkit.map.CraftMapCursor;
+import org.bukkit.craftbukkit.map.RenderData;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.map.MapCursor;
 
 /** The maps of a Paper 26.2 level. */
 public final class Paper26_2Maps extends MapValue {

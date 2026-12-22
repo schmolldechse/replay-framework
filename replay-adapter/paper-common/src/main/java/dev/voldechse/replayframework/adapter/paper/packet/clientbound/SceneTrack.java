@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import java.util.Optional;
 
 /** The scene track a packet definition writes to. */
