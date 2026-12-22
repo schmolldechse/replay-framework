@@ -53,6 +53,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
@@ -630,7 +631,7 @@ final class PlaybackSessionIsolationTest {
         String index = "tracks/0/index.bin";
         RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, 7, PacketPayload.copyOf(new byte[] {0}));
         new ReplayCheckpointWriter(source.resolve(checkpoint), adapterId)
-                .write(new ReplayCheckpoint(0, List.of(frame), List.of()));
+                .write(new ReplayCheckpoint(0, StatePart.single(List.of(frame)), List.of()));
         SegmentHeader header;
         try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), adapterId)) {
             writer.append(frame);

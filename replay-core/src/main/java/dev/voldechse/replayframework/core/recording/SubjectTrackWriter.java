@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.Presence;
 import dev.voldechse.replayframework.format.track.SubjectTrack;
@@ -43,7 +44,7 @@ final class SubjectTrackWriter extends TrackWriter {
     /** A subject whose state a barrier holds is part of the recording at the barrier. */
     @Override
     List<RawPacketFrame> writeBarrier(
-            BarrierTimeline.Barrier barrier, List<RawPacketFrame> state, List<RawPacketFrame> window)
+            BarrierTimeline.Barrier barrier, List<StatePart> state, List<RawPacketFrame> window)
             throws IOException {
         if (!state.isEmpty()) {
             presence(true, barrier.elapsedNanos());

@@ -528,6 +528,6 @@ final class Id113SetTimePacketDefinitionTest {
         ((StreamCodec) protocol.codec()).encode(buffer, packet);
     }
     private static java.util.List<dev.voldechse.replayframework.format.RawPacketFrame> sceneFrames(BarrierCheckpointResult result) {
-        return result.contributions().getFirst().frames();
+        return result.contributions().getFirst().state().getFirst().frames();
     }
 }

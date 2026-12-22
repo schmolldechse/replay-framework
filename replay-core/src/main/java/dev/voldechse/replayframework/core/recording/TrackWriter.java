@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
@@ -42,6 +43,7 @@ class TrackWriter {
     private final ReplayBudget budget;
     private final List<Path> segmentFiles = new ArrayList<>();
     private final Map<Integer, Path> checkpointFiles = new TreeMap<>();
+    private final CheckpointBase checkpointBase = new CheckpointBase();
     private final List<SeekPoint> seekPoints = new ArrayList<>();
     private final List<SegmentWindow> segmentWindows = new ArrayList<>();
 
@@ -84,18 +86,18 @@ class TrackWriter {
      * when the track has content there, its checkpoint file.
      *
      * @param barrier the barrier; its ordinal must follow the previous one
-     * @param state the frames that restore the track's state
+     * @param state the parts that restore the track's state
      * @param window the frames the stream held in the barrier's window; they
      *               follow the state they were captured over
-     * @return the frames of the checkpoint
+     * @return the frames the checkpoint stores
      */
     List<RawPacketFrame> writeBarrier(
-            BarrierTimeline.Barrier barrier, List<RawPacketFrame> state, List<RawPacketFrame> window)
+            BarrierTimeline.Barrier barrier, List<StatePart> state, List<RawPacketFrame> window)
             throws IOException {
         if (barrier.ordinal() != seekPoints.size()) {
             throw new IllegalArgumentException("checkpoint ordinals of a track must be consecutive");
         }
-        ReplayCheckpoint checkpoint = new ReplayCheckpoint(barrier.ordinal(), state, window);
+        ReplayCheckpoint checkpoint = checkpointBase.checkpoint(barrier.ordinal(), state, window);
         if (!checkpoint.isEmpty()) {
             Path target = artifact("checkpoints", barrier.ordinal(), "checkpoint");
             new ReplayCheckpointWriter(target, adapterId).write(checkpoint);

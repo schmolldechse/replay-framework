@@ -54,6 +54,30 @@ public record CheckpointSnapshot(
     }
 
     /**
+     * The chunks of a terrain. Each is a part of its own, ordered like a scene.
+     *
+     * @param chunks the chunks, in checkpoint order
+     */
+    public record ChunkPackets(List<Chunk> chunks) implements Packets {
+        public ChunkPackets {
+            chunks = List.copyOf(Objects.requireNonNull(chunks, "chunks"));
+        }
+
+        /**
+         * One chunk.
+         *
+         * @param chunk where it is
+         * @param packets its packets with their blueprint metadata
+         */
+        public record Chunk(ChunkRef chunk, List<PacketBlueprint> packets) {
+            public Chunk {
+                Objects.requireNonNull(chunk, "chunk");
+                packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
+            }
+        }
+    }
+
+    /**
      * Packets of a state that no scene shows, in the order in which they were read.
      *
      * @param packets the native packets

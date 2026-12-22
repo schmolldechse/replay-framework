@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The scene of one recorded world: its entities, effects, boss bars, time,
- * weather and border, and its chunks and blocks.
+ * The scene of one recorded world except its {@link TerrainTrack terrain}: its
+ * entities, effects, boss bars, time, weather and border.
  *
  * @param id the identifier of the track
  * @param world the namespaced world key

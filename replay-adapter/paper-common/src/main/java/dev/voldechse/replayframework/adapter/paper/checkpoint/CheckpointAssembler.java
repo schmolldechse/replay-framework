@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.Clientboun
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -75,8 +76,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
     /**
      * Captures one checkpoint without blocking the caller. The snapshot is
      * taken over a window of server ticks; the frames are encoded off the
-     * server thread and carry the closing point's tick. The core stamps their
-     * time.
+     * server thread.
      */
     @Override
     public CompletionStage<BarrierCheckpointResult> capture(BarrierCheckpointRequest request) {
@@ -113,8 +113,11 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         for (CheckpointSnapshot.Contribution contribution : snapshot.contributions()) {
             TrackTarget target = contribution.target();
             contributions.add(new BarrierCheckpointResult.Contribution(target, switch (contribution.packets()) {
-                case CheckpointSnapshot.ScenePackets scene -> encodeFrames(scene.packets(), target);
-                case CheckpointSnapshot.StatePackets state -> encodeStateFrames(state.packets());
+                case CheckpointSnapshot.ScenePackets scene -> StatePart.single(encodeFrames(scene.packets(), target));
+                case CheckpointSnapshot.ChunkPackets terrain -> terrain.chunks().stream()
+                        .map(chunk -> new StatePart(chunk.chunk().key(), encodeFrames(chunk.packets(), target)))
+                        .toList();
+                case CheckpointSnapshot.StatePackets state -> StatePart.single(encodeStateFrames(state.packets()));
             }));
         }
         return new BarrierCheckpointResult(snapshot.opening(), snapshot.closing(), contributions);

@@ -22,19 +22,19 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 /**
- * The scene tracks of one playback: the global track and one track per
- * recorded world.
+ * The scene tracks of one playback: the global track and, per recorded world,
+ * its terrain and everything else in it.
  *
- * <p>The timeline reads only the global track and the track of the world the
- * viewer watches. A world change replaces the world track; the other world
- * tracks stay open but are only read when asked for, such as for the
- * location of players in other worlds. A track reads segments only when its
+ * <p>The timeline reads only the global track and the tracks of the world the
+ * viewer watches. A world change replaces those; the tracks of other worlds
+ * stay open but are only read when asked for, such as for the location of
+ * players in other worlds, which needs no terrain. A track reads segments only when its
  * frames are requested.</p>
  */
 final class SceneTracks implements AutoCloseable {
 
     private final MergedTrackData.TrackData global;
-    private final Map<String, MergedTrackData.TrackData> worlds;
+    private final Map<String, World> worlds;
     private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SceneQueries bridge;
@@ -42,14 +42,14 @@ final class SceneTracks implements AutoCloseable {
 
     /**
      * @param global the global track
-     * @param worlds the world tracks by world key
+     * @param worlds the tracks of each recorded world by its key
      * @param barriers the shared barrier timeline
      * @param durationNanos the replay duration
      * @param bridge locates players in frames of other worlds
      */
     SceneTracks(
             MergedTrackData.TrackData global,
-            Map<String, MergedTrackData.TrackData> worlds,
+            Map<String, World> worlds,
             BarrierTimeline barriers,
             long durationNanos,
             SceneQueries bridge) {
@@ -61,7 +61,7 @@ final class SceneTracks implements AutoCloseable {
         this.timeline = new MergedTrackData(List.of(global));
     }
 
-    /** The data the timeline plays: the global track and the viewed world's track. */
+    /** The data the timeline plays: the global track and the tracks of the viewed world. */
     MergedTrackData timeline() {
         return timeline;
     }
@@ -98,7 +98,7 @@ final class SceneTracks implements AutoCloseable {
     private CompletionStage<List<ObserverAnchor>> anchors(
             Function<MergedTrackData.TrackData, CompletionStage<List<RawPacketFrame>>> frames) {
         List<CompletableFuture<List<ObserverAnchor>>> found = worlds.entrySet().stream()
-                .map(world -> frames.apply(world.getValue())
+                .map(world -> frames.apply(world.getValue().scene())
                         .thenApply(read -> bridge.observerAnchors(world.getKey(), read))
                         .toCompletableFuture())
                 .toList();
@@ -109,11 +109,34 @@ final class SceneTracks implements AutoCloseable {
                         .toList());
     }
 
-    /** Plays the given world from now on; the caller rebuilds the view afterwards. */
+    /**
+     * The tracks of one recorded world.
+     *
+     * @param scene what is in the world; it alone says where players and entities are
+     * @param terrain the chunks; empty when none was recorded
+     */
+    record World(MergedTrackData.TrackData scene, Optional<MergedTrackData.TrackData> terrain) {
+        World {
+            Objects.requireNonNull(scene, "scene");
+            Objects.requireNonNull(terrain, "terrain");
+        }
+    }
+
+    /**
+     * Plays the given world from now on; the caller rebuilds the view
+     * afterwards. A client needs the chunks before what is in them.
+     */
     void view(String world) {
-        Objects.requireNonNull(world, "world");
-        MergedTrackData.TrackData track = worlds.get(world);
-        timeline.tracks(track == null ? List.of(global) : List.of(global, track));
+        List<MergedTrackData.TrackData> played = new ArrayList<>();
+        World viewed = worlds.get(Objects.requireNonNull(world, "world"));
+        if (viewed != null) {
+            viewed.terrain().ifPresent(played::add);
+        }
+        played.add(global);
+        if (viewed != null) {
+            played.add(viewed.scene());
+        }
+        timeline.tracks(played);
     }
 
     /**
@@ -131,11 +154,11 @@ final class SceneTracks implements AutoCloseable {
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         Duration end = Duration.ofNanos(Math.min(position.toNanos() + 1L, durationNanos + 1L));
         List<CompletableFuture<List<RecordedPlayer>>> others = new ArrayList<>();
-        for (Map.Entry<String, MergedTrackData.TrackData> world : worlds.entrySet()) {
+        for (Map.Entry<String, World> world : worlds.entrySet()) {
             if (viewedWorld.filter(world.getKey()::equals).isPresent()) {
                 continue;
             }
-            MergedTrackData.TrackData track = world.getValue();
+            MergedTrackData.TrackData track = world.getValue().scene();
             others.add(track.checkpoint(barrier)
                     .thenCombine(track.framesAfter(barrier, end), (base, after) -> {
                         List<RawPacketFrame> frames = base.frames();
@@ -151,7 +174,10 @@ final class SceneTracks implements AutoCloseable {
     @Override
     public void close() {
         global.close();
-        worlds.values().forEach(MergedTrackData.TrackData::close);
+        worlds.values().forEach(world -> {
+            world.scene().close();
+            world.terrain().ifPresent(MergedTrackData.TrackData::close);
+        });
     }
 
     /** Played players keep their names; a location read from another world fills in where none is known. */

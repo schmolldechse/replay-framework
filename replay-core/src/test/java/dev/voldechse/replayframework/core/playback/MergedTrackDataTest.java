@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.List;
@@ -114,7 +115,7 @@ class MergedTrackDataTest {
         @Override
         public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
             requestedCheckpoint = barrier;
-            return CompletableFuture.completedFuture(new ReplayCheckpoint(barrier.ordinal(), checkpoint, window));
+            return CompletableFuture.completedFuture(new ReplayCheckpoint(barrier.ordinal(), StatePart.single(checkpoint), window));
         }
 
         @Override

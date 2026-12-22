@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCode
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
@@ -86,8 +87,8 @@ final class TestReplay {
         // The first barrier has content; the track has none at the second, so that barrier has no file.
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
         new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER)
-                .write(new ReplayCheckpoint(0, List.of(new RawPacketFrame(
-                        0L, 1, 0, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]))), List.of()));
+                .write(new ReplayCheckpoint(0, StatePart.single(List.of(new RawPacketFrame(
+                        0L, 1, 0, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10])))), List.of()));
         files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
         new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(
@@ -116,12 +117,22 @@ final class TestReplay {
                 new RecordingDiagnostics.Limits(1L, null, null, null, null, null, null, 1L),
                 packets, statistics, new RecordingDiagnostics.Health(0L, null, 0L), List.of()));
         byte[] bytes = Files.readAllBytes(root.resolve(RecordingDiagnostics.PATH));
+        list(root, ReplayManifest.ArtifactFile.ofFeature(
+                ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, bytes.length, sha256(bytes)));
+    }
+
+    /** Lists a checkpoint that was written into the replay afterwards. */
+    static void list(Path root, Path checkpoint) throws IOException {
+        list(root, file(root, ReplayManifest.ArtifactType.CHECKPOINT,
+                root.relativize(checkpoint).toString().replace('\\', '/')));
+    }
+
+    private static void list(Path root, ReplayManifest.ArtifactFile added) throws IOException {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = codec.read(root.resolve("manifest.json"));
         Files.delete(root.resolve("manifest.json"));
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>(manifest.files());
-        files.add(ReplayManifest.ArtifactFile.ofFeature(
-                ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, bytes.length, sha256(bytes)));
+        files.add(added);
         codec.write(root.resolve("manifest.json"), ReplayManifest.of(
                 manifest.replayId(), manifest.adapterId(), manifest.protocolVersion(), manifest.registryFingerprint(),
                 manifest.payloadVersion(), manifest.durationNanos(), manifest.barriers(), manifest.tracks(), files));

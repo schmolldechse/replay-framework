@@ -53,7 +53,7 @@ class TrackSetBarrierCostTest {
                 List<RawPacketFrame> frames = index < BUSY
                         ? List.of(RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[8])))
                         : List.of();
-                contributions.add(new Contribution(new TrackTarget.Subject(subjects.get(index)), frames));
+                contributions.add(Contribution.whole(new TrackTarget.Subject(subjects.get(index)), frames));
             }
             tracks.writeBarrier(
                     new BarrierTimeline.Barrier(ordinal, ordinal * 1_000L), contributions, List.of());

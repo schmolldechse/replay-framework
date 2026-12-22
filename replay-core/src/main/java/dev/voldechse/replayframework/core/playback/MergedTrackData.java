@@ -69,7 +69,7 @@ final class MergedTrackData implements PlaybackTimeline.PlaybackData {
     public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier barrier) {
         return read(track -> track.checkpoint(barrier)).thenApply(checkpoints -> {
             List<RawPacketFrame> frames = new ArrayList<>();
-            checkpoints.forEach(checkpoint -> frames.addAll(checkpoint.state()));
+            checkpoints.forEach(checkpoint -> checkpoint.state().forEach(part -> frames.addAll(part.frames())));
             frames.addAll(inOrder(checkpoints.stream().map(ReplayCheckpoint::window).toList()));
             return List.copyOf(frames);
         });

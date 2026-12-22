@@ -20,4 +20,9 @@ public record ChunkRef(String worldKey, int x, int z) {
     public ChunkRef {
         worldKey = StableText.require(worldKey, "worldKey");
     }
+
+    /** The chunk within its world, as one number. */
+    public long key() {
+        return (long) x << 32 | z & 0xFFFF_FFFFL;
+    }
 }

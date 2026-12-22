@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.TrackTarget;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ScenePackets;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ChunkPackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
@@ -67,8 +67,7 @@ class CheckpointSnapshotterTest {
         assertEquals(10, world.chunks.size());
         assertEquals(1, world.opened, "what cannot be spread is detached once");
         assertEquals(world.chunks.stream().sorted(ChunkRef.ORDER).toList(), world.chunks, "in checkpoint order");
-        ScenePackets scene = scene(done);
-        assertEquals(10, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        assertEquals(10, chunks(done).size());
         assertTrue(done.opening().sequence() < done.closing().sequence(), "the window closes after it opened");
         assertEquals(0, server.pending(), "nothing is left to do, so nothing is scheduled");
     }
@@ -99,13 +98,12 @@ class CheckpointSnapshotterTest {
         CheckpointSnapshotter snapshotter = snapshotter(100);
 
         CompletableFuture<CheckpointSnapshot> snapshot =
-                snapshotter.snapshot(request(coverage, List.of(new CheckpointTask.Worlds())))
+                snapshotter.snapshot(request(coverage, List.of(new CheckpointTask.Terrain(), new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
 
         assertEquals(List.of(new ChunkRef(WORLD, 0, 0), new ChunkRef(WORLD, 0, 1)), world.chunks);
-        ScenePackets scene = scene(snapshot.join());
-        assertEquals(2, scene.packets().size());
+        assertEquals(world.chunks, chunks(snapshot.join()));
     }
 
     @Test
@@ -115,8 +113,7 @@ class CheckpointSnapshotterTest {
 
         CheckpointSnapshot snapshot = run(snapshotter(100));
 
-        ScenePackets scene = scene(snapshot);
-        assertEquals(3, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        assertEquals(3, chunks(snapshot).size());
     }
 
     @Test
@@ -128,7 +125,7 @@ class CheckpointSnapshotterTest {
 
         CompletableFuture<CheckpointSnapshot> snapshot =
                 snapshotter.snapshot(new BarrierCheckpointRequest(
-                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Worlds())))
+                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Terrain(), new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
         server.tick();
@@ -140,8 +137,7 @@ class CheckpointSnapshotterTest {
         loaded.complete(null);
         server.tick();
 
-        ScenePackets scene = scene(snapshot.join());
-        assertEquals(2, scene.packets().stream().filter(p -> p.targetKey().startsWith("chunk:")).count());
+        assertEquals(2, chunks(snapshot.join()).size());
         assertEquals(List.of(new ChunkRef(WORLD, 0, 0), new ChunkRef(WORLD, 1, 0)), server.released);
     }
 
@@ -153,7 +149,7 @@ class CheckpointSnapshotterTest {
 
         CompletableFuture<CheckpointSnapshot> snapshot =
                 snapshotter.snapshot(new BarrierCheckpointRequest(
-                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Worlds())))
+                        coverage, ChunkLoadingPolicy.PRELOAD_SCOPE, List.of(new CheckpointTask.Terrain(), new CheckpointTask.Worlds())))
                         .toCompletableFuture();
         server.tick();
         server.tick();
@@ -265,8 +261,13 @@ class CheckpointSnapshotterTest {
                 .collect(Collectors.toSet());
     }
 
-    private static ScenePackets scene(CheckpointSnapshot snapshot) {
-        return (ScenePackets) snapshot.contributions().getFirst().packets();
+    /** The chunks of the one terrain in a checkpoint. */
+    private static List<ChunkRef> chunks(CheckpointSnapshot snapshot) {
+        return snapshot.contributions().stream()
+                .filter(contribution -> contribution.target().equals(new TrackTarget.Terrain(WORLD)))
+                .flatMap(contribution -> ((ChunkPackets) contribution.packets()).chunks().stream())
+                .map(ChunkPackets.Chunk::chunk)
+                .toList();
     }
 
     private CheckpointSnapshot run(CheckpointSnapshotter snapshotter) {
@@ -292,7 +293,7 @@ class CheckpointSnapshotterTest {
     }
 
     private static BarrierCheckpointRequest worldRequest() {
-        return request(EVERYTHING, List.of(new CheckpointTask.Worlds()));
+        return request(EVERYTHING, List.of(new CheckpointTask.Terrain(), new CheckpointTask.Worlds()));
     }
 
     private static final class FakeServer implements SnapshotServer {

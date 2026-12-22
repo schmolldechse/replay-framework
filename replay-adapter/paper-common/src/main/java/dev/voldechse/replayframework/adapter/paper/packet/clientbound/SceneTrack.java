@@ -18,7 +18,15 @@ public enum SceneTrack {
         }
     },
 
-    /** The scene of the world the packet was sent in. */
+    /** The chunks, blocks and light of the world the packet was sent in. */
+    TERRAIN {
+        @Override
+        public TrackTarget target(Optional<String> world) {
+            return new TrackTarget.Terrain(required(world));
+        }
+    },
+
+    /** Everything else of the world the packet was sent in. */
     WORLD {
         @Override
         public TrackTarget target(Optional<String> world) {

@@ -143,7 +143,7 @@ final class Id111SetSimulationDistancePacketDefinitionTest {
     }
 
     private static List<dev.voldechse.replayframework.format.RawPacketFrame> sceneFrames(BarrierCheckpointResult result) {
-        return result.contributions().getFirst().frames();
+        return result.contributions().getFirst().state().getFirst().frames();
     }
 
     @Test

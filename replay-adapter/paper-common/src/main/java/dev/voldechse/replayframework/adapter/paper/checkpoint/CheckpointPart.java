@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.checkpoint;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ChunkPackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.Contribution;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ScenePackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
@@ -26,13 +27,14 @@ abstract class CheckpointPart {
     static CheckpointPart of(CheckpointTask task) {
         return switch (task) {
             case CheckpointTask.Global global -> new GlobalPart(global);
+            case CheckpointTask.Terrain _ -> new TerrainPart();
             case CheckpointTask.Worlds _ -> new WorldPart();
             case CheckpointTask.Subjects subjects -> new SubjectPart(subjects);
             case CheckpointTask.Containers _ -> new ContainerPart();
         };
     }
 
-    /** Whether the part takes a share of the chunks; without one the checkpoint reads none. */
+    /** Whether the part needs the chunks of the checkpoint; when none does, it covers none. */
     boolean readsChunks() {
         return false;
     }
@@ -74,9 +76,9 @@ abstract class CheckpointPart {
         }
     }
 
-    /** The values and entities of each world, then its chunks. */
-    private static final class WorldPart extends CheckpointPart {
-        private final Map<String, List<PacketBlueprint>> packets = new TreeMap<>();
+    /** The chunks of each world. */
+    private static final class TerrainPart extends CheckpointPart {
+        private final Map<String, List<ChunkPackets.Chunk>> chunks = new TreeMap<>();
 
         @Override
         boolean readsChunks() {
@@ -84,14 +86,33 @@ abstract class CheckpointPart {
         }
 
         @Override
-        void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
-            chunks.forEach((key, refs) ->
-                    packets.put(key, new ArrayList<>(world.worldPackets(coverage, key, refs))));
+        void chunk(ChunkRef chunk, DetachedWorld.ChunkState state) {
+            chunks.computeIfAbsent(chunk.worldKey(), _ -> new ArrayList<>())
+                    .add(new ChunkPackets.Chunk(chunk, state.packets()));
         }
 
         @Override
-        void chunk(ChunkRef chunk, DetachedWorld.ChunkState state) {
-            packets.get(chunk.worldKey()).addAll(state.packets());
+        List<Contribution> contributions() {
+            List<Contribution> contributions = new ArrayList<>();
+            chunks.forEach((world, read) -> contributions.add(
+                    new Contribution(new TrackTarget.Terrain(world), new ChunkPackets(read))));
+            return contributions;
+        }
+    }
+
+    /** The values and entities of each world. */
+    private static final class WorldPart extends CheckpointPart {
+        private final Map<String, List<PacketBlueprint>> packets = new TreeMap<>();
+
+        /** The entities it takes are those in the chunks of the checkpoint. */
+        @Override
+        boolean readsChunks() {
+            return true;
+        }
+
+        @Override
+        void open(DetachedWorld world, Coverage coverage, Map<String, List<ChunkRef>> chunks) {
+            chunks.forEach((key, refs) -> packets.put(key, world.worldPackets(coverage, key, refs)));
         }
 
         @Override

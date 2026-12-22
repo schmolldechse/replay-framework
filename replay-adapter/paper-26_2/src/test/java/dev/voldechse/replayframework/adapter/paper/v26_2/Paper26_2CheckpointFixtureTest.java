@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
@@ -28,6 +29,7 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -235,14 +237,23 @@ final class Paper26_2CheckpointFixtureTest {
         BarrierCheckpointResult captured = encoder.capture(
                 request())
                 .toCompletableFuture().join();
-        ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, scene(captured), List.of());
+        ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, StatePart.single(scene(captured)), List.of());
 
         assertEquals(new CapturePoint(150L, 8L, 4), captured.closing());
         assertIterableEquals(
-                List.of(1, 2, 3, 4, 5, 6, 7, 8, 9),
+                List.of(1, 4, 5, 6, 7, 8, 9),
                 scene(captured).stream()
                         .map(RawPacketFrame::packetId)
                         .toList());
+        assertEquals(
+                List.of(new TrackTarget.World("minecraft:world"), new TrackTarget.Terrain("minecraft:world")),
+                captured.contributions().stream().map(BarrierCheckpointResult.Contribution::target).toList());
+        assertEquals(
+                List.of(List.of(2, 3)),
+                captured.contributions().getLast().state().stream()
+                        .map(chunk -> chunk.frames().stream().map(RawPacketFrame::packetId).toList())
+                        .toList(),
+                "a chunk is one part, with its block entities after it");
         byte[] firstPayload = scene(captured).get(0).payload().toByteArray();
         assertNotSame(firstPayload, scene(captured).get(0).payload());
 
@@ -250,7 +261,7 @@ final class Paper26_2CheckpointFixtureTest {
         new ReplayCheckpointWriter(checkpointPath, "paper-26.2").write(checkpoint);
         ReplayCheckpoint decoded = new ReplayCheckpointReader().read(checkpointPath);
         assertEquals(checkpoint, decoded);
-        assertEquals(scene(captured), decoded.state());
+        assertEquals(scene(captured), decoded.frames());
 
         byte[] truncated = Arrays.copyOf(Files.readAllBytes(checkpointPath),
                 Files.size(checkpointPath) > 0L ? Math.toIntExact(Files.size(checkpointPath) - 1L) : 0);
@@ -280,7 +291,7 @@ final class Paper26_2CheckpointFixtureTest {
     }
 
     private static List<RawPacketFrame> scene(BarrierCheckpointResult result) {
-        return result.contributions().getFirst().frames();
+        return result.contributions().getFirst().state().getFirst().frames();
     }
 
     private static Executor directExecutor() {

@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import io.netty.buffer.Unpooled;
@@ -173,5 +174,10 @@ final class Id049LightUpdatePacketDefinition extends RebuildingPacketDefinition<
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    }
+
+    @Override
+    public SceneTrack sceneTrack() {
+        return SceneTrack.TERRAIN;
     }
 }

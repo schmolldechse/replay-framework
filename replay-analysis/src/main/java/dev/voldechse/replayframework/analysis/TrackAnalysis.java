@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.analysis;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
@@ -106,17 +107,10 @@ final class TrackAnalysis {
             segments.add(measure(ref, decoded, decodeMicros));
         }
 
+        Map<Integer, Set<Long>> complete = new HashMap<>();
         for (ReplayDirectory.ArtifactRef ref : checkpointRefs) {
             totals.checkpoints++;
-            try {
-                ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()));
-                if (checkpoint.ordinal() != ref.ordinal()) {
-                    findings.error(ref.file().path(),
-                            "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
-                }
-            } catch (IOException exception) {
-                findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
-            }
+            checkCheckpoint(ref, complete);
         }
 
         return new ReplayReport.TrackReport(
@@ -134,6 +128,37 @@ final class TrackAnalysis {
                 segments,
                 packetCounts(),
                 density());
+    }
+
+    /**
+     * A checkpoint must belong to the barrier its name says, and a base must
+     * be a complete checkpoint that has the parts taken from it.
+     *
+     * @param complete the parts of the complete checkpoints before it, by ordinal
+     */
+    private void checkCheckpoint(ReplayDirectory.ArtifactRef ref, Map<Integer, Set<Long>> complete) {
+        ReplayCheckpoint checkpoint;
+        try {
+            checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()));
+        } catch (IOException exception) {
+            findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
+            return;
+        }
+        if (checkpoint.ordinal() != ref.ordinal()) {
+            findings.error(ref.file().path(),
+                    "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
+        }
+        Set<Long> parts = new HashSet<>();
+        Set<Long> named = new HashSet<>();
+        for (StatePart part : checkpoint.state()) {
+            (part.frames().isEmpty() ? named : parts).add(part.key());
+        }
+        if (checkpoint.base().isEmpty()) {
+            complete.put(ref.ordinal(), parts);
+        } else if (!complete.getOrDefault(checkpoint.base().getAsInt(), Set.of()).containsAll(named)) {
+            findings.error(ref.file().path(),
+                    "takes parts from checkpoint " + checkpoint.base().getAsInt() + ", which does not have them");
+        }
     }
 
     private ReplayReport.SegmentReport measure(

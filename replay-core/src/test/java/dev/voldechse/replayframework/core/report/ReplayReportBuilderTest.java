@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
@@ -106,8 +107,8 @@ class ReplayReportBuilderTest {
         }
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER)
-                .write(new ReplayCheckpoint(0, List.of(new RawPacketFrame(
-                        0L, 1L, 0, 7, PacketPayload.copyOf(new byte[1]))), List.of()));
+                .write(new ReplayCheckpoint(0, StatePart.single(List.of(new RawPacketFrame(
+                        0L, 1L, 0, 7, PacketPayload.copyOf(new byte[1])))), List.of()));
         String index = "tracks/0/index.bin";
         new ReplayIndexWriter().write(source.resolve(index), ReplayIndex.of(
                 List.of(new SeekPoint(0, 0L, true)), List.of(new SegmentWindow(0L, 0L, 1L))));

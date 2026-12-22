@@ -182,10 +182,12 @@ describe("segment lanes", () => {
 			row("0:0", "replay:global", "Global"),
 			row("1:0", "replay:subject", "Player"),
 			row("2:0", "replay:subject", "minecraft:piglin"),
-			row("3:0", "replay:world", "minecraft:overworld")
+			row("3:0", "replay:world", "Overworld"),
+			row("4:0", "replay:terrain", "Overworld terrain")
 		]);
 		expect(lanes.map((lane) => [lane.name, lane.tracks])).toEqual([
-			["minecraft:overworld", 1],
+			["Overworld", 1],
+			["Overworld terrain", 1],
 			["Subjects", 2],
 			["Global", 1]
 		]);

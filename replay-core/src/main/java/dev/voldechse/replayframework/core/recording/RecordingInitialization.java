@@ -330,6 +330,7 @@ final class RecordingInitialization {
                 request.scope().chunkLoadingPolicy(),
                 List.of(
                         new CheckpointTask.Global(request.options().scoreboard()),
+                        new CheckpointTask.Terrain(),
                         new CheckpointTask.Worlds(),
                         new CheckpointTask.Subjects(() -> services.sceneWatches().checkpointSubjects(sessionId)),
                         new CheckpointTask.Containers()));

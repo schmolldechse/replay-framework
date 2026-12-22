@@ -14,9 +14,12 @@ import java.util.Objects;
  * Writes one immutable, compressed checkpoint artifact.
  *
  * <p>Layout after the magic {@code RFC1} and the format version: adapter ID
- * (length-prefixed UTF-8), ordinal of the barrier (VarInt), number of state
- * frames (VarLong), number of all frames (VarLong), uncompressed body length
- * (VarLong), then the compressed frame body: the state, then the window. The
+ * (length-prefixed UTF-8), ordinal of the barrier (VarInt), how many barriers
+ * the base lies before it (VarInt, 0 without a base), number of parts
+ * (VarInt), then per part the change of its key since the previous one (zigzag
+ * VarLong) and the number of its frames (VarInt, 0 for a part of the base);
+ * then the number of window frames (VarInt), the uncompressed body length
+ * (VarLong) and the compressed frame body: the parts, then the window. The
  * compression is fixed by the format version.</p>
  */
 public final class ReplayCheckpointWriter {
@@ -57,8 +60,17 @@ public final class ReplayCheckpointWriter {
                 BinaryArtifact.writeStart(output, ReplayFormatVersions.Artifact.CHECKPOINT);
                 BinaryArtifact.writeAdapterId(output, adapterId);
                 Wire.writeVarInt(output, checkpoint.ordinal());
-                Wire.writeVarLong(output, checkpoint.state().size());
-                Wire.writeVarLong(output, body.frameCount());
+                Wire.writeVarInt(output, checkpoint.base().isPresent()
+                        ? checkpoint.ordinal() - checkpoint.base().getAsInt()
+                        : 0);
+                Wire.writeVarInt(output, checkpoint.state().size());
+                long previous = 0L;
+                for (StatePart part : checkpoint.state()) {
+                    Wire.writeVarLong(output, Wire.zigzag(part.key() - previous));
+                    Wire.writeVarInt(output, part.frames().size());
+                    previous = part.key();
+                }
+                Wire.writeVarInt(output, checkpoint.window().size());
                 Wire.writeVarLong(output, body.uncompressedLength());
             });
         }

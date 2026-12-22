@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import java.util.Objects;
@@ -71,5 +72,10 @@ final class Id008BlockUpdatePacketDefinition extends RebuildingPacketDefinition<
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    }
+
+    @Override
+    public SceneTrack sceneTrack() {
+        return SceneTrack.TERRAIN;
     }
 }

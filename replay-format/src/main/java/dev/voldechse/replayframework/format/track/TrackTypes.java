@@ -14,7 +14,7 @@ public final class TrackTypes {
 
     /** The track types of this framework. A new type is added here and nowhere else in the format. */
     public static final TrackTypes BUILT_IN = new TrackTypes(List.of(
-            GlobalTrack.TYPE, WorldTrack.TYPE, SubjectTrack.TYPE, ContainerTrack.TYPE));
+            GlobalTrack.TYPE, TerrainTrack.TYPE, WorldTrack.TYPE, SubjectTrack.TYPE, ContainerTrack.TYPE));
 
     private final Map<String, TrackType<?>> byId = new LinkedHashMap<>();
 

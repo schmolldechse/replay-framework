@@ -45,9 +45,9 @@ class TrackRecordingTest {
         queue.enqueue(packet(40L, 3, new TrackTarget.World(OVERWORLD)));
         queue.closeForEnqueue();
         Contribution[] initial = {
-                new Contribution(new TrackTarget.World(OVERWORLD), List.of(
+                Contribution.whole(new TrackTarget.World(OVERWORLD), List.of(
                         RawPacketFrame.untimed(9, PacketPayload.copyOf(new byte[] {1})))),
-                new Contribution(new TrackTarget.Global(), List.of(
+                Contribution.whole(new TrackTarget.Global(), List.of(
                         RawPacketFrame.untimed(8, PacketPayload.copyOf(new byte[] {2}))))};
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
@@ -73,9 +73,9 @@ class TrackRecordingTest {
         queue.enqueue(packet(20L, 0, new TrackTarget.World(NETHER)));
         queue.closeForEnqueue();
         Contribution[] initial = {
-                new Contribution(new TrackTarget.World(OVERWORLD), List.of(
+                Contribution.whole(new TrackTarget.World(OVERWORLD), List.of(
                         RawPacketFrame.untimed(9, PacketPayload.copyOf(new byte[] {1})))),
-                new Contribution(new TrackTarget.Global(), List.of(
+                Contribution.whole(new TrackTarget.Global(), List.of(
                         RawPacketFrame.untimed(8, PacketPayload.copyOf(new byte[] {2}))))};
 
         RecordingSegmentAppender appender = appender(workspace, queue, initial);
@@ -244,7 +244,7 @@ class TrackRecordingTest {
         queue.closeForEnqueue();
         RawPacketFrame held = RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[] {3}));
         BarrierCheckpointResult capture = CheckpointCaptures.of(
-                0L, 0L, new Contribution(new TrackTarget.Subject(alex), List.of(held)));
+                0L, 0L, Contribution.whole(new TrackTarget.Subject(alex), List.of(held)));
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofHours(1), CheckpointCaptures.encoder(capture));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(

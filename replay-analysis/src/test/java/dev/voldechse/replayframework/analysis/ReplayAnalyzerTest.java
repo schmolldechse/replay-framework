@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
@@ -24,6 +27,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -188,6 +192,19 @@ class ReplayAnalyzerTest {
         assertEquals(track.id().value(), 0);
         assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("barrier 1")), findings.toString());
         assertTrue(findings.stream().anyMatch(finding -> finding.message().contains("segment 0")), findings.toString());
+    }
+
+    @Test
+    void findsACheckpointWhoseBaseLacksWhatItTakesFromIt() throws Exception {
+        TestReplay.write(root);
+        Path checkpoint = root.resolve("tracks/0/checkpoints/00000001.checkpoint");
+        new ReplayCheckpointWriter(checkpoint, TestReplay.ADAPTER).write(new ReplayCheckpoint(
+                1, OptionalInt.of(0), List.of(new StatePart(12L, List.of())), List.of()));
+        TestReplay.list(root, checkpoint);
+
+        assertTrue(analyze().verification().findings().stream()
+                .filter(finding -> finding.path().endsWith("00000001.checkpoint"))
+                .anyMatch(finding -> finding.message().contains("does not have them")));
     }
 
     @Test

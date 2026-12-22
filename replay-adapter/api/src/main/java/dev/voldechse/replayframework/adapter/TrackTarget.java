@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
 import dev.voldechse.replayframework.format.track.SubjectTrack;
+import dev.voldechse.replayframework.format.track.TerrainTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -55,7 +56,33 @@ public interface TrackTarget {
     }
 
     /**
-     * The scene of one world.
+     * The chunks, blocks and light of one world.
+     *
+     * @param worldKey the namespaced world key
+     */
+    record Terrain(String worldKey) implements TrackTarget {
+        public Terrain {
+            Objects.requireNonNull(worldKey, "worldKey");
+        }
+
+        @Override
+        public TrackKey key() {
+            return TerrainTrack.key(worldKey);
+        }
+
+        @Override
+        public TrackSpec describe(TrackId id, Function<String, WorldDimension> dimensions) {
+            return new TerrainTrack(id, worldKey);
+        }
+
+        @Override
+        public Optional<String> world() {
+            return Optional.of(worldKey);
+        }
+    }
+
+    /**
+     * The scene of one world except its terrain.
      *
      * @param worldKey the namespaced world key
      */

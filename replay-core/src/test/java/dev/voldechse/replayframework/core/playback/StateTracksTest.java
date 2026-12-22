@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
@@ -218,8 +219,7 @@ class StateTracksTest {
         @Override
         public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
             checkpointReads.incrementAndGet();
-            return CompletableFuture.completedFuture(new ReplayCheckpoint(
-                    barrier.ordinal(), checkpoints.get(barrier.ordinal()), List.of()));
+            return CompletableFuture.completedFuture(new ReplayCheckpoint(barrier.ordinal(), StatePart.single(checkpoints.get(barrier.ordinal())), List.of()));
         }
 
         @Override

@@ -35,6 +35,7 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
@@ -276,8 +277,8 @@ class PacketInspectionTest {
         Path source = root.resolve("source");
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER)
-                .write(new ReplayCheckpoint(0, List.of(RawPacketFrame.untimed(
-                        7, PacketPayload.copyOf(new byte[] {0}))), List.of()));
+                .write(new ReplayCheckpoint(0, StatePart.single(List.of(RawPacketFrame.untimed(
+                        7, PacketPayload.copyOf(new byte[] {0})))), List.of()));
         List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0, 0L, true)));
         List<SegmentWindow> windows = new ArrayList<>();
         List<String> paths = new ArrayList<>(List.of(checkpoint));

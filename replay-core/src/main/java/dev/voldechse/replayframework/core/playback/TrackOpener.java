@@ -200,7 +200,7 @@ final class TrackOpener {
             if (existing != null) {
                 return existing;
             }
-            fetchAndDecodeCheckpoint(track, ordinal).whenComplete((checkpoint, failure) -> {
+            complete(ordinal).whenComplete((checkpoint, failure) -> {
                 if (failure != null) {
                     checkpoints.remove(ordinal, loading);
                     loading.completeExceptionally(failure);
@@ -209,6 +209,24 @@ final class TrackOpener {
                 }
             });
             return loading;
+        }
+
+        /** Reads a checkpoint and, when it has one, its base. */
+        private CompletionStage<ReplayCheckpoint> complete(int ordinal) {
+            return fetchAndDecodeCheckpoint(track, ordinal).thenCompose(stored -> {
+                if (stored.base().isEmpty()) {
+                    return CompletableFuture.completedFuture(stored);
+                }
+                return checkpoint(track.verified().manifest().barriers().barriers().get(stored.base().getAsInt()))
+                        .thenApply(base -> {
+                            try {
+                                return stored.on(base);
+                            } catch (IllegalArgumentException mismatch) {
+                                throw new CompletionException(
+                                        new CorruptReplayArtifactException(mismatch.getMessage(), mismatch));
+                            }
+                        });
+            });
         }
 
         @Override

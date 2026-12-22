@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter;
 
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.HashSet;
 import java.util.List;
@@ -9,9 +10,6 @@ import java.util.Set;
 
 /**
  * The state of a recording's tracks at one barrier.
- *
- * <p>The frames carry no meaningful time: the core stamps them with the
- * barrier's.</p>
  *
  * @param opening the point at which state that cannot be spread was detached
  * @param closing the point at which the window ended and the checkpoint is valid
@@ -38,12 +36,19 @@ public record BarrierCheckpointResult(
      * The complete state of one track.
      *
      * @param target the track
-     * @param frames the frames that restore its state, in order
+     * @param state the parts of its state, in the order they are applied; a
+     *              part that did not change since an earlier checkpoint must
+     *              have the same frames again
      */
-    public record Contribution(TrackTarget target, List<RawPacketFrame> frames) {
+    public record Contribution(TrackTarget target, List<StatePart> state) {
         public Contribution {
             Objects.requireNonNull(target, "target");
-            frames = List.copyOf(Objects.requireNonNull(frames, "frames"));
+            state = List.copyOf(Objects.requireNonNull(state, "state"));
+        }
+
+        /** The state of a track that has no parts of its own. */
+        public static Contribution whole(TrackTarget target, List<RawPacketFrame> frames) {
+            return new Contribution(target, StatePart.single(frames));
         }
     }
 }

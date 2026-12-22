@@ -8,7 +8,8 @@ const KNOWN: Readonly<Record<TrackKind, { label: string; color: string }>> = {
 	"replay:global": { label: "Global", color: "var(--track-global)" },
 	"replay:world": { label: "World", color: "var(--track-world)" },
 	"replay:subject": { label: "Subject", color: "var(--track-subject)" },
-	"replay:container": { label: "Container", color: "var(--track-container)" }
+	"replay:container": { label: "Container", color: "var(--track-container)" },
+	"replay:terrain": { label: "Terrain", color: "var(--track-terrain)" }
 };
 
 /** The kinds of the tracks: those the viewer knows in palette order, then any a newer server added. */
@@ -194,7 +195,7 @@ export interface SegmentLane {
 	segments: SegmentRow[];
 }
 
-const LANE_ORDER: readonly TrackKind[] = ["replay:world", "replay:container", "replay:subject"];
+const LANE_ORDER: readonly TrackKind[] = ["replay:world", "replay:terrain", "replay:container", "replay:subject"];
 
 /** Places a kind among the lanes; the global track and kinds the viewer does not know come last. */
 const laneOrder = (kind: TrackKind) => {

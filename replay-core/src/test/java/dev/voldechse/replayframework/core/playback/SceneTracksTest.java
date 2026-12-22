@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -45,6 +46,44 @@ class SceneTracksTest {
         assertEquals(List.of(1, 2), sequences(scene.timeline()));
         scene.view("minecraft:the_nether");
         assertEquals(List.of(1, 3), sequences(scene.timeline()));
+    }
+
+    /** A client needs the chunks before what is in them. */
+    @Test
+    void theTerrainOfTheViewedWorldComesFirst() {
+        FakeTrack global = new FakeTrack(List.of());
+        FakeTrack scene = new FakeTrack(List.of());
+        FakeTrack terrain = new FakeTrack(List.of());
+        global.state = List.of(RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[0])));
+        scene.state = List.of(RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[0])));
+        terrain.state = List.of(RawPacketFrame.untimed(3, PacketPayload.copyOf(new byte[0])));
+        SceneTracks tracks = new SceneTracks(
+                global,
+                Map.of("minecraft:overworld", new SceneTracks.World(scene, Optional.of(terrain))),
+                START, 100L, new FakeBridge());
+
+        tracks.view("minecraft:overworld");
+
+        assertEquals(List.of(3, 1, 2), tracks.timeline().checkpointFrames(new BarrierTimeline.Barrier(0, 0L))
+                .toCompletableFuture().join().stream().map(RawPacketFrame::packetId).toList());
+    }
+
+    /** The terrain is most of a replay; where somebody is does not need it. */
+    @Test
+    void looksForPlayersOfAnotherWorldWithoutItsTerrain() {
+        FakeTrack scene = new FakeTrack(List.of(frame(20L, 2)));
+        FakeTrack terrain = new FakeTrack(List.of(frame(30L, 3)));
+        FakeBridge bridge = new FakeBridge();
+        SceneTracks tracks = new SceneTracks(
+                new FakeTrack(List.of()),
+                Map.of("minecraft:the_nether", new SceneTracks.World(scene, Optional.of(terrain))),
+                START, 100L, bridge);
+
+        tracks.players(Duration.ofNanos(50L), List.of(), Optional.empty()).toCompletableFuture().join();
+        tracks.firstAnchors().toCompletableFuture().join();
+
+        assertEquals(0, terrain.reads);
+        assertTrue(scene.reads > 0);
     }
 
     @Test
@@ -96,8 +135,8 @@ class SceneTracksTest {
         bridge.anchored = frame -> frame.sequence() >= 3;
         SceneTracks scene = new SceneTracks(
                 new FakeTrack(List.of()),
-                Map.of("minecraft:the_nether", nether,
-                        "minecraft:the_end", end),
+                Map.of("minecraft:the_nether", new SceneTracks.World(nether, Optional.empty()),
+                        "minecraft:the_end", new SceneTracks.World(end, Optional.empty())),
                 barriers, 100L, bridge);
 
         List<ObserverAnchor> anchors = scene.firstAnchors().toCompletableFuture().join();
@@ -115,7 +154,9 @@ class SceneTracksTest {
     }
 
     private static SceneTracks scene(FakeTrack global, Map<String, FakeTrack> worlds, FakeBridge bridge) {
-        return new SceneTracks(global, new LinkedHashMap<>(worlds), START, 100L, bridge);
+        Map<String, SceneTracks.World> tracks = new LinkedHashMap<>();
+        worlds.forEach((world, track) -> tracks.put(world, new SceneTracks.World(track, Optional.empty())));
+        return new SceneTracks(global, tracks, START, 100L, bridge);
     }
 
     private static List<Integer> sequences(MergedTrackData data) {
@@ -165,6 +206,8 @@ class SceneTracksTest {
 
         private final List<RawPacketFrame> frames;
         private BarrierTimeline.Barrier requestedAfter;
+        private List<RawPacketFrame> state = List.of();
+        private int reads;
 
         private FakeTrack(List<RawPacketFrame> frames) {
             this.frames = frames;
@@ -179,7 +222,9 @@ class SceneTracksTest {
 
         @Override
         public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
-            return CompletableFuture.completedFuture(ReplayCheckpoint.empty(barrier.ordinal()));
+            reads++;
+            return CompletableFuture.completedFuture(
+                    new ReplayCheckpoint(barrier.ordinal(), StatePart.single(state), List.of()));
         }
 
         @Override

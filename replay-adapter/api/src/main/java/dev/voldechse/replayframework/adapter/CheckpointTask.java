@@ -25,7 +25,11 @@ public sealed interface CheckpointTask {
         }
     }
 
-    /** The scene of every covered world. */
+    /** The chunks of every covered world. */
+    record Terrain() implements CheckpointTask {
+    }
+
+    /** The scene of every covered world except its terrain. */
     record Worlds() implements CheckpointTask {
     }
 

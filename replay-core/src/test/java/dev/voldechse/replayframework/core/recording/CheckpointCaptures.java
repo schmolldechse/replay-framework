@@ -25,7 +25,7 @@ final class CheckpointCaptures {
 
     /** A capture of global frames over a window that opens and closes at one point. */
     static BarrierCheckpointResult at(long captureTimeNanos, long serverTick, List<RawPacketFrame> frames) {
-        return of(captureTimeNanos, serverTick, new Contribution(new TrackTarget.Global(), frames));
+        return of(captureTimeNanos, serverTick, Contribution.whole(new TrackTarget.Global(), frames));
     }
 
     /** A capture of explicit contributions over a window that opens and closes at one point. */

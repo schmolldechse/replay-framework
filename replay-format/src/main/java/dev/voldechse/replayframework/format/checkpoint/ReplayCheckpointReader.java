@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.checkpoint;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.internal.BinaryArtifact;
 import dev.voldechse.replayframework.format.internal.FrameBody;
@@ -10,7 +11,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /** Strict reader for checkpoints. */
 public final class ReplayCheckpointReader {
@@ -34,19 +38,36 @@ public final class ReplayCheckpointReader {
             BinaryArtifact.readStart(file, ReplayFormatVersions.Artifact.CHECKPOINT);
             BinaryArtifact.readAdapterId(file);
             int ordinal = Wire.readVarInt(file, "checkpoint ordinal");
-            long stateCount = Wire.readVarLong(file, "checkpoint state frame count");
-            long frameCount = Wire.readVarLong(file, "checkpoint frame count");
-            if (frameCount > Integer.MAX_VALUE || stateCount > frameCount) {
-                throw new CorruptReplayArtifactException("checkpoint frame counts are invalid");
+            int baseDistance = Wire.readVarInt(file, "checkpoint base");
+            int partCount = Wire.readVarInt(file, "checkpoint part count");
+            // Never reserve memory from an untrusted count.
+            List<Long> keys = new ArrayList<>();
+            List<Integer> sizes = new ArrayList<>();
+            long key = 0L;
+            long frameCount = 0L;
+            for (int part = 0; part < partCount; part++) {
+                key += Wire.unzigzag(Wire.readVarLong(file, "checkpoint part key"));
+                keys.add(key);
+                sizes.add(Wire.readVarInt(file, "checkpoint part frame count"));
+                frameCount += sizes.getLast();
             }
+            frameCount += Wire.readVarInt(file, "checkpoint window frame count");
             long uncompressedLength = Wire.readVarLong(file, "checkpoint uncompressed length");
-            FrameBody.Decoded body = FrameBody.read(file, frameCount, uncompressedLength);
+            List<RawPacketFrame> frames = FrameBody.read(file, frameCount, uncompressedLength).frames();
             try {
+                List<StatePart> state = new ArrayList<>(keys.size());
+                int start = 0;
+                for (int part = 0; part < keys.size(); part++) {
+                    int end = start + sizes.get(part);
+                    state.add(new StatePart(keys.get(part), frames.subList(start, end)));
+                    start = end;
+                }
                 return new ReplayCheckpoint(
                         ordinal,
-                        body.frames().subList(0, (int) stateCount),
-                        body.frames().subList((int) stateCount, body.frames().size()));
-            } catch (IllegalArgumentException | NullPointerException exception) {
+                        baseDistance == 0 ? OptionalInt.empty() : OptionalInt.of(ordinal - baseDistance),
+                        state,
+                        frames.subList(start, frames.size()));
+            } catch (IllegalArgumentException exception) {
                 throw new CorruptReplayArtifactException("decoded checkpoint values are invalid", exception);
             }
         }

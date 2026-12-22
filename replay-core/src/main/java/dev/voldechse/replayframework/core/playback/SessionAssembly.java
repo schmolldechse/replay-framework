@@ -26,14 +26,19 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.TerrainTrack;
+import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.TrackType;
 import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -187,35 +192,32 @@ final class SessionAssembly {
     private CompletionStage<List<TrackOpener.PreparedTrack>> prepareScene(
             ReplayArtifactReader.VerifiedReplay verified) {
         List<CompletableFuture<TrackOpener.PreparedTrack>> preparing = verified.manifest().tracks().stream()
-                .filter(track -> track instanceof GlobalTrack || track instanceof WorldTrack)
+                .filter(track -> track.type().content() == TrackType.Content.SCENE)
                 .map(track -> services.opener().prepare(verified, track).toCompletableFuture())
                 .toList();
         return CompletableFuture.allOf(preparing.toArray(CompletableFuture[]::new))
                 .thenApply(ignored -> preparing.stream().map(CompletableFuture::join).toList());
     }
 
-    /** Opens the prepared scene tracks: the global track and one per world. */
+    /** Opens the prepared scene tracks: the global track and those of each world. */
     private SceneParts openScene(ReplayManifest manifest, List<TrackOpener.PreparedTrack> prepared) {
-        TrackOpener.PreparedTrack globalTrack = prepared.stream()
-                .filter(SessionAssembly::isGlobal)
-                .findFirst()
-                .orElseThrow(() -> corrupt("replay has no global track"));
-        MergedTrackData.TrackData global = null;
-        Map<String, MergedTrackData.TrackData> worlds = new LinkedHashMap<>();
+        Map<TrackKey, MergedTrackData.TrackData> tracks = new HashMap<>();
         List<PlaybackBuffer> opened = new ArrayList<>(prepared.size());
         for (TrackOpener.PreparedTrack track : prepared) {
             TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), shared);
             opened.add(open.buffer());
-            if (isGlobal(track)) {
-                global = open.data();
-            } else if (track.track() instanceof WorldTrack world) {
-                worlds.put(world.world(), open.data());
-            } else {
-                throw corrupt("scene track is neither global nor a world track");
-            }
+            tracks.put(track.track().key(), open.data());
         }
         buffers = List.copyOf(opened);
-        return new SceneParts(global, worlds, manifest.barriers());
+        Map<String, SceneTracks.World> worlds = new LinkedHashMap<>();
+        for (TrackSpec track : manifest.tracks()) {
+            if (track instanceof WorldTrack world) {
+                worlds.put(world.world(), new SceneTracks.World(
+                        tracks.get(world.key()),
+                        Optional.ofNullable(tracks.get(TerrainTrack.key(world.world())))));
+            }
+        }
+        return new SceneParts(tracks.get(GlobalTrack.KEY), worlds, manifest.barriers());
     }
 
     /** Opens the adapter's bridge for the viewer, bound to this session's identities. */
@@ -368,10 +370,6 @@ final class SessionAssembly {
         return session;
     }
 
-    private static boolean isGlobal(TrackOpener.PreparedTrack track) {
-        return track.track() instanceof GlobalTrack;
-    }
-
     private static CompletionException corrupt(String message) {
         return new CompletionException(new CorruptReplayArtifactException(message));
     }
@@ -380,11 +378,11 @@ final class SessionAssembly {
      * The opened scene tracks.
      *
      * @param global the track that applies in every world
-     * @param worlds the track of each world, in manifest order
+     * @param worlds the tracks of each world, in manifest order
      * @param barriers the shared barrier timeline the session seeks on
      */
     private record SceneParts(
-            MergedTrackData.TrackData global, Map<String, MergedTrackData.TrackData> worlds, BarrierTimeline barriers) {
+            MergedTrackData.TrackData global, Map<String, SceneTracks.World> worlds, BarrierTimeline barriers) {
     }
 
     /**

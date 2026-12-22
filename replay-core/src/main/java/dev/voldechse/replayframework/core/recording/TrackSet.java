@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
@@ -83,11 +84,11 @@ final class TrackSet {
      */
     List<RawPacketFrame> writeBarrier(
             BarrierTimeline.Barrier barrier, List<Contribution> contributions, List<Folded> folded) throws IOException {
-        Map<TrackKey, List<RawPacketFrame>> states = new HashMap<>();
+        Map<TrackKey, List<StatePart>> states = new HashMap<>();
         for (Contribution contribution : contributions) {
-            if (!contribution.frames().isEmpty()) {
+            if (!contribution.state().isEmpty()) {
                 track(contribution.target());
-                states.put(contribution.target().key(), contribution.frames());
+                states.put(contribution.target().key(), contribution.state());
             }
         }
         Map<TrackKey, List<RawPacketFrame>> windows = new HashMap<>();

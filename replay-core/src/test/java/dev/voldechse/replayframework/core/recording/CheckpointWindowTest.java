@@ -48,14 +48,14 @@ class CheckpointWindowTest {
         BarrierCheckpointResult periodic = new BarrierCheckpointResult(
                 new CapturePoint(13L, 1L, 0),
                 new CapturePoint(20L, 7L, 0),
-                List.of(new Contribution(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
+                List.of(Contribution.whole(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
 
         TrackWriter.TrackArtifacts track = overworld(record(
                 workspace, queue, 0L, CheckpointCaptures.first(), periodic, new AtomicLong()));
 
         assertEquals(List.of(1, 2, 3, 4, 5), streamSequences(track));
         ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(track.checkpointFiles().get(1));
-        assertEquals(List.of(9), payloads(checkpoint.state()));
+        assertEquals(List.of(9), payloads(checkpoint.state().getFirst().frames()));
         assertEquals(List.of(3, 4), payloads(checkpoint.window()), "what was captured while the state was read");
         assertEquals(List.of(1L, 3L), checkpoint.window().stream().map(RawPacketFrame::elapsedNanos).toList(),
                 "timed from the opening of the window");
@@ -74,7 +74,7 @@ class CheckpointWindowTest {
         BarrierCheckpointResult first = new BarrierCheckpointResult(
                 new CapturePoint(50L, 1L, 0),
                 new CapturePoint(100L, 5L, 0),
-                List.of(new Contribution(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
+                List.of(Contribution.whole(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
         AtomicLong started = new AtomicLong(Long.MIN_VALUE);
 
         RecordingSegmentAppender.RecordingArtifacts artifacts = record(
