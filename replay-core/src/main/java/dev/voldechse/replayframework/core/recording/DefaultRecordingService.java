@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
+import dev.voldechse.replayframework.core.recording.session.RecordingCoordinator;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;

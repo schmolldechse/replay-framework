@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
+import dev.voldechse.replayframework.core.recording.session.RecordingCoordinator;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;

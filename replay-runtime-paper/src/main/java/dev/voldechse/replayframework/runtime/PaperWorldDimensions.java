@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.runtime;
 
-import dev.voldechse.replayframework.core.recording.WorldDimensions;
+import dev.voldechse.replayframework.core.recording.track.WorldDimensions;
 import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import java.util.Map;
 import java.util.Objects;
