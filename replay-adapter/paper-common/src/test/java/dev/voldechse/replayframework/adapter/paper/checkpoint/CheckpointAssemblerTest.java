@@ -6,9 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.capture.CapturePoint;
 import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import dev.voldechse.replayframework.adapter.capture.Coverage;
@@ -16,15 +13,19 @@ import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ChunkPackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.Contribution;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ScenePackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -117,7 +118,7 @@ class CheckpointAssemblerTest {
         CheckpointSnapshot snapshot = snapshot(List.of(blueprint(SPAWN, "entity:9")));
         CheckpointAssembler assembler = assembler(snapshot, blueprint -> new EncodedPacket(
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                SPAWN.packetId(), blueprint.family(), blueprint.worldKey(), "entity:10", PacketPayload.copyOf(new byte[0])));
+                SPAWN.packetId, blueprint.family(), blueprint.worldKey(), "entity:10", PacketPayload.copyOf(new byte[0])));
 
         CompletableFuture<BarrierCheckpointResult> capture =
                 assembler.capture(request()).toCompletableFuture();
@@ -248,7 +249,7 @@ class CheckpointAssemblerTest {
     private static EncodedPacket encode(PacketBlueprint blueprint, TestDefinition definition) {
         return new EncodedPacket(
                 blueprint.descriptorTypeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                definition.packetId(), blueprint.family(), blueprint.worldKey(), blueprint.targetKey(),
+                definition.packetId, blueprint.family(), blueprint.worldKey(), blueprint.targetKey(),
                 PacketPayload.copyOf(blueprint.targetKey().getBytes(StandardCharsets.UTF_8)));
     }
 
@@ -283,6 +284,8 @@ class CheckpointAssemblerTest {
 
     /** A definition with nothing but its checkpoint family and placement. */
     private static class TestDefinition extends ClientboundPacketDefinition<Object> {
+        /** The ID the server of this test gives the packet. */
+        private final int packetId;
         private final PacketCheckpointFamily family;
         private final boolean worldWide;
         private final boolean checkpointRelevant;
@@ -296,11 +299,12 @@ class CheckpointAssemblerTest {
         private TestDefinition(
                 int packetId, String identifier, PacketCheckpointFamily family, boolean worldWide,
                 boolean checkpointRelevant, boolean deltaOnly) {
-            super(packetId, identifier, checkpointRelevant
+            super(identifier, checkpointRelevant
                     ? (deltaOnly
                             ? PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly()
                             : PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE))
                     : PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE));
+            this.packetId = packetId;
             this.family = family;
             this.worldWide = worldWide;
             this.checkpointRelevant = checkpointRelevant;
@@ -317,13 +321,13 @@ class CheckpointAssemblerTest {
         }
 
         @Override
-        public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
-            return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+        public PacketDistribution distribution() {
+            return PacketDistribution.BROADCAST;
         }
 
         PacketDescriptor descriptor() {
             return new PacketDescriptor(typeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
-                    packetId(), checkpointRelevant ? PacketDisposition.STATEFUL : PacketDisposition.EPHEMERAL,
+                    packetId, checkpointRelevant ? PacketDisposition.STATEFUL : PacketDisposition.EPHEMERAL,
                     true, true, checkpointRelevant, "test/" + typeName(), PacketDescriptor.PlaybackScope.SAFE);
         }
     }

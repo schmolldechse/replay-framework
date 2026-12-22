@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;

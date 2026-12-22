@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;

@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.channel.ReplayChannelWriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerGate;
@@ -458,13 +458,13 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 if (!resetter.observe(packet)) {
                     return;
                 }
-                PacketDescriptor output = result.outputPacketId()
-                        .map(packetId -> registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packetId)
+                PacketDescriptor output = result.outputType()
+                        .map(typeName -> registry.find(typeName)
                                 .filter(PacketDescriptor::replayable)
                                 .filter(candidate -> registry.replayAllowed(
                                         candidate.phase(), candidate.direction(), candidate.packetId()))
                                 .orElseThrow(() -> incompatible(
-                                        "rewritten packet output ID is not permitted by the verified registry")))
+                                        "rewritten packet type is not permitted by the verified registry")))
                         .orElse(descriptor);
                 writer.write(current.encode(packet, output, codec));
             }

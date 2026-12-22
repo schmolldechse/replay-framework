@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusServices;
 import dev.voldechse.replayframework.adapter.paper.argus.sink.WorldSceneSink;
 import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValueSource;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneMembership;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

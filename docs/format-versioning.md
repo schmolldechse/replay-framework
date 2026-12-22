@@ -40,7 +40,7 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 | **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from its oldest readable version to its own; refuses a newer one |
 | **Features** | manifest fields `requiredFeatures`, `optionalFeatures` | data is added | refuses a replay with an unknown required feature; ignores unknown optional features and their data |
 | **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout or the compression of that artifact kind changes | reads every released version it wrote |
-| **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
+| **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version, its protocol or the packet registry changes | needs the adapter with this ID and registry; another protocol version, as after some [hotfixes](adapters/README.md#hotfixes), only when the adapter was tested with both |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
 Every version starts at `1` with the first release. Until then the formats
@@ -120,6 +120,7 @@ adapter. The result is the API type `ReplayCompatibility`:
 | `UnsupportedFormat(version, newestSupported)` | the container version is newer than this framework | `UNSUPPORTED_FORMAT` |
 | `UnknownRequiredFeatures(features)` | the replay requires features this framework does not know | `UNSUPPORTED_FORMAT` |
 | `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
+| `ProtocolUntested(recordedProtocol, serverProtocol)` | the adapter is active, but the server has another protocol version than the one that recorded, and the adapter was not tested with recordings of both | `INCOMPATIBLE_ADAPTER` |
 | `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
 | `StoreMissing(storeId)` | the [store](configuration.md#stores) that holds the replay is not configured on this server | `STORAGE_ERROR` |
 | `StoreUnreachable(storeId)` | the store that holds the replay does not answer now | `STORAGE_ERROR` |
@@ -246,8 +247,12 @@ dense reference recordings, stay release assets.
 ## Limits
 
 - A replay is played only by the adapter of the Minecraft version it was
-  recorded with. Playing a 26.2 replay needs a 26.2 server. This is
-  intended: version-independent playback is not part of the framework.
+  recorded with. Playing a 26.2 replay needs a 26.2 server or one of its
+  hotfixes. This is intended: version-independent playback is not part of the
+  framework.
+- When a hotfix changes the protocol version, replays from before it are
+  `ProtocolUntested` until the adapter was
+  [tested with both](adapters/README.md#hotfixes).
 - An adapter that is removed from the runtime makes its replays
-  `ADAPTER_MISSING`. Removing an adapter is therefore a documented decision
+  `AdapterMissing`. Removing an adapter is therefore a documented decision
   in the [adapter index](adapters/README.md), never a side effect.

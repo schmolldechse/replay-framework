@@ -93,5 +93,5 @@ public interface ArgusPlatform {
     boolean chunkLoaded(String world, int chunkX, int chunkZ);
 
     /** Builds the native packet that records that a block with state is gone. */
-    Object blockStateRemoved(dev.voldechse.replayframework.api.recording.BlockPosition position);
+    Object blockStateRemoved(BlockPosition position);
 }

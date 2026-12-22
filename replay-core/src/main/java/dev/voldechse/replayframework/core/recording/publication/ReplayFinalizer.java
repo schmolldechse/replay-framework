@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.recording.publication;
 
-import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
@@ -347,7 +346,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         ReplayRepository.ReplayRow row = step(ReplayFailureCode.DATABASE_ERROR, "load replay row",
                 () -> replayRepository.find(job.replayId)
                         .orElseThrow(() -> new ReplayNotFoundException(job.replayId)));
-        AdapterDescriptor descriptor = compatibleAdapter(row);
+        requireSameAdapter(row, seal.recordedWith());
         Path workspace = seal.artifacts().workspace();
         switch (row.status()) {
             case AVAILABLE -> {
@@ -376,13 +375,13 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         } catch (RuntimeException failure) {
             throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "replay artifact validation", failure);
         }
-        ReplayArtifactPublisher.PublishRequest request = request(job.replayId, seal.artifacts(), descriptor, tracks);
+        ReplayArtifactPublisher.PublishRequest request = request(job.replayId, seal.artifacts(), seal.recordedWith(), tracks);
         StoreId store = place(job, row);
         ReplayArtifactPublisher.PublishedReplay published = step(
                 ReplayFailureCode.STORAGE_ERROR, "replay artifact publish",
                 () -> artifactPublisher.publish(stores.holding(job.replayId, store), request));
         try {
-            validateManifest(published.manifest(), job.replayId, seal.artifacts(), descriptor);
+            validateManifest(published.manifest(), job.replayId, seal.artifacts(), seal.recordedWith());
         } catch (RuntimeException failure) {
             throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "published replay manifest", failure);
         }
@@ -412,31 +411,31 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         return active;
     }
 
-    private AdapterDescriptor compatibleAdapter(ReplayRepository.ReplayRow row) {
-        try {
-            AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-            if (!descriptor.adapterId().equals(row.adapterId())
-                    || descriptor.protocolVersion() != row.protocolVersion()
-                    || descriptor.payloadVersion() != row.payloadVersion()) {
-                throw new IllegalStateException("catalog adapter differs");
-            }
-            return descriptor;
-        } catch (RuntimeException failure) {
-            throw StepFailure.last(ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter compatibility", failure);
+    /**
+     * The catalog and the seal name the adapter that recorded. The active one
+     * does not matter: publishing reads no packet, and a recording may be
+     * finished only after the server was updated.
+     */
+    private static void requireSameAdapter(ReplayRepository.ReplayRow row, SealedRecording.RecordedWith recordedWith) {
+        if (!recordedWith.adapterId().equals(row.adapterId())
+                || recordedWith.protocolVersion() != row.protocolVersion()
+                || recordedWith.payloadVersion() != row.payloadVersion()) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "recording adapter",
+                    new IllegalStateException("the catalog names another adapter than the seal"));
         }
     }
 
     private static ReplayArtifactPublisher.PublishRequest request(
             ReplayId replayId,
             RecordingSegmentAppender.RecordingArtifacts artifacts,
-            AdapterDescriptor descriptor,
+            SealedRecording.RecordedWith recordedWith,
             List<ReplayArtifactPublisher.TrackFiles> tracks) {
         return new ReplayArtifactPublisher.PublishRequest(
                 replayId,
-                descriptor.adapterId(),
-                descriptor.protocolVersion(),
-                descriptor.registryFingerprint(),
-                descriptor.payloadVersion(),
+                recordedWith.adapterId(),
+                recordedWith.protocolVersion(),
+                recordedWith.registryFingerprint(),
+                recordedWith.payloadVersion(),
                 artifacts.durationNanos(),
                 artifacts.barriers(),
                 tracks,
@@ -561,12 +560,12 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             ReplayManifest manifest,
             ReplayId replayId,
             RecordingSegmentAppender.RecordingArtifacts artifacts,
-            AdapterDescriptor descriptor) {
+            SealedRecording.RecordedWith recordedWith) {
         if (!replayId.toString().equals(manifest.replayId())
-                || !descriptor.adapterId().equals(manifest.adapterId())
-                || descriptor.protocolVersion() != manifest.protocolVersion()
-                || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())
-                || descriptor.payloadVersion() != manifest.payloadVersion()
+                || !recordedWith.adapterId().equals(manifest.adapterId())
+                || recordedWith.protocolVersion() != manifest.protocolVersion()
+                || !recordedWith.registryFingerprint().equals(manifest.registryFingerprint())
+                || recordedWith.payloadVersion() != manifest.payloadVersion()
                 || artifacts.durationNanos() != manifest.durationNanos()) {
             throw new ArtifactValidationException("published manifest metadata does not match recording");
         }

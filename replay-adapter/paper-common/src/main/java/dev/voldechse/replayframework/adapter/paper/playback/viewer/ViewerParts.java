@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.playback.viewer;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;

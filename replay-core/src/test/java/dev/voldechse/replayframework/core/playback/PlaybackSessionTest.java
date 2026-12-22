@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.NoteTrack;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;

@@ -36,7 +36,8 @@ import java.util.stream.Stream;
  * <p>The seal is the only source publication reads, on the first attempt, on
  * every retry and after a restart. It consists of one {@code index.bin} per
  * track, {@code tracks.json} (the track descriptors, as a manifest without
- * files) and {@code sealed.json}, which is written last and commits the seal.
+ * files, with the adapter that recorded) and {@code sealed.json}, which is
+ * written last and commits the seal.
  * It is local to the server and not part of the replay format.</p>
  */
 final class SealedRecording {
@@ -55,11 +56,27 @@ final class SealedRecording {
         return Files.isRegularFile(workspace.resolve(SEAL_FILE), LinkOption.NOFOLLOW_LINKS);
     }
 
-    /** What a seal holds besides the files. */
+    /**
+     * What a seal holds besides the files.
+     *
+     * @param recordedWith the adapter that recorded; after a server update another one can be active
+     */
     record Seal(
             RecordingSegmentAppender.RecordingArtifacts artifacts,
             ReplayCompletionReason reason,
-            List<Marker> markers) {
+            List<Marker> markers,
+            RecordedWith recordedWith) {
+    }
+
+    /** The identity of the adapter a recording was made with, as the manifest of the replay names it. */
+    record RecordedWith(String adapterId, int protocolVersion, String registryFingerprint, int payloadVersion) {
+        private static RecordedWith of(ReplayManifest manifest) {
+            return new RecordedWith(
+                    manifest.adapterId(),
+                    manifest.protocolVersion(),
+                    manifest.registryFingerprint(),
+                    manifest.payloadVersion());
+        }
     }
 
     /** Writes the seal of a recording unless the workspace already has one. */
@@ -86,7 +103,6 @@ final class SealedRecording {
         Path tracksFile = workspace.resolve(TRACKS_FILE);
         Files.deleteIfExists(tracksFile);
         manifestCodec.write(tracksFile, ReplayManifest.of(
-                // The track list is all this manifest is used for.
                 replayId.toString(),
                 adapter.adapterId(),
                 adapter.protocolVersion(),
@@ -154,7 +170,7 @@ final class SealedRecording {
                 Optional.of(reason),
                 diagnostics);
         List<Marker> markers = ReplayMarkers.KEY.codec().decode(seal.require("markers", Codecs.NODE));
-        return new Seal(artifacts, reason, markers);
+        return new Seal(artifacts, reason, markers, RecordedWith.of(tracksManifest));
     }
 
     private static List<Path> files(Path directory) throws IOException {

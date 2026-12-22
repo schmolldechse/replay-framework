@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.inspect;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.api.diagnostics.inspect.InspectionOverview;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;

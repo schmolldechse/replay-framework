@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.adapter.paper.argus.sink.BlockStateSink;
 import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -203,7 +204,7 @@ class BlockStatesTest {
             @Override
             public List<WatchValue<?>> serverValues(
                 java.util.function.Supplier<Coverage> coverage,
-                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+                ScoreboardSource scoreboard) {
                 return List.of();
             }
 

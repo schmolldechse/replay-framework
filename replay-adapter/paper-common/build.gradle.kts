@@ -20,9 +20,9 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     systemProperty("replay.projectDir", rootProject.projectDir.absolutePath)
-    // The adapter drift check reads the sibling version modules and the
-    // allowlist, so changes there must invalidate this test task.
-    inputs.dir(rootProject.file("replay-adapter/paper-26_2/src/main"))
-    inputs.dir(rootProject.file("replay-adapter/paper-26_3/src/main"))
-    inputs.file(rootProject.file("replay-adapter/adapter-drift-allowlist.txt"))
+    // The packet drift check reads the packet classes of the version modules.
+    inputs.files(rootProject.fileTree("replay-adapter") {
+        include("paper-*_*/packet-differences.txt")
+        include("paper-*_*/src/main/java/**/definition/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
 }

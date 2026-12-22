@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.argus.value;
 
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;

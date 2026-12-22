@@ -2,8 +2,8 @@ package dev.voldechse.replayframework.runtime;
 
 import com.google.inject.Guice;
 import com.google.inject.Injector;
-import dev.voldechse.replayframework.adapter.PaperAdapterHandle;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.provider.PaperAdapterHandle;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
@@ -30,6 +30,7 @@ import dev.voldechse.replayframework.core.recording.recovery.RecordingRecoverySe
 import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManager;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.hook.ServerHook;
+import dev.voldechse.replayframework.runtime.adapter.AdapterLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
@@ -74,7 +75,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     .load(getDataFolder().toPath());
             // Paper-bound protocol and world ports are created before the
             // bootstrap worker starts so no NMS factory runs off-thread.
-            adapterHandle = PaperAdapterSelector.open(
+            adapterHandle = AdapterLoader.open(
                     this, configuration.recording().checkpointTickBudget(), failure -> getLogger().warning(
                     "Paper playback bridge failed: " + failure.getClass().getSimpleName()));
             adapter = adapterHandle.adapter();

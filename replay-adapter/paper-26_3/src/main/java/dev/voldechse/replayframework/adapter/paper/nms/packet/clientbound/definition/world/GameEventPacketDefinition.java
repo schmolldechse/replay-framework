@@ -1,0 +1,93 @@
+package dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.definition.world;
+
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.ValueRewriteResult;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+
+/**
+ * Complete read/filter/rebuild contract for {@code minecraft:game_event}.
+ *
+ * <p>The event byte shares one packet with unrelated behaviors. Rain and
+ * thunder changes describe the recorded world's presentation and are safe to
+ * replay. The remaining known event types affect the recorded player's UI,
+ * game mode, rules or login/respawn flow, so they stay local. Paper's
+ * native decoder maps unknown event bytes to a null type; those are dropped
+ * because their effect on this client version is not defined.</p>
+ */
+final class GameEventPacketDefinition extends RebuildingPacketDefinition<
+        NmsReplayPacketRewriter,
+        ClientboundGameEventPacket,
+        GameEventPacketDefinition.Value> {
+
+    static final String IDENTIFIER = "minecraft:game_event";
+
+    GameEventPacketDefinition() {
+        super(
+                IDENTIFIER,
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
+                ClientboundGameEventPacket.class);
+    }
+
+    /** Only the weather reaches a replay, and it is state of the world. */
+    @Override
+    public java.util.Optional<PacketCheckpointFamily> checkpointFamily() {
+        return java.util.Optional.of(PacketCheckpointFamily.GLOBAL_STATE);
+    }
+
+    @Override
+    protected Value read(ClientboundGameEventPacket packet) {
+        return new Value(packet.getEvent(), packet.getParam());
+    }
+
+    @Override
+    protected ValueRewriteResult<Value> rewrite(
+            Value value,
+            NmsReplayPacketRewriter context) {
+        ClientboundGameEventPacket.Type event = value.event();
+        if (event == null) {
+            return ValueRewriteResult.drop("game_event contains an unknown event ID");
+        }
+        if (!isWeatherEvent(event)) {
+            return ValueRewriteResult.drop(
+                    "game_event changes the recorded player's or connection's state");
+        }
+        if (isWeatherLevelEvent(event)
+                && (!Float.isFinite(value.parameter())
+                        || value.parameter() < 0.0F
+                        || value.parameter() > 1.0F)) {
+            return ValueRewriteResult.fail(
+                    "game_event weather level must be finite and within [0, 1]");
+        }
+        return ValueRewriteResult.send(value);
+    }
+
+    @Override
+    protected ClientboundGameEventPacket rebuild(Value value) {
+        return new ClientboundGameEventPacket(value.event(), value.parameter());
+    }
+
+    private static boolean isWeatherEvent(ClientboundGameEventPacket.Type event) {
+        return event == ClientboundGameEventPacket.START_RAINING
+                || event == ClientboundGameEventPacket.STOP_RAINING
+                || isWeatherLevelEvent(event);
+    }
+
+    private static boolean isWeatherLevelEvent(ClientboundGameEventPacket.Type event) {
+        return event == ClientboundGameEventPacket.RAIN_LEVEL_CHANGE
+                || event == ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE;
+    }
+
+    /** A null event is retained only so an unknown wire ID can be safely dropped. */
+    record Value(ClientboundGameEventPacket.Type event, float parameter) {}
+
+    /** Weather is sampled by the scene; every other event concerns its recipient only. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+}

@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import java.util.Objects;

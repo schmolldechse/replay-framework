@@ -6,13 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -52,6 +52,7 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.identity.StoreId;
@@ -428,6 +429,35 @@ final class ReplayFinalizerTest {
     }
 
     @Test
+    void aRecordingFinishedAfterAServerUpdateKeepsTheAdapterItWasMadeWith(@TempDir Path temporaryDirectory)
+            throws Exception {
+        FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
+        try {
+            RecordingSession session = fixture.start();
+            fixture.finalizer.suspend();
+            session.stop().toCompletableFuture().handle((ignored, failure) -> null).join();
+            AdapterDescriptor recorded = fixture.adapter.descriptor();
+
+            // The server comes back as a hotfix with another protocol and other packet IDs.
+            fixture.leaseManager.release(fixture.replayId);
+            fixture.adapter = adapter(registry(2), recorded.protocolVersion() + 1);
+            assertTrue(fixture.newFinalizer(Duration.ofHours(1)).resume(fixture.replayId, fixture.workspace));
+
+            eventually(() -> !Files.exists(fixture.workspace));
+            assertEquals(RecordingStatus.AVAILABLE, fixture.repository.row().status());
+            ReplayManifest manifest = new ReplayManifestCodec().read(fixture.storage.fetch(
+                    fixture.replayId,
+                    ArtifactKey.of("manifest.json"),
+                    Optional.empty(),
+                    temporaryDirectory.resolve("published-manifest.json")));
+            assertEquals(recorded.protocolVersion(), manifest.protocolVersion());
+            assertEquals(recorded.registryFingerprint(), manifest.registryFingerprint());
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
     void aWorkspaceWithoutASealHasNothingToResume(@TempDir Path temporaryDirectory) throws Exception {
         FinalizerFixture fixture = new FinalizerFixture(temporaryDirectory);
         try {
@@ -647,7 +677,7 @@ final class ReplayFinalizerTest {
                 new java.util.concurrent.atomic.AtomicInteger();
         private final ReplayStores stores;
         private final ReplayArtifactPublisher publisher;
-        private final ReplayAdapter adapter;
+        private ReplayAdapter adapter;
         private final ReplayFinalizer finalizer;
         private final ReplayFinalizer.MarkerWriter markerWriter = (replayId, markers) -> {
             if (markerWriteFailures.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
@@ -670,17 +700,8 @@ final class ReplayFinalizerTest {
         private FinalizerFixture(Path temporaryDirectory, Duration retryWindow) throws IOException {
             workspace = Files.createDirectories(temporaryDirectory.resolve("workspace")).toRealPath();
             storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"));
-            PacketRegistry registry = PacketRegistry.of(List.of(new PacketDescriptor(
-                    "play.clientbound.test_state",
-                    PacketPhase.PLAY,
-                    PacketDescriptor.Direction.CLIENTBOUND,
-                    1,
-                    PacketDisposition.STATEFUL,
-                    true,
-                    true,
-                    true,
-                    "test/state")));
-            adapter = adapter(registry);
+            PacketRegistry registry = registry(1);
+            adapter = adapter(registry, 0);
             leaseManager = new RecordingLeaseManager(
                     leaseRepository,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
@@ -791,9 +812,22 @@ final class ReplayFinalizerTest {
         }
     }
 
-    private static ReplayAdapter adapter(PacketRegistry registry) {
+    private static PacketRegistry registry(int packetId) {
+        return PacketRegistry.of(List.of(new PacketDescriptor(
+                "play.clientbound.test_state",
+                PacketPhase.PLAY,
+                PacketDescriptor.Direction.CLIENTBOUND,
+                packetId,
+                PacketDisposition.STATEFUL,
+                true,
+                true,
+                true,
+                "test/state")));
+    }
+
+    private static ReplayAdapter adapter(PacketRegistry registry, int protocolVersion) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", 0, 1, registry.fingerprint());
+                "paper-26.2-test", protocolVersion, 1, registry.fingerprint());
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {

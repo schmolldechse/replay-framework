@@ -78,9 +78,11 @@ public final class CompatibilityCheck {
         if (!manifest.readable(replay.formatVersion())) {
             return new ReplayCompatibility.UnsupportedFormat(replay.formatVersion(), manifest.current());
         }
-        if (!adapter.adapterId().equals(replay.adapterId())
-                || adapter.protocolVersion() != replay.protocolVersion()) {
+        if (!adapter.adapterId().equals(replay.adapterId())) {
             return new ReplayCompatibility.AdapterMissing(replay.adapterId(), replay.protocolVersion());
+        }
+        if (!adapter.playsProtocol(replay.protocolVersion())) {
+            return new ReplayCompatibility.ProtocolUntested(replay.protocolVersion(), adapter.protocolVersion());
         }
         if (!adapter.playsPayload(replay.payloadVersion())) {
             return new ReplayCompatibility.AdapterMismatch("the adapter plays payload versions "

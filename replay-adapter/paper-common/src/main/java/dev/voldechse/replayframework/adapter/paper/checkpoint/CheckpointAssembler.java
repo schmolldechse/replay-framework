@@ -1,16 +1,17 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.CheckpointRestore;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.StatePart;
@@ -217,7 +218,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
                                 + descriptor.typeName());
             }
             if (definition.checkpointRestore()
-                    == dev.voldechse.replayframework.adapter.paper.packet.clientbound.CheckpointRestore.DELTA_ONLY) {
+                    == CheckpointRestore.DELTA_ONLY) {
                 if (definition.checkpointFamily().isPresent()) {
                     throw incompatible(
                             "delta-only checkpoint descriptor declares a family: "

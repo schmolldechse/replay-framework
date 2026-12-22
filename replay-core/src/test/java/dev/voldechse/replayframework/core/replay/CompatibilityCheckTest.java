@@ -25,7 +25,7 @@ class CompatibilityCheckTest {
     private static final String FINGERPRINT = "a".repeat(64);
     private static final FakeStorage ELSEWHERE = new FakeStorage();
     private static final AdapterDescriptor ADAPTER =
-            new AdapterDescriptor("paper-26.3", 776, 3, FINGERPRINT, 2);
+            new AdapterDescriptor("paper-26.3", 776, 3, FINGERPRINT, 2, Set.of(776));
 
     @Test
     void replayOfTheActiveAdapterIsPlayable() {
@@ -41,6 +41,30 @@ class CompatibilityCheckTest {
                 manifest(1, "paper-26.2", 775, 1, FINGERPRINT), ADAPTER);
 
         assertEquals(new ReplayCompatibility.AdapterMissing("paper-26.2", 775), result);
+    }
+
+    @Test
+    void afterAHotfixWithAnotherProtocolOldRecordingsWaitForATest() {
+        AdapterDescriptor untested = new AdapterDescriptor("paper-26.3", 777, 3, FINGERPRINT, 2, Set.of(776));
+
+        ReplayCompatibility refused = new ReplayCompatibility.ProtocolUntested(776, 777);
+        assertEquals(refused, CompatibilityCheck.of(manifest(1, "paper-26.3", 776, 3, FINGERPRINT), untested));
+        assertEquals(refused, CompatibilityCheck.ofCatalog(
+                row(manifest(1, "paper-26.3", 776, 3, FINGERPRINT)),
+                Map.of(ELSEWHERE.id(), Whereabouts.HERE), untested));
+        assertTrue(CompatibilityCheck.of(manifest(1, "paper-26.3", 777, 3, FINGERPRINT), untested).playable(),
+                "what the hotfix server recorded itself");
+    }
+
+    @Test
+    void recordingsOfTestedProtocolsAreInterchangeable() {
+        AdapterDescriptor release = new AdapterDescriptor("paper-26.3", 776, 3, FINGERPRINT, 2, Set.of(776, 777));
+        AdapterDescriptor hotfix = new AdapterDescriptor("paper-26.3", 777, 3, FINGERPRINT, 2, Set.of(776, 777));
+
+        assertTrue(CompatibilityCheck.of(manifest(1, "paper-26.3", 776, 3, FINGERPRINT), hotfix).playable());
+        assertTrue(CompatibilityCheck.of(manifest(1, "paper-26.3", 777, 3, FINGERPRINT), release).playable());
+        assertInstanceOf(ReplayCompatibility.AdapterMismatch.class, CompatibilityCheck.of(
+                manifest(1, "paper-26.3", 776, 3, "b".repeat(64)), hotfix), "the packet registry still has to match");
     }
 
     @Test

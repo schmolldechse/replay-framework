@@ -12,11 +12,12 @@ import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.ChunkPackets;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.TrackKey;
@@ -396,8 +397,7 @@ class CheckpointSnapshotterTest {
             chunks.add(chunk);
             return new ChunkState(
                     List.of(new PacketBlueprint(
-                            "play.clientbound.level_chunk_with_light", dev.voldechse.replayframework.adapter.paper
-                                    .packet.clientbound.PacketCheckpointFamily.CHUNK_LIGHT,
+                            "play.clientbound.level_chunk_with_light", PacketCheckpointFamily.CHUNK_LIGHT,
                             chunk.worldKey(), "chunk:" + chunk.x() + "," + chunk.z(), new Object())),
                     List.of());
         }

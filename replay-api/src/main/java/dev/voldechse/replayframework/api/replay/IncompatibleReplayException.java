@@ -29,6 +29,7 @@ public final class IncompatibleReplayException extends ReplayFailureException {
             case ReplayCompatibility.Playable ignored ->
                     throw new IllegalArgumentException("a playable replay is not incompatible");
             case ReplayCompatibility.AdapterMissing ignored -> ReplayFailureCode.INCOMPATIBLE_ADAPTER;
+            case ReplayCompatibility.ProtocolUntested ignored -> ReplayFailureCode.INCOMPATIBLE_ADAPTER;
             case ReplayCompatibility.AdapterMismatch ignored -> ReplayFailureCode.INCOMPATIBLE_ADAPTER;
             case ReplayCompatibility.UnsupportedFormat ignored -> ReplayFailureCode.UNSUPPORTED_FORMAT;
             case ReplayCompatibility.UnknownRequiredFeatures ignored -> ReplayFailureCode.UNSUPPORTED_FORMAT;

@@ -1,8 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.capture.CapturePoint;
@@ -12,6 +10,8 @@ import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.capture.SubjectPresence;
 import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.sink.ArgusSinks;
 import dev.voldechse.replayframework.adapter.paper.argus.sink.SubjectStateSink;
@@ -19,10 +19,10 @@ import dev.voldechse.replayframework.adapter.paper.argus.sink.WorldSceneSink;
 import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.ClientboundTap;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.CaptureDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -233,7 +233,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
             int packetId = encoded.get().packetId();
             PacketPayload payload = encoded.get().payload();
             PacketDescriptor descriptor = descriptor(packetId);
-            ClientboundPacketDefinition<?> definition = definition(packetId);
+            ClientboundPacketDefinition<?> definition = definition(descriptor);
             CaptureDecision decision = decide(definition, message);
             captureOrder.publish(point -> {
                 // Context is read for discarded packets too: respawn and other
@@ -325,7 +325,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
         PacketCodec.EncodedPacket encoded = observed.get();
         PacketDescriptor descriptor = descriptor(encoded.packetId());
-        ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
+        ClientboundPacketDefinition<?> definition = definition(descriptor);
         // Definitions key packet-owned state by connection. A scene takes
         // the place of a connection that stays in one world.
         captureState.world(sceneId, world);
@@ -489,7 +489,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         if (!registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
             return;
         }
-        ClientboundPacketDefinition<?> definition = definition(encoded.packetId());
+        ClientboundPacketDefinition<?> definition = definition(descriptor);
         if (definition.distribution().observable()
                 || !definition.recordedFromPlayers()
                 || !definition.recipientCopies().fromServer()) {
@@ -576,9 +576,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
                         "clientbound packet is not in the verified registry: PLAY:" + packetId, null));
     }
 
-    private ClientboundPacketDefinition<?> definition(int packetId) {
-        return hooks.definitions().find(packetId)
-                .orElseThrow(() -> incompatible("PLAY packet has no definition for ID " + packetId, null));
+    private ClientboundPacketDefinition<?> definition(PacketDescriptor descriptor) {
+        return hooks.definitions().require(descriptor.typeName());
     }
 
     /** Stops the eyes on the server thread, where the server registered them. */

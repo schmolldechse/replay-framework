@@ -495,7 +495,7 @@ Everything except the eye itself is shared by all adapters.
 | `ArgusSinks` | `paper-common` | collects `GlobalSceneSink`, `WorldSceneSink`, `SubjectStateSink` and `BlockStateSink` |
 | `ArgusPlatform`, `ArgusEye`, `WatchValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
-| `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
+| `NmsArgusPlatform`, `NmsArgusEye`, `NmsAmbientValues`, `NmsSubjectStates`, `NmsCaptureHooks` | `paper-nms` | the access to the Minecraft server, compiled for every version |
 
 The core opens a watch when a recording becomes active and closes it when
 the recording leaves the active set. Eyes open on the next server tick.
@@ -503,10 +503,10 @@ Closing an eye publishes the unloads of whatever only it was holding.
 
 ## Version contract
 
-One adapter module supports one Minecraft version. Everything that does not
-depend on the version lives in `paper-common`, `replay-adapter:api` and the
+One adapter serves one Minecraft version and its hotfixes. Everything that does
+not use Minecraft classes lives in `paper-common`, `replay-adapter:api` and the
 core and is inherited: Argus with its placement, merging and lifecycle, the
-the server hook, the clientbound definition catalog, the channel handlers,
+server hook, the clientbound definition catalog, the channel handlers,
 the capture and playback bridges, checkpoint assembly, scope routing and
 tracks.
 
@@ -524,5 +524,7 @@ A version adapter provides:
 | `SceneDecoder` | the changes a replayed packet makes to the shared `SceneModel` of entities, players and containers |
 
 The [adapter index](adapters/README.md) lists the adapters that implement
-this contract. Each adapter implements every part itself; adapters share no
-code with each other, only `paper-common`.
+this contract. Each version module owns its packets and what its server names
+or shapes differently. The other parts are written once, in the module
+`replay-adapter:paper-nms`, and compiled in every version module against that
+version's server.

@@ -1,9 +1,20 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.CaptureDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneMembership;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.CheckpointRestore;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
@@ -11,8 +22,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * One explicit packet implementation. The definition owns descriptor policy
- * and the decoded rewrite hook; the catalog owns lookup and uniqueness.
+ * What the framework does with one packet. The definition owns descriptor
+ * policy and the decoded rewrite hook; the catalog owns lookup and uniqueness.
+ *
+ * <p>A definition knows its packet by name only. The numeric ID belongs to the
+ * running server and is read from its registry
+ * ({@link dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry}).</p>
  *
  * @param <C> playback-session context type
  */
@@ -20,31 +35,20 @@ public abstract class ClientboundPacketDefinition<C> {
 
     private static final String TYPE_PREFIX = "play.clientbound.";
 
-    private final int packetId;
     private final String identifier;
     private final String typeName;
     private final PacketClassification classification;
 
     protected ClientboundPacketDefinition(
-            int packetId,
             String identifier,
             PacketClassification classification) {
-        if (packetId < 0) {
-            throw new IllegalArgumentException("packetId must not be negative");
-        }
         Objects.requireNonNull(identifier, "identifier");
         if (!identifier.startsWith("minecraft:") || identifier.length() == "minecraft:".length()) {
             throw new IllegalArgumentException("identifier must be a Minecraft packet identifier");
         }
-        this.packetId = packetId;
         this.identifier = identifier;
         this.typeName = TYPE_PREFIX + identifier;
         this.classification = Objects.requireNonNull(classification, "classification");
-    }
-
-    /** Returns the expected numeric ID in this version's PLAY clientbound registry. */
-    public final int packetId() {
-        return packetId;
     }
 
     /** Returns the version-independent Minecraft identifier of this packet. */
@@ -122,20 +126,17 @@ public abstract class ClientboundPacketDefinition<C> {
      * recording's {@code CapturePolicy}.</p>
      */
     public CaptureDisposition captureDisposition() {
-        if (classification.disposition() == dev.voldechse.replayframework.adapter.PacketDisposition.CONTROL
-                || classification.disposition()
-                        == dev.voldechse.replayframework.adapter.PacketDisposition.UNSUPPORTED) {
+        if (classification.disposition() == PacketDisposition.CONTROL
+                || classification.disposition() == PacketDisposition.UNSUPPORTED) {
             return CaptureDisposition.DISCARD;
         }
         if (recipientState() != RecipientState.none()) {
             return CaptureDisposition.RECIPIENT_STATE;
         }
-        if (classification.disposition()
-                == dev.voldechse.replayframework.adapter.PacketDisposition.CONFIGURABLE) {
+        if (classification.disposition() == PacketDisposition.CONFIGURABLE) {
             return CaptureDisposition.CONFIGURABLE;
         }
-        if (classification.playbackScope()
-                        == dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.VIEWER_LOCAL
+        if (classification.playbackScope() == PacketDescriptor.PlaybackScope.VIEWER_LOCAL
                 || distribution() == PacketDistribution.VIEW_LOCAL) {
             return CaptureDisposition.DISCARD;
         }
@@ -150,8 +151,7 @@ public abstract class ClientboundPacketDefinition<C> {
     public final boolean recordedFromPlayers() {
         return distribution() == PacketDistribution.PLAYER_ONLY
                 && classification.replayable()
-                && classification.playbackScope()
-                        != dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.VIEWER_LOCAL;
+                && classification.playbackScope() != PacketDescriptor.PlaybackScope.VIEWER_LOCAL;
     }
 
     /**
@@ -282,11 +282,6 @@ public abstract class ClientboundPacketDefinition<C> {
                     "packet definition " + typeName
                             + " does not match descriptor " + descriptor.typeName());
         }
-        if (packetId != descriptor.packetId()) {
-            throw new IncompatibleAdapterException(
-                    "packet definition " + typeName + " expects ID " + packetId
-                            + " but descriptor uses " + descriptor.packetId());
-        }
         if (descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND
                 || !descriptor.replayable()) {
@@ -302,7 +297,6 @@ public abstract class ClientboundPacketDefinition<C> {
     private void validateCaptureDescriptor(PacketDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
         if (!typeName.equals(descriptor.typeName())
-                || packetId != descriptor.packetId()
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             throw new IncompatibleAdapterException(

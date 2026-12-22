@@ -3,13 +3,16 @@ package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.ValueRewriteResult;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -21,63 +24,19 @@ class ClientboundPacketDefinitionCatalogTest {
     @Test
     void keepsOneExplicitDefinitionPerType() {
         var definition = declared(
-                7,
                 "minecraft:block_update",
                 PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE));
         var catalog = new ClientboundPacketDefinitionCatalog<>(java.util.List.of(definition));
 
         assertEquals(definition, catalog.require("play.clientbound.minecraft:block_update"));
-        assertEquals(definition, catalog.find(7).orElseThrow());
+        assertTrue(catalog.find("play.clientbound.minecraft:block_event").isEmpty());
         assertThrows(IllegalArgumentException.class, () -> new ClientboundPacketDefinitionCatalog<>(
                 java.util.List.of(definition, definition)));
     }
 
     @Test
-    void rejectsTwoDefinitionsForTheSamePacketId() {
-        var first = declared(
-                7,
-                "minecraft:block_update",
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE));
-        var second = declared(
-                7,
-                "minecraft:block_event",
-                PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE));
-
-        assertThrows(IllegalArgumentException.class, () -> new ClientboundPacketDefinitionCatalog<>(
-                java.util.List.of(first, second)));
-    }
-
-    @Test
-    void refusesGenericIdentityRewriteDefinitions() {
-        assertThrows(IllegalArgumentException.class, () -> new SimplePacketDefinition<>(
-                1,
-                "minecraft:add_entity",
-                PacketClassification.stateful(
-                        PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES)));
-    }
-
-    @Test
-    void viewerLocalPolicyDropsBeforeDecode() {
-        var definition = new SimplePacketDefinition<Object>(
-                7,
-                "minecraft:set_health",
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
-        PacketDescriptor descriptor = descriptor(
-                "minecraft:set_health", PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
-        AtomicInteger decodes = new AtomicInteger();
-        PacketCodec<Object> codec = codec(decodes);
-
-        PacketRewriteResult result = definition.handlePlayback(
-                frame(descriptor), descriptor, codec, new Object());
-
-        assertEquals(PacketRewriteResult.Decision.DROP_LOCAL, result.decision());
-        assertEquals(0, decodes.get());
-    }
-
-    @Test
     void rebuildingDefinitionOwnsReadRewriteRebuildAndValidatedEncode() {
         var definition = new RebuildingPacketDefinition<Object, String, Integer>(
-                7,
                 "minecraft:block_update",
                 PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE),
                 String.class) {
@@ -113,10 +72,9 @@ class ClientboundPacketDefinitionCatalogTest {
 
     @Test
     void rejectsAPlayerOnlyDefinitionWithoutDeclaredRecipientCopies() {
-        var undeclared = new SimplePacketDefinition<Object>(
-                7,
-                "minecraft:sound",
-                PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE));
+        var undeclared = new ClientboundPacketDefinition<Object>(
+                "minecraft:sound", PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE)) {
+        };
 
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
                 () -> new ClientboundPacketDefinitionCatalog<>(java.util.List.of(undeclared)));
@@ -125,10 +83,7 @@ class ClientboundPacketDefinitionCatalogTest {
 
     @Test
     void viewerLocalDefinitionsNeedNoRecipientCopies() {
-        var local = new SimplePacketDefinition<Object>(
-                7,
-                "minecraft:set_health",
-                PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL));
+        var local = SimplePacketDefinition.viewerState("set_camera");
 
         assertEquals(1, new ClientboundPacketDefinitionCatalog<>(java.util.List.of(local))
                 .definitions().size());
@@ -161,8 +116,8 @@ class ClientboundPacketDefinitionCatalogTest {
     }
 
     private static ClientboundPacketDefinition<Object> declared(
-            int packetId, String identifier, PacketClassification classification) {
-        return new ClientboundPacketDefinition<>(packetId, identifier, classification) {
+            String identifier, PacketClassification classification) {
+        return new ClientboundPacketDefinition<>(identifier, classification) {
             @Override
             public RecipientCopies recipientCopies() {
                 return RecipientCopies.deliveredByScene();

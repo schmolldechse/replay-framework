@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.adapter;
 
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import java.util.Objects;
 import java.util.function.Function;

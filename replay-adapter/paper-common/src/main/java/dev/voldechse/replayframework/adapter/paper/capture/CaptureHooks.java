@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
 import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;

@@ -50,12 +50,13 @@ builds a first integration step by step.
 
 The runtime runs on **Java 26** and supports every Paper version that has a
 version adapter; the [adapter index](docs/adapters/README.md) lists them with
-their pinned builds. At startup the runtime picks the adapter by protocol
-version, using an exact Minecraft version match as the tie-breaker, so a Paper
-hotfix with an unchanged protocol uses the existing adapter. A replay contains
-raw protocol packets and is tied to the adapter, protocol version and packet
-registry that produced it; it is not a portable video and does not play on
-another Minecraft version.
+the builds they are made for. An adapter also serves the hotfixes of its
+version: at startup it checks that the server has every packet and method it
+uses, and says what is missing when it does not. A replay contains raw protocol
+packets and is tied to the adapter that produced it; it is not a portable video
+and does not play on another Minecraft version. After a hotfix that changes the
+protocol version, older replays play once the adapter was
+[tested with both](docs/adapters/README.md#hotfixes).
 Further versions are supported by adding an adapter that implements the
 [version contract](docs/virtual-observer.md#version-contract).
 
@@ -165,7 +166,8 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-adapter:api` | contract between the core and a version adapter |
 | `replay-adapter:server-hook` | a Java agent that hooks the server methods which send sounds, level events and block-breaking progress; the server is started with it ([server sends](docs/virtual-observer.md#server-sends)) |
 | `replay-adapter:paper-common` | version-independent Paper parts: Argus, definition catalogs, recipient copies and state, and the shared capture, playback and checkpoint bridges |
-| `replay-adapter:paper-<version>` | one module per Minecraft version: its packet definitions, codecs, eye, world snapshots and the hooks the shared bridges call ([index](docs/adapters/README.md)) |
+| `replay-adapter:paper-nms` | the adapter code on Minecraft's server classes that is the same for every version: codecs, eye, world snapshots and the hooks the shared bridges call; every version module compiles its sources against its own server |
+| `replay-adapter:paper-<version>` | one module per Minecraft version: its packets and what its server names or shapes differently ([index](docs/adapters/README.md)) |
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |
 | `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |

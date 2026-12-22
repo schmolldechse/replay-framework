@@ -3,12 +3,12 @@ package dev.voldechse.replayframework.adapter.paper.capture;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientState;
 import org.junit.jupiter.api.Test;
 
 class CaptureDecisionTest {
@@ -72,7 +72,7 @@ class CaptureDecisionTest {
             PacketClassification classification,
             PacketDistribution distribution,
             RecipientState recipientState) {
-        return new ClientboundPacketDefinition<>(7, "minecraft:test", classification) {
+        return new ClientboundPacketDefinition<>("minecraft:test", classification) {
             @Override
             public PacketDistribution distribution() {
                 return distribution;

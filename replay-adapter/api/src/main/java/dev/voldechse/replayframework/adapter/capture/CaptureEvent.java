@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.capture;
 
-import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import java.util.UUID;
 
 /**

@@ -10,9 +10,10 @@ import java.util.Collections;
  * Whether this server can play a replay, and if not, why.
  *
  * <p>A replay is playable when its format is supported, the active adapter is
- * the one it was recorded with and the store that holds its files is
- * configured on this server and answers. Every other result names what is missing, so a replay browser can say why a replay cannot be played before
- * a viewer tries. See {@code docs/format-versioning.md}.</p>
+ * the one it was recorded with and plays recordings of its protocol, and the
+ * store that holds its files is configured on this server and answers. Every
+ * other result names what is missing, so a replay browser can say why a replay
+ * cannot be played before a viewer tries. See {@code docs/format-versioning.md}.</p>
  */
 public sealed interface ReplayCompatibility {
 
@@ -88,6 +89,24 @@ public sealed interface ReplayCompatibility {
         public String describe() {
             return "the replay needs adapter " + adapterId + " (protocol " + protocolVersion
                     + "), which is not active on this server";
+        }
+    }
+
+    /**
+     * The replay's adapter is active, but the server speaks another protocol
+     * than the one that recorded the replay, as after some hotfixes, and the
+     * adapter was not tested with both. Items or blocks could be wrong, so
+     * the replay is not played.
+     *
+     * @param recordedProtocol the protocol version the replay was recorded with
+     * @param serverProtocol the protocol version of this server
+     * @since 1.0
+     */
+    record ProtocolUntested(int recordedProtocol, int serverProtocol) implements ReplayCompatibility {
+        @Override
+        public String describe() {
+            return "the replay was recorded with protocol " + recordedProtocol + ", this server has protocol "
+                    + serverProtocol + "; this version of the framework was not tested with recordings of both";
         }
     }
 

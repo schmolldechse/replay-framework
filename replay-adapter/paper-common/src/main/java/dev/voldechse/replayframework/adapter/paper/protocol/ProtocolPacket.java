@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.protocol;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.Objects;
 

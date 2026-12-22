@@ -4,9 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
 import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
@@ -16,6 +13,9 @@ import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.capture.SubjectPresence;
 import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.eye.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
@@ -29,13 +29,14 @@ import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
@@ -339,8 +340,8 @@ class PaperCaptureBridgeTest {
                 descriptor("test_sound", SOUND_ID), descriptor("test_chat", CHAT_ID)));
         private final ClientboundPacketDefinitionCatalog<Object> definitions =
                 new ClientboundPacketDefinitionCatalog<>(List.of(
-                        definition(SOUND_ID, "minecraft:test_sound", RecipientCopies.sentByServer()),
-                        definition(CHAT_ID, "minecraft:test_chat", RecipientCopies.deliveredToAllPlayers())));
+                        definition("minecraft:test_sound", RecipientCopies.sentByServer()),
+                        definition("minecraft:test_chat", RecipientCopies.deliveredToAllPlayers())));
         private final ArgusPlatform argus = new TestArgusPlatform(false);
 
         private static PacketDescriptor descriptor(String name, int id) {
@@ -358,9 +359,9 @@ class PaperCaptureBridgeTest {
         }
 
         private static ClientboundPacketDefinition<Object> definition(
-                int id, String identifier, RecipientCopies copies) {
+                String identifier, RecipientCopies copies) {
             return new ClientboundPacketDefinition<>(
-                    id, identifier, PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE)) {
+                    identifier, PacketClassification.ephemeral(PacketDescriptor.PlaybackScope.SAFE)) {
                 @Override
                 public PacketDistribution distribution() {
                     return PacketDistribution.PLAYER_ONLY;
@@ -687,7 +688,6 @@ class PaperCaptureBridgeTest {
                 PacketDescriptor.PlaybackScope.VIEWER_LOCAL)));
         private final ClientboundPacketDefinitionCatalog<Object> definitions =
                 new ClientboundPacketDefinitionCatalog<>(List.of(new ClientboundPacketDefinition<>(
-                        PACKET_ID,
                         "minecraft:test",
                         PacketClassification.stateful(PacketDescriptor.PlaybackScope.VIEWER_LOCAL)) {
                     @Override
@@ -879,7 +879,7 @@ class PaperCaptureBridgeTest {
         @Override
         public List<WatchValue<?>> serverValues(
                 java.util.function.Supplier<Coverage> coverage,
-                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+                ScoreboardSource scoreboard) {
             return List.of();
         }
 

@@ -5,53 +5,65 @@ PLAY packet definitions.
 
 Only clientbound packets have definitions. Serverbound packets are neither
 recorded nor read; whatever they change reaches the recording through the eyes
-and the server hook. A definition reads its numeric ID and identifier from the
-registry (`play.clientbound.`).
+and the server hook.
+
+Every adapter defines every packet of its version itself, even when the packet
+did not change between versions. Definitions are never shared between adapters;
+only the Minecraft-free base classes in `paper-common` are.
+
+## Tables
+
+Each protocol domain has a table, `<Domain>PacketDefinitions`, that names all
+its packets. A packet without logic is one row; its name and policy say
+everything:
+
+```java
+viewerState("player_abilities"),
+viewerEvent("player_combat_end"),
+new PlayerInfoUpdatePacketDefinition(),
+recipientState("set_health"),
+```
+
+| Row | The packet | Recorded |
+|---|---|---|
+| `discarded` | belongs to the live connection | no |
+| `discardedByView` | as above, for the view of one client | no |
+| `viewerState` | state of the receiving client only | no |
+| `viewerStateByView` | as above, following its view | no |
+| `viewerEvent` | something that happened to the receiving client only | no |
+| `recipientState` | state of the player who receives it | in that player's track |
+| `configurable` | data the capture policy decides about | by policy |
+
+The rows are the factories of `SimplePacketDefinition`. A packet that is read,
+changed or built, or that has any other policy, has a class of its own.
 
 ## Class names
 
 Every concrete packet class uses this form:
 
 ```text
-Id<DDD><ProtocolIdentifierInUpperCamelCase>PacketDefinition
+<ProtocolIdentifierInUpperCamelCase>PacketDefinition
 ```
 
-The name is derived mechanically:
+The name is derived mechanically: remove the `minecraft:` namespace, split the
+identifier at `/`, `_` and `-`, convert every segment to UpperCamelCase and
+append `PacketDefinition`.
 
-1. Read the numeric ID from the pinned version's PLAY clientbound registry.
-2. Format it as a zero-padded three-digit decimal value and prepend `Id`.
-3. Remove `play.clientbound.` and the `minecraft:` namespace.
-4. Split the remaining identifier at `/`, `_` and `-`.
-5. Convert every segment to UpperCamelCase.
-6. Append `PacketDefinition`.
+| Identifier | Class |
+|---|---|
+| `minecraft:add_entity` | `AddEntityPacketDefinition` |
+| `minecraft:forget_level_chunk` | `ForgetLevelChunkPacketDefinition` |
 
-Examples (the IDs come from one adapter's pinned registry; another version
-may assign other IDs):
-
-| ID | Identifier | Class |
-|---:|---|---|
-| 0 | `minecraft:bundle_delimiter` | `Id000BundleDelimiterPacketDefinition` |
-| 1 | `minecraft:add_entity` | `Id001AddEntityPacketDefinition` |
-| 37 | `minecraft:forget_level_chunk` | `Id037ForgetLevelChunkPacketDefinition` |
-
-The class name does not contain a Paper version because the version package
-already owns that context. The numeric ID is version-local, so the same
-identifier may have a different class name when its ID moves between versions.
-Every definition also exposes the numeric ID; adapter discovery validates it
-against the live Paper registry instead of treating the name as documentation.
-
-Every version adapter implements every packet of its version itself, with
-its own definition class, even when the packet did not change between
-versions. Definitions are never shared between adapters; only the
-Minecraft-free base classes in `paper-common` are.
+Neither the name nor the class contains the numeric packet ID. It belongs to
+the running server and changes between versions; `PaperPacketRegistry` reads it
+from the live registry. Tests ask `PlayPackets` for it.
 
 Concrete definitions are `final` and package-private. Their filenames match
 their class names exactly. The suffixes `Handler`, `Impl`, `Processor` and
 `Adapter` are not used.
 
 Shared abstract types use the form
-`Abstract<Responsibility>PacketDefinition`. Domain aggregators use
-`<Domain>PacketDefinitions`.
+`Abstract<Responsibility>PacketDefinition`.
 
 ## Production layout
 
@@ -63,50 +75,52 @@ Shared NMS-free abstractions live in:
 ```text
 replay-adapter/paper-common/src/main/java/
 └── dev/voldechse/replayframework/adapter/paper/packet/
-    └── clientbound/
-        ├── CaptureContexts.java
-        ├── ClientboundPacketDefinition.java
-        ├── ClientboundPacketDefinitionCatalog.java
-        └── definition/
+    └── clientbound/          the base classes of the definitions and their catalog
+        ├── capture/          whether a packet is kept, how it is distributed, its track
+        ├── recipient/        the state of its receiver, copies to several players
+        ├── checkpoint/       which part of a snapshot restores it
+        └── rewrite/          what becomes of it before a viewer gets it
 ```
 
-Next to `packet`, the package
-`adapter/paper/protocol/` holds `ProtocolSnapshot` and `PaperPacketRegistry`,
-which validate an adapter's catalog against the live registries.
+The definitions use these packages, never the other way round. Next to
+`packet`, the package `adapter/paper/protocol/` holds `ProtocolSnapshot` and
+`PaperPacketRegistry`, which compare an adapter's tables with the live
+registries.
 
-Each version adapter exposes `packet` as a sibling of the runtime consumers:
+Every version module holds its definitions in the same packages, so the shared
+tests find them in each version:
 
 ```text
 replay-adapter/paper-<version>/src/main/java/
-└── dev/voldechse/replayframework/adapter/paper/v<version>/
-    ├── argus/
-    │   ├── eye/
-    │   ├── state/
-    │   └── value/
-    ├── capture/
-    ├── checkpoint/
+└── dev/voldechse/replayframework/adapter/paper/nms/
     ├── packet/
     │   └── clientbound/
-    │       ├── Paper<version>ClientboundPacketCatalog.java
     │       └── definition/
+    │           ├── chat/
     │           ├── connection/
     │           ├── diagnostic/
-    │           ├── world/
+    │           ├── effect/
+    │           │   ├── animation/
+    │           │   ├── mobeffect/
+    │           │   └── sound/
     │           ├── entity/
+    │           │   ├── movement/
+    │           │   └── state/
     │           ├── player/
-    │           ├── chat/
     │           ├── scoreboard/
     │           ├── ui/
-    │           └── effect/
-    └── playback/
+    │           └── world/
+    │               ├── block/
+    │               ├── border/
+    │               └── chunk/
+    └── release/
 ```
 
 `<version>` is the Minecraft version with `_` instead of `.`, for example
-`paper-26_2` and `v26_2`. The Java package of a definition is therefore:
-
-```text
-dev.voldechse.replayframework.adapter.paper.<version>.packet.<direction>.definition.<domain>
-```
+`paper-26_2`. `NmsClientboundPacketCatalog` joins the tables. The consumers of
+the definitions (`argus`, `capture`, `checkpoint`, `playback`) are the same for
+every version and live in the module `replay-adapter:paper-nms`; they get the
+catalog through `AdapterVersion`.
 
 The domain is determined by protocol responsibility, not by the current
 capture or playback policy. A definition therefore stays in the same package
@@ -126,17 +140,21 @@ gains capture-specific metadata.
 | `ui` | titles, action bar, screens, containers, cooldowns, recipe books, dialogs, tab list, advancements, links and waypoints |
 | `effect` | animations, particles, sounds, explosions, boss bars and other ordered scene effects |
 
-Each `definition.<domain>` package contains one public aggregator named after
-the domain, for example `EntityPacketDefinitions`. Concrete definitions
-remain package-private; the aggregator exposes their immutable list to the
-version catalog. No aggregator contains packet behavior.
+A domain with many packets is split by subject, as `world` is into `block`,
+`border` and `chunk`; what fits none of them stays in the domain's package.
+
+Each package contains one public class with its [table](#tables), for example
+`EntityPacketDefinitions` or `MovementPacketDefinitions`. Concrete definitions
+remain package-private; the table exposes the immutable list and contains no
+packet behavior. The table of a domain joins those of its subpackages.
 
 Example:
 
 ```text
 packet/clientbound/definition/connection/
 ├── ConnectionPacketDefinitions.java
-└── Id000BundleDelimiterPacketDefinition.java
+├── LoginPacketDefinition.java
+└── TickingStatePacketDefinition.java
 ```
 
 ## Ownership boundary
@@ -156,16 +174,17 @@ individual protocol packet names.
 
 ## Test layout
 
-Tests mirror the production package and filename:
+A packet class has a test of the same name in the same package:
 
 ```text
-src/test/java/.../packet/definition/<domain>/
-└── Id<DDD><ProtocolName>PacketDefinitionTest.java
+src/test/java/.../packet/clientbound/definition/<domain>/<Name>PacketDefinitionTest.java
 ```
 
-For example:
+The test lies in `replay-adapter/paper-nms` when it holds for every version;
+Gradle runs it against each adapter's own class. It lies in the version module
+when Minecraft itself behaves differently there. What a shared test needs and a
+version builds differently comes from `PacketFixtures` in the module's test
+fixtures.
 
-```text
-src/main/java/.../packet/definition/connection/Id000BundleDelimiterPacketDefinition.java
-src/test/java/.../packet/definition/connection/Id000BundleDelimiterPacketDefinitionTest.java
-```
+Rows have no test of their own: `SimplePacketDefinitionTest` checks what a row
+means, and `PacketCoverageTest` states the expected policy of every packet.

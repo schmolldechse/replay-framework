@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
 import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.argus.eye.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
 import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
@@ -27,12 +27,13 @@ import dev.voldechse.replayframework.adapter.paper.argus.value.PlayerListValue;
 import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneMembership;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -647,7 +648,7 @@ class ArgusTest {
 
         @Override
         public java.util.Optional<BlockSample> blockState(
-                String world, dev.voldechse.replayframework.api.recording.BlockPosition position) {
+                String world, BlockPosition position) {
             return java.util.Optional.empty();
         }
 
@@ -662,7 +663,7 @@ class ArgusTest {
         }
 
         @Override
-        public Object blockStateRemoved(dev.voldechse.replayframework.api.recording.BlockPosition position) {
+        public Object blockStateRemoved(BlockPosition position) {
             return position;
         }
 
@@ -718,7 +719,7 @@ class ArgusTest {
         @Override
         public List<WatchValue<?>> serverValues(
                 java.util.function.Supplier<Coverage> coverage,
-                dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
+                ScoreboardSource scoreboard) {
             return List.of(new PlayerListValue<PlayerAnchor>() {
                 @Override
                 protected List<PlayerAnchor> players() {
@@ -781,7 +782,7 @@ class ArgusTest {
         private final SceneMembership membership;
 
         private Definition(PacketDistribution distribution, SceneMembership membership) {
-            super(1, "minecraft:test", PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE));
+            super("minecraft:test", PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE));
             this.distribution = distribution;
             this.membership = membership;
         }

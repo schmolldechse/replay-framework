@@ -1,85 +1,139 @@
 # Version adapters
 
 A version adapter connects the framework to one Minecraft version of Paper.
-The runtime contains every adapter and, at startup, opens one through the
-`PaperAdapterProvider` service (`PaperAdapterSelector`). The protocol version
-is the primary key: a provider whose declared protocol matches the server is
-selected. If several providers share that protocol, an exact Minecraft version
-match wins; otherwise startup fails with an explicit ambiguity error. This lets
-a Paper hotfix such as `26.3.1` use the 26.3 adapter when the protocol is
-unchanged, while a hotfix-specific adapter still takes precedence. The opened
-adapter then verifies its descriptor and registry fingerprint. A server whose
-version and protocol have no adapter is not supported.
+The plugin contains every adapter and opens the one for the running server.
+What an adapter does is described in [the Paper adapter](paper.md).
 
 ## Supported versions
 
-| Minecraft | Module | Pinned Paper build | Document |
+| Minecraft | Module | Built against | Tested protocols |
 |---|---|---|---|
-| 26.2 | `replay-adapter:paper-26_2` | `26.2.build.135-stable` | [Paper 26.2 adapter](paper-26.2.md) |
-| 26.3 | `replay-adapter:paper-26_3` | `26.3.build.263-stable` | [Paper 26.3 adapter](paper-26.3.md) |
+| 26.2 and its hotfixes | `replay-adapter:paper-26_2` | Paper `26.2.build.135-stable` | 776 |
+| 26.3 and its hotfixes | `replay-adapter:paper-26_3` | Paper `26.3.build.263-stable` | 777 |
 
 Start a development server of one version with
 `runServer -PminecraftVersion=<version>`.
 
+## How the adapter is chosen
+
+`AdapterLoader` in the runtime opens the adapter on the server thread:
+
+1. **Version.** The first two numbers of the server's Minecraft version name
+   the adapter: `26.3`, `26.3.1` and `26.3.2` all use `adapters/26.3/` in the
+   plugin jar. The protocol version takes no part in it, because a hotfix can
+   have another one. Pre-releases and versions without an adapter are refused.
+2. **Members.** `LinkageCheck` reads the adapter's class files and looks for
+   every class, method and field they name on the server. Without it, a method
+   a hotfix removed would fail in the middle of a recording.
+3. **Packets.** The adapter reads the server's packet registry when it opens.
+   The server must have exactly the packets of the adapter's tables; the IDs
+   are taken from the server.
+
+If one of the last two does not match, the framework does not start and names
+what is missing. If everything matches but the exact version is not one the
+adapter was tested with, it starts and says so once in the log.
+
+The adapters of all versions have the same class names. Each is loaded by its
+own `AdapterClassLoader`, whose parent is the plugin's class loader, so they
+never meet and only the chosen one is loaded.
+
 The [server hook](../virtual-observer.md#server-sends) has one list of target
-methods for all versions, in `HookTransformer`. Every version module tests in
-`ServerHookTargetTest` that its server has them; a new module needs that test.
+methods for all versions, in `HookTransformer`. The shared `ServerHookTargetTest`
+checks in every version module that its server has them.
 
-A replay plays only on the Minecraft version it was recorded on: its manifest
-names the adapter, the protocol version and the registry fingerprint, and
-playback refuses a replay whose adapter does not match.
+## Hotfixes
 
-## What an adapter implements
+A hotfix needs no new version of the framework as long as the server passes
+the checks above:
 
-Each adapter implements the [version contract](../virtual-observer.md#version-contract)
-completely and on its own:
+| The hotfix | Starts, records and plays its own recordings | Plays recordings made before it |
+|---|---|---|
+| keeps the protocol version (26.1 to 26.1.2) | yes | yes |
+| has a new protocol version (26.4 to 26.4.1) | yes | after it was [confirmed](#confirming-a-hotfix) |
+| has a new protocol version and other numbers for items or blocks (1.21.6 to 1.21.7) | yes | no, items would be wrong |
+| has other packets or lacks a method the adapter uses (1.17 to 1.17.1) | no, the message names them | no |
 
-- one clientbound definition class for every PLAY clientbound packet of its
-  version, named by the packet IDs of its version (see
+A recording holds the numbers of the protocol it was made with. Servers with
+the same protocol version agree on all of them, because their clients could
+not join otherwise. With another protocol version only a test can tell, so
+the replay is reported as `ProtocolUntested` until the adapter names both
+protocols. A recording that had ended but was not yet published when
+the server stopped is published after the update, with the identity of the
+server it was made on.
+
+### Confirming a hotfix
+
+1. Run the adapter's tests against the hotfix:
+   `./gradlew :replay-adapter:paper-26_3:test -Ppaper263=<paper build>`.
+2. `GameRegistriesTest` names the game registries whose numbers changed. If a
+   replayed packet refers to one of them (items, blocks and block states,
+   entity types, particles, sounds, effects, attributes, data components),
+   stop here: recordings are not interchangeable. The adapter still serves the
+   hotfix; its users keep the older recordings for the older server.
+3. All other tests must pass, except the one that expects the release itself.
+4. Add the release with its protocol version to the module's
+   `NmsAdapterVersion` and to
+   the table above.
+
+## What an adapter owns
+
+Every adapter defines its packets itself. A version module contains
+
+- a table per protocol domain that lists every PLAY clientbound packet of the
+  version: one row for a packet whose name and policy say everything, and a
+  class of its own for each packet that is read, changed or built (see
   [packet definition layout](../packet-definition-layout.md));
-- the native codec, the reading of the live registries into a
-  `ProtocolSnapshot`, the eye and the platform queries of Argus, world
-  snapshots and the capture, playback and scene hooks;
-- its own tests.
+- in `nms.release`, the implementations of the two interfaces in `nms.version`:
+  `AdapterVersion` with the adapter's name, tested releases and packets, and
+  `MinecraftAccess` with the few places where the server's classes differ
+  between versions;
+- the tests of what this version does differently.
 
-Adapters share no code with each other. What is the same for every version
-and needs no Minecraft server classes lives in `paper-common` (see
-[architecture](../architecture.md#shared-paper-base-and-version-modules)):
-the definition base classes and catalogs, `CaptureContexts`, the protocol
-snapshot and `PaperPacketRegistry`, Argus, the channel handlers and the
-capture, playback and checkpoint bridges.
+Everything else is the same for all versions and exists once, in
+the module `replay-adapter:paper-nms`. It knows no version module; the version
+modules depend on it. Minecraft's classes change between versions under the
+same source, so each version module compiles the sources of `paper-nms` again,
+against its own Paper, and only that result is in the plugin. The shared tests
+run the same way, against each version's own packets. What needs no Minecraft
+server classes at all lives in `paper-common`
+(see [architecture](../architecture.md#shared-paper-base-and-version-modules)).
 
-## Drift check
+`paper-nms` itself is compiled against the newest version. An IDE therefore
+shows it as a module of its own and resolves it from every version module. Its
+`test` task runs only when it is named, for example to run a single shared test
+from an IDE; it then uses the packets of the newest version.
 
-The adapters intentionally implement their packets themselves, but a fix must
-not silently land in only one version. `AdapterDriftTest` in `paper-common`
-compares the production sources of the version modules after normalizing
-version names, class prefixes, packet IDs and version strings. Every remaining
-difference must be listed in
-[replay-adapter/adapter-drift-allowlist.txt](../../replay-adapter/adapter-drift-allowlist.txt)
-with a reason and the SHA-256 fingerprints of both normalized files. The test
-fails on
+## Packet drift check
+
+A packet that did not change has the same class in every adapter, and a fix
+must reach all of them. `PacketDriftTest` in `paper-common` compares the packet
+classes of each version module with those of the version before it. A class
+that differs is listed in the newer module's `packet-differences.txt` with a
+reason and the fingerprints of both files. The test fails on
 
 - a difference that is not listed,
-- a listed difference whose fingerprint changed, and
-- an entry that no longer differs or points to a missing file.
+- a listed class that changed in one of the versions, and
+- an entry that no longer differs.
 
-The check covers `src/main` only; the test sources are not yet compared. The
-normal build runs it, and the CI added by case 002 will run the normal build.
-When a reviewed API change touches an allowlisted file, update its two
-fingerprints in the same change. The failure message prints the actual values.
+Its message contains the line to enter. The tables are not compared; the shared
+`PacketCoverageTest` states what each packet's policy is meant to be.
 
 ## Adding a version
 
-1. Create `replay-adapter:paper-<version>` with the version's Paper dev
-   bundle and add it to the runtime's dependencies.
-2. Implement every packet of the version with its own definition class and
-   test, and the hooks of the version contract.
-3. Register a `PaperAdapterProvider` whose `minecraftVersion()` returns the
-   version and whose `protocolVersion()` returns the protocol of its dev
-   bundle, in `META-INF/services`.
-4. Add every reviewed production difference to the drift allowlist, with a
-   reason and both fingerprints.
-5. Write `docs/adapters/paper-<version>.md` with the runtime baseline, the
-   differences to the other adapters and the protocol inventory, and add the
-   version to the table above.
+1. Create `replay-adapter/paper-<version>` with the build file of the version
+   before it, the new Paper dev bundle, and copies of its packet tables,
+   packet classes and `nms.release` classes. Name the version in its
+   `NmsAdapterVersion`. Add the module to `settings.gradle.kts` and to
+   `adapters` and `pinnedPaperBuilds` in `replay-runtime-paper/build.gradle.kts`,
+   and let `paper-nms/build.gradle.kts` name it as the newest.
+2. Compile it. The compiler names every packet class and every version class
+   that no longer fits; change those. A difference in the shared code becomes
+   a method of `MinecraftAccess`, which every version module implements.
+3. Run the tests. The registry names new and removed packets: give each new
+   one a row or a class and an entry in the module's `PacketFixtures`.
+   `GameRegistriesTest` writes the registry contents of the version to
+   `build/game-registries/`; copy the file to the resources of the module's
+   test fixtures.
+4. List the changed packet classes in `packet-differences.txt`.
+5. Add the version to the tables here and in [the Paper adapter](paper.md),
+   with what the version changed.

@@ -1,0 +1,333 @@
+package dev.voldechse.replayframework.adapter.paper.nms.checkpoint;
+
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.DetachedWorld;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.EntitySelection;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.state.NmsBlockStates;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.state.NmsSubjectStates;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsAmbientValues;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsBossBars;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsMaps;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsPlayerList;
+import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsScoreboard;
+import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerEntity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.chunk.LevelChunk;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.craftbukkit.CraftServer;
+import org.bukkit.craftbukkit.CraftWorld;
+
+/**
+ * Reads the live Paper world for a checkpoint and turns it into native,
+ * detached packet values. The spreading over ticks belongs to the
+ * {@link dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.CheckpointSnapshotter}.
+ */
+public final class NmsSnapshotProvider implements DetachedWorld {
+
+    private final Server server;
+    private final BossBarRegistry bossBars;
+    private final MinecraftAccess minecraft;
+
+    /** Creates a provider that also restores the active boss bars of a world. */
+    public NmsSnapshotProvider(Server server, BossBarRegistry bossBars, MinecraftAccess minecraft) {
+        this.server = Objects.requireNonNull(server, "server");
+        this.bossBars = Objects.requireNonNull(bossBars, "bossBars");
+        this.minecraft = Objects.requireNonNull(minecraft, "minecraft");
+    }
+
+    @Override
+    public CheckpointCoverage coverage() {
+        return NmsCheckpointCoverage.COVERAGE;
+    }
+
+    @Override
+    public List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard) {
+        List<PacketBlueprint> packets = new ArrayList<>();
+        // They belong to no world; a blueprint names one only to be ordered by it.
+        String listWorld = server.getWorlds().getFirst().getKey().toString();
+        addValue(packets, new NmsPlayerList(), listWorld);
+        addValue(packets, new NmsScoreboard(() -> coverage, scoreboard), listWorld);
+        return packets;
+    }
+
+    @Override
+    public List<PacketBlueprint> worldPackets(Coverage coverage, String worldKey, List<ChunkRef> chunks) {
+        ServerLevel level = handle(worldKey);
+        Set<ChunkCoordinate> selected = new HashSet<>();
+        for (ChunkRef chunk : chunks) {
+            selected.add(new ChunkCoordinate(chunk.x(), chunk.z()));
+        }
+        List<PacketBlueprint> packets = new ArrayList<>();
+        addGlobalPackets(packets, level, worldKey, coverage);
+        addEntityPackets(packets, level, worldKey, selected);
+        return packets;
+    }
+
+    @Override
+    public List<CheckpointSnapshot.Subject> subjectPackets(Set<TrackSubject> kept) {
+        MinecraftServer minecraft = ((CraftServer) server).getServer();
+        return kept.stream()
+                .map(subject -> NmsSubjectStates.snapshot(minecraft, subject))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    @Override
+    public ChunkState chunk(ChunkRef ref) {
+        ServerLevel level = handle(ref.worldKey());
+        LevelChunk chunk = level.getChunkIfLoaded(ref.x(), ref.z());
+        if (chunk == null) {
+            return null;
+        }
+        List<PacketBlueprint> packets = new ArrayList<>();
+        packets.add(blueprint(
+                new ClientboundLevelChunkWithLightPacket(
+                        chunk,
+                        level.getLightEngine(),
+                        new java.util.BitSet(),
+                        new java.util.BitSet(),
+                        // The checkpoint holds the world, not what anti-xray shows a client.
+                        false),
+                PacketCheckpointFamily.CHUNK_LIGHT,
+                ref.worldKey(),
+                "chunk:" + ref.x() + "," + ref.z()));
+        chunk.getBlockEntities().values().stream()
+                .map(net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket::create)
+                .forEach(packet -> packets.add(blueprint(
+                        packet,
+                        PacketCheckpointFamily.BLOCK_ENTITY,
+                        ref.worldKey(),
+                        "block:" + packet.getPos().getX() + ","
+                                + packet.getPos().getY() + "," + packet.getPos().getZ())));
+        return new ChunkState(packets, List.<Object>copyOf(NmsBlockStates.snapshot(chunk)));
+    }
+
+    private record ChunkCoordinate(int x, int z) {
+    }
+
+    private void addGlobalPackets(
+            List<PacketBlueprint> packets,
+            ServerLevel level,
+            String worldKey,
+            Coverage coverage) {
+        List<WatchValue<?>> values = new ArrayList<>(NmsAmbientValues.of(level));
+        values.add(new NmsBossBars(level, () -> coverage, bossBars));
+        values.add(new NmsMaps(level, () -> coverage));
+        values.forEach(value -> addValue(packets, value, worldKey));
+        // PlayerList owns one server-wide value; include it in every world's scoped state.
+        packets.add(blueprint(
+                new ClientboundSetSimulationDistancePacket(
+                        level.getServer().getPlayerList().getSimulationDistance()),
+                PacketCheckpointFamily.GLOBAL_STATE,
+                worldKey,
+                "simulation-distance"));
+    }
+
+    private static void addValue(List<PacketBlueprint> packets, WatchValue<?> value, String worldKey) {
+        List<Object> current = value.current();
+        for (int index = 0; index < current.size(); index++) {
+            packets.add(blueprint(
+                    (Packet<?>) current.get(index), value.family(), worldKey, value.key() + ":" + index));
+        }
+    }
+
+    private void addEntityPackets(
+            List<PacketBlueprint> packets,
+            ServerLevel level,
+            String worldKey,
+            Set<ChunkCoordinate> chunks) {
+        List<Entity> entities = new ArrayList<>();
+        level.getAllEntities().forEach(entities::add);
+        Map<Integer, EntitySelection.Relation> relations = new LinkedHashMap<>();
+        Map<Integer, List<Integer>> leashedByHolder = new HashMap<>();
+        Set<Integer> selected = new HashSet<>();
+        for (Entity entity : entities) {
+            ChunkCoordinate coordinate = new ChunkCoordinate(
+                    Math.floorDiv((int) Math.floor(entity.getX()), 16),
+                    Math.floorDiv((int) Math.floor(entity.getZ()), 16));
+            if (chunks.contains(coordinate)) {
+                selected.add(entity.getId());
+            }
+            Integer vehicle = entity.getVehicle() == null ? null : entity.getVehicle().getId();
+            List<Integer> passengers = entity.getPassengers().stream()
+                    .map(Entity::getId)
+                    .toList();
+            Integer leashHolder = entity instanceof net.minecraft.world.entity.Leashable leashable
+                            && leashable.getLeashHolder() != null
+                    ? leashable.getLeashHolder().getId()
+                    : null;
+            relations.put(entity.getId(), new EntitySelection.Relation(
+                    entity.getId(), vehicle, passengers, leashHolder, List.of()));
+            if (leashHolder != null) {
+                leashedByHolder.computeIfAbsent(leashHolder, ignored -> new ArrayList<>())
+                        .add(entity.getId());
+            }
+        }
+        relations.replaceAll((id, relation) ->
+                relation.leashed(leashedByHolder.getOrDefault(id, List.of())));
+        Set<Integer> included = EntitySelection.include(selected, relations.values());
+        for (Entity entity : entities) {
+            if (!included.contains(entity.getId())) {
+                continue;
+            }
+            String targetKey = "entity:" + entity.getId();
+            packets.add(blueprint(
+                    entity.getAddEntityPacket(minecraft.tracker(level, entity, new NoReceivers())),
+                    PacketCheckpointFamily.ENTITY_SPAWN,
+                    worldKey,
+                    targetKey));
+
+            List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> metadata =
+                    entity.getEntityData().getNonDefaultValues();
+            if (metadata != null && !metadata.isEmpty()) {
+                packets.add(blueprint(
+                        new ClientboundSetEntityDataPacket(entity.getId(), List.copyOf(metadata)),
+                        PacketCheckpointFamily.ENTITY_METADATA,
+                        worldKey,
+                        targetKey));
+            }
+            if (entity instanceof AbstractHurtingProjectile projectile) {
+                packets.add(blueprint(
+                        new ClientboundProjectilePowerPacket(
+                                projectile.getId(), projectile.accelerationPower),
+                        PacketCheckpointFamily.ENTITY_METADATA,
+                        worldKey,
+                        targetKey + ":projectile-power"));
+            }
+            if (entity instanceof LivingEntity living) {
+                var attributes = living.getAttributes().getSyncableAttributes();
+                if (!attributes.isEmpty()) {
+                    packets.add(blueprint(
+                            new ClientboundUpdateAttributesPacket(entity.getId(), attributes),
+                            PacketCheckpointFamily.ENTITY_METADATA,
+                            worldKey,
+                            targetKey + ":attributes"));
+                }
+            }
+            if (entity instanceof net.minecraft.world.entity.Leashable leashable
+                    && leashable.getLeashHolder() != null) {
+                packets.add(blueprint(
+                        new net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket(
+                                entity, leashable.getLeashHolder()),
+                        PacketCheckpointFamily.PASSENGERS,
+                        worldKey,
+                        targetKey + ":leash"));
+            }
+            if (!entity.getPassengers().isEmpty()) {
+                packets.add(blueprint(
+                        new ClientboundSetPassengersPacket(entity),
+                        PacketCheckpointFamily.PASSENGERS,
+                        worldKey,
+                        targetKey));
+            }
+            if (entity instanceof LivingEntity living) {
+                List<com.mojang.datafixers.util.Pair<EquipmentSlot, ItemStack>> equipment =
+                        new ArrayList<>();
+                for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                    ItemStack item = living.getItemBySlot(slot);
+                    if (!item.isEmpty()) {
+                        equipment.add(com.mojang.datafixers.util.Pair.of(slot, item.copy()));
+                    }
+                }
+                if (!equipment.isEmpty()) {
+                    packets.add(blueprint(
+                            new ClientboundSetEquipmentPacket(entity.getId(), equipment),
+                            PacketCheckpointFamily.EQUIPMENT,
+                            worldKey,
+                            targetKey));
+                }
+                for (net.minecraft.world.effect.MobEffectInstance effect : living.getActiveEffects()) {
+                    packets.add(blueprint(
+                            new ClientboundUpdateMobEffectPacket(entity.getId(), effect, true),
+                            PacketCheckpointFamily.RUNNING_EFFECT,
+                            worldKey,
+                            targetKey + ":effect"));
+                }
+            }
+        }
+    }
+
+    /**
+     * Supplies the context entity-specific spawn packet factories need,
+     * without connecting the snapshot to tracking players.
+     */
+    private static final class NoReceivers implements ServerEntity.Synchronizer {
+        @Override
+        public void sendToTrackingPlayers(Packet<? super ClientGamePacketListener> packet) {
+        }
+
+        @Override
+        public void sendToTrackingPlayersAndSelf(Packet<? super ClientGamePacketListener> packet) {
+        }
+
+        @Override
+        public void sendToTrackingPlayersFiltered(
+                Packet<? super ClientGamePacketListener> packet, Predicate<ServerPlayer> predicate) {
+        }
+    }
+
+    private static PacketBlueprint blueprint(
+            Packet<?> packet,
+            PacketCheckpointFamily family,
+            String worldKey,
+            String targetKey) {
+        String descriptor = "play.clientbound." + packet.type().id();
+        return new PacketBlueprint(
+                descriptor,
+                family,
+                worldKey,
+                targetKey,
+                packet);
+    }
+
+    private World world(String worldKey) {
+        net.kyori.adventure.key.Key key = net.kyori.adventure.key.Key.key(worldKey);
+        return Objects.requireNonNull(server.getWorld(key), "Paper world " + worldKey);
+    }
+
+    private ServerLevel handle(String worldKey) {
+        World world = world(worldKey);
+        if (!(world instanceof CraftWorld craftWorld)) {
+            throw new IllegalStateException("Paper world is not a CraftWorld");
+        }
+        return craftWorld.getHandle();
+    }
+}

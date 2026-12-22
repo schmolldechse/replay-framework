@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.CheckpointRestore;
 import java.util.Objects;
 
 /** Immutable playback and checkpoint policy owned by one packet definition. */

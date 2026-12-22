@@ -153,13 +153,13 @@ class RecordingDiagnosticsCollectorTest {
     }
 
     private static RecordingDiagnosticsCollector collector(ServerProbe probe, long sealedAfterNanos) {
-        var registry = dev.voldechse.replayframework.adapter.PacketRegistry.of(List.of(
-                new dev.voldechse.replayframework.adapter.PacketDescriptor(
+        var registry = dev.voldechse.replayframework.adapter.packet.PacketRegistry.of(List.of(
+                new dev.voldechse.replayframework.adapter.packet.PacketDescriptor(
                         "set_entity_motion",
                         PacketPhase.PLAY,
-                        dev.voldechse.replayframework.adapter.PacketDescriptor.Direction.CLIENTBOUND,
+                        dev.voldechse.replayframework.adapter.packet.PacketDescriptor.Direction.CLIENTBOUND,
                         20,
-                        dev.voldechse.replayframework.adapter.PacketDisposition.STATEFUL,
+                        dev.voldechse.replayframework.adapter.packet.PacketDisposition.STATEFUL,
                         true, true, true, "set_entity_motion")));
         RecordingDiagnosticsCollector.Fixed fixed = RecordingDiagnosticsCollector.Fixed.of(
                 new AdapterDescriptor("paper-26.3", 776, 1, "a".repeat(64)),

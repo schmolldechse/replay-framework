@@ -14,7 +14,9 @@ flowchart TD
     runtime --> core["replay-core<br/>Recording, playback, metadata, catalog"]
     runtime --> adapterApi["replay-adapter:api<br/>Shared adapter contract"]
     adapterApi --> paperCommon["paper-common<br/>Argus, definition contracts,<br/>capture, playback, checkpoints"]
-    paperCommon --> adapterVersion["paper-&lt;version&gt;<br/>one module per Minecraft version:<br/>definitions, codecs, eye,<br/>snapshots, version hooks"]
+    paperCommon --> adapterVersion["paper-&lt;version&gt;<br/>one module per Minecraft version:<br/>its packets, plus the shared<br/>paper-nms sources"]
+    paperCommon --> paperNms["paper-nms<br/>the adapter code that is<br/>the same for every version"]
+    paperNms --> adapterVersion
     runtime --> format["replay-format<br/>Tracks, segments, indexes, checkpoints, manifests"]
     runtime --> storage["replay-storage:*<br/>Local, S3, SFTP artifacts"]
     runtime --> database["replay-database:postgresql<br/>Catalog, leases, metadata revisions"]
@@ -25,21 +27,25 @@ flowchart TD
     database -->|implements its catalog ports| core
 ```
 
-Only `replay-api` is an integration dependency. The runtime selects the adapter
-by protocol version, using an exact Minecraft version match as the tie-breaker
-for providers that share a protocol, then opens it, constructs the dependency
-graph with Guice, runs Flyway before
-Hibernate, then publishes a `ReplayFramework` facade to Paper's
-`ServicesManager`.
+Only `replay-api` is an integration dependency. The runtime loads the adapter
+of the server's Minecraft version, which also serves its hotfixes, after
+checking that the server has everything the adapter uses (see
+[how the adapter is chosen](adapters/README.md#how-the-adapter-is-chosen)). It
+then constructs the dependency graph with Guice, runs Flyway before Hibernate
+and publishes a `ReplayFramework` facade to Paper's `ServicesManager`.
 
 ### Shared Paper base and version modules
 
 Everything that works the same on every Paper version lives in
 `paper-common`, which may use the Paper API and Netty but no Minecraft server
-classes. A version module implements small hooks for what really differs: the
-packet definitions, the codec of its protocol and its access to the server.
+classes. The code that needs them exists once as well, in the module
+`paper-nms`. Every version module compiles its sources again, against its own
+Paper, and holds itself only what differs: its packets, and the names and
+shapes of a few server classes behind the interfaces `AdapterVersion` and
+`MinecraftAccess`. The version modules depend on `paper-nms`, never the other
+way round.
 
-| `paper-common` package | Owns | Hook a version implements |
+| `paper-common` package | Owns | Hook `paper-nms` or the version implements |
 |---|---|---|
 | `argus` | virtual observers, scene merge, sampled state and block states; `GlobalValues`, `WorldScene`, `SubjectStates` and `BlockStates` publish through their own typed sinks | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
@@ -47,16 +53,15 @@ packet definitions, the codec of its protocol and its access to the server.
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
 | `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
-| `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: validates the live clientbound registries against the adapter's catalog (every PLAY packet has exactly one definition with the live ID) and builds the packet registry | reading the live registries into a `ProtocolSnapshot`; the Minecraft version, codec key prefix and catalog |
+| `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: compares the packets of the server with the adapter's tables by name and builds the packet registry with the server's IDs | reading the live registries into a `ProtocolSnapshot`; the codec key prefix and the tables |
 
-Each version module implements every packet of its version itself: its own
-definition class per packet, its own hooks and its own tests. Version modules
-share no code with each other, only `paper-common`. The
-[adapter index](adapters/README.md) lists the version modules and describes
-what an adapter implements; each adapter has its own document. A drift check
-in `paper-common` compares the production sources of the version modules after
-normalizing version names and packet IDs; only reviewed differences in a
-fingerprinted allowlist may remain.
+Every adapter defines its packets itself: a table per protocol domain names
+all of them, and a packet that is read, changed or built has a class in the
+version module. The classes have the same names in every version, so the shared
+tests run against each adapter, and a drift check reports a change that reached
+only one of them. Each adapter lies in a directory of its own in the plugin jar
+and is loaded by its own class loader. The [adapter index](adapters/README.md)
+lists the versions, the rules for hotfixes and how a version is added.
 
 ### Packages of the core
 

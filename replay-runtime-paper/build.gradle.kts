@@ -12,8 +12,7 @@ dependencies {
     implementation(project(":replay-format"))
     implementation(project(":replay-adapter:api"))
     compileOnly(project(":replay-adapter:server-hook"))
-    implementation(project(":replay-adapter:paper-26_2"))
-    implementation(project(":replay-adapter:paper-26_3"))
+    implementation(project(":replay-adapter:paper-common"))
     implementation(project(":replay-storage:api"))
     implementation(project(":replay-storage:local"))
     implementation(project(":replay-storage:s3"))
@@ -35,6 +34,20 @@ val pinnedPaperBuilds = mapOf(
     "26.2" to libs.versions.paper262.get(),
     "26.3" to libs.versions.paper263.get(),
 )
+
+// The adapters of all versions have the same class names, so each lies in a
+// directory of its own in the plugin jar; AdapterLoader reads the one it needs.
+val adapters = mapOf("26.2" to ":replay-adapter:paper-26_2", "26.3" to ":replay-adapter:paper-26_3")
+    .mapValues { (version, module) ->
+        val adapter = configurations.create("adapter-$version") {
+            isCanBeConsumed = false
+            isTransitive = false
+        }
+        dependencies {
+            adapter(project(path = module, configuration = "runtimeElements"))
+        }
+        adapter
+    }
 
 // The development server starts with the agent, like any server running the plugin.
 val serverHook = configurations.create("serverHook") {
@@ -170,6 +183,13 @@ tasks.named<Jar>("jar") {
         exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
     }
     from(mergedRuntimeServices)
+    adapters.forEach { (version, adapter) ->
+        dependsOn(adapter)
+        from(adapter.elements.map { jars -> jars.map { zipTree(it) } }) {
+            into("adapters/$version")
+            exclude("META-INF/MANIFEST.MF", "META-INF/LICENSE", "META-INF/NOTICE", "META-INF/THIRD-PARTY.md")
+        }
+    }
 }
 
 tasks.test {
