@@ -1,29 +1,28 @@
 package dev.voldechse.replayframework.adapter;
 
-import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * All per-track contributions requested for one checkpoint barrier. The
- * harness keeps one shared window for all tasks so their checkpoints describe
- * the same closing point.
+ * The checkpoint of one barrier. All tasks share its window, so their
+ * contributions describe the same point.
  *
- * @param tasks the requested track contributions; no track appears twice
+ * @param scope what the checkpoint covers
+ * @param tasks one task per track type
  */
-public record BarrierCheckpointRequest(List<CheckpointTask> tasks) {
+public record BarrierCheckpointRequest(RecordingScope scope, List<CheckpointTask> tasks) {
 
-    /** Validates the task list and rejects duplicate track contributions. */
+    /** Validates that no track type is asked twice. */
     public BarrierCheckpointRequest {
+        Objects.requireNonNull(scope, "scope");
         tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
-        Set<TrackKey> keys = new HashSet<>();
+        Set<Class<?>> types = new HashSet<>();
         for (CheckpointTask task : tasks) {
-            Objects.requireNonNull(task, "tasks contains null");
-            if (!keys.add(task.key())) {
-                throw new IllegalArgumentException(
-                        "duplicate checkpoint task for track " + task.key());
+            if (!types.add(task.getClass())) {
+                throw new IllegalArgumentException("duplicate checkpoint task: " + task);
             }
         }
     }

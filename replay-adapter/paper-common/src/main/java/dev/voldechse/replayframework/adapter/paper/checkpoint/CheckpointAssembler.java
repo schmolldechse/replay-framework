@@ -7,18 +7,16 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -32,8 +30,8 @@ import java.util.concurrent.Executor;
  *
  * <p>Assembly is version-independent: packets are ordered by family, world
  * and target, each is checked against the registry and the definitions, and
- * the frames are numbered. Each track keeps its own encoded frame list; the
- * global track never shares its list with subject or block state.</p>
+ * the frames are numbered. A scene packet must belong to the track that
+ * contributes it, as its definition says.</p>
  */
 public final class CheckpointAssembler implements CheckpointEncoder {
 
@@ -112,27 +110,19 @@ public final class CheckpointAssembler implements CheckpointEncoder {
 
     private BarrierCheckpointResult encode(CheckpointSnapshot snapshot) {
         long tick = snapshot.closing().serverTick();
-        Map<TrackKey, BarrierCheckpointResult.Contribution> contributions = new LinkedHashMap<>();
-        for (Map.Entry<TrackKey, CheckpointSnapshot.TaskResult> entry : snapshot.tracks().entrySet()) {
-            TrackKey key = entry.getKey();
-            BarrierCheckpointResult.Contribution contribution = switch (entry.getValue()) {
-                case CheckpointSnapshot.Scene scene -> new BarrierCheckpointResult.Scene(
-                        key, encodeFrames(scene.packets(), 0L, tick));
-                case CheckpointSnapshot.Subjects subjects -> new BarrierCheckpointResult.Subject(
-                        key,
-                        subjects.subject(),
-                        encodeStateFrames(subjects.packets(), 0L, tick, Optional.empty()));
-                case CheckpointSnapshot.Blocks blocks -> new BarrierCheckpointResult.BlockState(
-                        key,
-                        encodeStateFrames(blocks.packets(), 0L, tick, Optional.of(blocks.world())));
-            };
-            contributions.put(key, contribution);
+        List<BarrierCheckpointResult.Contribution> contributions = new ArrayList<>();
+        for (CheckpointSnapshot.Contribution contribution : snapshot.contributions()) {
+            TrackTarget target = contribution.target();
+            contributions.add(new BarrierCheckpointResult.Contribution(target, switch (contribution.packets()) {
+                case CheckpointSnapshot.ScenePackets scene -> encodeFrames(scene.packets(), tick, target);
+                case CheckpointSnapshot.StatePackets state -> encodeStateFrames(state.packets(), tick, target);
+            }));
         }
         return new BarrierCheckpointResult(snapshot.opening(), snapshot.closing(), contributions);
     }
 
     private List<RawPacketFrame> encodeFrames(
-            List<PacketBlueprint> source, long elapsedNanos, long serverTick) {
+            List<PacketBlueprint> source, long serverTick, TrackTarget target) {
         List<PacketBlueprint> blueprints = new ArrayList<>(source);
         // A snapshot may expose state that has no safe replay identity contract
         // yet. Such packets remain in the delta stream but cannot enter a
@@ -144,46 +134,34 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         for (int index = 0; index < blueprints.size(); index++) {
             PacketBlueprint blueprint = blueprints.get(index);
             EncodedPacket encoded = Objects.requireNonNull(codec.encode(blueprint), "codec returned null");
-            validateEncodedPacket(blueprint, encoded);
+            validateEncodedPacket(blueprint, encoded, target);
             frames.add(new RawPacketFrame(
-                    elapsedNanos,
+                    0L,
                     serverTick,
                     index,
                     encoded.phase(),
                     encoded.packetId(),
                     encoded.payload(),
-                    frameWorld(encoded)));
+                    target.world()));
         }
         return List.copyOf(frames);
     }
 
-    /**
-     * Encodes native state packets. Subject state packets belong to no world;
-     * block state packets belong to the task's world.
-     */
-    private List<RawPacketFrame> encodeStateFrames(
-            List<Object> packets, long elapsedNanos, long serverTick, Optional<String> world) {
+    /** Encodes the packets of a state no scene shows, in the order in which they were read. */
+    private List<RawPacketFrame> encodeStateFrames(List<Object> packets, long serverTick, TrackTarget target) {
         List<RawPacketFrame> frames = new ArrayList<>(packets.size());
         for (Object packet : packets) {
             CheckpointCodec.StatePacket encoded = codec.encodeStatePacket(packet);
             frames.add(new RawPacketFrame(
-                    elapsedNanos,
+                    0L,
                     serverTick,
                     frames.size(),
                     PLAY,
                     encoded.packetId(),
                     encoded.payload(),
-                    world));
+                    target.world()));
         }
         return List.copyOf(frames);
-    }
-
-    /** Packets that concern no place, such as tab-list entries, apply in every world. */
-    private Optional<String> frameWorld(EncodedPacket encoded) {
-        boolean worldWide = catalog.find(encoded.descriptorTypeName())
-                .map(ClientboundPacketDefinition::worldWide)
-                .orElse(false);
-        return worldWide ? Optional.empty() : Optional.of(encoded.worldKey());
     }
 
     private boolean isCheckpointEligible(PacketBlueprint blueprint) {
@@ -195,7 +173,7 @@ public final class CheckpointAssembler implements CheckpointEncoder {
                         && descriptor.checkpointRelevant());
     }
 
-    private void validateEncodedPacket(PacketBlueprint blueprint, EncodedPacket encoded) {
+    private void validateEncodedPacket(PacketBlueprint blueprint, EncodedPacket encoded, TrackTarget target) {
         if (!blueprint.descriptorTypeName().equals(encoded.descriptorTypeName())) {
             throw incompatible("checkpoint codec changed packet descriptor");
         }
@@ -219,6 +197,12 @@ public final class CheckpointAssembler implements CheckpointEncoder {
         }
         if (familyFor(descriptor.typeName()) != blueprint.family() || blueprint.family() != encoded.family()) {
             throw incompatible("checkpoint packet family does not match its descriptor");
+        }
+        TrackTarget declared = catalog.find(descriptor.typeName()).orElseThrow()
+                .sceneTrack().target(Optional.of(blueprint.worldKey()));
+        if (!declared.equals(target)) {
+            throw incompatible("checkpoint packet " + descriptor.typeName() + " belongs to " + declared.key()
+                    + ", not to " + target.key());
         }
     }
 

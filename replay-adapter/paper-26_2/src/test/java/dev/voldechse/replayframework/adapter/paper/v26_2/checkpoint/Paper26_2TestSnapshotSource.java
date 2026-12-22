@@ -1,22 +1,20 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.SnapshotSource;
-import dev.voldechse.replayframework.format.track.TrackKey;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /** A fixed checkpoint snapshot with the version's real generator coverage. */
 public final class Paper26_2TestSnapshotSource {
 
-    private static final CheckpointEncoder.CapturePoint POINT = new CheckpointEncoder.CapturePoint(1L, 1L, 0);
-    private static final TrackKey WORLD_KEY = TrackKey.world("minecraft:world");
+    private static final CapturePoint POINT = new CapturePoint(1L, 1L, 0);
 
     private Paper26_2TestSnapshotSource() {
     }
@@ -27,9 +25,10 @@ public final class Paper26_2TestSnapshotSource {
     }
 
     /** A snapshot of the scene packets over a window that opens and closes at the given point. */
-    public static CheckpointSnapshot snapshot(CheckpointEncoder.CapturePoint point, List<PacketBlueprint> packets) {
+    public static CheckpointSnapshot snapshot(CapturePoint point, List<PacketBlueprint> packets) {
         return new CheckpointSnapshot(
-                point, point, Map.of(WORLD_KEY, new CheckpointSnapshot.Scene(packets)));
+                point, point, List.of(new CheckpointSnapshot.Contribution(
+                        new TrackTarget.World("minecraft:world"), new CheckpointSnapshot.ScenePackets(packets))));
     }
 
     public static SnapshotSource of(CheckpointSnapshot snapshot) {

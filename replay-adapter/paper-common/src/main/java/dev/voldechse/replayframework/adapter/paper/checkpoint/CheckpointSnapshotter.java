@@ -1,17 +1,13 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
-import dev.voldechse.replayframework.adapter.CheckpointTask;
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.track.TrackKey;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +23,8 @@ import java.util.function.Supplier;
  * Takes checkpoint snapshots without holding the server thread for longer
  * than a budget per tick.
  *
- * <p>A snapshot has a window. At its opening point the {@link DetachedWorld}
- * detaches the entities and values that cannot be spread; the selected chunks
+ * <p>A snapshot has a window. At its opening point each {@link CheckpointPart}
+ * detaches what cannot be spread; the selected chunks
  * follow over the next ticks, as many per tick as the budget lets through.
  * The window closes at the tick that read the last chunk. The core folds the
  * frames the recording captured meanwhile into the checkpoint, so it
@@ -155,18 +151,7 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
         private final BarrierCheckpointRequest request;
         private final CompletableFuture<CheckpointSnapshot> result = new CompletableFuture<>();
         private final Map<String, List<ChunkRef>> held = new TreeMap<>();
-        /** Scene packets by track: mutable while chunks are appended. */
-        private final Map<TrackKey, List<PacketBlueprint>> scene = new LinkedHashMap<>();
-        /** Subject state packets by track. */
-        private final Map<TrackKey, CheckpointSnapshot.Subjects> subjects = new LinkedHashMap<>();
-        /** Block state packets by track: mutable while chunks are appended. */
-        private final Map<TrackKey, List<Object>> blocks = new LinkedHashMap<>();
-        /** Block task world by track. */
-        private final Map<TrackKey, String> blockWorlds = new HashMap<>();
-        /** World tasks by world key. */
-        private final Map<String, List<TrackKey>> worldTracks = new LinkedHashMap<>();
-        /** Block tasks by world key. */
-        private final Map<String, List<TrackKey>> blockTracks = new LinkedHashMap<>();
+        private final List<CheckpointPart> parts;
         private volatile boolean preloaded;
         private volatile Throwable preloadFailure;
         private volatile boolean finished;
@@ -177,6 +162,7 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
 
         private Job(BarrierCheckpointRequest request) {
             this.request = request;
+            this.parts = request.tasks().stream().map(CheckpointPart::of).toList();
         }
 
         private void advance(long deadline) {
@@ -200,12 +186,8 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
                 while (next < chunks.size()) {
                     DetachedWorld.ChunkState state = world.chunk(chunks.get(next));
                     if (state != null) {
-                        String worldKey = chunks.get(next).worldKey();
-                        for (TrackKey track : worldTracks.getOrDefault(worldKey, List.of())) {
-                            scene.computeIfAbsent(track, ignored -> new ArrayList<>()).addAll(state.packets());
-                        }
-                        for (TrackKey track : blockTracks.getOrDefault(worldKey, List.of())) {
-                            blocks.computeIfAbsent(track, ignored -> new ArrayList<>()).addAll(state.blockStates());
+                        for (CheckpointPart part : parts) {
+                            part.chunk(chunks.get(next), state);
                         }
                     }
                     next++;
@@ -223,95 +205,25 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
 
         private void open() {
             opening = Objects.requireNonNull(points.get(), "points returned null");
-            RecordingScope scope = scope(request);
-            Set<TrackSubject> kept = null;
-            for (CheckpointTask task : request.tasks()) {
-                switch (task) {
-                    case CheckpointTask.Global global -> scene.put(
-                            global.key(),
-                            new ArrayList<>(world.globalPackets(scope, global.scoreboard())));
-                    case CheckpointTask.World worldTask -> {
-                        List<ChunkRef> worldChunks = chunks.stream()
-                                .filter(chunk -> chunk.worldKey().equals(worldTask.world()))
-                                .toList();
-                        scene.put(worldTask.key(), new ArrayList<>(
-                                world.worldPackets(scope, worldTask.world(), worldChunks)));
-                        worldTracks.computeIfAbsent(worldTask.world(), ignored -> new ArrayList<>())
-                                .add(worldTask.key());
-                    }
-                    case CheckpointTask.BlockState block -> {
-                        blocks.put(block.key(), new ArrayList<>());
-                        blockWorlds.put(block.key(), block.world());
-                        blockTracks.computeIfAbsent(block.world(), ignored -> new ArrayList<>())
-                                .add(block.key());
-                    }
-                    case CheckpointTask.Subject subject -> {
-                        if (kept == null) {
-                            kept = new LinkedHashSet<>();
-                            for (CheckpointTask other : request.tasks()) {
-                                if (other instanceof CheckpointTask.Subject candidate) {
-                                    kept.addAll(candidate.kept().get());
-                                }
-                            }
-                            Map<TrackSubject, CheckpointSnapshot.Subject> captured =
-                                    world.subjectPackets(scope, kept);
-                            for (CheckpointTask other : request.tasks()) {
-                                if (other instanceof CheckpointTask.Subject subjectTask) {
-                                    CheckpointSnapshot.Subject found = captured.get(subjectTask.subject());
-                                    if (found != null) {
-                                        subjects.put(subjectTask.key(), new CheckpointSnapshot.Subjects(
-                                                found.subject(), found.packets()));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (kept == null) {
-                for (CheckpointTask task : request.tasks()) {
-                    if (task instanceof CheckpointTask.Subject) {
-                        throw new IllegalStateException("subject tasks must be opened together");
-                    }
-                }
-            }
+            Map<String, List<ChunkRef>> byWorld = new TreeMap<>();
+            chunks.forEach(chunk -> byWorld.computeIfAbsent(chunk.worldKey(), _ -> new ArrayList<>()).add(chunk));
+            parts.forEach(part -> part.open(world, request.scope(), byWorld));
         }
 
         private CheckpointSnapshot buildSnapshot(CapturePoint closing) {
-            Map<TrackKey, CheckpointSnapshot.TaskResult> results = new LinkedHashMap<>();
-            for (CheckpointTask task : request.tasks()) {
-                switch (task) {
-                    case CheckpointTask.Global ignored -> results.put(task.key(),
-                            new CheckpointSnapshot.Scene(scene.getOrDefault(task.key(), List.of())));
-                    case CheckpointTask.World ignored -> results.put(task.key(),
-                            new CheckpointSnapshot.Scene(scene.getOrDefault(task.key(), List.of())));
-                    case CheckpointTask.Subject ignored -> {
-                        CheckpointSnapshot.Subjects found = subjects.get(task.key());
-                        if (found != null) {
-                            results.put(task.key(), found);
-                        }
-                    }
-                    case CheckpointTask.BlockState ignored -> results.put(task.key(),
-                            new CheckpointSnapshot.Blocks(
-                                    blockWorlds.get(task.key()),
-                                    blocks.getOrDefault(task.key(), List.of())));
-                }
-            }
-            return new CheckpointSnapshot(opening, closing, results);
+            return new CheckpointSnapshot(opening, closing, parts.stream()
+                    .flatMap(part -> part.contributions().stream())
+                    .toList());
         }
 
         private void plan() {
-            RecordingScope scope = scope(request);
+            RecordingScope scope = request.scope();
             Map<String, List<ChunkBounds>> regions = regionsByWorld(scope);
             Set<String> requested = new LinkedHashSet<>();
             scope.worlds().forEach(key -> requested.add(key.toString()));
-            Set<String> neededWorlds = new LinkedHashSet<>();
-            for (CheckpointTask task : request.tasks()) {
-                if (task instanceof CheckpointTask.World worldTask) {
-                    neededWorlds.add(worldTask.world());
-                } else if (task instanceof CheckpointTask.BlockState blockTask) {
-                    neededWorlds.add(blockTask.world());
-                }
+            if (parts.stream().noneMatch(CheckpointPart::readsChunks)) {
+                step = Step.OPEN;
+                return;
             }
             List<String> selected = server.worldKeys().stream()
                     .map(world -> StableText.require(world, "worldKey"))
@@ -319,7 +231,6 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
                     .sorted()
                     .filter(world -> requested.isEmpty() || requested.contains(world))
                     .filter(world -> regions.isEmpty() || regions.containsKey(world))
-                    .filter(neededWorlds::contains)
                     .toList();
             List<ChunkRef> chosen = new ArrayList<>();
             if (scope.chunkLoadingPolicy() == ChunkLoadingPolicy.LOADED_ONLY) {
@@ -335,12 +246,7 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
                 return;
             }
             if (scope.regions().isEmpty()) {
-                if (scope.chunkLoadingPolicy() == ChunkLoadingPolicy.PRELOAD_SCOPE) {
-                    throw new IllegalArgumentException("PRELOAD_SCOPE requires bounded regions");
-                }
-                chunks = List.of();
-                step = Step.OPEN;
-                return;
+                throw new IllegalArgumentException("PRELOAD_SCOPE requires bounded regions");
             }
             for (String world : selected) {
                 for (ChunkBounds bounds : regions.getOrDefault(world, List.of())) {
@@ -382,18 +288,6 @@ public final class CheckpointSnapshotter implements SnapshotSource, AutoCloseabl
             }
             held.clear();
         }
-    }
-
-    private static RecordingScope scope(BarrierCheckpointRequest request) {
-        if (request.tasks().isEmpty()) {
-            return RecordingScope.builder().build();
-        }
-        return switch (request.tasks().getFirst()) {
-            case CheckpointTask.Global global -> global.scope();
-            case CheckpointTask.World world -> world.scope();
-            case CheckpointTask.Subject subject -> subject.scope();
-            case CheckpointTask.BlockState block -> block.scope();
-        };
     }
 
     private enum Step {

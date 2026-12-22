@@ -1,12 +1,15 @@
 package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult.Contribution;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
+import dev.voldechse.replayframework.adapter.CapturePoint;
+import dev.voldechse.replayframework.adapter.TrackTarget;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.track.TrackKey;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,28 +28,25 @@ final class CheckpointCaptures {
     /** A capture of scene frames over a window that opens and closes at one point. */
     static BarrierCheckpointResult at(long captureTimeNanos, long serverTick, List<RawPacketFrame> frames) {
         CapturePoint point = new CapturePoint(captureTimeNanos, serverTick, 0);
-        Map<TrackKey, List<RawPacketFrame>> grouped = new LinkedHashMap<>();
+        Map<TrackTarget, List<RawPacketFrame>> grouped = new LinkedHashMap<>();
         for (RawPacketFrame frame : frames) {
-            TrackKey key = TrackKey.scene(frame.world());
-            grouped.computeIfAbsent(key, ignored -> new java.util.ArrayList<>()).add(frame);
+            TrackTarget target = frame.world().<TrackTarget>map(TrackTarget.World::new).orElseGet(TrackTarget.Global::new);
+            grouped.computeIfAbsent(target, ignored -> new ArrayList<>()).add(frame);
         }
-        Map<TrackKey, BarrierCheckpointResult.Contribution> contributions = new LinkedHashMap<>();
-        grouped.forEach((key, list) -> contributions.put(key, new BarrierCheckpointResult.Scene(key, list)));
+        List<Contribution> contributions = new ArrayList<>();
+        grouped.forEach((target, list) -> contributions.add(new Contribution(target, list)));
         return new BarrierCheckpointResult(point, point, contributions);
     }
 
     /** A capture of explicit contributions over a window that opens and closes at one point. */
-    static BarrierCheckpointResult at(
-            long captureTimeNanos,
-            long serverTick,
-            Map<TrackKey, BarrierCheckpointResult.Contribution> contributions) {
+    static BarrierCheckpointResult of(long captureTimeNanos, long serverTick, Contribution... contributions) {
         CapturePoint point = new CapturePoint(captureTimeNanos, serverTick, 0);
-        return new BarrierCheckpointResult(point, point, contributions);
+        return new BarrierCheckpointResult(point, point, List.of(contributions));
     }
 
     /** A capture of nothing at the origin. */
     static BarrierCheckpointResult first() {
-        return new BarrierCheckpointResult(ORIGIN, ORIGIN, Map.of());
+        return new BarrierCheckpointResult(ORIGIN, ORIGIN, List.of());
     }
 
     /**
@@ -73,6 +73,6 @@ final class CheckpointCaptures {
     static CheckpointScheduler scheduler(Duration interval, CheckpointEncoder encoder) {
         return new CheckpointScheduler(
                 interval, encoder,
-                tracks -> new BarrierCheckpointRequest(List.of()));
+                () -> new BarrierCheckpointRequest(RecordingScope.builder().build(), List.of()));
     }
 }

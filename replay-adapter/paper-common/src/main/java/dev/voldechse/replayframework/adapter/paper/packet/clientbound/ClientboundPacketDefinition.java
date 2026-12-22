@@ -76,12 +76,12 @@ public abstract class ClientboundPacketDefinition<C> {
     }
 
     /**
-     * Whether the packet concerns its whole world instead of a place in it,
-     * such as a tab-list entry or public chat. A recording of a region in
-     * that world then accepts it wherever its recipient stands.
+     * The scene track this packet belongs to. A recording of a region accepts
+     * a packet of the {@link SceneTrack#GLOBAL} track wherever its recipient
+     * stands.
      */
-    public boolean worldWide() {
-        return false;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.WORLD;
     }
 
     /**

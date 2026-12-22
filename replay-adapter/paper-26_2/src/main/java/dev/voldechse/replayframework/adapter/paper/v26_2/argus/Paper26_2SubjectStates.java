@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.argus;
 
 import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.v26_2.state.Paper26_2StateAspects;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.ArrayList;
@@ -9,7 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.protocol.Packet;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -53,28 +54,27 @@ public final class Paper26_2SubjectStates {
         return samples;
     }
 
-    /** The complete state of every subject of a level that the recording keeps, for a checkpoint. */
-    public static List<Subject> snapshot(ServerLevel level, Predicate<Entity> kept) {
-        List<Subject> subjects = new ArrayList<>();
-        for (Entity entity : level.getAllEntities()) {
-            if (!kept.test(entity)) {
-                continue;
-            }
+    /** The complete state of a subject for a checkpoint; empty when it is not loaded or has no state. */
+    public static Optional<CheckpointSnapshot.Subject> snapshot(MinecraftServer server, TrackSubject subject) {
+        return find(server, subject).flatMap(entity -> {
             List<Object> packets = Paper26_2StateAspects.ALL.snapshot(entity);
-            if (!packets.isEmpty()) {
-                List<Packet<?>> typed = new ArrayList<>(packets.size());
-                packets.forEach(packet -> typed.add((Packet<?>) packet));
-                subjects.add(new Subject(subject(entity), typed));
-            }
-        }
-        return subjects;
+            return packets.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(new CheckpointSnapshot.Subject(subject(entity), packets));
+        });
     }
 
-    /** The state track subject of an entity or a player. */
-    public static TrackSubject trackSubject(Entity entity) {
-        return entity instanceof ServerPlayer player
-                ? TrackSubject.player(player.getUUID())
-                : TrackSubject.entity(entity.getUUID());
+    private static Optional<Entity> find(MinecraftServer server, TrackSubject subject) {
+        if (subject.kind() == TrackSubject.Kind.PLAYER) {
+            return Optional.ofNullable(server.getPlayerList().getPlayer(subject.id()));
+        }
+        for (ServerLevel level : server.getAllLevels()) {
+            Entity entity = level.getEntity(subject.id());
+            if (entity != null) {
+                return Optional.of(entity);
+            }
+        }
+        return Optional.empty();
     }
 
     private static CaptureSubject subject(Entity entity) {
@@ -95,17 +95,5 @@ public final class Paper26_2SubjectStates {
             }
         }
         return false;
-    }
-
-    /**
-     * The complete state of one subject.
-     *
-     * @param subject the subject
-     * @param packets its native packets
-     */
-    public record Subject(CaptureSubject subject, List<Packet<?>> packets) {
-        public Subject {
-            packets = List.copyOf(packets);
-        }
     }
 }

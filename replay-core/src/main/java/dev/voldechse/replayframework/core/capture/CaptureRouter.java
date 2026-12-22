@@ -1,6 +1,8 @@
 package dev.voldechse.replayframework.core.capture;
 
 import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
@@ -107,37 +109,37 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
      * @param packet adapter-owned defensive capture event
      */
     @Override
-    public void accept(CaptureBridge.CapturePacket packet) {
+    public void accept(CaptureEvent packet) {
         if (closed()) {
             return;
         }
         Objects.requireNonNull(packet, "packet");
 
-        if (packet.context().isPresence()) {
-            // A subject entering or leaving the recording carries no packet.
-            routeToSinks(packet);
+        if (packet instanceof CapturedPacket captured && !recordable(captured)) {
             return;
         }
-        Optional<PacketDescriptor> descriptor = registry.find(
-                packet.phase(), CLIENTBOUND, packet.packetId());
-        if (descriptor.isEmpty()) {
-            reportAdapterFailure(new IllegalStateException(
-                    "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
-            return;
-        }
-        // Which packets are taken from network traffic is decided where they
-        // are taken. State an adapter reads itself is built from packet types
-        // no traffic source takes, so only what can never be replay data is
-        // refused here.
-        PacketDisposition disposition = descriptor.get().disposition();
-        if (disposition == PacketDisposition.CONTROL || disposition == PacketDisposition.UNSUPPORTED) {
-            return;
-        }
-
         routeToSinks(packet);
     }
 
-    private void routeToSinks(CaptureBridge.CapturePacket captured) {
+    /**
+     * Whether a packet can be replay data at all. Which packets are taken from
+     * network traffic is decided where they are taken. State an adapter reads
+     * itself is built from packet types no traffic source takes, so only what
+     * can never be replay data is refused here.
+     */
+    private boolean recordable(CapturedPacket packet) {
+        Optional<PacketDescriptor> descriptor = registry.find(
+                PacketPhase.PLAY, CLIENTBOUND, packet.packetId());
+        if (descriptor.isEmpty()) {
+            reportAdapterFailure(new IllegalStateException(
+                    "capture packet is not registered: " + packet.packetId()));
+            return false;
+        }
+        PacketDisposition disposition = descriptor.get().disposition();
+        return disposition != PacketDisposition.CONTROL && disposition != PacketDisposition.UNSUPPORTED;
+    }
+
+    private void routeToSinks(CaptureEvent captured) {
         for (CaptureSink sink : sinks.get()) {
             try {
                 if (sink.accepts(captured)) {

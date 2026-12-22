@@ -7,8 +7,6 @@ import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 /**
  * Adapter boundary for observing a recording scope independently of the
@@ -16,7 +14,7 @@ import java.util.concurrent.CompletionStage;
  *
  * <p>An adapter places virtual observers for a scope and
  * publishes what they see through its {@link CaptureBridge} with the identity
- * of the watch in {@link CaptureContext#observation()}. The core only
+ * of the watch in {@link CaptureEvent#observation()}. The core only
  * opens and closes a watch per recording; it never sees an observer.</p>
  *
  * <p>The watch is the only boundary of a recording: everything its observers
@@ -36,7 +34,7 @@ public interface SceneObservation {
      * One recording's request for observers.
      *
      * @param observationId identity every packet of the watch carries in
-     *                      {@link CaptureContext#observation()}
+     *                      {@link CaptureEvent#observation()}
      * @param scope what the recording covers
      * @param participants players the recording follows; empty follows all
      *                     players in the scope
@@ -82,19 +80,6 @@ public interface SceneObservation {
          * called from any thread.
          */
         Set<TrackSubject> subjects();
-
-        /**
-         * Completes after the watch observed its first server tick, when its
-         * observers and subjects are populated. The first checkpoint waits
-         * for this so the recording starts with the subjects the watch
-         * actually keeps. May be called from any thread.
-         *
-         * @return stage completed when the watch is ready, or failed when it
-         *         closed before its first tick
-         */
-        default CompletionStage<Void> ready() {
-            return CompletableFuture.completedFuture(null);
-        }
 
         @Override
         void close();

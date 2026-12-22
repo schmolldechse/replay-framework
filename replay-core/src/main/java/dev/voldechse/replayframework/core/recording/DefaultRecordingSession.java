@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.adapter.CaptureEvent;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -201,7 +201,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     @Override
-    public boolean accepts(CaptureBridge.CapturePacket packet) {
+    public boolean accepts(CaptureEvent packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING
                 || queue.closed()
@@ -231,23 +231,21 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
     }
 
     /** A packet belongs to the recording whose watch delivered it, and to no other. */
-    private boolean ownsObservation(CaptureBridge.CapturePacket packet) {
-        return packet.context().observation()
-                .map(observation -> observation.equals(observationId))
-                .orElse(false);
+    private boolean ownsObservation(CaptureEvent packet) {
+        return packet.observation().equals(observationId);
     }
 
     private volatile java.util.UUID observationId;
 
     @Override
-    public void enqueue(CaptureBridge.CapturePacket packet) {
+    public void enqueue(CaptureEvent packet) {
         Objects.requireNonNull(packet, "packet");
         if (status.get() != RecordingStatus.RECORDING) {
             throw new IllegalStateException("recording session does not accept packets: " + status.get());
         }
         queue.enqueue(packet);
         packetCount.incrementAndGet();
-        totalBytes.addAndGet(packet.payload().length());
+        totalBytes.addAndGet(packet.payloadBytes());
         coordinator.packetCaptured();
         coordinator.sessionUpdated(this);
     }

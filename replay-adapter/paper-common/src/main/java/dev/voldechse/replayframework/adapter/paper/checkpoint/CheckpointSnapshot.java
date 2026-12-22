@@ -1,78 +1,74 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.CaptureSubject;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
-import dev.voldechse.replayframework.format.track.TrackKey;
-import java.util.LinkedHashMap;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
- * Detached state of one checkpoint barrier, separated by the track
- * contribution it belongs to.
- *
- * <p>Scene packets are native packets together with their blueprint metadata;
- * subject and block state packets are native packet objects encoded by the
- * version's {@link CheckpointCodec}.</p>
+ * The detached state of one checkpoint barrier, as native packets that the
+ * version's {@link CheckpointCodec} encodes off the server thread.
  *
  * @param opening the point at which state that cannot be spread was detached
  * @param closing the point at which the last chunk was detached; the
  *                checkpoint describes the state here once the frames of the
  *                window are folded in
- * @param tracks the detached result of each requested track
+ * @param contributions the state of each track, in the order in which the parts read it
  */
 public record CheckpointSnapshot(
-        CapturePoint opening,
-        CapturePoint closing,
-        Map<TrackKey, TaskResult> tracks) {
+        CapturePoint opening, CapturePoint closing, List<Contribution> contributions) {
 
-    /** Validates and copies the detached results. */
     public CheckpointSnapshot {
         Objects.requireNonNull(opening, "opening");
         Objects.requireNonNull(closing, "closing");
-        Objects.requireNonNull(tracks, "tracks");
-        Map<TrackKey, TaskResult> copied = new LinkedHashMap<>();
-        for (Map.Entry<TrackKey, TaskResult> entry : tracks.entrySet()) {
-            copied.put(
-                    Objects.requireNonNull(entry.getKey(), "tracks contains null key"),
-                    Objects.requireNonNull(entry.getValue(), "tracks contains null result"));
-        }
-        tracks = Map.copyOf(copied);
+        contributions = List.copyOf(Objects.requireNonNull(contributions, "contributions"));
     }
 
-    /** The detached result of one track task. */
-    public sealed interface TaskResult permits Scene, Subjects, Blocks {
-    }
-
-    /** Native scene packets of a global or world track. */
-    public record Scene(List<PacketBlueprint> packets) implements TaskResult {
-        public Scene {
-            packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
+    /**
+     * The detached state of one track.
+     *
+     * @param target the track
+     * @param packets its native packets
+     */
+    public record Contribution(TrackTarget target, Packets packets) {
+        public Contribution {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(packets, "packets");
         }
     }
 
-    /** Native state packets of one subject; they belong to no world. */
-    public record Subjects(CaptureSubject subject, List<Object> packets) implements TaskResult {
-        public Subjects {
-            Objects.requireNonNull(subject, "subject");
-            packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
-        }
+    /** Native packets, by how they are ordered and encoded. */
+    public sealed interface Packets {
     }
 
-    /** Native state packets of the blocks of one world. */
-    public record Blocks(String world, List<Object> packets) implements TaskResult {
-        public Blocks {
-            Objects.requireNonNull(world, "world");
+    /**
+     * Packets of a scene, ordered by the family and target of their blueprints.
+     *
+     * @param packets the packets with their blueprint metadata
+     */
+    public record ScenePackets(List<PacketBlueprint> packets) implements Packets {
+        public ScenePackets {
             packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
         }
     }
 
     /**
-     * The complete state of one subject with its capture metadata.
+     * Packets of a state that no scene shows, in the order in which they were read.
+     *
+     * @param packets the native packets
+     */
+    public record StatePackets(List<Object> packets) implements Packets {
+        public StatePackets {
+            packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
+        }
+    }
+
+    /**
+     * The complete state of one subject.
      *
      * @param subject the subject and its display metadata
-     * @param packets native state packets
+     * @param packets the native packets that restore its state, in order
      */
     public record Subject(CaptureSubject subject, List<Object> packets) {
         public Subject {

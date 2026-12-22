@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.scoreboard;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
@@ -38,8 +39,8 @@ final class Id100SetDisplayObjectivePacketDefinition
 
     /** A scoreboard is not a place. */
     @Override
-    public boolean worldWide() {
-        return true;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.GLOBAL;
     }
 
     /** Argus reads the scoreboard of the scene itself. */

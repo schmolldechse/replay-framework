@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.chat;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -90,8 +91,8 @@ final class Id066PlayerChatPacketDefinition
 
     /** Chat is not a place: every recording of the world accepts it. */
     @Override
-    public boolean worldWide() {
-        return true;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.GLOBAL;
     }
 
     /**

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -124,7 +125,7 @@ final class Id121SystemChatPacketDefinitionTest {
         var definition = new Id121SystemChatPacketDefinition();
 
         assertEquals("identical payload to all players", definition.recipientCopies().toString());
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
     }
 
     @Test
@@ -135,7 +136,7 @@ final class Id121SystemChatPacketDefinitionTest {
 
         assertFalse(definition.suppressesRecipientState(
                 joined, Paper26_2CaptureTestState.create(), 0L, null));
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
         assertTrue(definition.recipientCopies().identity(joined, PacketPayload.copyOf(new byte[] {1})).isPresent());
     }
 
@@ -171,7 +172,7 @@ final class Id121SystemChatPacketDefinitionTest {
                             decoded, descriptor(), null,
                             Paper26_2CaptureTestState.create(), 0L);
                     assertEquals(Optional.of(component.getString()), context.normalizedChat());
-                    assertEquals(Optional.of(PacketDisposition.CONFIGURABLE), context.disposition());
+                    assertEquals(PacketDisposition.CONFIGURABLE, context.disposition());
                 } finally {
                     encoded.release();
                 }

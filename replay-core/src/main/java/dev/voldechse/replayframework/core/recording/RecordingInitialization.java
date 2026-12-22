@@ -3,7 +3,8 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
@@ -19,6 +20,7 @@ import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -296,10 +298,7 @@ final class RecordingInitialization {
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 request.options().checkpointInterval(),
                 adapter.checkpointEncoder(),
-                tracks -> dev.voldechse.replayframework.core.tracks.CheckpointPlanner.request(
-                        services.sceneWatches().checkpointScope(session.id()),
-                        request.options().scoreboard(),
-                        () -> services.sceneWatches().checkpointSubjects(session.id())));
+                () -> checkpointRequest(session.id()));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),
@@ -319,10 +318,20 @@ final class RecordingInitialization {
                     session.start(recordingStartNanos);
                     result.complete(session);
                 },
-                services.sceneWatches().ready(session.id()),
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();
+    }
+
+    /** One task per track type that has state at a barrier; what each covers is known when the checkpoint opens. */
+    private BarrierCheckpointRequest checkpointRequest(RecordingSessionId sessionId) {
+        return new BarrierCheckpointRequest(
+                services.sceneWatches().checkpointScope(sessionId),
+                List.of(
+                        new CheckpointTask.Global(request.options().scoreboard()),
+                        new CheckpointTask.Worlds(),
+                        new CheckpointTask.Subjects(() -> services.sceneWatches().checkpointSubjects(sessionId)),
+                        new CheckpointTask.Containers()));
     }
 
     /** Fails the start before a session is registered. */

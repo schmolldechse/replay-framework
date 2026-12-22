@@ -5,10 +5,13 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ObserverOptions;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.adapter.CaptureEvent;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.CaptureTarget;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.SubjectPresence;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
@@ -46,6 +49,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaperCaptureBridgeTest {
@@ -103,14 +107,13 @@ class PaperCaptureBridgeTest {
         capture(bridge);
 
         assertEquals(2, sink.packets.size());
-        CaptureBridge.CapturePacket entered = sink.packets.get(0);
-        assertEquals(keeper, entered.context().observation().orElseThrow());
-        CaptureTarget.SubjectPresence enteredPresence = (CaptureTarget.SubjectPresence) entered.context().target();
-        assertTrue(enteredPresence.present());
-        assertEquals(TrackSubject.player(RecipientStateHooks.PLAYER_ID), enteredPresence.subject().subject());
-        CaptureBridge.CapturePacket captured = sink.packets.get(1);
-        assertEquals(keeper, captured.context().observation().orElseThrow());
-        assertTrue(captured.context().target() instanceof CaptureTarget.SubjectState);
+        SubjectPresence entered = assertInstanceOf(SubjectPresence.class, sink.packets.get(0));
+        assertEquals(keeper, entered.observation());
+        assertTrue(entered.present());
+        assertEquals(TrackSubject.player(RecipientStateHooks.PLAYER_ID), entered.target().subject().subject());
+        CapturedPacket captured = assertInstanceOf(CapturedPacket.class, sink.packets.get(1));
+        assertEquals(keeper, captured.observation());
+        assertEquals(entered.target().key(), captured.target().key());
     }
 
     @Test
@@ -157,9 +160,7 @@ class PaperCaptureBridgeTest {
         publishSent(bridge, "minecraft:overworld", PublicityHooks.SOUND);
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(1, sink.packets.size(), "the hook supplies the sound once");
-        assertEquals(
-                "minecraft:overworld",
-                sink.packets.getFirst().context().world().orElseThrow().asString());
+        assertEquals(new TrackTarget.World("minecraft:overworld"), sink.packets.getFirst().target());
     }
 
     @Test
@@ -508,7 +509,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public void accept(CaptureBridge.CapturePacket packet) {
+        public void accept(CaptureEvent packet) {
         }
 
         @Override
@@ -525,10 +526,10 @@ class PaperCaptureBridgeTest {
     }
 
     private static final class CollectingSink implements CaptureBridge.PacketSink {
-        private final List<CaptureBridge.CapturePacket> packets = new ArrayList<>();
+        private final List<CaptureEvent> packets = new ArrayList<>();
 
         @Override
-        public void accept(CaptureBridge.CapturePacket packet) {
+        public void accept(CaptureEvent packet) {
             packets.add(packet);
         }
 

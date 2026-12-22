@@ -1,15 +1,19 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.CaptureTarget;
+import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.SubjectPresence;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.StorageWriteException;
+import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -46,7 +50,6 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private final Consumer<ReplayCompletionReason> budgetStop;
     private final BiConsumer<ReplayFailureCode, Throwable> failure;
     private final Consumer<RecordingArtifacts> completion;
-    private final java.util.concurrent.CompletionStage<Void> watchReady;
     private final Optional<RecordingDiagnosticsCollector> diagnostics;
     private final AtomicBoolean loopStarted = new AtomicBoolean();
     private final AtomicBoolean failureReported = new AtomicBoolean();
@@ -58,7 +61,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
     private long lastServerTick = -1L;
     private int lastSequence = -1;
     /** The first packet after a checkpoint point, taken from the queue to find the point. */
-    private CaptureBridge.CapturePacket deferredPacket;
+    private CaptureEvent deferredPacket;
     private final LongConsumer started;
     private boolean budgetStopNotified;
     private RecordingArtifacts sealedArtifacts;
@@ -92,27 +95,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             WorldDimensions dimensions,
             LongConsumer started,
             Optional<RecordingDiagnosticsCollector> diagnostics) {
-        this(workspace, adapterId, recordingStartCaptureTimeNanos, queue, budget, checkpointScheduler,
-                budgetStop, failure, completion, dimensions, started,
-                java.util.concurrent.CompletableFuture.completedFuture(null), diagnostics);
-    }
-
-    RecordingSegmentAppender(
-            Path workspace,
-            String adapterId,
-            long recordingStartCaptureTimeNanos,
-            SessionPacketQueue queue,
-            ReplayBudget budget,
-            CheckpointScheduler checkpointScheduler,
-            Consumer<ReplayCompletionReason> budgetStop,
-            BiConsumer<ReplayFailureCode, Throwable> failure,
-            Consumer<RecordingArtifacts> completion,
-            WorldDimensions dimensions,
-            LongConsumer started,
-            java.util.concurrent.CompletionStage<Void> watchReady,
-            Optional<RecordingDiagnosticsCollector> diagnostics) {
         this.started = Objects.requireNonNull(started, "started");
-        this.watchReady = Objects.requireNonNull(watchReady, "watchReady");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.workspace = requireWorkspace(workspace);
         this.recordingStartCaptureTimeNanos = recordingStartCaptureTimeNanos;
@@ -150,7 +133,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
         try {
             initializeArtifacts();
             while (true) {
-                Optional<CaptureBridge.CapturePacket> next;
+                Optional<CaptureEvent> next;
                 if (deferredPacket != null) {
                     next = Optional.of(deferredPacket);
                     deferredPacket = null;
@@ -160,7 +143,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
                 if (next.isEmpty()) {
                     break;
                 }
-                processPacket(next.orElseThrow());
+                process(next.orElseThrow());
             }
             seal();
         } catch (InterruptedException interrupted) {
@@ -193,11 +176,8 @@ final class RecordingSegmentAppender implements AutoCloseable {
     }
 
     private void initializeArtifacts() throws IOException {
-        // Wait until the watch observed its first tick, so the first
-        // checkpoint plans the subjects the watch actually keeps.
-        awaitWatchReady();
         // The global track always exists, so every recording has track 0.
-        tracks.track(new TrackDraft.Global());
+        tracks.track(new TrackTarget.Global());
         try {
             countCheckpointFrames(barriers.writeFirst(window));
         } catch (CheckpointBarrierWriter.Abandoned abandoned) {
@@ -206,37 +186,33 @@ final class RecordingSegmentAppender implements AutoCloseable {
         started.accept(recordingStartCaptureTimeNanos);
     }
 
-    private void awaitWatchReady() {
-        watchReady.toCompletableFuture().join();
+    private void process(CaptureEvent event) throws IOException {
+        if (predatesRecording(event)) {
+            return;
+        }
+        append(event);
+        if (event instanceof CapturedPacket) {
+            // Only a frame moves the time the checkpoint schedule follows.
+            barriers.due(lastElapsedNanos, lastServerTick).ifPresent(this::writeCheckpointUnchecked);
+        }
     }
 
-    private void processPacket(CaptureBridge.CapturePacket captured) throws IOException {
-        if (predatesRecording(captured)) {
+    /** Appends one event to its track without scheduling a checkpoint. */
+    private void append(CaptureEvent event) throws IOException {
+        if (predatesRecording(event)) {
             return;
         }
-        appendPacket(captured);
-        if (captured.context().isPresence()) {
-            // No frame was written, so no time has passed for the checkpoint schedule.
-            return;
+        switch (event) {
+            case SubjectPresence presence ->
+                    tracks.presence(presence.target(), presence.present(), elapsedNanos(presence));
+            case CapturedPacket packet -> append(packet);
         }
-
-        Optional<BarrierCheckpointRequest> periodic =
-                barriers.due(lastElapsedNanos, lastServerTick);
-        periodic.ifPresent(this::writeCheckpointUnchecked);
     }
 
-    /** Appends one ordered delta without recursively scheduling a checkpoint. */
-    private void appendPacket(CaptureBridge.CapturePacket captured) throws IOException {
-        if (predatesRecording(captured)) {
-            return;
-        }
-        if (captured.context().target() instanceof CaptureTarget.SubjectPresence presence) {
-            tracks.presence(TrackKeys.subject(presence.subject()), presence.present(), elapsedNanos(captured));
-            return;
-        }
-        RawPacketFrame frame = toFrame(captured);
+    private void append(CapturedPacket packet) throws IOException {
+        RawPacketFrame frame = toFrame(packet);
         validateOrder(frame);
-        TrackWriter track = tracks.track(TrackKeys.draft(captured.context(), frame.world()));
+        TrackWriter track = tracks.track(packet.target());
         boolean rotate;
         try {
             rotate = track.segmentDurationReached(frame.elapsedNanos());
@@ -306,52 +282,44 @@ final class RecordingSegmentAppender implements AutoCloseable {
      */
     private final CheckpointBarrierWriter.Window window = new CheckpointBarrierWriter.Window() {
         @Override
-        public void skipThrough(CheckpointEncoder.CapturePoint point) {
+        public void skipThrough(CapturePoint point) {
             while (nextThrough(point).isPresent()) {
                 // left out
             }
         }
 
         @Override
-        public void streamThrough(CheckpointEncoder.CapturePoint point) throws IOException {
-            Optional<CaptureBridge.CapturePacket> next;
+        public void streamThrough(CapturePoint point) throws IOException {
+            Optional<CaptureEvent> next;
             while ((next = nextThrough(point)).isPresent()) {
-                appendPacket(next.orElseThrow());
+                append(next.orElseThrow());
             }
         }
 
         @Override
-        public List<TrackSet.Folded> foldThrough(CheckpointEncoder.CapturePoint point, boolean stream)
+        public List<TrackSet.Folded> foldThrough(CapturePoint point, boolean stream)
                 throws IOException {
-            Map<TrackKey, List<RawPacketFrame>> frames = new LinkedHashMap<>();
-            Map<TrackKey, TrackDraft> byKey = new LinkedHashMap<>();
-            Optional<CaptureBridge.CapturePacket> next;
+            Map<TrackKey, TrackSet.Folded> folded = new LinkedHashMap<>();
+            Optional<CaptureEvent> next;
             while ((next = nextThrough(point)).isPresent()) {
-                CaptureBridge.CapturePacket packet = next.orElseThrow();
-                if (predatesRecording(packet)) {
+                CaptureEvent event = next.orElseThrow();
+                if (predatesRecording(event)) {
                     continue;
                 }
-                if (packet.context().target() instanceof CaptureTarget.SubjectPresence presence) {
-                    if (stream) {
-                        appendPacket(packet);
-                    } else {
-                        // The first barrier is the start of the recording: whatever
-                        // happened to a subject before it is in the barrier's subjects.
-                        tracks.presence(TrackKeys.subject(presence.subject()), presence.present(), 0L);
-                    }
-                    continue;
+                if (event instanceof CapturedPacket packet) {
+                    folded.computeIfAbsent(packet.target().key(),
+                                    _ -> new TrackSet.Folded(packet.target(), new ArrayList<>()))
+                            .frames().add(toFrame(packet));
                 }
-                RawPacketFrame frame = toFrame(packet);
-                TrackDraft draft = TrackKeys.draft(packet.context(), frame.world());
-                byKey.putIfAbsent(draft.key(), draft);
-                frames.computeIfAbsent(draft.key(), ignored -> new ArrayList<>()).add(frame);
                 if (stream) {
-                    appendPacket(packet);
+                    append(event);
+                } else if (event instanceof SubjectPresence presence) {
+                    // The first barrier is the start of the recording: whatever
+                    // happened to a subject before it is in the barrier's subjects.
+                    tracks.presence(presence.target(), presence.present(), 0L);
                 }
             }
-            List<TrackSet.Folded> folded = new ArrayList<>(frames.size());
-            frames.forEach((key, list) -> folded.add(new TrackSet.Folded(byKey.get(key), list)));
-            return folded;
+            return List.copyOf(folded.values());
         }
 
         @Override
@@ -365,16 +333,16 @@ final class RecordingSegmentAppender implements AutoCloseable {
      * kept for the writer loop. Everything not taken stays in the queue, where
      * it counts against the queue's byte limit.
      */
-    private Optional<CaptureBridge.CapturePacket> nextThrough(CheckpointEncoder.CapturePoint point) {
-        CaptureBridge.CapturePacket packet = deferredPacket;
+    private Optional<CaptureEvent> nextThrough(CapturePoint point) {
+        CaptureEvent packet = deferredPacket;
         if (packet == null) {
-            Optional<CaptureBridge.CapturePacket> polled = queue.pollNext();
+            Optional<CaptureEvent> polled = queue.pollNext();
             if (polled.isEmpty()) {
                 return Optional.empty();
             }
             packet = polled.orElseThrow();
         }
-        if (isAfter(packet, point)) {
+        if (packet.at().compareTo(point) > 0) {
             deferredPacket = packet;
             return Optional.empty();
         }
@@ -382,30 +350,19 @@ final class RecordingSegmentAppender implements AutoCloseable {
         return Optional.of(packet);
     }
 
-    private static boolean isAfter(
-            CaptureBridge.CapturePacket packet,
-            CheckpointEncoder.CapturePoint point) {
-        return packet.captureTimeNanos() > point.captureTimeNanos()
-                || (packet.captureTimeNanos() == point.captureTimeNanos()
-                && packet.serverTick() > point.serverTick())
-                || (packet.captureTimeNanos() == point.captureTimeNanos()
-                && packet.serverTick() == point.serverTick()
-                && packet.sequence() > point.sequence());
-    }
-
     /**
      * A packet captured before the recording became active but queued after.
      * The recording starts at its start time, so it has no place for it.
      */
-    private boolean predatesRecording(CaptureBridge.CapturePacket captured) {
-        return captured.captureTimeNanos() < recordingStartCaptureTimeNanos;
+    private boolean predatesRecording(CaptureEvent captured) {
+        return captured.at().captureTimeNanos() < recordingStartCaptureTimeNanos;
     }
 
-    private long elapsedNanos(CaptureBridge.CapturePacket captured) {
+    private long elapsedNanos(CaptureEvent captured) {
         long elapsedNanos;
         try {
             elapsedNanos = Math.subtractExact(
-                    captured.captureTimeNanos(), recordingStartCaptureTimeNanos);
+                    captured.at().captureTimeNanos(), recordingStartCaptureTimeNanos);
         } catch (ArithmeticException overflow) {
             throw new IllegalArgumentException("capture time cannot be rebased", overflow);
         }
@@ -415,16 +372,15 @@ final class RecordingSegmentAppender implements AutoCloseable {
         return elapsedNanos;
     }
 
-    private RawPacketFrame toFrame(CaptureBridge.CapturePacket captured) {
-        long elapsedNanos = elapsedNanos(captured);
+    private RawPacketFrame toFrame(CapturedPacket packet) {
         return new RawPacketFrame(
-                elapsedNanos,
-                captured.serverTick(),
-                captured.sequence(),
-                captured.phase(),
-                captured.packetId(),
-                captured.payload(),
-                TrackKeys.frameWorld(captured.context()));
+                elapsedNanos(packet),
+                packet.at().serverTick(),
+                packet.at().sequence(),
+                PacketPhase.PLAY,
+                packet.packetId(),
+                packet.payload(),
+                packet.target().world());
     }
 
     private void validateOrder(RawPacketFrame frame) {
@@ -557,7 +513,7 @@ final class RecordingSegmentAppender implements AutoCloseable {
             Path workspace,
             List<TrackWriter.TrackArtifacts> tracks,
             long durationNanos,
-            dev.voldechse.replayframework.format.index.BarrierTimeline barriers,
+            BarrierTimeline barriers,
             long payloadBytes,
             long packetCount,
             long segmentCount,

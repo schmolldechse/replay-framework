@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -48,14 +48,13 @@ public interface DetachedWorld {
     List<PacketBlueprint> worldPackets(RecordingScope scope, String world, List<ChunkRef> chunks);
 
     /**
-     * Detaches the complete state packets of the requested subjects. Subjects
-     * that are not present in the scope are omitted or have an empty list.
+     * Detaches the complete state of subjects, wherever they are: a player who
+     * changes worlds keeps its state.
      *
-     * @param scope the scope the checkpoint covers
      * @param subjects the subjects whose state is kept
-     * @return state packets by subject identity
+     * @return the state of each of them that is loaded and has any
      */
-    Map<TrackSubject, CheckpointSnapshot.Subject> subjectPackets(RecordingScope scope, Set<TrackSubject> subjects);
+    List<CheckpointSnapshot.Subject> subjectPackets(Set<TrackSubject> subjects);
 
     /**
      * Detaches the state of one chunk.
@@ -72,8 +71,8 @@ public interface DetachedWorld {
      */
     record ChunkState(List<PacketBlueprint> packets, List<Object> blockStates) {
         public ChunkState {
-            packets = List.copyOf(java.util.Objects.requireNonNull(packets, "packets"));
-            blockStates = List.copyOf(java.util.Objects.requireNonNull(blockStates, "blockStates"));
+            packets = List.copyOf(Objects.requireNonNull(packets, "packets"));
+            blockStates = List.copyOf(Objects.requireNonNull(blockStates, "blockStates"));
         }
     }
 }

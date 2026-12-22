@@ -5,13 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.TestContexts;
-import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.TestEvents;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,7 +24,7 @@ final class SessionPacketQueueTest {
     @Test
     void enqueueReservesBytesBeforePublishingEntry() throws InterruptedException {
         SessionPacketQueue queue = new SessionPacketQueue(OVERHEAD + 4L);
-        CaptureBridge.CapturePacket packet = packet(new byte[] {1, 2, 3});
+        CapturedPacket packet = packet(new byte[] {1, 2, 3});
 
         queue.enqueue(packet);
 
@@ -50,7 +47,7 @@ final class SessionPacketQueueTest {
     @Test
     void overflowDoesNotPublishPacketOrChangeReservation() throws InterruptedException {
         SessionPacketQueue queue = new SessionPacketQueue(OVERHEAD + 2L);
-        CaptureBridge.CapturePacket packet = packet(new byte[] {1, 2, 3});
+        CapturedPacket packet = packet(new byte[] {1, 2, 3});
 
         assertThrows(SessionPacketQueue.QueueOverflowException.class, () -> queue.enqueue(packet));
         assertEquals(0L, queue.queuedBytes());
@@ -62,8 +59,8 @@ final class SessionPacketQueueTest {
     @Test
     void closePreservesAlreadyQueuedEntriesAndRejectsNewEntries() throws InterruptedException {
         SessionPacketQueue queue = new SessionPacketQueue(2L * OVERHEAD + 3L);
-        CaptureBridge.CapturePacket first = packet(new byte[] {1});
-        CaptureBridge.CapturePacket second = packet(new byte[] {2, 3});
+        CapturedPacket first = packet(new byte[] {1});
+        CapturedPacket second = packet(new byte[] {2, 3});
         queue.enqueue(first);
         queue.enqueue(second);
 
@@ -119,15 +116,8 @@ final class SessionPacketQueueTest {
         assertEquals(0L, queue.queuedBytes());
     }
 
-    private static CaptureBridge.CapturePacket packet(byte[] payload) {
-        return new CaptureBridge.CapturePacket(
-                10L,
-                1L,
-                0,
-                PacketPhase.PLAY,
-                1,
-                PacketPayload.copyOf(payload),
-                TestContexts.plain());
+    private static CapturedPacket packet(byte[] payload) {
+        return TestEvents.packet(10L, 1L, 0, 1, payload);
     }
 
     private static void await(CountDownLatch latch) {

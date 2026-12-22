@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
+import dev.voldechse.replayframework.adapter.CaptureEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -32,7 +32,7 @@ final class SessionPacketQueue {
     /** Estimated heap of a queued packet besides its payload: entry, node, packet and context. */
     static final long ENTRY_OVERHEAD_BYTES = 128L;
 
-    private record Entry(CaptureBridge.CapturePacket packet, long bytes) {
+    private record Entry(CaptureEvent packet, long bytes) {
     }
 
     private final long maxBytes;
@@ -55,7 +55,7 @@ final class SessionPacketQueue {
      * A producer that already passed the OPEN check is allowed to publish while
      * close is racing; otherwise close could strand a reserved packet.
      */
-    void enqueue(CaptureBridge.CapturePacket packet) {
+    void enqueue(CaptureEvent packet) {
         Objects.requireNonNull(packet, "packet");
         producersInFlight.incrementAndGet();
         try {
@@ -63,7 +63,7 @@ final class SessionPacketQueue {
                 throw new IllegalStateException("session packet queue is closed for enqueue");
             }
 
-            long bytes = ENTRY_OVERHEAD_BYTES + packet.payload().length();
+            long bytes = ENTRY_OVERHEAD_BYTES + packet.payloadBytes();
             reserve(bytes);
             entries.add(new Entry(packet, bytes));
         } finally {
@@ -94,9 +94,9 @@ final class SessionPacketQueue {
      * {@link Optional#empty()} is returned only after closing, all in-flight
      * producers and all previously published entries have been observed.
      */
-    Optional<CaptureBridge.CapturePacket> awaitNext() throws InterruptedException {
+    Optional<CaptureEvent> awaitNext() throws InterruptedException {
         for (;;) {
-            Optional<CaptureBridge.CapturePacket> next = pollNext();
+            Optional<CaptureEvent> next = pollNext();
             if (next.isPresent()) {
                 return next;
             }
@@ -115,7 +115,7 @@ final class SessionPacketQueue {
      * <p>This is used by the single writer to advance exactly to an adapter
      * checkpoint barrier after an asynchronous snapshot completes.</p>
      */
-    Optional<CaptureBridge.CapturePacket> pollNext() {
+    Optional<CaptureEvent> pollNext() {
         Entry entry = entries.poll();
         if (entry == null) {
             return Optional.empty();

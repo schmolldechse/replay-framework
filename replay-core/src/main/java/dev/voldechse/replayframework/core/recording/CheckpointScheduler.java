@@ -2,14 +2,12 @@ package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Supplier;
 
 /**
  * Adapter-neutral checkpoint trigger and ordinal state machine for one
@@ -18,7 +16,7 @@ import java.util.concurrent.CompletionStage;
 final class CheckpointScheduler {
     private final long intervalNanos;
     private final CheckpointEncoder encoder;
-    private final CheckpointRequestSource requestSource;
+    private final Supplier<BarrierCheckpointRequest> requestSource;
     private long nextDueNanos;
     private long lastObservedElapsedNanos = -1L;
     private long lastObservedServerTick = -1L;
@@ -30,7 +28,7 @@ final class CheckpointScheduler {
     CheckpointScheduler(
             Duration interval,
             CheckpointEncoder encoder,
-            CheckpointRequestSource requestSource) {
+            Supplier<BarrierCheckpointRequest> requestSource) {
         Objects.requireNonNull(interval, "interval");
         if (interval.isZero() || interval.isNegative()) {
             throw new IllegalArgumentException("checkpoint interval must be positive");
@@ -52,8 +50,7 @@ final class CheckpointScheduler {
     /** Creates one regular request when the next interval has been reached. */
     Optional<BarrierCheckpointRequest> dueForElapsed(
             long elapsedNanos,
-            long serverTick,
-            List<? extends TrackSpec> tracks) {
+            long serverTick) {
         validateObservedPoint(elapsedNanos, serverTick);
         if (elapsedNanos < nextDueNanos) {
             return Optional.empty();
@@ -64,7 +61,7 @@ final class CheckpointScheduler {
             return Optional.empty();
         }
         pendingPoint = point;
-        return Optional.of(requestSource.create(tracks));
+        return Optional.of(requestSource.get());
     }
 
     /** Encodes through the adapter port; the caller controls the execution thread. */
@@ -74,11 +71,11 @@ final class CheckpointScheduler {
     }
 
     /** The request of the first checkpoint, which starts the recording. */
-    BarrierCheckpointRequest first(List<? extends TrackSpec> tracks) {
-        return requestSource.create(tracks);
+    BarrierCheckpointRequest first() {
+        return requestSource.get();
     }
 
-    /** Commits one checkpoint only after the atomic file write succeeded. */
+    /** Commits one checkpoint only after its atomic file write succeeded. */
     void markWritten(int ordinal, long elapsedNanos, long serverTick) {
         if (serverTick < 0L) {
             throw new IllegalArgumentException("serverTick must not be negative");
@@ -158,9 +155,4 @@ final class CheckpointScheduler {
 
     private record Point(long elapsedNanos, long serverTick) {
     }
-}
-
-@FunctionalInterface
-interface CheckpointRequestSource {
-    BarrierCheckpointRequest create(List<? extends TrackSpec> tracks);
 }

@@ -26,8 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
@@ -38,6 +38,7 @@ import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacke
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,6 +50,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
 
 /**
@@ -101,24 +103,12 @@ public final class Paper26_2SnapshotProvider implements DetachedWorld {
     }
 
     @Override
-    public Map<TrackSubject, CheckpointSnapshot.Subject> subjectPackets(RecordingScope scope, Set<TrackSubject> held) {
-        Map<TrackSubject, CheckpointSnapshot.Subject> packets = new LinkedHashMap<>();
-        if (held.isEmpty()) {
-            return packets;
-        }
-        for (World world : server.getWorlds()) {
-            if (!scope.worlds().isEmpty()
-                    && scope.worlds().stream().noneMatch(key -> key.asString().equals(world.getKey().toString()))) {
-                continue;
-            }
-            ServerLevel level = handle(world.getKey().toString());
-            Paper26_2SubjectStates
-                    .snapshot(level, entity -> held.contains(Paper26_2SubjectStates.trackSubject(entity)))
-                    .forEach(subject -> packets.put(
-                            subject.subject().subject(),
-                            new CheckpointSnapshot.Subject(subject.subject(), List.of(subject.packets()))));
-        }
-        return packets;
+    public List<CheckpointSnapshot.Subject> subjectPackets(Set<TrackSubject> kept) {
+        MinecraftServer minecraft = ((CraftServer) server).getServer();
+        return kept.stream()
+                .map(subject -> Paper26_2SubjectStates.snapshot(minecraft, subject))
+                .flatMap(Optional::stream)
+                .toList();
     }
 
     @Override

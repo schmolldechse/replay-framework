@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.Lifecycle;
@@ -147,7 +148,7 @@ final class Id033DisguisedChatPacketDefinitionTest {
         assertNotEquals(
                 definition.recipientCopies().identity(whisper, PacketPayload.copyOf(new byte[] {1})),
                 definition.recipientCopies().identity(chat, PacketPayload.copyOf(new byte[] {2})));
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
     }
 
     @Test

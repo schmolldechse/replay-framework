@@ -14,28 +14,16 @@ import java.util.concurrent.CompletionStage;
  * of the window into the checkpoint, so it describes the state at the closing
  * point.</p>
  *
- * <p>Each track contributes a typed {@link CheckpointTask}; the result keeps
- * the contributions separate per track while sharing the barrier's window.</p>
+ * <p>Each track type is asked with its own {@link CheckpointTask}; the result
+ * has one contribution per track.</p>
  */
 public interface CheckpointEncoder {
 
     /**
      * Captures one checkpoint barrier.
      *
-     * @param request the validated tasks of the tracks at this barrier
-     * @return stage completed with the separated frame contributions and their window
+     * @param request what the checkpoint covers and which track types contribute
+     * @return stage completed with the contributions and their window
      */
     CompletionStage<BarrierCheckpointResult> capture(BarrierCheckpointRequest request);
-
-    /** Ordered process-clock point in capture publication order. */
-    record CapturePoint(long captureTimeNanos, long serverTick, int sequence) {
-        public CapturePoint {
-            if (serverTick < 0L) {
-                throw new IllegalArgumentException("serverTick must not be negative");
-            }
-            if (sequence < 0) {
-                throw new IllegalArgumentException("sequence must not be negative");
-            }
-        }
-    }
 }

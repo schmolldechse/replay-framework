@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.player;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import com.google.common.collect.ImmutableMultimap;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import com.mojang.authlib.GameProfile;
@@ -240,8 +241,8 @@ final class Id071PlayerInfoUpdatePacketDefinition extends RebuildingPacketDefini
 
     /** The tab list is not a place: stream and checkpoint keep it in the global track. */
     @Override
-    public boolean worldWide() {
-        return true;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.GLOBAL;
     }
 
     /** Argus reads the player list; what a player is sent is that player's view. */

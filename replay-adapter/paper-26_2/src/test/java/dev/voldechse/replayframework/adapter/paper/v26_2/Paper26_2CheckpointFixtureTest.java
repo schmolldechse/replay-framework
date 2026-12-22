@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.paper.v26_2.checkpoint.Paper26_2TestSnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
@@ -11,10 +12,8 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.CheckpointTask;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
@@ -37,12 +36,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
-import net.kyori.adventure.key.Key;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
@@ -136,24 +132,20 @@ final class Paper26_2CheckpointFixtureTest {
     }
 
     @Test
-    void ordersGlobalProfilesAndBossBarsBeforeEntitySpawns() {
-        DescriptorSpec profile = descriptor("minecraft:player_info_update", 1);
+    void ordersBossBarsBeforeEntitySpawns() {
         DescriptorSpec bossBar = descriptor("minecraft:boss_event", 2);
         DescriptorSpec spawn = descriptor("minecraft:add_entity", 3);
         PacketRegistry registry = PacketRegistry.of(List.of(
-                profile.descriptor(), bossBar.descriptor(), spawn.descriptor()));
+                bossBar.descriptor(), spawn.descriptor()));
         CheckpointSnapshot snapshot = Paper26_2TestSnapshotSource.snapshot(List.of(
                 blueprint("minecraft:add_entity", PacketCheckpointFamily.ENTITY_SPAWN,
                         "minecraft:world", "entity:9"),
                 blueprint("minecraft:boss_event", PacketCheckpointFamily.GLOBAL_STATE,
-                        "minecraft:world", "bossbar:00000000-0000-0000-0000-00000000000b"),
-                blueprint("minecraft:player_info_update", PacketCheckpointFamily.GLOBAL_STATE,
-                        "minecraft:world", "players")));
+                        "minecraft:world", "bossbar:00000000-0000-0000-0000-00000000000b")));
         CheckpointAssembler encoder = new CheckpointAssembler(
                 registry,
                 Paper26_2ClientboundPacketCatalog.catalog(),
                 source(snapshot, coverage(
-                        "minecraft:player_info_update",
                         "minecraft:boss_event",
                         "minecraft:add_entity")),
                 candidate -> new EncodedPacket(
@@ -161,7 +153,6 @@ final class Paper26_2CheckpointFixtureTest {
                         PacketPhase.PLAY,
                         PacketDescriptor.Direction.CLIENTBOUND,
                         switch (candidate.descriptorTypeName()) {
-                            case "play.clientbound.minecraft:player_info_update" -> 1;
                             case "play.clientbound.minecraft:boss_event" -> 2;
                             default -> 3;
                         },
@@ -179,15 +170,11 @@ final class Paper26_2CheckpointFixtureTest {
         List<RawPacketFrame> frames = scene(capture);
         assertEquals(List.of(
                         "play.clientbound.minecraft:boss_event",
-                        "play.clientbound.minecraft:player_info_update",
                         "play.clientbound.minecraft:add_entity"),
                 frames.stream().map(frame -> registry.find(
                                 PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                         .orElseThrow().typeName()).toList());
-        assertEquals(List.of(0, 1, 2), frames.stream().map(RawPacketFrame::sequence).toList());
-        assertEquals(Optional.of("minecraft:world"), frames.get(0).world());
-        assertEquals(Optional.empty(), frames.get(1).world());
-        assertEquals(Optional.of("minecraft:world"), frames.get(2).world());
+        assertEquals(List.of(0, 1), frames.stream().map(RawPacketFrame::sequence).toList());
     }
 
     @Test
@@ -212,7 +199,7 @@ final class Paper26_2CheckpointFixtureTest {
 
         CheckpointSnapshot snapshot =
                 Paper26_2TestSnapshotSource.snapshot(
-                        new CheckpointEncoder.CapturePoint(150L, 8L, 4),
+                        new CapturePoint(150L, 8L, 4),
                         List.of(
                         blueprint("minecraft:update_mob_effect", PacketCheckpointFamily.RUNNING_EFFECT, "minecraft:world", "entity:9"),
                         blueprint("minecraft:set_equipment", PacketCheckpointFamily.EQUIPMENT, "minecraft:world", "entity:9"),
@@ -253,7 +240,7 @@ final class Paper26_2CheckpointFixtureTest {
                 .toCompletableFuture().join();
         ReplayCheckpoint checkpoint = new ReplayCheckpoint(0, 0L, scene(captured));
 
-        assertEquals(new CheckpointEncoder.CapturePoint(150L, 8L, 4), captured.closing());
+        assertEquals(new CapturePoint(150L, 8L, 4), captured.closing());
         assertIterableEquals(
                 List.of(1, 2, 3, 4, 5, 6, 7, 8, 9),
                 scene(captured).stream()
@@ -310,14 +297,12 @@ final class Paper26_2CheckpointFixtureTest {
     }
 
     private static BarrierCheckpointRequest request() {
-        return new BarrierCheckpointRequest(List.of(
-                new CheckpointTask.World("minecraft:world", RecordingScope.builder().build())));
+        return new BarrierCheckpointRequest(
+                RecordingScope.builder().build(), List.of(new CheckpointTask.Worlds()));
     }
 
     private static List<RawPacketFrame> scene(BarrierCheckpointResult result) {
-        BarrierCheckpointResult.Contribution contribution = result.contributions()
-                .get(TrackKey.world("minecraft:world"));
-        return ((BarrierCheckpointResult.Scene) contribution).frames();
+        return result.contributions().getFirst().frames();
     }
 
     private static Executor directExecutor() {

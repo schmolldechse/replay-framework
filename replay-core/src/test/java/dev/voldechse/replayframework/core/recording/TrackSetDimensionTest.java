@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.format.track.WorldDimension;
@@ -23,8 +24,8 @@ class TrackSetDimensionTest {
                         ? Optional.of(NETHER)
                         : Optional.of(TestWorldDimensions.OVERWORLD));
 
-        TrackWriter nether = tracks.track(new TrackDraft.World("minecraft:the_nether"));
-        TrackWriter overworld = tracks.track(new TrackDraft.World("minecraft:overworld"));
+        TrackWriter nether = tracks.track(new TrackTarget.World("minecraft:the_nether"));
+        TrackWriter overworld = tracks.track(new TrackTarget.World("minecraft:overworld"));
 
         assertEquals(NETHER, ((dev.voldechse.replayframework.format.track.WorldTrack) nether.spec()).dimension());
         assertEquals(TestWorldDimensions.OVERWORLD, ((dev.voldechse.replayframework.format.track.WorldTrack) overworld.spec()).dimension());
@@ -36,6 +37,6 @@ class TrackSetDimensionTest {
                 world -> Optional.empty());
 
         assertThrows(CorruptWriterException.class,
-                () -> tracks.track(new TrackDraft.World("minecraft:the_nether")));
+                () -> tracks.track(new TrackTarget.World("minecraft:the_nether")));
     }
 }

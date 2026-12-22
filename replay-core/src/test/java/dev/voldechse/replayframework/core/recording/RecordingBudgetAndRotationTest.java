@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.TestContexts;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.TestEvents;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -213,12 +212,9 @@ final class RecordingBudgetAndRotationTest {
     void advancesDeltasToTheActualCheckpointCaptureBarrier(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
-        queue.enqueue(new CaptureBridge.CapturePacket(
-                10L, 10L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {1}), TestContexts.plain()));
-        queue.enqueue(new CaptureBridge.CapturePacket(
-                12L, 12L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {2}), TestContexts.plain()));
-        queue.enqueue(new CaptureBridge.CapturePacket(
-                18L, 18L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {3}), TestContexts.plain()));
+        queue.enqueue(TestEvents.packet(10L, 10L, 0, 1, new byte[] {1}));
+        queue.enqueue(TestEvents.packet(12L, 12L, 0, 1, new byte[] {2}));
+        queue.enqueue(TestEvents.packet(18L, 18L, 0, 1, new byte[] {3}));
         queue.closeForEnqueue();
 
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
@@ -334,10 +330,8 @@ final class RecordingBudgetAndRotationTest {
                 });
     }
 
-    private static CaptureBridge.CapturePacket packet(long captureTimeNanos, int sequence, byte[] payload) {
-        return new CaptureBridge.CapturePacket(
-                captureTimeNanos, sequence, sequence,
-                PacketPhase.PLAY, 1, PacketPayload.copyOf(payload), TestContexts.plain());
+    private static CapturedPacket packet(long captureTimeNanos, int sequence, byte[] payload) {
+        return TestEvents.packet(captureTimeNanos, sequence, sequence, 1, payload);
     }
 
     private static RawPacketFrame frame(long elapsedNanos, byte[] payload) {

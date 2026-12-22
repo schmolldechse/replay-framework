@@ -9,7 +9,6 @@ import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -55,15 +54,6 @@ final class SceneWatches {
             throw new IllegalStateException("recording has no watch: " + sessionId);
         }
         return watch.subjects();
-    }
-
-    /** Completes once the watch observed its first tick and populated its subjects. */
-    CompletionStage<Void> ready(RecordingSessionId sessionId) {
-        SceneObservation.Watch watch = watches.get(sessionId);
-        if (watch == null) {
-            throw new IllegalStateException("recording has no watch: " + sessionId);
-        }
-        return watch.ready();
     }
 
     /** Closes the watch of a recording, if it has one. */

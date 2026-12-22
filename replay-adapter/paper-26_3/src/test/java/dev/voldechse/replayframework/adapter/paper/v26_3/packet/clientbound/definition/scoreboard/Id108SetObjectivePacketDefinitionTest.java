@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
@@ -203,7 +204,7 @@ final class Id108SetObjectivePacketDefinitionTest {
     void scoreboardPacketsAreDeliveredOnlyByTheGlobalScene() {
         Id108SetObjectivePacketDefinition definition = new Id108SetObjectivePacketDefinition();
 
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
         assertEquals(
                 dev.voldechse.replayframework.adapter.paper.packet.clientbound.CaptureDisposition.SCENE,
                 definition.captureDisposition());

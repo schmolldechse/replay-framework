@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -18,12 +18,12 @@ final class CheckpointSchedulerTest {
     @Test
     void requestsOnePeriodicCheckpointAtTheFirstReachedInterval() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
-        scheduler.first(List.of());
+        scheduler.first();
         scheduler.markWritten(0, 0L, 1L);
 
-        assertTrue(scheduler.dueForElapsed(9L, 2L, List.of()).isEmpty());
-        assertTrue(scheduler.dueForElapsed(10L, 2L, List.of()).isPresent());
-        assertTrue(scheduler.dueForElapsed(10L, 2L, List.of()).isEmpty(), "the barrier is pending");
+        assertTrue(scheduler.dueForElapsed(9L, 2L).isEmpty());
+        assertTrue(scheduler.dueForElapsed(10L, 2L).isPresent());
+        assertTrue(scheduler.dueForElapsed(10L, 2L).isEmpty(), "the barrier is pending");
     }
 
     @Test
@@ -43,20 +43,20 @@ final class CheckpointSchedulerTest {
     void acceptsAnActualCapturePointAfterThePendingTrigger() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
         scheduler.markWritten(0, 0L, 1L);
-        assertTrue(scheduler.dueForElapsed(10L, 2L, List.of()).isPresent());
+        assertTrue(scheduler.dueForElapsed(10L, 2L).isPresent());
 
         scheduler.markWritten(1, 15L, 3L);
 
         assertEquals(2, scheduler.nextOrdinal());
-        assertTrue(scheduler.dueForElapsed(19L, 3L, List.of()).isEmpty());
-        assertTrue(scheduler.dueForElapsed(20L, 4L, List.of()).isPresent());
+        assertTrue(scheduler.dueForElapsed(19L, 3L).isEmpty());
+        assertTrue(scheduler.dueForElapsed(20L, 4L).isPresent());
     }
 
     @Test
     void refusesABarrierThatPrecedesItsTrigger() {
         CheckpointScheduler scheduler = scheduler(Duration.ofNanos(10));
         scheduler.markWritten(0, 0L, 1L);
-        assertTrue(scheduler.dueForElapsed(10L, 2L, List.of()).isPresent());
+        assertTrue(scheduler.dueForElapsed(10L, 2L).isPresent());
 
         assertThrows(IllegalArgumentException.class, () -> scheduler.markWritten(1, 9L, 2L));
     }
@@ -72,10 +72,6 @@ final class CheckpointSchedulerTest {
         return new CheckpointScheduler(
                 interval,
                 encoder,
-                tracks -> new BarrierCheckpointRequest(List.of()));
-    }
-
-    private static List<? extends TrackSpec> tracks() {
-        return List.of();
+                () -> new BarrierCheckpointRequest(RecordingScope.builder().build(), List.of()));
     }
 }

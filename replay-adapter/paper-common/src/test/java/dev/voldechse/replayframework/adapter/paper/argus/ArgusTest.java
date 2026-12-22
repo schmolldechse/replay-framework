@@ -139,25 +139,6 @@ class ArgusTest {
     }
 
     @Test
-    void watchIsReadyOnlyAfterItsFirstTick() {
-        SceneObservation.Watch watch = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
-        assertFalse(watch.ready().toCompletableFuture().isDone());
-
-        argus.tick();
-
-        assertTrue(watch.ready().toCompletableFuture().isDone());
-        watch.close();
-    }
-
-    @Test
-    void aWatchClosedBeforeItsFirstTickNeverBecomesReady() {
-        SceneObservation.Watch watch = argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
-        watch.close();
-
-        assertTrue(watch.ready().toCompletableFuture().isCompletedExceptionally());
-    }
-
-    @Test
     void neverOpensAWatchThatWasClosedFirst() {
         argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION)).close();
 

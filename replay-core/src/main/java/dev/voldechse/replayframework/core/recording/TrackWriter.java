@@ -9,13 +9,13 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.format.track.Presence;
 import dev.voldechse.replayframework.format.track.SubjectStateTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +33,7 @@ import java.util.TreeMap;
  * before it. A checkpoint file exists only for a barrier at which the track
  * had content. Owned by the writer thread of the recording.</p>
  */
-final class TrackWriter {
+class TrackWriter {
 
     private final TrackSpec spec;
     private final Path directory;
@@ -50,10 +50,6 @@ final class TrackWriter {
     private int lastSealedSegmentOrdinal = -1;
     private long lastSealedSegmentLength;
     private long segmentStartElapsedNanos;
-    private int activeCheckpointOrdinal = -1;
-    private final List<Presence> presence = new ArrayList<>();
-    /** When the subject of this track entered the recording and has not left, or -1. */
-    private long presentSince = -1L;
 
     TrackWriter(TrackSpec spec, Path workspace, String adapterId, ReplayBudget budget)
             throws IOException {
@@ -66,55 +62,67 @@ final class TrackWriter {
         Files.createDirectories(directory.resolve("checkpoints"));
     }
 
-    TrackSpec spec() {
+    /** Creates the writer of a track; a track type with something of its own to write has its own. */
+    static TrackWriter of(TrackSpec spec, Path workspace, String adapterId, ReplayBudget budget) throws IOException {
+        return spec instanceof SubjectStateTrack subject
+                ? new SubjectTrackWriter(subject, workspace, adapterId, budget)
+                : new TrackWriter(spec, workspace, adapterId, budget);
+    }
+
+    final TrackSpec spec() {
         return spec;
     }
 
-    /** The subject of a subject state track became part of the recording, unless it already is. */
-    void enter(long elapsedNanos) {
-        requireSubjectTrack();
-        if (presentSince < 0L) {
-            presentSince = elapsedNanos;
-        }
+    /** The description of the track as the manifest stores it, with what the recording learned meanwhile. */
+    TrackSpec sealedSpec() {
+        return spec;
     }
 
-    /** The subject of a subject state track left the recording, if it was part of it. */
-    void leave(long elapsedNanos) {
-        requireSubjectTrack();
-        if (presentSince >= 0L) {
-            presence.add(new Presence(
-                    presentSince, java.util.OptionalLong.of(Math.max(elapsedNanos, presentSince))));
-            presentSince = -1L;
-        }
-    }
-
-    private void requireSubjectTrack() {
-        if (!(spec instanceof SubjectStateTrack)) {
-            throw new IllegalStateException("only a subject state track has presence: " + spec.key());
-        }
+    /**
+     * A checkpoint barrier of the recording.
+     *
+     * @param ordinal its position among the barriers
+     * @param elapsedNanos its replay time
+     * @param serverTick its server tick
+     */
+    record Barrier(int ordinal, long elapsedNanos, long serverTick) {
     }
 
     /**
      * Records the next barrier: the seek point that resumes after it and,
-     * when the checkpoint has frames, its checkpoint file. A checkpoint
-     * without frames has no file. Its ordinal must follow the previous one.
+     * when the track has content there, its checkpoint file. Every frame is
+     * stamped with the barrier's time and tick and numbered within the track.
+     *
+     * @param barrier the barrier; its ordinal must follow the previous one
+     * @param state the frames that restore the track's state
+     * @param window the frames the stream held in the barrier's window; they
+     *               follow the state they were captured over
+     * @return the frames of the checkpoint
      */
-    void writeBarrier(ReplayCheckpoint checkpoint) throws IOException {
-        Objects.requireNonNull(checkpoint, "checkpoint");
-        if (checkpoint.ordinal() != activeCheckpointOrdinal + 1) {
+    List<RawPacketFrame> writeBarrier(Barrier barrier, List<RawPacketFrame> state, List<RawPacketFrame> window)
+            throws IOException {
+        if (barrier.ordinal() != seekPoints.size()) {
             throw new IllegalArgumentException("checkpoint ordinals of a track must be consecutive");
         }
-        boolean stored = !checkpoint.initializationFrames().isEmpty();
-        if (stored) {
-            Path target = artifact("checkpoints", checkpoint.ordinal(), "checkpoint");
-            new ReplayCheckpointWriter(target, adapterId, spec).write(checkpoint);
-            checkpointFiles.put(checkpoint.ordinal(), target);
+        List<RawPacketFrame> frames = new ArrayList<>(state.size() + window.size());
+        for (List<RawPacketFrame> part : List.of(state, window)) {
+            for (RawPacketFrame frame : part) {
+                frames.add(new RawPacketFrame(
+                        barrier.elapsedNanos(), barrier.serverTick(), frames.size(),
+                        frame.phase(), frame.packetId(), frame.payload(), frame.world()));
+            }
+        }
+        if (!frames.isEmpty()) {
+            Path target = artifact("checkpoints", barrier.ordinal(), "checkpoint");
+            new ReplayCheckpointWriter(target, adapterId, spec)
+                    .write(new ReplayCheckpoint(barrier.ordinal(), barrier.elapsedNanos(), frames));
+            checkpointFiles.put(barrier.ordinal(), target);
         }
         long offset = segmentWriter == null ? lastSealedSegmentLength : segmentWriter.uncompressedLength();
         int seekSegment = segmentWriter == null ? Math.max(0, lastSealedSegmentOrdinal) : segmentOrdinal;
         seekPoints.add(new SeekPoint(
-                checkpoint.elapsedNanos(), checkpoint.ordinal(), seekSegment, offset, stored));
-        activeCheckpointOrdinal = checkpoint.ordinal();
+                barrier.elapsedNanos(), barrier.ordinal(), seekSegment, offset, !frames.isEmpty()));
+        return frames;
     }
 
     /** Whether the open segment is older than the configured segment duration. */
@@ -122,7 +130,7 @@ final class TrackWriter {
         if (segmentWriter == null || segmentWriter.frameCount() == 0L) {
             return false;
         }
-        Optional<java.time.Duration> limit = budget.maxSegmentDuration();
+        Optional<Duration> limit = budget.maxSegmentDuration();
         if (limit.isEmpty()) {
             return false;
         }
@@ -193,18 +201,8 @@ final class TrackWriter {
 
     /** The sealed artifacts of this track. */
     TrackArtifacts artifacts() {
-        List<Presence> intervals = new ArrayList<>(presence);
-        if (presentSince >= 0L) {
-            intervals.add(new Presence(presentSince, java.util.OptionalLong.empty()));
-        }
-        TrackSpec finished = spec;
-        if (spec instanceof SubjectStateTrack subject) {
-            finished = subject.withPresence(intervals);
-        } else if (!intervals.isEmpty()) {
-            throw new IllegalStateException("presence was recorded on a non-subject track");
-        }
         return new TrackArtifacts(
-                finished,
+                sealedSpec(),
                 segmentFiles,
                 checkpointFiles,
                 ReplayIndex.of(seekPoints, segmentWindows));

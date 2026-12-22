@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.recording;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.core.recording.WriterFailures.AdapterCheckpointException;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -58,7 +58,7 @@ final class CheckpointBarrierWriter {
 
     /** The barrier due after the last written packet, if any. */
     Optional<BarrierCheckpointRequest> due(long lastElapsedNanos, long lastServerTick) {
-        return scheduler.dueForElapsed(lastElapsedNanos, lastServerTick, tracks.specs());
+        return scheduler.dueForElapsed(lastElapsedNanos, lastServerTick);
     }
 
     /**
@@ -68,7 +68,7 @@ final class CheckpointBarrierWriter {
      * @return the frames written to the checkpoints
      */
     List<RawPacketFrame> writeFirst(Window window) throws IOException {
-        BarrierCheckpointResult capture = awaitCapture(scheduler.first(tracks.specs()));
+        BarrierCheckpointResult capture = awaitCapture(scheduler.first());
         requireWindow(capture);
         window.skipThrough(capture.opening());
         List<TrackSet.Folded> folded = window.foldThrough(capture.closing(), false);
@@ -106,11 +106,7 @@ final class CheckpointBarrierWriter {
         int ordinal = scheduler.nextOrdinal();
         long serverTick = capture.closing().serverTick();
         List<RawPacketFrame> written = tracks.writeBarrier(
-                ordinal,
-                elapsedNanos,
-                serverTick,
-                capture.contributions(),
-                folded);
+                new TrackWriter.Barrier(ordinal, elapsedNanos, serverTick), capture.contributions(), folded);
         try {
             scheduler.markWritten(ordinal, elapsedNanos, serverTick);
         } catch (IllegalArgumentException invariantFailure) {
@@ -124,17 +120,10 @@ final class CheckpointBarrierWriter {
             throw new CorruptWriterException(
                     new IllegalArgumentException("checkpoint encoder returned null capture"));
         }
-        if (isBefore(capture.closing(), capture.opening())) {
+        if (capture.closing().compareTo(capture.opening()) < 0) {
             throw new CorruptWriterException(
                     new IllegalArgumentException("checkpoint window closes before it opens"));
         }
-    }
-
-    private static boolean isBefore(CheckpointEncoder.CapturePoint point, CheckpointEncoder.CapturePoint other) {
-        return point.captureTimeNanos() < other.captureTimeNanos()
-                || (point.captureTimeNanos() == other.captureTimeNanos() && point.serverTick() < other.serverTick())
-                || (point.captureTimeNanos() == other.captureTimeNanos()
-                && point.serverTick() == other.serverTick() && point.sequence() < other.sequence());
     }
 
     /**
@@ -197,16 +186,16 @@ final class CheckpointBarrierWriter {
      */
     interface Window {
         /** Leaves out the packets captured up to the point, which precede the recording. */
-        void skipThrough(CheckpointEncoder.CapturePoint point);
+        void skipThrough(CapturePoint point);
 
         /** Writes the packets captured up to the point to the stream. */
-        void streamThrough(CheckpointEncoder.CapturePoint point) throws IOException;
+        void streamThrough(CapturePoint point) throws IOException;
 
         /**
          * Takes the packets captured up to the point as the frames of the
          * window, per track, and writes them to the stream when asked to.
          */
-        List<TrackSet.Folded> foldThrough(CheckpointEncoder.CapturePoint point, boolean stream)
+        List<TrackSet.Folded> foldThrough(CapturePoint point, boolean stream)
                 throws IOException;
 
         /** Makes the point in time the recording's start, which rebases every later frame. */

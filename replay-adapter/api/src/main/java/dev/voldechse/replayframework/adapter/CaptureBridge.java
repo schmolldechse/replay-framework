@@ -1,9 +1,5 @@
 package dev.voldechse.replayframework.adapter;
 
-import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.RawPacketFrame;
-import java.util.Objects;
 
 /**
  * Adapter boundary for observing raw clientbound packets without exposing
@@ -30,14 +26,14 @@ public interface CaptureBridge {
      */
     boolean installed();
 
-    /** Receives one copied packet capture event. */
+    /** Receives what the adapter captures. */
     interface PacketSink {
         /**
-         * Accepts a packet without blocking the invoking connection thread.
+         * Accepts an event without blocking the invoking thread.
          *
-         * @param packet immutable packet event
+         * @param event immutable event
          */
-        void accept(CapturePacket packet);
+        void accept(CaptureEvent event);
 
         /**
          * Reports whether at least one recording currently consumes capture
@@ -68,74 +64,5 @@ public interface CaptureBridge {
          * @param cause failure cause
          */
         void onFailure(Throwable cause);
-    }
-
-    /**
-     * Copied raw packet data plus the monotonic timestamp at which it was seen.
-     *
-     * @param captureTimeNanos monotonic capture timestamp; it may be negative as
-     *                         permitted by {@link System#nanoTime()}
-     * @param serverTick server tick at capture time
-     * @param sequence sequence within the server tick
-     * @param phase protocol phase
-     * @param packetId adapter-specific clientbound packet ID
-     * @param payload payload before transport compression and encryption
-     * @param context adapter-decoded semantic facts; unknown values are empty
-     */
-    record CapturePacket(
-            long captureTimeNanos,
-            long serverTick,
-            int sequence,
-            PacketPhase phase,
-            int packetId,
-            PacketPayload payload,
-            CaptureContext context) {
-
-        /** Validates and defensively copies the captured packet data. */
-        public CapturePacket {
-            if (serverTick < 0L) {
-                throw new IllegalArgumentException("serverTick must not be negative");
-            }
-            if (sequence < 0) {
-                throw new IllegalArgumentException("sequence must not be negative");
-            }
-            Objects.requireNonNull(phase, "phase");
-            if (packetId < 0) {
-                throw new IllegalArgumentException("packetId must not be negative");
-            }
-            Objects.requireNonNull(payload, "payload");
-            Objects.requireNonNull(context, "context");
-        }
-
-        /**
-         * Returns a defensive payload copy.
-         *
-         * @return copied payload
-         */
-        /**
-         * Rebases the monotonic capture timestamp to one recording session.
-         *
-         * @param recordingStartNanos monotonic session start timestamp
-         * @return format frame with session-relative elapsed time
-         * @throws IllegalArgumentException when the timestamp cannot be rebased
-         */
-        public RawPacketFrame toFrame(long recordingStartNanos) {
-            final long elapsedNanos;
-            try {
-                elapsedNanos = Math.subtractExact(captureTimeNanos, recordingStartNanos);
-            } catch (ArithmeticException exception) {
-                throw new IllegalArgumentException("capture time cannot be rebased", exception);
-            }
-            if (elapsedNanos < 0L) {
-                throw new IllegalArgumentException("capture time precedes recording start");
-            }
-            return new RawPacketFrame(
-                    elapsedNanos,
-                    serverTick,
-                    sequence,
-                    phase,
-                    packetId,
-                    payload);
-        }
     }
 }

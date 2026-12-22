@@ -3,27 +3,26 @@ package dev.voldechse.replayframework.core.recording;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.BarrierCheckpointResult.Contribution;
 import dev.voldechse.replayframework.adapter.BarrierCheckpointResult;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder.CapturePoint;
+import dev.voldechse.replayframework.adapter.CapturePoint;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.TestEvents;
+import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
-import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -46,11 +45,10 @@ class CheckpointWindowTest {
         queue.enqueue(packet(16L, 4)); // in the window
         queue.enqueue(packet(30L, 5)); // after the closing point
         queue.closeForEnqueue();
-        TrackKey worldKey = TrackKey.world(OVERWORLD);
         BarrierCheckpointResult periodic = new BarrierCheckpointResult(
                 new CapturePoint(13L, 1L, 0),
                 new CapturePoint(20L, 7L, 0),
-                Map.of(worldKey, new BarrierCheckpointResult.Scene(worldKey, List.of(snapshot(9)))));
+                List.of(new Contribution(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
 
         TrackWriter.TrackArtifacts track = overworld(record(
                 workspace, queue, 0L, CheckpointCaptures.first(), periodic, new AtomicLong()));
@@ -76,11 +74,10 @@ class CheckpointWindowTest {
         queue.enqueue(packet(80L, 2)); // in the window: part of the checkpoint only
         queue.enqueue(packet(150L, 3)); // after the window: the stream starts here
         queue.closeForEnqueue();
-        TrackKey worldKey = TrackKey.world(OVERWORLD);
         BarrierCheckpointResult first = new BarrierCheckpointResult(
                 new CapturePoint(50L, 1L, 0),
                 new CapturePoint(100L, 5L, 0),
-                Map.of(worldKey, new BarrierCheckpointResult.Scene(worldKey, List.of(snapshot(9)))));
+                List.of(new Contribution(new TrackTarget.World(OVERWORLD), List.of(snapshot(9)))));
         AtomicLong started = new AtomicLong(Long.MIN_VALUE);
 
         TrackWriter.TrackArtifacts track = overworld(record(
@@ -204,9 +201,8 @@ class CheckpointWindowTest {
                 Optional.of(OVERWORLD));
     }
 
-    private static CaptureBridge.CapturePacket packet(long time, int sequence) {
-        CaptureContext context = new CaptureContext(Optional.empty(), Optional.of(Key.key(OVERWORLD)), Optional.empty());
-        return new CaptureBridge.CapturePacket(
-                time, 1L, sequence, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {(byte) sequence}), context);
+    private static CapturedPacket packet(long time, int sequence) {
+        return TestEvents.packet(
+                time, 1L, sequence, new TrackTarget.World(OVERWORLD), 1, new byte[] {(byte) sequence});
     }
 }

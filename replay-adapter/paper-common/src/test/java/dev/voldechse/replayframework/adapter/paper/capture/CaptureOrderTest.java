@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.CapturePoint;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,17 +21,17 @@ class CaptureOrderTest {
         AtomicLong serverTick = new AtomicLong(20L);
         CaptureOrder order = new CaptureOrder(
                 nanoTime::getAndIncrement, serverTick::get);
-        List<CheckpointEncoder.CapturePoint> points = new ArrayList<>();
+        List<CapturePoint> points = new ArrayList<>();
 
         order.publish(points::add);
         order.publish(points::add);
         serverTick.incrementAndGet();
-        CheckpointEncoder.CapturePoint barrier = order.barrier();
+        CapturePoint barrier = order.barrier();
 
         assertEquals(List.of(
-                new CheckpointEncoder.CapturePoint(100L, 20L, 0),
-                new CheckpointEncoder.CapturePoint(101L, 20L, 1)), points);
-        assertEquals(new CheckpointEncoder.CapturePoint(102L, 21L, 0), barrier);
+                new CapturePoint(100L, 20L, 0),
+                new CapturePoint(101L, 20L, 1)), points);
+        assertEquals(new CapturePoint(102L, 21L, 0), barrier);
     }
 
     @Test
@@ -42,7 +43,7 @@ class CaptureOrderTest {
         CountDownLatch releaseFirst = new CountDownLatch(1);
         CountDownLatch secondStarted = new CountDownLatch(1);
         CountDownLatch secondEntered = new CountDownLatch(1);
-        List<CheckpointEncoder.CapturePoint> points =
+        List<CapturePoint> points =
                 java.util.Collections.synchronizedList(new ArrayList<>());
 
         Thread first = Thread.startVirtualThread(() -> order.publish(point -> {
@@ -67,8 +68,8 @@ class CaptureOrderTest {
         second.join();
 
         assertEquals(List.of(
-                new CheckpointEncoder.CapturePoint(100L, 20L, 0),
-                new CheckpointEncoder.CapturePoint(101L, 20L, 1)), points);
+                new CapturePoint(100L, 20L, 0),
+                new CapturePoint(101L, 20L, 1)), points);
     }
 
     private static void await(CountDownLatch latch) {

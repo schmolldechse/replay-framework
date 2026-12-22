@@ -49,8 +49,6 @@ final class ArgusWatch implements SceneObservation.Watch {
     private final GlobalValues globalValues;
     private final SubjectStates subjects;
     private final BlockStates blocks;
-    private final java.util.concurrent.CompletableFuture<Void> ready =
-            new java.util.concurrent.CompletableFuture<>();
     private volatile RecordingScope coverage;
     private volatile boolean closeRequested;
     private boolean opened;
@@ -91,11 +89,6 @@ final class ArgusWatch implements SceneObservation.Watch {
         return subjects.present();
     }
 
-    @Override
-    public java.util.concurrent.CompletionStage<Void> ready() {
-        return ready;
-    }
-
     /** Whether a packet of this world and block belongs to the recording; see {@link Argus#covering}. */
     boolean covers(String world, BlockPosition position) {
         RecordingScope current = coverage;
@@ -116,8 +109,6 @@ final class ArgusWatch implements SceneObservation.Watch {
     public void close() {
         if (!closeRequested) {
             closeRequested = true;
-            ready.completeExceptionally(
-                    new IllegalStateException("watch closed before it observed its first tick"));
             onClose.accept(this);
         }
     }
@@ -190,19 +181,13 @@ final class ArgusWatch implements SceneObservation.Watch {
      * looks at the subjects and blocks the server changed.
      */
     void tick(List<PlayerAnchor> online, long serverTick, StateChanges.Drained changes) {
-        try {
-            follow(online, serverTick);
-            new ArrayList<>(scenes.values()).forEach(WorldScene::tick);
-            refreshCoverage();
-            globalValues.tick();
-            if (!scenes.isEmpty()) {
-                subjects.tick(coverage, changes::changed);
-                blocks.tick(coverage, changes.blocks());
-            }
-            ready.complete(null);
-        } catch (RuntimeException | Error failure) {
-            ready.completeExceptionally(failure);
-            throw failure;
+        follow(online, serverTick);
+        new ArrayList<>(scenes.values()).forEach(WorldScene::tick);
+        refreshCoverage();
+        globalValues.tick();
+        if (!scenes.isEmpty()) {
+            subjects.tick(coverage, changes::changed);
+            blocks.tick(coverage, changes.blocks());
         }
     }
 
@@ -216,8 +201,6 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     /** Closes every eye without publishing; for shutdown. */
     void closeQuietly() {
-        ready.completeExceptionally(
-                new IllegalStateException("watch closed before it observed its first tick"));
         scenes.values().forEach(WorldScene::closeQuietly);
         scenes.clear();
         companions.clear();
