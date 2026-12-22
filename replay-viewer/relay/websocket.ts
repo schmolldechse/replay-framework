@@ -1,11 +1,14 @@
-// Binds the relay to Bun's web server: routes, the host's token and the
-// WebSocket events.
+// Binds the relay to Bun's web server: routes, the introduction of the hosts
+// and the WebSocket events.
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { type Connection, DEFAULT_LIMITS, type Peer, RelayHub, type RelayLimits } from "./hub";
-import { CLIENT_PREFIX_BYTES, HOST_PATH, JOIN_PATH, SESSION_ID } from "./wire";
+import { newNonce, proves } from "./proof";
+import { CLIENT_PREFIX_BYTES, CloseCode, HOST_PATH, JOIN_PATH, type Opening, type RelayToHost, SESSION_ID } from "./wire";
 
 const MIN_TOKEN_LENGTH = 16;
+/** An opening is a session and a proof, nothing longer. */
+const MAX_OPENING_LENGTH = 512;
+const INTRODUCTION_MS = 10_000;
 
 export interface RelayOptions {
 	/** Shared secret of the servers that may open sessions. */
@@ -25,14 +28,42 @@ export interface Relay {
 	websocket: WebSocketHandler<SocketData>;
 }
 
-function digest(value: string): Buffer {
-	return createHash("sha256").update(value).digest();
-}
-
 function peer(socket: ServerWebSocket<SocketData>): Peer {
 	return {
 		send: (data) => void socket.send(data),
 		close: (code, reason) => socket.close(code, reason)
+	};
+}
+
+function parseOpening(data: string | Uint8Array): Opening | undefined {
+	if (typeof data !== "string" || data.length > MAX_OPENING_LENGTH) return undefined;
+	try {
+		const message = JSON.parse(data) as Partial<Opening> | null;
+		return message?.type === "open" && SESSION_ID.test(String(message.session)) && typeof message.proof === "string"
+			? (message as Opening)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Asks a host for its proof, and only then opens its session. */
+function introduce(socket: ServerWebSocket<SocketData>, hub: RelayHub, token: string): Connection {
+	const nonce = newNonce();
+	const refuse = () => {
+		socket.data.connection = undefined;
+		socket.close(CloseCode.unauthorized, "a proof of the token is needed");
+	};
+	const late = setTimeout(refuse, INTRODUCTION_MS);
+	socket.send(JSON.stringify({ type: "challenge", nonce } satisfies RelayToHost));
+	return {
+		receive(data) {
+			clearTimeout(late);
+			const opening = parseOpening(data);
+			if (!opening || !proves(token, nonce, opening.session, opening.proof)) return refuse();
+			socket.data.connection = hub.host(opening.session, peer(socket));
+		},
+		closed: () => clearTimeout(late)
 	};
 }
 
@@ -42,7 +73,6 @@ export function createRelay(options: RelayOptions): Relay {
 	}
 	const limits = { ...DEFAULT_LIMITS, ...options.limits };
 	const hub = new RelayHub(limits);
-	const authorization = digest(`Bearer ${options.token}`);
 
 	const upgrade = (request: Request, server: Server<SocketData>, data: SocketData) => ({
 		response: server.upgrade(request, { data }) ? undefined : new Response("WebSocket expected", { status: 426 })
@@ -51,11 +81,7 @@ export function createRelay(options: RelayOptions): Relay {
 	return {
 		route(request, server) {
 			const path = new URL(request.url).pathname;
-			if (path === HOST_PATH) {
-				const given = digest(request.headers.get("Authorization") ?? "");
-				if (!timingSafeEqual(given, authorization)) return { response: new Response("Unauthorized", { status: 401 }) };
-				return upgrade(request, server, {});
-			}
+			if (path === HOST_PATH) return upgrade(request, server, {});
 			if (path.startsWith(JOIN_PATH)) {
 				const id = path.slice(JOIN_PATH.length);
 				if (!SESSION_ID.test(id)) return { response: new Response("Not found", { status: 404 }) };
@@ -73,7 +99,7 @@ export function createRelay(options: RelayOptions): Relay {
 			idleTimeout: 120,
 			open(socket) {
 				const { join } = socket.data;
-				socket.data.connection = join === undefined ? hub.host(peer(socket)) : hub.join(join, peer(socket));
+				socket.data.connection = join === undefined ? introduce(socket, hub, options.token) : hub.join(join, peer(socket));
 			},
 			message(socket, message) {
 				socket.data.connection?.receive(message);

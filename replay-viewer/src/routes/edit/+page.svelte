@@ -29,10 +29,6 @@
 	import { dirty } from "#lib/edit/form.ts";
 	import type { HistoryRevision } from "#lib/generated/editor.ts";
 	import { keyOf } from "#lib/link.ts";
-	import { relayUrl } from "#lib/session/link.ts";
-	import type { PageProps } from "./$types";
-
-	let { params }: PageProps = $props();
 
 	let editor = $state.raw<EditorState>({
 		phase: "connecting",
@@ -45,9 +41,9 @@
 	const narrow = new MediaQuery("max-width: 56rem");
 
 	// The layout renders the page anew for another link, so this one is read once.
-	const link = untrack(() => ({ session: params.session, key: keyOf(page.url.hash) ?? "" }));
+	const key = untrack(() => keyOf(page.url.hash) ?? "");
 	const controller = new EditorController(
-		() => EditorClient.connect(link, { url: relayUrl(location.href, link.session) }),
+		() => EditorClient.connect(key, { page: location.href }),
 		(state) => (editor = state)
 	);
 	void controller.connect();

@@ -11,7 +11,10 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -21,10 +24,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Reaches the relay of the viewer over a WebSocket, which this server opens;
- * it needs no open port. The relay expects the configured token.
+ * it needs no open port. The relay asks for a proof that this server has the
+ * configured token; the token itself is never sent.
  *
  * <p>Control messages are JSON text; the frames of browsers are binary and
  * start with the browser's number as four bytes.</p>
@@ -39,11 +45,13 @@ public final class WebSocketRelayConnector implements RelayConnector {
     private static final int CLIENT_PREFIX_BYTES = 4;
     private static final int MAX_FRAME_BYTES = CLIENT_PREFIX_BYTES + 64 * 1024;
     private static final int MAX_CONTROL_CHARS = 4 * 1024;
+    /** The relay closes with it when the proof does not fit its token. */
+    private static final int UNAUTHORIZED = 4401;
     /** Control messages are flat objects. */
     private static final JsonFormat JSON = JsonFormat.standard()
             .withOptions(ParseOptions.DEFAULT.withMaxDepth(4).withMaxLength(MAX_CONTROL_CHARS));
 
-    private final URI address;
+    private final URI relay;
     private final String token;
     private final HttpClient client;
     private final ScheduledExecutorService scheduler;
@@ -56,7 +64,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
      * @param token the relay's token
      */
     public WebSocketRelayConnector(URI relay, String token) {
-        this.address = hostAddress(Objects.requireNonNull(relay, "relay"));
+        this.relay = hostAddress(Objects.requireNonNull(relay, "relay"));
         this.token = Objects.requireNonNull(token, "token");
         this.client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
         ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(
@@ -79,14 +87,14 @@ public final class WebSocketRelayConnector implements RelayConnector {
     }
 
     @Override
-    public CompletionStage<Connection> connect(Events events) {
-        Socket socket = new Socket(Objects.requireNonNull(events, "events"));
+    public CompletionStage<Connection> connect(String address, Events events) {
+        Socket socket = new Socket(
+                Objects.requireNonNull(address, "address"), Objects.requireNonNull(events, "events"));
         return client.newWebSocketBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
-                .header("Authorization", "Bearer " + token)
-                .buildAsync(address, socket)
+                .buildAsync(relay, socket)
                 .exceptionallyCompose(failure -> CompletableFuture.failedFuture(unreachable(failure)))
-                .thenCompose(webSocket -> socket.named)
+                .thenCompose(webSocket -> socket.ready)
                 .orTimeout(CONNECT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
                 .whenComplete((connection, failure) -> {
                     if (failure != null) {
@@ -106,30 +114,45 @@ public final class WebSocketRelayConnector implements RelayConnector {
                 ? failure.getCause()
                 : failure;
         if (cause instanceof WebSocketHandshakeException refused) {
-            int status = refused.getResponse().statusCode();
-            return new IOException(status == 401
-                    ? "the relay refused the token (relay.token)"
-                    : "the relay answered with status " + status + "; is the relay switched on?", refused);
+            return new IOException("the relay answered with status " + refused.getResponse().statusCode()
+                    + "; is the relay switched on?", refused);
         }
         return new IOException("the relay cannot be reached", cause);
+    }
+
+    /**
+     * Proves that this server has the token of the relay, for one session and
+     * one question of the relay. Whoever reads it can neither tell the token
+     * nor use the proof again.
+     */
+    static String proof(String token, String nonce, String address) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] proof = mac.doFinal(("replay-relay/1|" + nonce + "|" + address).getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(proof);
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("every Java runtime has HmacSHA256", exception);
+        }
     }
 
     /** One WebSocket: the listener that reads it and the connection that writes it. */
     private final class Socket implements WebSocket.Listener, Connection {
 
+        private final String address;
         private final Events events;
-        private final CompletableFuture<Connection> named = new CompletableFuture<>();
+        private final CompletableFuture<Connection> ready = new CompletableFuture<>();
         private final StringBuilder text = new StringBuilder();
         private final ByteArrayOutputStream binary = new ByteArrayOutputStream();
         private volatile long heard = System.nanoTime();
-        private volatile String session;
         private WebSocket webSocket;
         // The WebSocket takes one message at a time.
         private CompletableFuture<WebSocket> tail;
         private ScheduledFuture<?> heartbeat;
         private boolean over;
 
-        private Socket(Events events) {
+        private Socket(String address, Events events) {
+            this.address = address;
             this.events = events;
         }
 
@@ -212,7 +235,9 @@ public final class WebSocketRelayConnector implements RelayConnector {
 
         @Override
         public CompletionStage<?> onClose(WebSocket source, int statusCode, String reason) {
-            fail("the relay closed the connection: " + statusCode + " " + reason);
+            fail(statusCode == UNAUTHORIZED
+                    ? "the relay refused the token (relay.token)"
+                    : "the relay closed the connection: " + statusCode + " " + reason);
             return null;
         }
 
@@ -223,10 +248,11 @@ public final class WebSocketRelayConnector implements RelayConnector {
 
         private void control(Document message) {
             switch (Requests.text(message.node("type").orElseThrow())) {
-                case "session" -> {
-                    session = Requests.text(message.node("id").orElseThrow());
-                    named.complete(this);
-                }
+                case "challenge" -> tell(Document.builder()
+                        .put("type", "open")
+                        .put("session", address)
+                        .put("proof", proof(token, Requests.text(message.node("nonce").orElseThrow()), address)));
+                case "opened" -> ready.complete(this);
                 case "joined" -> events.joined(client(message));
                 case "left" -> events.left(client(message));
                 default -> throw new IllegalStateException("unknown control message");
@@ -235,11 +261,6 @@ public final class WebSocketRelayConnector implements RelayConnector {
 
         private static int client(Document message) {
             return Requests.number(message.node("client").orElseThrow()).intValueExact();
-        }
-
-        @Override
-        public String session() {
-            return session;
         }
 
         @Override
@@ -253,8 +274,11 @@ public final class WebSocketRelayConnector implements RelayConnector {
 
         @Override
         public void disconnect(int browser) {
-            String message = JSON.write(
-                    Document.builder().put("type", "disconnect").put("client", browser).build(), Style.COMPACT);
+            tell(Document.builder().put("type", "disconnect").put("client", browser));
+        }
+
+        private void tell(Document.Builder control) {
+            String message = JSON.write(control.build(), Style.COMPACT);
             enqueue(target -> target.sendText(message, true));
         }
 
@@ -315,7 +339,7 @@ public final class WebSocketRelayConnector implements RelayConnector {
                     webSocket.abort();
                 }
             }
-            if (!named.completeExceptionally(new IOException(reason))) {
+            if (!ready.completeExceptionally(new IOException(reason))) {
                 scheduler.execute(events::lost);
             }
         }

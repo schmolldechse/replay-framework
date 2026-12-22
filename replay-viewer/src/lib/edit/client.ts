@@ -11,7 +11,6 @@ import type {
 } from "../generated/editor";
 import { editorResponse } from "../generated/validators";
 import { type ConnectOptions, type Protocol, SessionClient, type SessionEnd } from "../session/client";
-import type { SessionLink } from "../session/link";
 
 export const EDITOR: Protocol = { purpose: "edit", noun: "editor", responses: editorResponse };
 
@@ -23,8 +22,8 @@ const question = (asked: Question) => asked;
 export class EditorClient {
 	private constructor(private readonly session: SessionClient) {}
 
-	static async connect(link: SessionLink, options: ConnectOptions): Promise<EditorClient> {
-		return new EditorClient(await SessionClient.connect(link, EDITOR, options));
+	static async connect(key: string, options: ConnectOptions): Promise<EditorClient> {
+		return new EditorClient(await SessionClient.connect(key, EDITOR, options));
 	}
 
 	/** Settles once, when the connection has ended for whatever reason. */

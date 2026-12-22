@@ -1,13 +1,17 @@
 # The viewer, the relay of the packet inspector and the metadata editor, a
 # bytebin store for reports, and a Caddy proxy that gives browsers one origin.
 #
-# The proxy listens on 127.0.0.1:8080 over plain http. Browsers decrypt
-# reports only on https and localhost, so for other machines set SITE_ADDRESS
-# to a domain (Caddy then obtains a certificate) or put your own proxy in
-# front. The Minecraft server needs two addresses in its config.json:
+# The proxy listens on 127.0.0.1:8080 over plain http. Browsers decrypt only on
+# https and localhost, so for other machines give it a domain and the ports of
+# the machine, and Caddy obtains a certificate:
+#
+#   SITE_ADDRESS=replay-viewer.example.org HTTP_BIND=80 HTTPS_BIND=443
+#
+# or put your own proxy in front. The Minecraft server needs two addresses in
+# its config.json, and the token in a file beside it:
 #
 #   "viewerUrl": "https://replay-viewer.example.org",
-#   "relay": { "token": "<RELAY_TOKEN>" },
+#   "relay": { "token": { "file": "secrets/relay-token" } },
 #   "diagnostics": {
 #     "publisher": "BYTEBIN",
 #     "bytebinUrl": "https://replay-store.example.org"
@@ -22,12 +26,13 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     ports:
-      - "127.0.0.1:${VIEWER_PORT:-8080}:8080"
+      - "${HTTP_BIND:-127.0.0.1:8080}:80"
+      - "${HTTPS_BIND:-127.0.0.1:8443}:443"
     depends_on: [viewer, relay]
 
   viewer:
@@ -48,7 +53,7 @@ services:
       target: relay
     restart: unless-stopped
     environment:
-      # A random secret of at least 16 characters, also in the Minecraft server's config.json.
+      # A random secret of at least 16 characters, the same as the Minecraft server's relay.token.
       RELAY_TOKEN: ${RELAY_TOKEN:?set RELAY_TOKEN to a random secret}
     read_only: true
     cap_drop: [ALL]

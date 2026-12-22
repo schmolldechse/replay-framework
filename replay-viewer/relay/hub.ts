@@ -40,18 +40,16 @@ interface Session {
 	lastClient: number;
 }
 
-function newSessionId(): string {
-	return Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
-}
-
 function tell(host: Peer, message: RelayToHost): void {
 	host.send(JSON.stringify(message));
 }
 
-function parseControl(text: string): HostToRelay | undefined {
+type Disconnect = Extract<HostToRelay, { type: "disconnect" }>;
+
+function parseControl(text: string): Disconnect | undefined {
 	try {
-		const message = JSON.parse(text) as Partial<HostToRelay> | null;
-		return message?.type === "disconnect" && Number.isInteger(message.client) ? (message as HostToRelay) : undefined;
+		const message = JSON.parse(text) as Partial<Disconnect> | null;
+		return message?.type === "disconnect" && Number.isInteger(message.client) ? (message as Disconnect) : undefined;
 	} catch {
 		return undefined;
 	}
@@ -69,16 +67,19 @@ export class RelayHub {
 		return this.#sessions.size;
 	}
 
-	/** Opens a session for an authenticated server. */
-	host(peer: Peer): Connection | undefined {
+	/** Opens a session for a server that has proven itself. */
+	host(id: string, peer: Peer): Connection | undefined {
 		if (this.#sessions.size >= this.limits.maxSessions) {
 			peer.close(CloseCode.limit, "too many sessions");
 			return undefined;
 		}
-		const id = newSessionId();
+		if (this.#sessions.has(id)) {
+			peer.close(CloseCode.unsupported, "the session is open already");
+			return undefined;
+		}
 		const session: Session = { host: peer, clients: new Map(), lastClient: 0 };
 		this.#sessions.set(id, session);
-		tell(peer, { type: "session", id });
+		tell(peer, { type: "opened" });
 
 		const end = () => {
 			if (this.#sessions.get(id) !== session) return;

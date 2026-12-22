@@ -404,15 +404,25 @@ server finds the relay in its
 
 ```
 /replay inspect <replay>
-  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/inspect/<session>#k=<key>)
+  server  ──wss──▶  relay  ◀──wss──  browser  (link: <viewer>/inspect#k=<key>)
 ```
 
-- The relay assigns sessions and forwards messages. It knows no key, reads no
-  content and stores nothing. Only servers that know its token
-  (`RELAY_TOKEN`) can open a session; without a token it is off.
-- It limits the number of sessions, the size of messages (64 KiB from a
-  browser, 4 MiB from a server) and the rate of each browser. It does not
-  limit how many browsers join a session.
+- The relay forwards messages between a server and the browsers of its
+  session. It knows no key, reads no content and stores nothing.
+- **Servers.** Only a server that has the token of the relay (`RELAY_TOKEN`)
+  can open a session. The relay asks each connection with a random value, and
+  the server answers with an HMAC-SHA256 over it and the session. The token
+  itself is never sent, and an answer that was overheard fits no other
+  connection.
+- **Browsers.** The key in the link is the only way to a session. Where the
+  session is found at the relay is derived from the key, on both sides, so the
+  link holds nothing else, and the server never hears of a connection without
+  the key. No address of a page tells a session: neither the logs of the viewer
+  nor the preview of a chat learns one. The log of a proxy can show where a
+  running session is found at the relay, but the key does not follow from it.
+- **Limits.** The relay limits the number of sessions, the size of messages
+  (64 KiB from a browser, 4 MiB from a server) and the rate of each browser.
+  How many browsers join a session is up to those who have its link.
 - The reverse proxy in front of the viewer passes `/relay/` to the relay,
   WebSockets included, and everything else to the viewer. SvelteKit and its
   Bun adapter have no WebSocket support, which is why the relay runs as its
@@ -437,13 +447,13 @@ anything.
 
 - **Encryption.** The link holds a key of 256 bits in its fragment, which no
   server sees. Each connection of a browser exchanges two random salts; from
-  key, salts, session and the purpose of the protocol (`inspect`),
-  HKDF-SHA256 derives one AES-256-GCM key per direction, so a session of one
+  key, salts and the purpose of the protocol (`inspect`), HKDF-SHA256 derives one AES-256-GCM key per direction, so a session of one
   protocol cannot be read as another. The nonce counts the messages and is not sent, so a message that
   is dropped, repeated, reordered or moved to another session does not open.
 - **Version.** Every frame starts with the protocol version.
-- **Vectors.** Both implementations open the same
-  `session-vectors.json`, so they cannot drift apart unnoticed.
+- **Vectors.** Both implementations open the same `session-vectors.json`, find
+  the same session for its key and give the same proof to the relay, so they
+  cannot drift apart unnoticed.
 
 ### Command and access
 

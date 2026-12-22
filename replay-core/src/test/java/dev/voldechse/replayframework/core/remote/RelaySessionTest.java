@@ -53,8 +53,11 @@ class RelaySessionTest {
     @Test
     void aBrowserWithTheKeyOfTheLinkIsAnswered() throws Exception {
         RemoteSession session = start(PATIENT);
-        assertTrue(session.link().toString()
-                .startsWith("https://viewer.example/replays/edit/" + FakeRelay.SESSION + "#k="));
+        String link = session.link().toString();
+        assertTrue(link.startsWith("https://viewer.example/replays/edit#k="), link);
+        assertFalse(link.contains(relay.address), "who sees only the address at the relay has no key");
+        assertEquals(SecureChannel.address(Base64.getUrlDecoder().decode(link.substring(link.indexOf("#k=") + 3))),
+                relay.address);
         assertFalse(session.toString().contains("#k="));
 
         TestBrowser browser = browser(session);
@@ -213,17 +216,12 @@ class RelaySessionTest {
     /** Messages both implementations of the channel must read, so that they cannot drift apart. */
     @Test
     void opensTheMessagesTheViewerKnows() throws Exception {
-        JsonObject vectors;
-        try (InputStream input = getClass().getResourceAsStream("/session-vectors.json")) {
-            vectors = JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8))
-                    .getAsJsonObject();
-        }
+        JsonObject vectors = vectors();
         Base64.Decoder base64 = Base64.getDecoder();
         for (SecureChannel.Role reader : SecureChannel.Role.values()) {
             SecureChannel channel = SecureChannel.create(
                     "inspect",
                     base64.decode(vectors.get("key").getAsString()),
-                    vectors.get("session").getAsString(),
                     base64.decode(vectors.get("browserSalt").getAsString()),
                     base64.decode(vectors.get("serverSalt").getAsString()),
                     reader, 1024);
@@ -234,6 +232,23 @@ class RelaySessionTest {
         }
         assertArrayEquals(new byte[] {1, 1, 9},
                 Arrays.copyOf(SecureChannel.saltFrame(SecureChannel.HELLO, new byte[] {9}), 3));
+    }
+
+    @Test
+    void opensAndProvesWhatTheViewerAndTheRelayExpect() throws Exception {
+        JsonObject vectors = vectors();
+        String address = vectors.get("address").getAsString();
+        assertEquals(address, SecureChannel.address(Base64.getDecoder().decode(vectors.get("key").getAsString())));
+
+        JsonObject proof = vectors.getAsJsonObject("proof");
+        assertEquals(proof.get("value").getAsString(), WebSocketRelayConnector.proof(
+                proof.get("token").getAsString(), proof.get("nonce").getAsString(), address));
+    }
+
+    private JsonObject vectors() throws IOException {
+        try (InputStream input = getClass().getResourceAsStream("/session-vectors.json")) {
+            return JsonParser.parseString(new String(input.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        }
     }
 
     private RemoteSession start(LifetimePolicy lifetime) {

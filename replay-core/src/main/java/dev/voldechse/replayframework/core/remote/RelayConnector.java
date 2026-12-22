@@ -11,10 +11,11 @@ public interface RelayConnector extends AutoCloseable {
     /**
      * Opens a session at the relay.
      *
+     * @param address where browsers find the session at the relay
      * @param events what happens on the connection
-     * @return the connection, once the relay has named the session
+     * @return the connection, once the relay has opened the session
      */
-    CompletionStage<Connection> connect(Events events);
+    CompletionStage<Connection> connect(String address, Events events);
 
     /** Releases the transport; open connections are cut. */
     @Override
@@ -38,13 +39,6 @@ public interface RelayConnector extends AutoCloseable {
 
     /** One session at the relay. */
     interface Connection {
-
-        /**
-         * The session.
-         *
-         * @return the name the relay gave it
-         */
-        String session();
 
         /** Sends a frame to a browser; frames arrive in the order of the calls. */
         void send(int browser, byte[] frame);

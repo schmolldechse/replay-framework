@@ -4,7 +4,7 @@ import { CloseCode } from "../../../relay/wire";
 import { fromBase64 } from "../bytes";
 import { problem } from "../validate";
 import { ChannelError, FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "./channel";
-import type { SessionLink } from "./link";
+import { relayUrl } from "./link";
 
 /** Why a connection ended: said by the server, or seen on the connection. */
 export type SessionEnd =
@@ -75,7 +75,8 @@ export interface Socket {
 }
 
 export interface ConnectOptions {
-	url: string;
+	/** Address of the page; the relay is on its origin. */
+	page: string;
 	socket?: (url: string) => Socket;
 }
 
@@ -119,11 +120,12 @@ export class SessionClient {
 		this.ended = new Promise((resolve) => (this.#resolveEnded = resolve));
 	}
 
-	static async connect(link: SessionLink, protocol: Protocol, options: ConnectOptions): Promise<SessionClient> {
+	/** Joins the session of a link, given the key of the link. */
+	static async connect(key: string, protocol: Protocol, options: ConnectOptions): Promise<SessionClient> {
 		if (!globalThis.crypto?.subtle) {
 			throw new SessionError("The browser can only decrypt on https or localhost. Open the viewer there.", "PROTOCOL");
 		}
-		const socket = (options.socket ?? ((url) => new WebSocket(url) as unknown as Socket))(options.url);
+		const socket = (options.socket ?? ((url) => new WebSocket(url) as unknown as Socket))(await relayUrl(options.page, key));
 		const client = new SessionClient(socket, protocol);
 		const browserSalt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
 		let welcomed: () => void;
@@ -145,8 +147,7 @@ export class SessionClient {
 					client.#channel = await SecureChannel.create(
 						{
 							purpose: protocol.purpose,
-							key: fromBase64(link.key),
-							session: link.session,
+							key: fromBase64(key),
 							browserSalt,
 							serverSalt: readSalt(frame, FrameType.welcome)
 						},

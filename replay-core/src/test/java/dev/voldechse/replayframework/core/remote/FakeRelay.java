@@ -13,15 +13,15 @@ import java.util.concurrent.TimeUnit;
 /** A relay in memory: tests speak for it and read what the server sends. */
 public final class FakeRelay implements RelayConnector {
 
-    public static final String SESSION = "abcdefghijklmnopqrstuv";
-
     public final Link connection = new Link();
     public Events events;
+    public String address;
     public boolean refuse;
     public boolean closed;
 
     @Override
-    public CompletionStage<Connection> connect(Events listener) {
+    public CompletionStage<Connection> connect(String opened, Events listener) {
+        address = opened;
         events = listener;
         return refuse
                 ? CompletableFuture.failedFuture(new IOException("refused"))
@@ -54,11 +54,6 @@ public final class FakeRelay implements RelayConnector {
             } catch (InterruptedException exception) {
                 throw new IOException(exception);
             }
-        }
-
-        @Override
-        public String session() {
-            return SESSION;
         }
 
         @Override

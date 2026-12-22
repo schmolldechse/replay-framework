@@ -387,6 +387,20 @@ class ReplayConfigurationLoaderTest {
         assertEquals("postgresql: jdbcUrl must not contain a password", url);
     }
 
+    @Test
+    void takesOnlyAViewerWhoseBrowsersCanDecrypt() throws Exception {
+        for (String address : List.of("https://viewer.example", "http://localhost:8080", "http://127.0.0.1:8080",
+                "http://[::1]:8080", "http://viewer.localhost")) {
+            assertEquals(address, load(root -> root.addProperty("viewerUrl", address))
+                    .viewer().url().orElseThrow().toString());
+        }
+        for (String address : List.of("http://viewer.example", "http://192.168.1.20:8080",
+                "http://127.0.0.1.example")) {
+            assertEquals("viewerUrl must be an https address; over http, browsers decrypt on localhost only",
+                    problemOf(root -> root.addProperty("viewerUrl", address)));
+        }
+    }
+
     private static JsonObject secretIn(String file) {
         JsonObject secret = new JsonObject();
         secret.addProperty("file", "secrets/" + file);

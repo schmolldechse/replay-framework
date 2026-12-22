@@ -184,7 +184,10 @@ public final class ReplayRuntimeConfiguration {
             Objects.requireNonNull(url, "url");
             Objects.requireNonNull(relayUrl, "relayUrl");
             Objects.requireNonNull(relayToken, "relayToken");
-            url.ifPresent(address -> requireWebAddress(address, "viewerUrl"));
+            url.ifPresent(address -> {
+                requireWebAddress(address, "viewerUrl");
+                requireDecryptingBrowsers(address);
+            });
             relayUrl.ifPresent(address -> {
                 String scheme = String.valueOf(address.getScheme()).toLowerCase(Locale.ROOT);
                 if (!Set.of("http", "https", "ws", "wss").contains(scheme) || address.getHost() == null
@@ -200,6 +203,20 @@ public final class ReplayRuntimeConfiguration {
             if (relayToken.isPresent() && url.isEmpty()) {
                 throw new IllegalArgumentException("relay.token needs viewerUrl");
             }
+        }
+    }
+
+    /**
+     * Browsers decrypt on https and on the machine they run on, and nowhere
+     * else; a link to any other address could never be opened.
+     */
+    private static void requireDecryptingBrowsers(URI url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        boolean here = host.equals("localhost") || host.endsWith(".localhost")
+                || host.equals("[::1]") || host.matches("127(\\.\\d{1,3}){3}");
+        if (!"https".equalsIgnoreCase(url.getScheme()) && !here) {
+            throw new IllegalArgumentException("viewerUrl must be an https address; "
+                    + "over http, browsers decrypt on localhost only");
         }
     }
 

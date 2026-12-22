@@ -315,9 +315,9 @@ Both are optional. They connect the server to a self-hosted
 
 | Value | Meaning |
 |---|---|
-| `viewerUrl` | Address of the viewer as browsers reach it, `http` or `https` without credentials, query or fragment. Links in chat open it, and report files are shown with it. |
-| `relay.token` | The [secret](#secrets) that is also the `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters, best generated at random. With it and `viewerUrl`, the server can open sessions for browsers. |
-| `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
+| `viewerUrl` | Address of the viewer as browsers reach it, without credentials, query or fragment. Links in chat open it, and report files are shown with it. It is `https`: browsers decrypt nowhere else, except on the machine they run on, so `http` is accepted for `localhost` only. |
+| `relay.token` | The [secret](#secrets) that is also the `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters, best generated at random. With it and `viewerUrl`, the server can open sessions for browsers. The server proves that it has the token and never sends it. |
+| `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. Over `http` neither the token nor any content can be read on the way, but use it only inside your own network. |
 
 ## Metadata editor
 

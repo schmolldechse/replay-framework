@@ -20,10 +20,6 @@
 	import { InspectionController, type InspectionState } from "#lib/inspect/controller.ts";
 	import { precise } from "#lib/inspect/time.ts";
 	import { keyOf } from "#lib/link.ts";
-	import { relayUrl } from "#lib/session/link.ts";
-	import type { PageProps } from "./$types";
-
-	let { params }: PageProps = $props();
 
 	let inspection = $state.raw<InspectionState>({ phase: "connecting" });
 	let browse = $state.raw<BrowseState>({ rows: [], status: "idle", detailLoading: false });
@@ -35,9 +31,9 @@
 	const narrow = new MediaQuery("max-width: 40rem");
 
 	// The layout renders the page anew for another link, so this one is read once.
-	const link = untrack(() => ({ session: params.session, key: keyOf(page.url.hash) ?? "" }));
+	const key = untrack(() => keyOf(page.url.hash) ?? "");
 	const controller = new InspectionController(
-		() => InspectorClient.connect(link, { url: relayUrl(location.href, link.session) }),
+		() => InspectorClient.connect(key, { page: location.href }),
 		(state) => (inspection = state),
 		(state) => (browse = state)
 	);

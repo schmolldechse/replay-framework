@@ -2,7 +2,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { serve } from "./server";
 import { DEFAULT_LIMITS, type Peer, RelayHub } from "./hub";
 import { TokenBucket } from "./rate";
-import { CloseCode, HOST_PATH, JOIN_PATH, SESSION_ID } from "./wire";
+import { prove, proves } from "./proof";
+import { CloseCode, HOST_PATH, JOIN_PATH } from "./wire";
+import vectors from "../../replay-core/src/test/resources/session-vectors.json";
 
 class Recorder implements Peer {
 	sent: (string | Uint8Array)[] = [];
@@ -18,10 +20,12 @@ class Recorder implements Peer {
 	}
 }
 
-function session(hub = new RelayHub()) {
+const ID = "abcdefghijklmnopqrstuv";
+
+function session(hub = new RelayHub(), id = ID) {
 	const host = new Recorder();
-	const connection = hub.host(host)!;
-	return { hub, host, connection, id: host.control()[0].id as string };
+	const connection = hub.host(id, host)!;
+	return { hub, host, connection, id };
 }
 
 const framed = (client: number, ...bytes: number[]) => new Uint8Array([0, 0, 0, client, ...bytes]);
@@ -29,7 +33,7 @@ const framed = (client: number, ...bytes: number[]) => new Uint8Array([0, 0, 0, 
 describe("relay hub", () => {
 	test("forwards between the server and each browser", () => {
 		const { hub, host, connection, id } = session();
-		expect(id).toMatch(SESSION_ID);
+		expect(host.control()).toEqual([{ type: "opened" }]);
 		const first = new Recorder();
 		const second = new Recorder();
 		const one = hub.join(id, first)!;
@@ -75,8 +79,17 @@ describe("relay hub", () => {
 		const hub = new RelayHub({ ...DEFAULT_LIMITS, maxSessions: 1 });
 		session(hub);
 		const refused = new Recorder();
-		expect(hub.host(refused)).toBeUndefined();
+		expect(hub.host("another-session-22-char", refused)).toBeUndefined();
 		expect(refused.closedWith).toBe(CloseCode.limit);
+	});
+
+	test("opens a session once", () => {
+		const { hub, host, id } = session();
+		const second = new Recorder();
+		expect(hub.host(id, second)).toBeUndefined();
+		expect(second.closedWith).toBe(CloseCode.unsupported);
+		hub.join(id, new Recorder());
+		expect(host.control().at(-1)).toEqual({ type: "joined", client: 1 });
 	});
 
 	test("limits browser messages in size, form and rate", () => {
@@ -116,6 +129,22 @@ describe("token bucket", () => {
 	});
 });
 
+describe("proof of the token", () => {
+	const { token, nonce, value } = vectors.proof;
+
+	test("is the one the server gives", () => {
+		expect(prove(token, nonce, vectors.address)).toBe(value);
+	});
+
+	test("fits one token, one question and one session", () => {
+		expect(proves(token, nonce, vectors.address, value)).toBe(true);
+		expect(proves("another-token-of-servers", nonce, vectors.address, value)).toBe(false);
+		expect(proves(token, `${nonce}x`, vectors.address, value)).toBe(false);
+		expect(proves(token, nonce, ID, value)).toBe(false);
+		for (const other of ["", "short", `${value}AAAA`]) expect(proves(token, nonce, vectors.address, other)).toBe(false);
+	});
+});
+
 describe("relay over websockets", () => {
 	const token = "a-token-of-the-servers";
 	const server = serve({ port: 0, relay: { token } });
@@ -123,9 +152,8 @@ describe("relay over websockets", () => {
 	// Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
 	afterAll(() => void server.stop(true));
 
-	function open(path: string, headers?: Record<string, string>) {
-		// Bun's WebSocket takes headers, which the browser's does not.
-		const socket = new WebSocket(`ws://${address}${path}`, { headers } as unknown as string[]);
+	function open(path: string) {
+		const socket = new WebSocket(`ws://${address}${path}`);
 		socket.binaryType = "arraybuffer";
 		const messages: (string | ArrayBuffer)[] = [];
 		const waiting: ((message: string | ArrayBuffer) => void)[] = [];
@@ -143,10 +171,19 @@ describe("relay over websockets", () => {
 		return { socket, receive, opened, closed };
 	}
 
+	/** A server that answers the relay's question with a given token. */
+	async function introduce(given: string, session = ID) {
+		const host = open(HOST_PATH);
+		const { type, nonce } = JSON.parse((await host.receive()) as string);
+		expect(type).toBe("challenge");
+		host.socket.send(JSON.stringify({ type: "open", session, proof: prove(given, nonce, session) }));
+		return { ...host, nonce: nonce as string };
+	}
+
 	test("connects a server with the token to browsers", async () => {
-		const host = open(HOST_PATH, { Authorization: `Bearer ${token}` });
-		const { id } = JSON.parse((await host.receive()) as string);
-		const browser = open(JOIN_PATH + id);
+		const host = await introduce(token);
+		expect(JSON.parse((await host.receive()) as string)).toEqual({ type: "opened" });
+		const browser = open(JOIN_PATH + ID);
 		expect(JSON.parse((await host.receive()) as string)).toEqual({ type: "joined", client: 1 });
 		await browser.opened;
 		browser.socket.send(new Uint8Array([5]));
@@ -157,11 +194,26 @@ describe("relay over websockets", () => {
 		expect(await browser.closed).toBe(CloseCode.hostGone);
 	});
 
-	test("refuses servers without the token and unknown sessions", async () => {
-		for (const headers of [undefined, { Authorization: "Bearer wrong" }]) {
-			const response = await fetch(`http://${address}${HOST_PATH}`, { headers });
-			expect(response.status).toBe(401);
+	test("refuses servers that cannot prove the token", async () => {
+		expect(await (await introduce("a-token-of-somebody-else")).closed).toBe(CloseCode.unauthorized);
+		const first = await introduce(token);
+		// What was overheard on one connection opens nothing on the next.
+		const overheard = { type: "open", session: ID, proof: prove(token, first.nonce, ID) };
+		for (const message of [
+			JSON.stringify(overheard),
+			"{",
+			JSON.stringify({ type: "disconnect", client: 1 }),
+			new Uint8Array(4)
+		]) {
+			const host = open(HOST_PATH);
+			await host.receive();
+			host.socket.send(message);
+			expect(await host.closed).toBe(CloseCode.unauthorized);
 		}
+		first.socket.close();
+	});
+
+	test("refuses unknown sessions", async () => {
 		expect(await open(JOIN_PATH + "A".repeat(22)).closed).toBe(CloseCode.unknownSession);
 		expect((await fetch(`http://${address}${JOIN_PATH}short`)).status).toBe(404);
 	});

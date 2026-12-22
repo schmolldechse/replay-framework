@@ -4,7 +4,6 @@ import { sampleEditor } from "../../../testing/sample-editor";
 import { simulateServer } from "../../../testing/simulated-server";
 import type { SessionEnd } from "../session/client";
 import { SessionError } from "../session/client";
-import { relayUrl } from "../session/link";
 import { EDITOR, EditorClient } from "./client";
 import { type Editing, EditorController } from "./controller";
 import { rows, setTitle, setValue, title } from "./form";
@@ -159,10 +158,7 @@ describe("an editor through the relay", () => {
 			purpose: EDITOR.purpose,
 			answer: server.answer
 		});
-		const client = await EditorClient.connect(
-			{ session: simulated.session, key },
-			{ url: relayUrl(`http://localhost:${relay.port}/`, simulated.session) }
-		);
+		const client = await EditorClient.connect(key, { page: `http://localhost:${relay.port}/edit` });
 		const overview = await client.overview();
 		expect(overview.fields).toHaveLength(7);
 		expect((await client.history()).revisions).toHaveLength(50);

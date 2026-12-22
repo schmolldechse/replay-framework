@@ -299,7 +299,7 @@ figure and its values. Only a station that holds playback up is marked in
 
 ## Packet inspector
 
-`src/routes/inspect/[session=session]/+page.svelte`, in the wide content column.
+`src/routes/inspect/+page.svelte`, in the wide content column.
 
 - The filter is one searched field of packet types, with the track and the
   stretch of the recording as keys beside it. Every change applies at once.
@@ -339,7 +339,7 @@ when its end comes near. Nothing below the rows takes room for it.
 
 ## Metadata editor
 
-`src/routes/edit/[session=session]/+page.svelte`, in the wide content column.
+`src/routes/edit/+page.svelte`, in the wide content column.
 
 - The form is a list of fields divided by rules. A changed field has an accent
   start rule and the chip "changed"; a changed part of a tree has an accent

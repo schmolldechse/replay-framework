@@ -22,7 +22,7 @@ missing or wrong.
 
 ## Packet inspector
 
-The link of an inspection session (`/inspect/<session>#k=<key>`) opens a page of its
+The link of an inspection session (`/inspect#k=<key>`) opens a page of its
 own. The protocol and the access rules are described in
 [diagnostics](../../docs/diagnostics.md#packet-inspector).
 
@@ -44,7 +44,7 @@ own. The protocol and the access rules are described in
 
 ## Metadata editor
 
-The link of an editing session (`/edit/<session>#k=<key>`) opens the form with
+The link of an editing session (`/edit#k=<key>`) opens the form with
 the confirmation and the history in a column beside it, which stays in sight
 while the form is scrolled. On a narrow screen the confirmation comes first,
 with the form and the history behind two tabs. The flow and the rules of

@@ -10,14 +10,14 @@ The image ships the third-party notices at `/third-party.txt`
 
 ## What it opens
 
-| Input                                        | Made by                                                                                                            | Views                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| report link `/report/<id>#k=<key>`           | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher                                            | those of the report                                |
-| `.replayreport` file, with its key           | the same commands with the `FILE` publisher                                                                        | those of the report                                |
-| `report.json`                                | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis`                                                      | Overview, Timeline, Segments, Packets              |
-| session report                               | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`)                                           | Playback                                           |
-| inspection link `/inspect/<session>#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on                                             | [Packet inspector](docs/views.md#packet-inspector) |
-| editor link `/edit/<session>#k=<key>`        | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor)   |
+| Input                              | Made by                                                                                                            | Views                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| report link `/report/<id>#k=<key>` | `/replay report` or `/replay debug report` with the `BYTEBIN` publisher                                            | those of the report                                |
+| `.replayreport` file, with its key | the same commands with the `FILE` publisher                                                                        | those of the report                                |
+| `report.json`                      | `ReplayAnalyzer` and `ReplayReportCodec` in `replay-analysis`                                                      | Overview, Timeline, Segments, Packets              |
+| session report                     | `/replay debug dump` (`plugins/ReplayStudio/diagnostics/<session>.json`)                                           | Playback                                           |
+| inspection link `/inspect#k=<key>` | `/replay inspect`, while the server runs and the [relay](#relay) is on                                             | [Packet inspector](docs/views.md#packet-inspector) |
+| editor link `/edit#k=<key>`        | `/replay edit`, while the server runs, the relay and the [editor](../docs/configuration.md#metadata-editor) are on | [Metadata editor](docs/views.md#metadata-editor)   |
 
 Drop files on the page, or use **Choose files**. **Open example** loads a
 reference recording from `src/lib/fixtures/`, with the player name and the
@@ -26,24 +26,25 @@ page closes them.
 
 ## Addresses
 
-| Address                                                 | Shows                                         |
-| ------------------------------------------------------- | --------------------------------------------- |
-| `/`                                                     | the start page: drop files here               |
-| `/files`, `/files/<view>`                               | the views of the files opened in this browser |
-| `/report/<id>#k=<key>`                                  | the overview of a stored report               |
-| `/report/<id>/<view>#k=<key>`                           | its other views                               |
-| `/inspect/<session>#k=<key>`, `/edit/<session>#k=<key>` | a live session                                |
-| `/healthz`                                              | `ok`, for health checks                       |
+| Address                             | Shows                                         |
+| ----------------------------------- | --------------------------------------------- |
+| `/`                                 | the start page: drop files here               |
+| `/files`, `/files/<view>`           | the views of the files opened in this browser |
+| `/report/<id>#k=<key>`              | the overview of a stored report               |
+| `/report/<id>/<view>#k=<key>`       | its other views                               |
+| `/inspect#k=<key>`, `/edit#k=<key>` | a live session                                |
+| `/healthz`                          | `ok`, for health checks                       |
 
 The key is in the fragment, which a browser never sends to a server, so it
-reaches neither the viewer nor the store. An address whose id has the wrong
+reaches neither the viewer nor the store. A live session has no other address
+than its key; the browser derives from it where the relay has the session. An address whose id has the wrong
 shape is a 404 before any code runs (`src/params.ts`). Pages that read a key
 run in the browser only (`ssr = false`).
 
 ## Architecture
 
 ```
-browser ──▶ proxy ─┬─ /relay/*  ──▶ relay    ◀── Minecraft servers (wss, token)
+browser ──▶ proxy ─┬─ /relay/*  ──▶ relay    ◀── Minecraft servers (wss)
                    └─ everything ──▶ viewer ──▶ bytebin
 ```
 
@@ -59,7 +60,8 @@ browser ──▶ proxy ─┬─ /relay/*  ──▶ relay    ◀── Minecra
   inspection or editor session. It needs WebSockets, which SvelteKit and its
   Bun adapter do not offer, so it is a process of its own (`relay/`), small
   enough to run beside the viewer. What passes is encrypted with a key the
-  relay never sees.
+  relay never sees, and a server proves that it has the `RELAY_TOKEN` without
+  sending it ([diagnostics](../docs/diagnostics.md#relay)).
 
 SvelteKit's remote functions and `await` in components are experimental; both
 are switched on in `vite.config.ts`. The viewer uses them for fetching a
@@ -73,9 +75,17 @@ RELAY_TOKEN=<random secret> docker compose up -d --build
 
 starts the viewer, the relay, a bytebin store and a [Caddy](https://caddyserver.com)
 proxy on `127.0.0.1:8080`. The store is on `127.0.0.1:8081`, where the
-Minecraft server uploads to it. Browsers decrypt reports only on https and
-`localhost`: for other machines set `SITE_ADDRESS` to a domain, which Caddy
-serves with a certificate, or put your own proxy in front. Configure the
+Minecraft server uploads to it. Browsers decrypt only on https and
+`localhost`. For other machines, give the proxy a domain and the ports of the
+machine, and Caddy obtains the certificate:
+
+```
+SITE_ADDRESS=replay-viewer.example.org HTTP_BIND=80 HTTPS_BIND=443 \
+  RELAY_TOKEN=<random secret> docker compose up -d --build
+```
+
+Or put your own proxy in front. `openssl rand -base64 32` makes a token; the
+Minecraft server reads the same one from its `secrets/relay-token`. Configure the
 Minecraft server under
 [diagnostics](../docs/configuration.md#diagnostics-reports) and
 [viewer and relay](../docs/configuration.md#viewer-and-relay). Pin the images to
@@ -92,7 +102,7 @@ Bun image as a non-root user with a health check.
 | -------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BYTEBIN_URL`        | viewer        | the store, as the viewer reaches it, `http` or `https` without credentials, query or fragment. Empty leaves reports off. An invalid value stops the start. |
 | `HOST`, `PORT`       | viewer, relay | where to listen (`0.0.0.0`; `3000` and `8787`)                                                                                                             |
-| `RELAY_TOKEN`        | relay         | the shared secret of the Minecraft servers, at least 16 characters, also [`relay.token`](../docs/configuration.md#viewer-and-relay) there                  |
+| `RELAY_TOKEN`        | relay         | the shared secret of the Minecraft servers, at least 16 characters, their [`relay.token`](../docs/configuration.md#viewer-and-relay)                       |
 | `RELAY_MAX_SESSIONS` | relay         | most sessions at once (100)                                                                                                                                |
 
 The viewer's variables are declared in `src/env.ts`.
@@ -116,7 +126,7 @@ bun run relay     # the relay, with RELAY_TOKEN set
 To work on the pages of a session without a Minecraft server, run
 `bun run demo` beside `bun run dev`: it starts a relay on port 8787 with a
 simulated inspector and editor and prints their links. The development server
-passes `/relay/` on to it, or to `RELAY_URL`. The demo editor confirms a saved
+passes the sessions on to it, or to `RELAY_URL`. The demo editor confirms a saved
 change after eight seconds; `DEMO_CONFIRM` sets another time, and with `0` you
 type `confirm`, `discard` or `conflict` in its terminal instead.
 
@@ -150,7 +160,7 @@ so a compromised release has time to be noticed and pulled.
 | `src/lib/analysis.ts`, `src/lib/format.ts` | totals, stacked timeline, bursts and outliers; durations, sizes and counts                         |
 | `src/app.css`                              | the tokens of the dark theme, Tailwind and the base styles                                         |
 | `src/styles/`                              | adjustments to the chart library                                                                   |
-| `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                          |
+| `relay/`                                   | the relay: sessions and forwarding, the proof of a server, their binding to Bun, and the service   |
 | `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`         |
 
 Every kind of track has one color everywhere: global blue, world orange,

@@ -7,9 +7,9 @@
 //                   3 sealed: AES-256-GCM over a gzipped JSON message
 //
 // Each direction has its own key, derived with HKDF-SHA256 from the link's
-// key, both salts, the session and the purpose, which names the protocol. The nonce counts the messages of a
-// direction and is not sent, so a dropped, repeated or reordered message
-// fails to decrypt.
+// key, both salts and the purpose, which names the protocol. The nonce counts
+// the messages of a direction and is not sent, so a dropped, repeated or
+// reordered message fails to decrypt.
 import { gunzipText, gzip } from "../bytes";
 
 export const PROTOCOL = 1;
@@ -24,7 +24,6 @@ export interface Handshake {
 	/** Names the protocol spoken, so that its keys fit no other. */
 	purpose: string;
 	key: Uint8Array<ArrayBuffer>;
-	session: string;
 	browserSalt: Uint8Array<ArrayBuffer>;
 	serverSalt: Uint8Array<ArrayBuffer>;
 }
@@ -79,7 +78,7 @@ export class SecureChannel {
 					name: "HKDF",
 					hash: "SHA-256",
 					salt,
-					info: new TextEncoder().encode(`replay-${handshake.purpose}/${PROTOCOL}|${handshake.session}|${direction}`)
+					info: new TextEncoder().encode(`replay-${handshake.purpose}/${PROTOCOL}|${direction}`)
 				},
 				master,
 				{ name: "AES-GCM", length: 256 },

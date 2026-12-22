@@ -10,7 +10,6 @@ import type {
 } from "../generated/inspector";
 import { inspectorResponse } from "../generated/validators";
 import { type ConnectOptions, type Protocol, SessionClient, type SessionEnd } from "../session/client";
-import type { SessionLink } from "../session/link";
 
 export const INSPECTOR: Protocol = { purpose: "inspect", noun: "inspection", responses: inspectorResponse };
 
@@ -22,8 +21,8 @@ const question = (asked: Question) => asked;
 export class InspectorClient {
 	private constructor(private readonly session: SessionClient) {}
 
-	static async connect(link: SessionLink, options: ConnectOptions): Promise<InspectorClient> {
-		return new InspectorClient(await SessionClient.connect(link, INSPECTOR, options));
+	static async connect(key: string, options: ConnectOptions): Promise<InspectorClient> {
+		return new InspectorClient(await SessionClient.connect(key, INSPECTOR, options));
 	}
 
 	/** Settles once, when the connection has ended for whatever reason. */

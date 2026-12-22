@@ -92,7 +92,7 @@ public final class RelaySessions implements LocalReplayData, AutoCloseable {
                     () -> new IllegalStateException("no relay is configured (relay.token)"));
             RelaySession session = new RelaySession(
                     replayId, protocol, listener, lifetime, timer, callbacks, sessions::remove);
-            opening = configured.relay().connect(session).thenApply(connection -> {
+            opening = configured.relay().connect(session.address(), session).thenApply(connection -> {
                 sessions.add(session);
                 session.attach(connection, configured.viewerUrl());
                 if (closed) {

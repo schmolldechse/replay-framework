@@ -11,6 +11,7 @@ import java.security.GeneralSecurityException;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
@@ -34,7 +35,7 @@ import javax.crypto.spec.SecretKeySpec;
  * </pre>
  *
  * <p>Each direction has its own key, derived with HKDF-SHA256 from the key of
- * the link, both salts and the session. The nonce counts the messages of a
+ * the link and both salts. The nonce counts the messages of a
  * direction and is not sent, so a dropped, repeated or reordered message
  * fails to open. An instance is not thread safe.</p>
  */
@@ -54,6 +55,7 @@ public final class SecureChannel {
     public static final int SALT_BYTES = 16;
 
     private static final byte[] HEADER = {VERSION, SEALED};
+    private static final int ADDRESS_BYTES = 16;
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BITS = 128;
 
@@ -82,7 +84,6 @@ public final class SecureChannel {
      *
      * @param purpose names the protocol spoken, so that its keys fit no other
      * @param key the key of the link
-     * @param session the session at the relay
      * @param browserSalt salt of the hello frame
      * @param serverSalt salt of the welcome frame
      * @param role which side this is
@@ -92,22 +93,36 @@ public final class SecureChannel {
     public static SecureChannel create(
             String purpose,
             byte[] key,
-            String session,
             byte[] browserSalt,
             byte[] serverSalt,
             Role role,
             int maxMessageBytes) {
         Objects.requireNonNull(purpose, "purpose");
-        Objects.requireNonNull(session, "session");
         if (key.length != KEY_BYTES || browserSalt.length != SALT_BYTES || serverSalt.length != SALT_BYTES) {
             throw new IllegalArgumentException("a key or salt has the wrong length");
         }
         byte[] salt = ByteBuffer.allocate(2 * SALT_BYTES).put(browserSalt).put(serverSalt).array();
-        SecretKey toServer = derive(key, salt, purpose, session, "to-server");
-        SecretKey toBrowser = derive(key, salt, purpose, session, "to-browser");
+        SecretKey toServer = derive(key, salt, purpose, "to-server");
+        SecretKey toBrowser = derive(key, salt, purpose, "to-browser");
         return role == Role.SERVER
                 ? new SecureChannel(toBrowser, toServer, maxMessageBytes)
                 : new SecureChannel(toServer, toBrowser, maxMessageBytes);
+    }
+
+    /**
+     * Where a session is found at the relay. It follows from the key of the
+     * link, so nobody reaches a session without its link, and the key does
+     * not follow from it.
+     *
+     * @param key the key of the link
+     * @return the address, 22 characters of base64url
+     */
+    public static String address(byte[] key) {
+        if (key.length != KEY_BYTES) {
+            throw new IllegalArgumentException("the key has the wrong length");
+        }
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(derive(key, new byte[0], "replay-session/" + VERSION + "|address", ADDRESS_BYTES));
     }
 
     /**
@@ -193,15 +208,17 @@ public final class SecureChannel {
         }
     }
 
-    private static SecretKey derive(byte[] key, byte[] salt, String purpose, String session, String direction) {
-        byte[] info = ("replay-" + purpose + "/" + VERSION + "|" + session + "|" + direction)
-                .getBytes(StandardCharsets.UTF_8);
+    private static SecretKey derive(byte[] key, byte[] salt, String purpose, String direction) {
+        return new SecretKeySpec(
+                derive(key, salt, "replay-" + purpose + "/" + VERSION + "|" + direction, KEY_BYTES), "AES");
+    }
+
+    private static byte[] derive(byte[] key, byte[] salt, String info, int length) {
         try {
-            byte[] derived = KDF.getInstance("HKDF-SHA256").deriveData(HKDFParameterSpec.ofExtract()
+            return KDF.getInstance("HKDF-SHA256").deriveData(HKDFParameterSpec.ofExtract()
                     .addIKM(key)
                     .addSalt(salt)
-                    .thenExpand(info, KEY_BYTES));
-            return new SecretKeySpec(derived, "AES");
+                    .thenExpand(info.getBytes(StandardCharsets.UTF_8), length));
         } catch (NoSuchAlgorithmException | InvalidAlgorithmParameterException exception) {
             throw new IllegalStateException("every Java runtime has HKDF-SHA256", exception);
         }

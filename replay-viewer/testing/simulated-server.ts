@@ -2,6 +2,8 @@
 // the viewer and for trying its pages without a server.
 import { fromBase64 } from "../src/lib/bytes";
 import { FrameType, readSalt, SALT_BYTES, saltFrame, SecureChannel } from "../src/lib/session/channel";
+import { sessionAddress } from "../src/lib/session/link";
+import { prove } from "../relay/proof";
 import { CLIENT_PREFIX_BYTES, HOST_PATH } from "../relay/wire";
 
 export interface SimulatedServerOptions<Request, Response> {
@@ -17,16 +19,14 @@ export interface SimulatedServerOptions<Request, Response> {
 }
 
 export async function simulateServer<Request, Response>(options: SimulatedServerOptions<Request, Response>) {
-	// Bun's WebSocket takes headers, which the browser's does not.
-	const socket = new WebSocket(`${options.relay}${HOST_PATH}`, {
-		headers: { Authorization: `Bearer ${options.token}` }
-	} as unknown as string[]);
+	const session = await sessionAddress(options.key);
+	const socket = new WebSocket(`${options.relay}${HOST_PATH}`);
 	socket.binaryType = "arraybuffer";
 	const channels = new Map<number, SecureChannel>();
-	let named: (session: string) => void;
+	let ready: () => void;
 	let refused: (error: Error) => void;
-	const session = new Promise<string>((resolve, reject) => {
-		named = resolve;
+	const opened = new Promise<void>((resolve, reject) => {
+		ready = resolve;
 		refused = reject;
 	});
 	let order = Promise.resolve();
@@ -43,7 +43,10 @@ export async function simulateServer<Request, Response>(options: SimulatedServer
 	const handle = async (data: string | ArrayBuffer) => {
 		if (typeof data === "string") {
 			const control = JSON.parse(data);
-			if (control.type === "session") named(control.id);
+			if (control.type === "challenge") {
+				socket.send(JSON.stringify({ type: "open", session, proof: prove(options.token, control.nonce, session) }));
+			}
+			if (control.type === "opened") ready();
 			if (control.type === "left") channels.delete(control.client);
 			return;
 		}
@@ -58,7 +61,6 @@ export async function simulateServer<Request, Response>(options: SimulatedServer
 					{
 						purpose: options.purpose,
 						key: fromBase64(options.key),
-						session: await session,
 						browserSalt: readSalt(frame, FrameType.hello),
 						serverSalt
 					},
@@ -80,5 +82,6 @@ export async function simulateServer<Request, Response>(options: SimulatedServer
 
 	socket.onmessage = ({ data }) => (order = order.then(() => handle(data)));
 	socket.onclose = ({ code }) => refused(new Error(`the relay closed the connection: ${code}`));
-	return { session: await session, close: () => socket.close() };
+	await opened;
+	return { close: () => socket.close() };
 }

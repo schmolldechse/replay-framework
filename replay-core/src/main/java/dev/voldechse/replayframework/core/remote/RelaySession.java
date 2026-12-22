@@ -79,11 +79,16 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
         random.nextBytes(key);
     }
 
+    /** Where browsers find the session at the relay; only who has the link can tell. */
+    String address() {
+        return SecureChannel.address(key);
+    }
+
     /** Takes the connection of the session and starts waiting for browsers. */
     synchronized void attach(RelayConnector.Connection opened, URI viewer) {
         this.connection = Objects.requireNonNull(opened, "connection");
         String base = viewer.toString();
-        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + protocol.route() + "/" + opened.session()
+        this.link = URI.create(base + (base.endsWith("/") ? "" : "/") + protocol.route()
                 + "#k=" + Base64.getUrlEncoder().withoutPadding().encodeToString(key));
         arm();
     }
@@ -188,7 +193,7 @@ final class RelaySession implements RemoteSession, RelayConnector.Events {
         byte[] serverSalt = new byte[SecureChannel.SALT_BYTES];
         random.nextBytes(serverSalt);
         browser.channel = SecureChannel.create(
-                protocol.purpose(), key, connection.session(), browserSalt, serverSalt,
+                protocol.purpose(), key, browserSalt, serverSalt,
                 SecureChannel.Role.SERVER, MAX_REQUEST_BYTES);
         connection.send(number, SecureChannel.saltFrame(SecureChannel.WELCOME, serverSalt));
     }

@@ -50,7 +50,7 @@ public final class TestBrowser {
         relay.events.received(number, SecureChannel.saltFrame(SecureChannel.HELLO, salt));
         byte[] serverSalt = SecureChannel.readSalt(relay.connection.next(number), SecureChannel.WELCOME);
         channel = SecureChannel.create(
-                purpose, key, FakeRelay.SESSION, salt, serverSalt, SecureChannel.Role.BROWSER, 1024 * 1024);
+                purpose, key, salt, serverSalt, SecureChannel.Role.BROWSER, 1024 * 1024);
     }
 
     public byte[] seal(String message) {

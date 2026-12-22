@@ -6,7 +6,7 @@
 	import { keyOf } from "#lib/link.ts";
 	import type { LayoutProps } from "./$types";
 
-	let { params, children }: LayoutProps = $props();
+	let { children }: LayoutProps = $props();
 
 	const key = $derived(keyOf(page.url.hash));
 </script>
@@ -17,7 +17,7 @@
 </svelte:head>
 
 {#if key}
-	{#key `${params.session} ${key}`}
+	{#key key}
 		{@render children()}
 	{/key}
 {:else}

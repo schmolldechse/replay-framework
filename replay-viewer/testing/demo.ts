@@ -36,8 +36,8 @@ function answerEditor(request: EditorRequest) {
 /** Puts one simulated server behind the relay and prints the links to its page. */
 async function offer<Request, Response>(route: string, name: string, purpose: string, reply: Answer<Request, Response>) {
 	const key = newKey();
-	const server = await simulateServer({ relay: address, token, key, purpose, answer: reply });
-	console.log(`${name}: http://localhost:5173/${route}/${server.session}#k=${key}`);
+	await simulateServer({ relay: address, token, key, purpose, answer: reply });
+	console.log(`${name}: http://localhost:5173/${route}#k=${key}`);
 }
 
 await offer("inspect", "inspector", INSPECTOR.purpose, answer);
