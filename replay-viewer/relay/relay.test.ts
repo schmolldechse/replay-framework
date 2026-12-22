@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "./server";
+import { serveRelay } from "../testing/relay";
 import { DEFAULT_LIMITS, type Peer, RelayHub } from "./hub";
 import { TokenBucket } from "./rate";
+import { withRelay } from "./serve";
+import { createRelay } from "./websocket";
 import { prove, proves } from "./proof";
 import { CloseCode, HOST_PATH, JOIN_PATH } from "./wire";
 import vectors from "../../replay-core/src/test/resources/session-vectors.json";
@@ -147,13 +149,13 @@ describe("proof of the token", () => {
 
 describe("relay over websockets", () => {
 	const token = "a-token-of-the-servers";
-	const server = serve({ port: 0, relay: { token } });
+	const server = serveRelay(0, { token });
 	const address = `127.0.0.1:${server.port}`;
 	// Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
 	afterAll(() => void server.stop(true));
 
-	function open(path: string) {
-		const socket = new WebSocket(`ws://${address}${path}`);
+	function open(path: string, at = address) {
+		const socket = new WebSocket(`ws://${at}${path}`);
 		socket.binaryType = "arraybuffer";
 		const messages: (string | ArrayBuffer)[] = [];
 		const waiting: ((message: string | ArrayBuffer) => void)[] = [];
@@ -172,8 +174,8 @@ describe("relay over websockets", () => {
 	}
 
 	/** A server that answers the relay's question with a given token. */
-	async function introduce(given: string, session = ID) {
-		const host = open(HOST_PATH);
+	async function introduce(given: string, session = ID, connect: (path: string) => ReturnType<typeof open> = open) {
+		const host = connect(HOST_PATH);
 		const { type, nonce } = JSON.parse((await host.receive()) as string);
 		expect(type).toBe("challenge");
 		host.socket.send(JSON.stringify({ type: "open", session, proof: prove(given, nonce, session) }));
@@ -218,12 +220,33 @@ describe("relay over websockets", () => {
 		expect((await fetch(`http://${address}${JOIN_PATH}short`)).status).toBe(404);
 	});
 
-	test("answers its health check and nothing else", async () => {
-		expect((await fetch(`http://${address}/healthz`)).status).toBe(200);
-		expect((await fetch(`http://${address}/`)).status).toBe(404);
+	test("leaves every other request to the server it is part of", async () => {
+		const relay = createRelay({ token });
+		const app = Bun.serve(withRelay({ port: 0, fetch: () => new Response("a page") }, relay));
+		expect(await (await fetch(`http://127.0.0.1:${app.port}/inspect`)).text()).toBe("a page");
+		expect((await fetch(`http://127.0.0.1:${app.port}${HOST_PATH}`)).status).toBe(426);
+		void app.stop(true);
+	});
+
+	test("lets go of everybody when it stops", async () => {
+		const relay = createRelay({ token });
+		const stopping = Bun.serve(withRelay({ port: 0 }, relay));
+		const join = (path: string) => open(path, `127.0.0.1:${stopping.port}`);
+		const host = await introduce(token, ID, join);
+		expect(JSON.parse((await host.receive()) as string)).toEqual({ type: "opened" });
+		const browser = join(JOIN_PATH + ID);
+		await browser.opened;
+		const unproven = join(HOST_PATH);
+		await unproven.receive();
+
+		relay.close();
+		expect(await host.closed).toBe(CloseCode.goingAway);
+		expect(await unproven.closed).toBe(CloseCode.goingAway);
+		expect(await browser.closed).toBe(CloseCode.hostGone);
+		await stopping.stop();
 	});
 
 	test("needs a token of enough length", () => {
-		expect(() => serve({ port: 0, relay: { token: "short" } })).toThrow("at least");
+		expect(() => serveRelay(0, { token: "short" })).toThrow("at least");
 	});
 });

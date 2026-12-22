@@ -12,6 +12,8 @@ export const CLIENT_PREFIX_BYTES = 4;
 
 export const CloseCode = {
 	normal: 1000,
+	/** The relay stops. */
+	goingAway: 1001,
 	unsupported: 1003,
 	tooLarge: 1009,
 	/** The server has not proven that it has the token of the relay. */

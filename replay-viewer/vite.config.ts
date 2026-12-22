@@ -12,14 +12,15 @@ export default defineConfig({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
-			adapter: adapter(),
+			// Assets are compressed once, here: no proxy is needed in front that would do it.
+			adapter: adapter({ precompress: true }),
 			// Experimental in Svelte and SvelteKit: `await` in components and remote functions.
 			compilerOptions: { experimental: { async: true } },
 			experimental: { remoteFunctions: true },
 			// Scripts and styles of the app itself, nothing from elsewhere. The
 			// browser talks only to its own origin: reports come through a remote
 			// function, so the address of the store never reaches it, and the relay
-			// sits behind the same origin on /relay.
+			// is part of the same server, on /relay.
 			csp: {
 				mode: "auto",
 				directives: {

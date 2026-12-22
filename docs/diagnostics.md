@@ -395,8 +395,8 @@ recordings.
 
 ### Relay
 
-The browser reaches the server through a relay, a service of its own that
-the reverse proxy of the viewer exposes on the viewer's origin. Server and browser both connect outwards, so no Minecraft server
+The browser reaches the server through a relay, which is part of the viewer
+and answers on its address below `/relay/`. Server and browser both connect outwards, so no Minecraft server
 needs an open port, also in a network of many dynamic servers. The relay and
 the encrypted session on it are not specific to the inspector: a session
 speaks one protocol, and other browser features can bring their own. The
@@ -424,10 +424,9 @@ server finds the relay in its
 - **Limits.** The relay limits the number of sessions, the size of messages
   (64 KiB from a browser, 4 MiB from a server) and the rate of each browser.
   How many browsers join a session is up to those who have its link.
-- The reverse proxy in front of the viewer passes `/relay/` to the relay,
-  WebSockets included, and everything else to the viewer. SvelteKit and its
-  Bun adapter have no WebSocket support, which is why the relay runs as its
-  own process.
+- The relay is off without a `RELAY_TOKEN`; the viewer then shows reports and
+  files only. A reverse proxy in front of the viewer has to pass WebSockets on
+  ([https](../replay-viewer/README.md#https)).
 - A server serves only the replays in the [stores](configuration.md#stores) it
   lists; with a `local` store those of its own disk.
 

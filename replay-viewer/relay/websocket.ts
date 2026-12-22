@@ -26,6 +26,8 @@ export interface Relay {
 	/** Handles a request of the relay's routes; `false` for every other path. */
 	route(request: Request, server: Server<SocketData>): { response: Response | undefined } | false;
 	websocket: WebSocketHandler<SocketData>;
+	/** Lets go of every host, and with it of the browsers, so that a server that stops need not wait for them. */
+	close(): void;
 }
 
 function peer(socket: ServerWebSocket<SocketData>): Peer {
@@ -73,6 +75,7 @@ export function createRelay(options: RelayOptions): Relay {
 	}
 	const limits = { ...DEFAULT_LIMITS, ...options.limits };
 	const hub = new RelayHub(limits);
+	const hosts = new Set<ServerWebSocket<SocketData>>();
 
 	const upgrade = (request: Request, server: Server<SocketData>, data: SocketData) => ({
 		response: server.upgrade(request, { data }) ? undefined : new Response("WebSocket expected", { status: 426 })
@@ -99,14 +102,19 @@ export function createRelay(options: RelayOptions): Relay {
 			idleTimeout: 120,
 			open(socket) {
 				const { join } = socket.data;
+				if (join === undefined) hosts.add(socket);
 				socket.data.connection = join === undefined ? introduce(socket, hub, options.token) : hub.join(join, peer(socket));
 			},
 			message(socket, message) {
 				socket.data.connection?.receive(message);
 			},
 			close(socket) {
+				hosts.delete(socket);
 				socket.data.connection?.closed();
 			}
+		},
+		close() {
+			for (const host of hosts) host.close(CloseCode.goingAway, "the relay stops");
 		}
 	};
 }

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { serve } from "../../../relay/server";
+import { serveRelay } from "../../../testing/relay";
 import { simulateServer } from "../../../testing/simulated-server";
 import vectors from "../../../../replay-core/src/test/resources/session-vectors.json";
 import { fromBase64 } from "../bytes";
@@ -53,7 +53,7 @@ describe("session link", () => {
 
 describe("a session through the relay", () => {
 	const token = "a-token-of-the-servers";
-	const relay = serve({ port: 0, relay: { token } });
+	const relay = serveRelay(0, { token });
 	// Not awaited: Bun's stop() does not settle once it has closed a WebSocket.
 	afterAll(() => void relay.stop(true));
 

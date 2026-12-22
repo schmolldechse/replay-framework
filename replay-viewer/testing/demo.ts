@@ -5,10 +5,10 @@
 // The editor's changes are confirmed after a few seconds, as the person would
 // in game. DEMO_CONFIRM sets the seconds; with 0 type `confirm`, `discard` or
 // `conflict` (someone else writes first) instead.
-import { serve } from "../relay/server";
 import { EDITOR } from "../src/lib/edit/client";
 import type { EditorRequest } from "../src/lib/generated/editor";
 import { INSPECTOR } from "../src/lib/inspect/client";
+import { serveRelay } from "./relay";
 import { sampleEditor } from "./sample-editor";
 import { answer } from "./sample-inspection";
 import { simulateServer } from "./simulated-server";
@@ -17,7 +17,7 @@ const port = Number(process.env.PORT ?? 8787);
 const confirmAfter = Number(process.env.DEMO_CONFIRM ?? 8);
 const token = "token-of-the-local-demo";
 const newKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-const relay = serve({ port, relay: { token } });
+const relay = serveRelay(port, { token });
 const address = `ws://127.0.0.1:${relay.port}`;
 type Answer<Request, Response> = (request: Request) => Response | Promise<Response> | undefined;
 
