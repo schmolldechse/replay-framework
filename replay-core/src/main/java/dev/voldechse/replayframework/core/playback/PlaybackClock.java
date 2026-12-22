@@ -1,116 +1,58 @@
 package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-
 import java.util.Objects;
-import java.util.function.LongSupplier;
 
 /**
- * Session-local monotone playback clock.
+ * Where a playback is and how it moves on: a position at a time, from which
+ * every later position follows. A change makes a new clock.
  *
- * <p>The clock is one immutable {@link State} behind a volatile reference.
- * Changes are made by one thread at a time (the timeline holds its lock);
- * any thread reads a state that was published whole, so a reader never sees
- * a new position with an old time base.</p>
+ * @param durationNanos the duration of the replay, which no position exceeds
+ * @param positionNanos the position at the last change
+ * @param changedNanos the time of the last change
+ * @param speed how fast it runs
+ * @param running whether it runs
  */
-final class PlaybackClock {
+record PlaybackClock(
+        long durationNanos, long positionNanos, long changedNanos, PlaybackSpeed speed, boolean running) {
 
-    /** One state of the clock; every change replaces it. */
-    record State(
-            long durationNanos,
-            long positionAtLastChangeNanos,
-            long timeAtLastChangeNanos,
-            PlaybackSpeed speed,
-            boolean playing) {
-
-        /** The position at a time. */
-        long positionNanos(long nowNanos) {
-            if (!playing) {
-                return positionAtLastChangeNanos;
-            }
-            long elapsedNanos = nowNanos <= timeAtLastChangeNanos ? 0L : nowNanos - timeAtLastChangeNanos;
-            long scaledNanos = scale(elapsedNanos, speed);
-            return clamp(saturatingAdd(positionAtLastChangeNanos, scaledNanos), durationNanos);
-        }
-
-        private State playedAt(long nowNanos) {
-            long position = positionNanos(nowNanos);
-            return new State(durationNanos, position, nowNanos, speed, position < durationNanos);
-        }
-
-        private State pausedAt(long nowNanos) {
-            return new State(durationNanos, positionNanos(nowNanos), nowNanos, speed, false);
-        }
-
-        private State withSpeed(PlaybackSpeed next, long nowNanos) {
-            return new State(durationNanos, positionNanos(nowNanos), nowNanos, next, playing);
-        }
-
-        private State seekedTo(long targetNanos, long nowNanos) {
-            long position = clamp(targetNanos, durationNanos);
-            return new State(durationNanos, position, nowNanos, speed, playing && position < durationNanos);
-        }
-    }
-
-    private final LongSupplier nowNanos;
-    private volatile State state;
-
-    PlaybackClock(long durationNanos, PlaybackSpeed speed) {
-        this(durationNanos, speed, System::nanoTime);
-    }
-
-    PlaybackClock(long durationNanos, PlaybackSpeed speed, LongSupplier nowNanos) {
+    PlaybackClock {
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("durationNanos must not be negative");
         }
         Objects.requireNonNull(speed, "speed");
-        this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
-        this.state = new State(durationNanos, 0L, nowNanos.getAsLong(), speed, false);
+        positionNanos = Math.clamp(positionNanos, 0L, durationNanos);
     }
 
-    /** The state now; a pass that decides several things reads it once. */
-    State state() {
-        return state;
+    /** A clock that stands at the beginning. */
+    static PlaybackClock atStart(long durationNanos) {
+        return new PlaybackClock(durationNanos, 0L, 0L, PlaybackSpeed.NORMAL, false);
     }
 
-    long positionNanos() {
-        return state.positionNanos(nowNanos.getAsLong());
+    /** The position at a time. */
+    long positionAt(long nowNanos) {
+        if (!running) {
+            return positionNanos;
+        }
+        long scaled = scale(Math.max(0L, nowNanos - changedNanos), speed);
+        return scaled >= durationNanos - positionNanos ? durationNanos : positionNanos + scaled;
     }
 
-    long nowNanos() {
-        return nowNanos.getAsLong();
+    PlaybackClock started(long nowNanos) {
+        return new PlaybackClock(durationNanos, positionAt(nowNanos), nowNanos, speed, true);
     }
 
-    long positionNanos(long nowNanos) {
-        return state.positionNanos(nowNanos);
+    PlaybackClock stopped(long nowNanos) {
+        return new PlaybackClock(durationNanos, positionAt(nowNanos), nowNanos, speed, false);
     }
 
-    void play(long nowNanos) {
-        state = state.playedAt(nowNanos);
+    PlaybackClock at(PlaybackSpeed next, long nowNanos) {
+        return new PlaybackClock(durationNanos, positionAt(nowNanos), nowNanos, next, running);
     }
 
-    void pause(long nowNanos) {
-        state = state.pausedAt(nowNanos);
-    }
-
-    void setSpeed(PlaybackSpeed speed, long nowNanos) {
-        state = state.withSpeed(Objects.requireNonNull(speed, "speed"), nowNanos);
-    }
-
-    void seekTo(long targetNanos, long nowNanos) {
-        state = state.seekedTo(targetNanos, nowNanos);
-    }
-
-    long durationNanos() {
-        return state.durationNanos();
-    }
-
-    PlaybackSpeed speed() {
-        return state.speed();
-    }
-
-    boolean playing() {
-        return state.playing();
+    /** A clock that stands at another position. */
+    PlaybackClock movedTo(long targetNanos, long nowNanos) {
+        return new PlaybackClock(durationNanos, targetNanos, nowNanos, speed, false);
     }
 
     private static long scale(long elapsedNanos, PlaybackSpeed speed) {
@@ -118,28 +60,8 @@ final class PlaybackClock {
             case QUARTER -> elapsedNanos / 4L;
             case HALF -> elapsedNanos / 2L;
             case NORMAL -> elapsedNanos;
-            case DOUBLE -> saturatingMultiply(elapsedNanos, 2L);
-            case QUADRUPLE -> saturatingMultiply(elapsedNanos, 4L);
+            case DOUBLE -> elapsedNanos > Long.MAX_VALUE / 2L ? Long.MAX_VALUE : elapsedNanos * 2L;
+            case QUADRUPLE -> elapsedNanos > Long.MAX_VALUE / 4L ? Long.MAX_VALUE : elapsedNanos * 4L;
         };
-    }
-
-    private static long clamp(long value, long durationNanos) {
-        return Math.max(0L, Math.min(durationNanos, value));
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        try {
-            return Math.addExact(left, right);
-        } catch (ArithmeticException exception) {
-            return Long.MAX_VALUE;
-        }
-    }
-
-    private static long saturatingMultiply(long left, long right) {
-        try {
-            return Math.multiplyExact(left, right);
-        } catch (ArithmeticException exception) {
-            return Long.MAX_VALUE;
-        }
     }
 }

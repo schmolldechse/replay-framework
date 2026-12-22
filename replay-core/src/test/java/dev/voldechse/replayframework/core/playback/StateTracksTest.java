@@ -4,49 +4,50 @@ import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
 import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.Presence;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
 import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class StateTracksTest {
 
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
-    /** Barriers at 0 and 10 seconds. */
-    private static final BarrierTimeline BARRIERS =
-            BarrierTimeline.ofTimes(List.of(0L, 10_000_000_000L));
+    private static final String OVERWORLD = "minecraft:overworld";
+    private static final BlockPosition CHEST = new BlockPosition(1, 64, 1);
+    private static final BlockPosition BARREL = new BlockPosition(2, 64, 1);
+    private static final BarrierTimeline BARRIERS = BarrierTimeline.ofTimes(List.of(0L, seconds(10)));
+    private static final List<Presence> ALWAYS = List.of(new Presence(0L, OptionalLong.empty()));
 
     private final AtomicInteger opened = new AtomicInteger();
-    private final AtomicInteger checkpointReads = new AtomicInteger();
     private final AtomicInteger decodes = new AtomicInteger();
+    private TestTrack track;
 
     @Test
-    void readsTheCheckpointOfTheBarrierAndTheFramesUpToThePosition() {
-        FakeTrack track = new FakeTrack(
-                Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L), frame(10_000_000_000L))),
-                List.of(frame(2_000_000_000L), frame(11_000_000_000L), frame(12_000_000_000L)));
-        SubjectStateTracks states = states(track);
+    void readsTheCheckpointOfTheBarrierAndTheFramesUpToThePosition() throws IOException {
+        SubjectStates states = subjects(ALWAYS,
+                Map.of(0, List.of(frame(0L)), 1, List.of(frame(0L), frame(0L))),
+                List.of(frame(seconds(2)), frame(seconds(11)), frame(seconds(12))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofSeconds(5)));
         assertEquals(Optional.of(3), frameCount(states, Duration.ofMillis(11_500)));
@@ -54,38 +55,37 @@ class StateTracksTest {
     }
 
     @Test
-    void repeatedQueriesReuseTheCheckpointAndTheDecodedState() {
-        FakeTrack track = new FakeTrack(
-                Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
-                List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
-        SubjectStateTracks states = states(track);
+    void repeatedQuestionsReuseWhatWasReadAndDecoded() throws IOException {
+        SubjectStates states = subjects(ALWAYS,
+                Map.of(0, List.of(frame(0L)), 1, List.of(frame(0L))),
+                List.of(frame(seconds(2)), frame(seconds(3))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_500)));
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_600)));
         assertEquals(Optional.of(3), frameCount(states, Duration.ofMillis(3_500)));
-        assertEquals(1, checkpointReads.get());
+        assertEquals(1, track.checkpointReads.get());
+        assertEquals(1, track.segmentReads.get());
         assertEquals(2, decodes.get());
 
         assertEquals(Optional.of(1), frameCount(states, Duration.ofSeconds(11)));
-        assertEquals(2, checkpointReads.get());
+        assertEquals(2, track.checkpointReads.get());
     }
 
     @Test
-    void knowsNothingOfUnknownSubjectsOrOutsideTheScope() {
-        SubjectStateTracks states = states(new FakeTrack(Map.of(0, List.of(), 1, List.of()), List.of()), List.of());
+    void knowsNothingOfUnknownSubjectsOrOutsideTheirPresence() throws IOException {
+        SubjectStates states = subjects(List.of(), Map.of(), List.of());
 
         assertEquals(Optional.empty(), frameCount(states, Duration.ofSeconds(5)));
-        assertEquals(Optional.empty(), states.state(RecordedSubject.entity(ALEX), Duration.ofSeconds(5))
-                .toCompletableFuture().join());
+        assertEquals(Optional.empty(), states.state(RecordedSubject.entity(ALEX), Duration.ofSeconds(5)));
+        assertEquals(0, opened.get(), "no track is opened for a state there cannot be");
     }
 
     @Test
-    void aSubjectHasNoStateWhereTheRecordingDidNotKeepIt() {
-        FakeTrack track = new FakeTrack(
-                Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
-                List.of(frame(2_000_000_000L), frame(3_000_000_000L)));
-        SubjectStateTracks states = states(track, List.of(new Presence(
-                0L, java.util.OptionalLong.of(2_500_000_000L))));
+    void aSubjectHasNoStateWhereTheRecordingDidNotKeepIt() throws IOException {
+        SubjectStates states = subjects(
+                List.of(new Presence(0L, OptionalLong.of(2_500_000_000L))),
+                Map.of(0, List.of(frame(0L)), 1, List.of(frame(0L))),
+                List.of(frame(seconds(2)), frame(seconds(3))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_400)));
         // It left at 2.5 s: the frame at 3 s is no longer its own, and neither is anything after.
@@ -94,14 +94,12 @@ class StateTracksTest {
     }
 
     @Test
-    void aSubjectThatReturnedHasOnlyTheStateSinceItCameBack() {
+    void aSubjectThatReturnedHasOnlyTheStateSinceItCameBack() throws IOException {
         // Barrier 0 at 0 s holds a state from the first stretch; the second stretch begins at 4 s.
-        FakeTrack track = new FakeTrack(
-                Map.of(0, List.of(frame(0L)), 1, List.of()),
-                List.of(frame(2_000_000_000L), frame(4_000_000_000L), frame(5_000_000_000L)));
-        SubjectStateTracks states = states(track, List.of(
-                new Presence(0L, java.util.OptionalLong.of(3_000_000_000L)),
-                new Presence(4_000_000_000L, java.util.OptionalLong.empty())));
+        SubjectStates states = subjects(
+                List.of(new Presence(0L, OptionalLong.of(seconds(3))), new Presence(seconds(4), OptionalLong.empty())),
+                Map.of(0, List.of(frame(0L))),
+                List.of(frame(seconds(2)), frame(seconds(4)), frame(seconds(5))));
 
         assertEquals(Optional.of(2), frameCount(states, Duration.ofMillis(2_500)));
         assertEquals(Optional.empty(), frameCount(states, Duration.ofMillis(3_500)));
@@ -110,69 +108,80 @@ class StateTracksTest {
     }
 
     @Test
-    void readsABlockFromTheBlockStateTrackOfItsWorldOncePerPositionAndFrames() {
-        FakeTrack track = new FakeTrack(
-                Map.of(0, List.of(frame(0L)), 1, List.of(frame(10_000_000_000L))),
-                List.of(frame(2_000_000_000L)));
-        SubjectStateTracks states = states(track);
-        BlockStateTracks blocks = blocks(track);
-        var chest = new dev.voldechse.replayframework.api.recording.BlockPosition(1, 64, 1);
-        var barrel = new dev.voldechse.replayframework.api.recording.BlockPosition(2, 64, 1);
+    void readsAContainerFromTheTrackOfItsWorldOncePerPosition() throws IOException {
+        ContainerTrack containers = new ContainerTrack(new TrackId(3), OVERWORLD);
+        track = TestTrack.of(containers, BARRIERS, Map.of(0, List.of(frame(0L))), List.of(frame(seconds(2))));
+        ContainerStates states = new ContainerStates(manifest(containers), new CountingDecoder(), this::open);
 
-        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", chest));
-        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", chest));
-        assertEquals(Optional.of(2), blockFrameCount(blocks, "minecraft:overworld", barrel));
-        assertEquals(Optional.empty(), blockFrameCount(blocks, "minecraft:the_nether", chest));
+        assertEquals(Optional.of(2), blockFrameCount(states, OVERWORLD, CHEST));
+        assertEquals(Optional.of(2), blockFrameCount(states, OVERWORLD, CHEST));
+        assertEquals(Optional.of(2), blockFrameCount(states, OVERWORLD, BARREL));
+        assertEquals(Optional.empty(), blockFrameCount(states, "minecraft:the_nether", CHEST));
 
         assertEquals(2, decodes.get());
-        assertEquals(1, checkpointReads.get());
+        assertEquals(1, track.checkpointReads.get());
     }
 
-    private static Optional<Integer> blockFrameCount(
-            BlockStateTracks states, String world, dev.voldechse.replayframework.api.recording.BlockPosition block) {
-        return states.block(world, block, Duration.ofMillis(2_500)).toCompletableFuture().join()
-                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
+    @Test
+    void aTrackThatCouldNotBeOpenedIsTriedAgain() throws IOException {
+        SubjectTrack subject = new SubjectTrack(new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), ALWAYS);
+        track = TestTrack.of(subject, BARRIERS, Map.of(0, List.of(frame(0L))), List.of());
+        SubjectStates states = new SubjectStates(manifest(subject), new CountingDecoder(), asked -> {
+            if (opened.incrementAndGet() == 1) {
+                throw new IOException("storage is away");
+            }
+            return track;
+        });
+
+        assertThrows(IOException.class, () -> frameCount(states, Duration.ofSeconds(1)));
+        assertEquals(Optional.of(1), frameCount(states, Duration.ofSeconds(1)));
     }
 
-    private Optional<Integer> frameCount(SubjectStateTracks states, Duration position) {
-        return states.state(RecordedSubject.player(ALEX), position).toCompletableFuture().join()
-                .map(state -> state.aspect(SubjectState.EXPERIENCE).orElseThrow().level());
+    @Test
+    void aClosedPlaybackAnswersNothing() {
+        SubjectStates states = subjects(ALWAYS, Map.of(), List.of());
+
+        states.close();
+
+        assertThrows(IllegalStateException.class, () -> frameCount(states, Duration.ofSeconds(1)));
     }
 
-    private SubjectStateTracks states(FakeTrack track) {
-        return states(track, List.of(new Presence(0L, java.util.OptionalLong.empty())));
+    private static Optional<Integer> blockFrameCount(ContainerStates states, String world, BlockPosition block)
+            throws IOException {
+        return states.contents(world, block, Duration.ofMillis(2_500)).map(StateTracksTest::level);
     }
 
-    private SubjectStateTracks states(FakeTrack track, List<Presence> presence) {
-        SubjectTrack subject = new SubjectTrack(
-                new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), presence);
-        return new SubjectStateTracks(
-                List.of(
-                        new GlobalTrack(new TrackId(0)),
-                        subject,
-                        new ContainerTrack(new TrackId(3), "minecraft:overworld")),
-                BARRIERS,
-                20_000_000_000L,
-                new CountingBridge(),
-                opening -> {
-                    opened.incrementAndGet();
-                    return CompletableFuture.completedFuture(track);
-                });
+    private static Optional<Integer> frameCount(SubjectStates states, Duration position) throws IOException {
+        return states.state(RecordedSubject.player(ALEX), position).map(StateTracksTest::level);
     }
 
-    private BlockStateTracks blocks(FakeTrack track) {
-        return new BlockStateTracks(
-                List.of(
-                        new GlobalTrack(new TrackId(0)),
-                        new SubjectTrack(new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), List.of()),
-                        new ContainerTrack(new TrackId(3), "minecraft:overworld")),
-                BARRIERS,
-                20_000_000_000L,
-                new CountingBridge(),
-                opening -> {
-                    opened.incrementAndGet();
-                    return CompletableFuture.completedFuture(track);
-                });
+    private static int level(SubjectState state) {
+        return state.aspect(SubjectState.EXPERIENCE).orElseThrow().level();
+    }
+
+    private SubjectStates subjects(
+            List<Presence> presence, Map<Integer, List<RawPacketFrame>> checkpoints, List<RawPacketFrame> frames) {
+        SubjectTrack subject = new SubjectTrack(new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), presence);
+        track = TestTrack.of(subject, BARRIERS, checkpoints, frames);
+        return new SubjectStates(manifest(subject), new CountingDecoder(), this::open);
+    }
+
+    private TrackReader open(TrackSpec asked) {
+        opened.incrementAndGet();
+        assertEquals(track.track(), asked);
+        return track;
+    }
+
+    private static ReplayManifest manifest(TrackSpec track) {
+        List<TrackSpec> tracks = List.of(new GlobalTrack(new TrackId(0)), track);
+        return ReplayManifest.of(
+                new UUID(0L, 1L).toString(), "paper-26.3", 777, "fingerprint", 1, seconds(20), BARRIERS, tracks,
+                tracks.stream().map(spec -> new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, spec.directory() + "/index.bin", 1L, "0".repeat(64))).toList());
+    }
+
+    private static long seconds(int value) {
+        return value * 1_000_000_000L;
     }
 
     private static RawPacketFrame frame(long elapsedNanos) {
@@ -180,10 +189,9 @@ class StateTracksTest {
     }
 
     /** Reports the number of frames it was given as the experience level. */
-    private final class CountingBridge implements SubjectStateDecoder, BlockStateDecoder {
+    private final class CountingDecoder implements SubjectStateDecoder, BlockStateDecoder {
         @Override
-        public Optional<SubjectState> decodeBlock(
-                dev.voldechse.replayframework.api.recording.BlockPosition position, List<RawPacketFrame> frames) {
+        public Optional<SubjectState> decodeBlock(BlockPosition position, List<RawPacketFrame> frames) {
             return decodeState(null, frames);
         }
 
@@ -193,51 +201,6 @@ class StateTracksTest {
             return Optional.of(SubjectState.builder()
                     .put(SubjectState.EXPERIENCE, new SubjectState.Experience(frames.size(), 0.0F, 0))
                     .build());
-        }
-    }
-
-    private final class FakeTrack implements MergedTrackData.TrackData {
-        @Override
-        public void close() {
-        }
-
-        private final Map<Integer, List<RawPacketFrame>> checkpoints;
-        private final List<RawPacketFrame> frames;
-
-        private FakeTrack(Map<Integer, List<RawPacketFrame>> checkpoints, List<RawPacketFrame> frames) {
-            this.checkpoints = checkpoints;
-            this.frames = frames;
-        }
-
-        @Override
-        public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                Duration position, PlaybackSpeed speed, PrefetchPlanner.Direction direction) {
-            return CompletableFuture.completedFuture(
-                    new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ZERO, true));
-        }
-
-        @Override
-        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
-            checkpointReads.incrementAndGet();
-            return CompletableFuture.completedFuture(new ReplayCheckpoint(barrier.ordinal(), StatePart.single(checkpoints.get(barrier.ordinal())), List.of()));
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesBetween(Duration start, Duration end) {
-            return CompletableFuture.completedFuture(List.of());
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive) {
-            return CompletableFuture.completedFuture(frames.stream()
-                    .filter(frame -> frame.elapsedNanos() > barrier.elapsedNanos())
-                    .filter(frame -> frame.elapsedNanos() < endExclusive.toNanos())
-                    .toList());
-        }
-
-        @Override
-        public PlaybackTimeline.BufferProgress progress(Duration position) {
-            return new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ZERO, true);
         }
     }
 }

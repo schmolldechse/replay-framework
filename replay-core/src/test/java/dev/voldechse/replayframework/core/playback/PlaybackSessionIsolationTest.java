@@ -27,7 +27,6 @@ import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.playback.ViewerBusyException;
-import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.CheckpointEncoder;
@@ -50,8 +49,10 @@ import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.async.TestOwner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.StatePart;
@@ -228,148 +229,14 @@ final class PlaybackSessionIsolationTest {
     }
 
     @Test
-    void timelineObserverReceivesStatusAndTerminalTransitions() {
-        List<PlaybackStatus> statuses = new ArrayList<>();
-        List<PlaybackStatus> completions = new ArrayList<>();
-        List<PlaybackEndReason> reasons = new ArrayList<>();
-        PlaybackTimeline.Listener listener = new PlaybackTimeline.Listener() {
-            @Override
-            public void onStatusChanged(
-                    PlaybackStatus previous,
-                    PlaybackStatus current,
-                    PlaybackSnapshot snapshot) {
-                statuses.add(current);
-            }
-
-            @Override
-            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
-                completions.add(snapshot.status());
-                reasons.add(reason);
-            }
-        };
-        PlaybackTimeline.PlaybackData data = new PlaybackTimeline.PlaybackData() {
-            @Override
-            public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                    Duration position,
-                    PlaybackSpeed speed,
-                    PrefetchPlanner.Direction direction) {
-                return CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
-                        Duration.ZERO,
-                        Duration.ofSeconds(20L), true));
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesBetween(
-                    Duration startInclusive,
-                    Duration endInclusive) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesAfter(
-                    BarrierTimeline.Barrier barrier, Duration endExclusive) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public PlaybackTimeline.BufferProgress progress(Duration position) {
-                return new PlaybackTimeline.BufferProgress(
-                        Duration.ZERO,
-                        Duration.ofSeconds(20L), true);
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        PlaybackBridge bridge = new StubPlaybackBridge() {
-            @Override
-            public void setIdentityContext(dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext context) {
-                java.util.Objects.requireNonNull(context);
-            }
-
-            @Override
-            protected void deliver(java.util.List<RawPacketFrame> frames,
-                    dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
-                for (RawPacketFrame frame : frames) {
-                    send(frame);
-                }
-            }
-
-            private void send(RawPacketFrame frame) {
-            }
-
-            @Override
-            protected void resetView() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        PlaybackTimeline timeline = new PlaybackTimeline(
-                Duration.ofSeconds(20L),
-                BarrierTimeline.ofTimes(List.of(0L)),
-                data,
-                bridge,
-                PlaybackBufferOptions.builder().build(),
-                Runnable::run,
-                System::nanoTime,
-                listener);
-
-        timeline.prepare().toCompletableFuture().join();
-        timeline.closeAsync().toCompletableFuture().join();
-
-        assertEquals(List.of(PlaybackStatus.BUFFERING, PlaybackStatus.PAUSED,
-                PlaybackStatus.CLOSED), statuses);
-        assertEquals(List.of(PlaybackStatus.CLOSED), completions);
-        assertEquals(List.of(PlaybackEndReason.CLOSED), reasons);
-    }
-
-    @Test
-    void endedTimelineCanRestartAndReconstructItsInitialView() {
-        PlaybackTimeline timeline = timeline(new TrackingPlaybackData(), new TrackingBridge());
-        timeline.prepare().toCompletableFuture().join();
-
-        assertEquals(
-                PlaybackStatus.ENDED,
-                timeline.seekTo(Duration.ofSeconds(20L)).toCompletableFuture().join().status());
-        assertEquals(
-                PlaybackStatus.PAUSED,
-                timeline.restart().toCompletableFuture().join().status());
-
-        timeline.closeAsync().toCompletableFuture().join();
-    }
-
-    @Test
     void sessionsKeepTimelineStateAndResourcesIndependent() {
         PlaybackCoordinator coordinator = new PlaybackCoordinator();
-        TrackingPlaybackData firstData = new TrackingPlaybackData();
-        TrackingPlaybackData secondData = new TrackingPlaybackData();
-        TrackingBridge firstBridge = new TrackingBridge();
-        TrackingBridge secondBridge = new TrackingBridge();
-        PlaybackTimeline firstTimeline = timeline(firstData, firstBridge);
-        PlaybackTimeline secondTimeline = timeline(secondData, secondBridge);
-        firstTimeline.prepare().toCompletableFuture().join();
-        secondTimeline.prepare().toCompletableFuture().join();
-
-        DefaultPlaybackSession first = new DefaultPlaybackSession(
-                PlaybackSessionId.random(),
-                ReplayId.random(),
-                UUID.randomUUID(),
-                firstTimeline,
-                coordinator);
-        DefaultPlaybackSession second = new DefaultPlaybackSession(
-                PlaybackSessionId.random(),
-                first.replayId(),
-                UUID.randomUUID(),
-                secondTimeline,
-                coordinator);
+        TestData firstData = new TestData(TestTimelines.DURATION, List.of(), List.of());
+        TestData secondData = new TestData(TestTimelines.DURATION, List.of(), List.of());
+        TestViewer firstViewer = new TestViewer();
+        TestViewer secondViewer = new TestViewer();
+        DefaultPlaybackSession first = session(firstData, firstViewer);
+        DefaultPlaybackSession second = session(secondData, secondViewer);
         coordinator.reserve(first.id(), first.viewerId());
         coordinator.reserve(second.id(), second.viewerId());
         coordinator.register(first);
@@ -384,56 +251,48 @@ final class PlaybackSessionIsolationTest {
         assertEquals(PlaybackSpeed.NORMAL, second.snapshot().speed());
 
         first.close().toCompletableFuture().join();
-        assertEquals(1, firstData.closeCount.get());
-        assertEquals(1, firstBridge.closeCount.get());
-        assertEquals(0, secondData.closeCount.get());
-        assertEquals(0, secondBridge.closeCount.get());
-        assertEquals(java.util.Optional.empty(), coordinator.active(first.id()));
+        assertEquals(1, firstData.closes);
+        assertEquals(1, firstViewer.closes);
+        assertEquals(0, secondData.closes);
+        assertEquals(0, secondViewer.closes);
+        assertEquals(Optional.empty(), coordinator.active(first.id()));
         assertSame(second, coordinator.active(second.id()).orElseThrow());
 
         second.close().toCompletableFuture().join();
-        assertEquals(1, secondData.closeCount.get());
-        assertEquals(1, secondBridge.closeCount.get());
+        assertEquals(1, secondData.closes);
+        assertEquals(1, secondViewer.closes);
     }
 
-    @Test
-    void reachingTheEndKeepsTheSessionOpen() {
-        List<PlaybackEndReason> reasons = new ArrayList<>();
-        PlaybackTimeline timeline = timeline(new TrackingPlaybackData(), new TrackingBridge(), completionsInto(reasons));
+    /** A session over a timeline that was prepared; its replay has one track and nobody to ask about. */
+    private static DefaultPlaybackSession session(TestData data, TestViewer viewer) {
+        PlaybackTimeline timeline = TestTimelines.timeline(
+                data, viewer, new TestOwner(), System::nanoTime, TestTimelines.SILENT);
         timeline.prepare().toCompletableFuture().join();
-
-        timeline.seekTo(Duration.ofSeconds(20L)).toCompletableFuture().join();
-        assertEquals(List.of(), reasons);
-
-        timeline.closeAsync().toCompletableFuture().join();
-        assertEquals(List.of(PlaybackEndReason.CLOSED), reasons);
-    }
-
-    @Test
-    void closingNowReportsTheCompletionBeforeTheResourcesAreFreed() {
-        List<PlaybackEndReason> reasons = new ArrayList<>();
-        TrackingPlaybackData data = new TrackingPlaybackData();
-        // Work queued on the command executor waits until the test runs it.
-        java.util.Queue<Runnable> later = new java.util.ArrayDeque<>();
-        PlaybackTimeline timeline = new PlaybackTimeline(
-                Duration.ofSeconds(20L),
-                BarrierTimeline.ofTimes(List.of(0L)),
-                data,
-                new TrackingBridge(),
-                PlaybackBufferOptions.builder().build(),
-                later::add,
-                System::nanoTime,
-                completionsInto(reasons));
-
-        timeline.closeNow(PlaybackEndReason.VIEWER_DISCONNECTED);
-
-        assertEquals(List.of(PlaybackEndReason.VIEWER_DISCONNECTED), reasons);
-        assertEquals(0, data.closeCount.get());
-        while (!later.isEmpty()) {
-            later.poll().run();
-        }
-        assertEquals(1, data.closeCount.get());
-        assertEquals(List.of(PlaybackEndReason.VIEWER_DISCONNECTED), reasons);
+        PlaybackSessionId id = PlaybackSessionId.random();
+        ReplayId replayId = ReplayId.random();
+        TrackSpec global = new GlobalTrack(new TrackId(0));
+        BarrierTimeline barriers = BarrierTimeline.ofTimes(List.of(0L));
+        ReplayManifest manifest = ReplayManifest.of(
+                replayId.toString(), "paper-26.2", 0, "fingerprint", 1, TestTimelines.DURATION.toNanos(), barriers,
+                List.of(global), List.of(new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64))));
+        StateTracks.Opener opener = track -> {
+            throw new AssertionError("nobody asks for a state");
+        };
+        SceneTracks scene = new SceneTracks(
+                TestTrack.of(global, barriers, java.util.Map.of(), List.of()), java.util.Map.of(), barriers,
+                manifest.durationNanos(), viewer, track -> {
+                    throw new AssertionError("nothing is played");
+                });
+        return new DefaultPlaybackSession(
+                id, replayId, UUID.randomUUID(), timeline,
+                new SessionScene(
+                        replayId, new ViewerDimensions(java.util.Map.of(), () -> null), scene,
+                        new SubjectStates(manifest, viewer, opener), new ContainerStates(manifest, viewer, opener),
+                        Runnable::run),
+                new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
+                        System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE),
+                new CompletableFuture<>());
     }
 
     @Test
@@ -466,36 +325,6 @@ final class PlaybackSessionIsolationTest {
                         PlaybackSessionId.random(), ReplayId.random(), UUID.randomUUID(),
                         PlaybackStatus.CLOSED, PlaybackEndReason.FAILED, snapshot(PlaybackStatus.CLOSED),
                         Optional.empty(), java.time.Instant.now()));
-    }
-
-    private static PlaybackTimeline.Listener completionsInto(List<PlaybackEndReason> reasons) {
-        return new PlaybackTimeline.Listener() {
-            @Override
-            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
-                reasons.add(reason);
-            }
-        };
-    }
-
-    private static PlaybackTimeline timeline(
-            TrackingPlaybackData data,
-            TrackingBridge bridge) {
-        return timeline(data, bridge, PlaybackTimeline.Listener.noOp());
-    }
-
-    private static PlaybackTimeline timeline(
-            TrackingPlaybackData data,
-            TrackingBridge bridge,
-            PlaybackTimeline.Listener listener) {
-        return new PlaybackTimeline(
-                Duration.ofSeconds(20L),
-                BarrierTimeline.ofTimes(List.of(0L)),
-                data,
-                bridge,
-                PlaybackBufferOptions.builder().build(),
-                Runnable::run,
-                System::nanoTime,
-                listener);
     }
 
     private static PlaybackSnapshot snapshot(PlaybackStatus status) {
@@ -731,7 +560,6 @@ final class PlaybackSessionIsolationTest {
                 new dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader(),
                 new dev.voldechse.replayframework.format.segment.ReplaySegmentReader(),
                 Thread::startVirtualThread,
-                Runnable::run,
                 new PlaybackCoordinator(),
                 dispatcher,
                 new dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics(),
@@ -828,92 +656,6 @@ final class PlaybackSessionIsolationTest {
         @Override
         public void delete(ReplayId replayId) {
             throw new UnsupportedOperationException();
-        }
-    }
-
-    private static final class TrackingPlaybackData implements PlaybackTimeline.PlaybackData {
-        private final AtomicInteger closeCount = new AtomicInteger();
-
-        @Override
-        public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                Duration position,
-                PlaybackSpeed speed,
-                PrefetchPlanner.Direction direction) {
-            return CompletableFuture.completedFuture(new PlaybackTimeline.BufferProgress(
-                    Duration.ZERO,
-                    Duration.ofSeconds(20L), true));
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
-            return CompletableFuture.completedFuture(List.of());
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesBetween(
-                Duration startInclusive,
-                Duration endInclusive) {
-            return CompletableFuture.completedFuture(List.of());
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(
-                BarrierTimeline.Barrier barrier, Duration endExclusive) {
-            return CompletableFuture.completedFuture(List.of());
-        }
-
-        @Override
-        public PlaybackTimeline.BufferProgress progress(Duration position) {
-            return new PlaybackTimeline.BufferProgress(
-                    Duration.ZERO,
-                    Duration.ofSeconds(20L), true);
-        }
-
-        @Override
-        public void close() {
-            closeCount.incrementAndGet();
-        }
-    }
-
-    private static final class TrackingBridge extends StubPlaybackBridge {
-        private final AtomicInteger closeCount = new AtomicInteger();
-        private final AtomicInteger resetCount = new AtomicInteger();
-        private volatile String viewedWorld;
-
-        @Override
-        public void viewWorld(String recordedWorld) {
-            viewedWorld = recordedWorld;
-        }
-
-        @Override
-
-        public void setIdentityContext(dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext context) {
-
-            java.util.Objects.requireNonNull(context);
-
-        }
-
-
-
-        @Override
-        protected void deliver(java.util.List<RawPacketFrame> frames,
-                dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
-            for (RawPacketFrame frame : frames) {
-                send(frame);
-            }
-        }
-
-        private void send(RawPacketFrame frame) {
-        }
-
-        @Override
-        protected void resetView() {
-            resetCount.incrementAndGet();
-        }
-
-        @Override
-        public void close() {
-            closeCount.incrementAndGet();
         }
     }
 

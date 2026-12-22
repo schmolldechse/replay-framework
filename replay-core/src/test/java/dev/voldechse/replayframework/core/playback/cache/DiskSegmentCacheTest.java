@@ -169,6 +169,45 @@ class DiskSegmentCacheTest {
         cache.close();
     }
 
+    @Test
+    void aDamagedFileIsFetchedAgain(@TempDir Path directory) throws IOException {
+        byte[] content = bytes('v', 12);
+        Files.writeString(segmentsOf(directory).resolve(sha256(content) + ".segment"), "damaged");
+        SlowStorage storage = new SlowStorage(content);
+        storage.proceed.release();
+        DiskSegmentCache cache = cache(directory, 1024L, storage);
+        ArtifactFile artifact = artifact(content);
+
+        try (CacheEntryLease lease = cache.ensureAvailable(replay(artifact), ref(artifact))) {
+            assertArrayEquals(content, Files.readAllBytes(lease.path()));
+        }
+
+        assertEquals(1, storage.fetches.get());
+        cache.close();
+    }
+
+    @Test
+    void aSegmentInUseIsNotEvictedAndOneWithoutRoomLivesAsLongAsItsLease(@TempDir Path directory)
+            throws IOException {
+        byte[] kept = bytes('a', 4);
+        byte[] other = bytes('b', 4);
+        store(segmentsOf(directory), kept, NOW);
+        SlowStorage storage = new SlowStorage(other);
+        storage.proceed.release();
+        DiskSegmentCache cache = cache(directory, 4L, storage);
+
+        CacheEntryLease inUse = cache.ensureAvailable(replay(artifact(kept)), ref(artifact(kept)));
+        CacheEntryLease without = cache.ensureAvailable(replay(artifact(other)), ref(artifact(other)));
+
+        assertTrue(Files.exists(inUse.path()));
+        assertFalse(without.cached());
+        assertTrue(Files.exists(without.path()));
+        without.close();
+        assertFalse(Files.exists(without.path()));
+        inUse.close();
+        cache.close();
+    }
+
     private static DiskSegmentCache cache(Path directory, long maxBytes) {
         return cache(directory, maxBytes, new NoStorage());
     }

@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketSummary;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
-import dev.voldechse.replayframework.core.playback.TrackSegments;
+import dev.voldechse.replayframework.core.playback.TrackArtifacts;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
@@ -269,7 +269,7 @@ final class DefaultPacketInspection implements PacketInspection {
                 .findFirst()
                 .orElseThrow();
         Path path = reader.fetchVerified(replay, file, directory.resolve("index-" + track.id().value() + ".bin"));
-        List<SegmentCache.SegmentRef> refs = TrackSegments.of(replay.manifest(), track, indexReader.read(path));
+        List<SegmentCache.SegmentRef> refs = TrackArtifacts.segments(replay.manifest(), track, indexReader.read(path));
         Files.delete(path);
         tracks.put(track.id().value(), refs);
         return refs;

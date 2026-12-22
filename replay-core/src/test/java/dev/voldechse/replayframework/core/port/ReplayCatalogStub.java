@@ -8,6 +8,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.key.Key;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,18 @@ public final class ReplayCatalogStub implements ReplayRepository {
     /** A catalog that knows no replay. */
     public static ReplayRepository empty() {
         return new ReplayCatalogStub(null);
+    }
+
+    /** A catalog with one available replay as its manifest describes it. */
+    public static ReplayRepository available(ReplayManifest manifest, String manifestSha256) {
+        return new ReplayCatalogStub(new ReplayRow(
+                ReplayId.parse(manifest.replayId()), "replay", "", RecordingStatus.AVAILABLE,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
+                ReplayStorageBackend.LOCAL, manifest.replayId(),
+                manifest.durationNanos(), 0L, 0L, 0L, 0L, Optional.of(manifestSha256),
+                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                Document.empty(), 0L, 0L));
     }
 
     /** A catalog with one available replay whose manifest has this digest. */

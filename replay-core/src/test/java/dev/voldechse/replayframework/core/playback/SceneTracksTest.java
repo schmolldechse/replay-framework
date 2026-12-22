@@ -4,113 +4,112 @@ import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.SceneQueries;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.playback.buffer.BufferWindow;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.TerrainTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Callable;
 import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
 class SceneTracksTest {
+    private static final String OVERWORLD = "minecraft:overworld";
+    private static final String NETHER = "minecraft:the_nether";
     private static final BarrierTimeline START = BarrierTimeline.ofTimes(List.of(0L));
     private static final UUID ALEX = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID STEVE = UUID.fromString("00000000-0000-0000-0000-00000000000b");
 
-    @Test
-    void theTimelinePlaysOnlyTheGlobalTrackAndTheViewedWorld() {
-        FakeTrack global = new FakeTrack(List.of(frame(10L, 1)));
-        FakeTrack overworld = new FakeTrack(List.of(frame(20L, 2)));
-        FakeTrack nether = new FakeTrack(List.of(frame(30L, 3)));
-        SceneTracks scene = scene(global, Map.of("minecraft:overworld", overworld, "minecraft:the_nether", nether),
-                new FakeBridge());
-
-        assertEquals(List.of(1), sequences(scene.timeline()));
-        scene.view("minecraft:overworld");
-        assertEquals(List.of(1, 2), sequences(scene.timeline()));
-        scene.view("minecraft:the_nether");
-        assertEquals(List.of(1, 3), sequences(scene.timeline()));
-    }
+    private final Map<TrackReader, FakePlayed> played = new HashMap<>();
 
     /** A client needs the chunks before what is in them. */
     @Test
-    void theTerrainOfTheViewedWorldComesFirst() {
-        FakeTrack global = new FakeTrack(List.of());
-        FakeTrack scene = new FakeTrack(List.of());
-        FakeTrack terrain = new FakeTrack(List.of());
-        global.state = List.of(RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[0])));
-        scene.state = List.of(RawPacketFrame.untimed(2, PacketPayload.copyOf(new byte[0])));
-        terrain.state = List.of(RawPacketFrame.untimed(3, PacketPayload.copyOf(new byte[0])));
-        SceneTracks tracks = new SceneTracks(
-                global,
-                Map.of("minecraft:overworld", new SceneTracks.World(scene, Optional.of(terrain))),
-                START, 100L, new FakeBridge());
+    void playsTheTerrainOfTheViewedWorldThenTheGlobalTrackThenTheWorld() {
+        TestTrack global = track(0, List.of());
+        TestTrack scene = track(1, List.of());
+        TestTrack terrain = track(2, List.of());
+        SceneTracks tracks = scene(global, Map.of(OVERWORLD, new SceneTracks.World(scene, Optional.of(terrain))),
+                START, new FakeBridge());
 
-        tracks.view("minecraft:overworld");
+        tracks.view(OVERWORLD);
+        tracks.played().move(5L, PlaybackSpeed.NORMAL);
 
-        assertEquals(List.of(3, 1, 2), tracks.timeline().checkpointFrames(new BarrierTimeline.Barrier(0, 0L))
-                .toCompletableFuture().join().stream().map(RawPacketFrame::packetId).toList());
+        assertEquals(List.of(terrain, global, scene), FakePlayed.moved);
+    }
+
+    @Test
+    void anotherWorldReplacesTheTracksOfTheOldOneAndKeepsTheGlobalTrack() {
+        TestTrack global = track(0, List.of());
+        TestTrack overworld = track(1, List.of());
+        TestTrack nether = track(2, List.of());
+        SceneTracks tracks = scene(global, worlds(OVERWORLD, overworld, NETHER, nether), START, new FakeBridge());
+        tracks.view(OVERWORLD);
+        FakePlayed playedGlobal = played.get(global);
+
+        tracks.view(NETHER);
+
+        assertSame(playedGlobal, played.get(global));
+        assertFalse(playedGlobal.closed);
+        assertTrue(played.get(overworld).closed);
+        assertFalse(played.get(nether).closed);
+        tracks.played().close();
+        assertTrue(playedGlobal.closed);
+        assertTrue(played.get(nether).closed);
     }
 
     /** The terrain is most of a replay; where somebody is does not need it. */
     @Test
-    void looksForPlayersOfAnotherWorldWithoutItsTerrain() {
-        FakeTrack scene = new FakeTrack(List.of(frame(20L, 2)));
-        FakeTrack terrain = new FakeTrack(List.of(frame(30L, 3)));
-        FakeBridge bridge = new FakeBridge();
-        SceneTracks tracks = new SceneTracks(
-                new FakeTrack(List.of()),
-                Map.of("minecraft:the_nether", new SceneTracks.World(scene, Optional.of(terrain))),
-                START, 100L, bridge);
+    void looksForPlayersOfAnotherWorldWithoutItsTerrain() throws IOException {
+        TestTrack scene = track(1, List.of(frame(20L, 2)));
+        TestTrack terrain = track(2, List.of(frame(30L, 3)));
+        SceneTracks tracks = scene(track(0, List.of()),
+                Map.of(NETHER, new SceneTracks.World(scene, Optional.of(terrain))), START, new FakeBridge());
 
-        tracks.players(Duration.ofNanos(50L), List.of(), Optional.empty()).toCompletableFuture().join();
-        tracks.firstAnchors().toCompletableFuture().join();
+        tracks.players(Duration.ofNanos(50L), List.of(), Optional.empty());
+        tracks.firstAnchors();
 
-        assertEquals(0, terrain.reads);
-        assertTrue(scene.reads > 0);
+        assertEquals(0, terrain.checkpointReads.get() + terrain.segmentReads.get());
+        assertTrue(scene.segmentReads.get() > 0);
     }
 
     @Test
-    void readsPlayersOfOtherWorldsFromTheirTracksOnly() {
-        FakeTrack global = new FakeTrack(List.of());
-        FakeTrack overworld = new FakeTrack(List.of(frame(20L, 2)));
-        FakeTrack nether = new FakeTrack(List.of(frame(30L, 3)));
-        Map<String, FakeTrack> worlds = new LinkedHashMap<>();
-        worlds.put("minecraft:overworld", overworld);
-        worlds.put("minecraft:the_nether", nether);
+    void readsPlayersOfOtherWorldsFromTheirTracksOnly() throws IOException {
+        TestTrack overworld = track(1, List.of(frame(20L, 2)));
+        TestTrack nether = track(2, List.of(frame(30L, 3), frame(60L, 4)));
         FakeBridge bridge = new FakeBridge();
-        bridge.played = List.of(
-                new RecordedPlayer(ALEX, "Alex", Optional.of(location("minecraft:overworld"))),
+        List<RecordedPlayer> shown = List.of(
+                new RecordedPlayer(ALEX, "Alex", Optional.of(location(OVERWORLD))),
                 new RecordedPlayer(STEVE, "Steve", Optional.empty()));
-        bridge.found = List.of(new RecordedPlayer(STEVE, STEVE.toString(), Optional.of(location("minecraft:the_nether"))));
-        SceneTracks scene = scene(global, worlds, bridge);
-        scene.view("minecraft:overworld");
+        bridge.found = List.of(new RecordedPlayer(STEVE, STEVE.toString(), Optional.of(location(NETHER))));
+        SceneTracks scene = scene(track(0, List.of()), worlds(OVERWORLD, overworld, NETHER, nether), START, bridge);
 
-        List<RecordedPlayer> players = scene
-                .players(Duration.ofNanos(40L), bridge.played, Optional.of("minecraft:overworld"))
-                .toCompletableFuture().join();
+        List<RecordedPlayer> players = scene.players(Duration.ofNanos(40L), shown, Optional.of(OVERWORLD));
+        scene.players(Duration.ofNanos(41L), shown, Optional.of(OVERWORLD));
 
-        assertEquals(List.of(List.of(3)), bridge.scanned);
-        assertNull(overworld.requestedAfter);
-        assertEquals(new BarrierTimeline.Barrier(0, 0L), nether.requestedAfter);
+        assertEquals(List.of(List.of(3), List.of(3)), bridge.scanned, "nothing after the position");
+        assertEquals(0, overworld.segmentReads.get());
+        assertEquals(1, nether.segmentReads.get(), "a segment is read once for moments close by");
         assertEquals(List.of("Alex", "Steve"), players.stream().map(RecordedPlayer::name).toList());
-        assertEquals(Key.key("minecraft:the_nether"), players.get(1).location().orElseThrow().world());
+        assertEquals(Key.key(NETHER), players.get(1).location().orElseThrow().world());
     }
 
     @Test
@@ -127,41 +126,54 @@ class SceneTracksTest {
 
     /** A recording that follows players starts without a world when none of them is online. */
     @Test
-    void aViewerStartsWhereTheReplayFirstShowsSomebody() {
+    void aViewerStartsWhereTheReplayFirstShowsSomebody() throws IOException {
         BarrierTimeline barriers = BarrierTimeline.ofTimes(List.of(0L, 50L, 80L));
-        FakeTrack nether = new FakeTrack(List.of(frame(60L, 2), frame(70L, 3)));
-        FakeTrack end = new FakeTrack(List.of(frame(90L, 4)));
+        TestTrack nether = TestTrack.of(spec(1), barriers, Map.of(), List.of(frame(60L, 2), frame(70L, 3)));
+        TestTrack end = TestTrack.of(spec(2), barriers, Map.of(), List.of(frame(90L, 4)));
         FakeBridge bridge = new FakeBridge();
         bridge.anchored = frame -> frame.sequence() >= 3;
-        SceneTracks scene = new SceneTracks(
-                new FakeTrack(List.of()),
-                Map.of("minecraft:the_nether", new SceneTracks.World(nether, Optional.empty()),
-                        "minecraft:the_end", new SceneTracks.World(end, Optional.empty())),
-                barriers, 100L, bridge);
 
-        List<ObserverAnchor> anchors = scene.firstAnchors().toCompletableFuture().join();
+        List<ObserverAnchor> anchors = scene(
+                TestTrack.of(new GlobalTrack(new TrackId(0)), barriers, Map.of(), List.of()),
+                worlds(NETHER, nether, "minecraft:the_end", end), barriers, bridge).firstAnchors();
 
         assertEquals(List.of(3.0), anchors.stream().map(ObserverAnchor::x).toList(),
                 "the first moment that shows somebody, and nothing after it");
     }
 
     @Test
-    void aReplayThatNeverShowsAnybodyHasNoPlaceForAViewer() {
-        SceneTracks scene = scene(new FakeTrack(List.of()),
-                Map.of("minecraft:overworld", new FakeTrack(List.of(frame(20L, 2)))), new FakeBridge());
+    void aReplayThatNeverShowsAnybodyHasNoPlaceForAViewer() throws IOException {
+        SceneTracks scene = scene(track(0, List.of()),
+                Map.of(OVERWORLD, new SceneTracks.World(track(1, List.of(frame(20L, 2))), Optional.empty())),
+                START, new FakeBridge());
 
-        assertEquals(List.of(), scene.firstAnchors().toCompletableFuture().join());
+        assertEquals(List.of(), scene.firstAnchors());
     }
 
-    private static SceneTracks scene(FakeTrack global, Map<String, FakeTrack> worlds, FakeBridge bridge) {
-        Map<String, SceneTracks.World> tracks = new LinkedHashMap<>();
-        worlds.forEach((world, track) -> tracks.put(world, new SceneTracks.World(track, Optional.empty())));
-        return new SceneTracks(global, tracks, START, 100L, bridge);
+    private SceneTracks scene(
+            TrackReader global, Map<String, SceneTracks.World> worlds, BarrierTimeline barriers, FakeBridge bridge) {
+        FakePlayed.moved.clear();
+        return new SceneTracks(global, worlds, barriers, 100L, bridge, reader -> {
+            FakePlayed track = new FakePlayed(reader);
+            played.put(reader, track);
+            return track;
+        });
     }
 
-    private static List<Integer> sequences(MergedTrackData data) {
-        return data.framesBetween(Duration.ZERO, Duration.ofNanos(100L)).toCompletableFuture().join()
-                .stream().map(RawPacketFrame::sequence).toList();
+    private static Map<String, SceneTracks.World> worlds(
+            String first, TrackReader firstTrack, String second, TrackReader secondTrack) {
+        Map<String, SceneTracks.World> worlds = new LinkedHashMap<>();
+        worlds.put(first, new SceneTracks.World(firstTrack, Optional.empty()));
+        worlds.put(second, new SceneTracks.World(secondTrack, Optional.empty()));
+        return worlds;
+    }
+
+    private static TestTrack track(int id, List<RawPacketFrame> frames) {
+        return TestTrack.of(id == 0 ? new GlobalTrack(new TrackId(0)) : spec(id), START, Map.of(), frames);
+    }
+
+    private static TrackSpec spec(int id) {
+        return new TerrainTrack(new TrackId(id), "minecraft:world_" + id);
     }
 
     private static RecordedPlayer.Location location(String world) {
@@ -173,7 +185,6 @@ class SceneTracksTest {
     }
 
     private static final class FakeBridge implements SceneQueries {
-        private List<RecordedPlayer> played = List.of();
         private List<RecordedPlayer> found = List.of();
         private final List<List<Integer>> scanned = new ArrayList<>();
         private Predicate<RawPacketFrame> anchored = frame -> false;
@@ -199,51 +210,49 @@ class SceneTracksTest {
         }
     }
 
-    private static final class FakeTrack implements MergedTrackData.TrackData {
+    /** A played track that writes down when it is moved and closed. */
+    private static final class FakePlayed implements PlayedTracks.Track {
+        private static final List<TrackReader> moved = new ArrayList<>();
+        private final TrackReader reader;
+        private boolean closed;
+
+        private FakePlayed(TrackReader reader) {
+            this.reader = reader;
+        }
+
+        @Override
+        public void move(long positionNanos, PlaybackSpeed speed) {
+            moved.add(reader);
+        }
+
+        @Override
+        public boolean holds(long startNanos, long endNanos) {
+            return true;
+        }
+
+        @Override
+        public List<RawPacketFrame> framesBetween(long startNanos, long endNanos) {
+            return List.of();
+        }
+
+        @Override
+        public BufferWindow window(long positionNanos) {
+            return new BufferWindow(0L, 100L);
+        }
+
+        @Override
+        public Callable<PlayedTracks.Restored> restore(BarrierTimeline.Barrier barrier, long endNanos) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Callable<PlaybackData.Excerpt> read(long startNanos, long endNanos) {
+            throw new UnsupportedOperationException();
+        }
+
         @Override
         public void close() {
-        }
-
-        private final List<RawPacketFrame> frames;
-        private BarrierTimeline.Barrier requestedAfter;
-        private List<RawPacketFrame> state = List.of();
-        private int reads;
-
-        private FakeTrack(List<RawPacketFrame> frames) {
-            this.frames = frames;
-        }
-
-        @Override
-        public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                Duration position, PlaybackSpeed speed, PrefetchPlanner.Direction direction) {
-            return CompletableFuture.completedFuture(
-                    new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ZERO, true));
-        }
-
-        @Override
-        public CompletionStage<ReplayCheckpoint> checkpoint(BarrierTimeline.Barrier barrier) {
-            reads++;
-            return CompletableFuture.completedFuture(
-                    new ReplayCheckpoint(barrier.ordinal(), StatePart.single(state), List.of()));
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesBetween(Duration startInclusive, Duration endInclusive) {
-            return CompletableFuture.completedFuture(frames);
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive) {
-            requestedAfter = barrier;
-            return CompletableFuture.completedFuture(frames.stream()
-                    .filter(frame -> frame.elapsedNanos() >= barrier.elapsedNanos()
-                            && frame.elapsedNanos() < endExclusive.toNanos())
-                    .toList());
-        }
-
-        @Override
-        public PlaybackTimeline.BufferProgress progress(Duration position) {
-            return new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ZERO, true);
+            closed = true;
         }
     }
 }

@@ -10,6 +10,8 @@ import dev.voldechse.replayframework.adapter.playback.ViewerInteractions;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackDiagnostic;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -17,13 +19,15 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
+import dev.voldechse.replayframework.core.async.Owner;
+import dev.voldechse.replayframework.core.async.OwnerThread;
+import dev.voldechse.replayframework.core.async.Parallel;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
-import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TerrainTrack;
@@ -31,6 +35,7 @@ import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackType;
 import dev.voldechse.replayframework.format.track.WorldTrack;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,21 +46,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import org.bukkit.Location;
 import org.bukkit.World;
 
 /**
  * Builds one playback session from a verified replay, step by step: open the
- * scene tracks, open the adapter's bridge, build the timeline, wire up state
- * tracks and interactions, place the viewer and pick the world it watches,
- * and register the session.
+ * scene tracks and the adapter's bridge, wire up the timeline, the states and
+ * the interactions, place the viewer and pick the world it watches, and show
+ * the scene at the beginning.
  *
  * <p>One assembly builds one session and owns what it opened until the
  * session takes it over. When a step fails, {@link #closeAfterFailure()}
- * closes everything opened so far.</p>
+ * closes what was opened so far. Building blocks.</p>
  */
 final class SessionAssembly {
 
@@ -68,16 +71,9 @@ final class SessionAssembly {
     private final PlaybackTimeline.Listener listener;
     private final CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion;
     private final PlaybackMetricsRecorder metrics;
-    /** The session's measurements and memory budget, shared by the buffers of all its tracks. */
-    private final PlaybackBuffer.Shared shared;
-
-    private volatile List<PlaybackBuffer> buffers = List.of();
-    private volatile PlaybackBridge bridge;
-    private volatile SceneTracks scene;
-    private volatile PlaybackTimeline timeline;
-    private volatile SubjectStateTracks subjectTracks;
-    private volatile BlockStateTracks blockTracks;
-    private volatile ViewerDimensions dimensions;
+    private final Owner owner;
+    private PlaybackBridge bridge;
+    private PlaybackTimeline timeline;
 
     SessionAssembly(
             Services services,
@@ -93,7 +89,7 @@ final class SessionAssembly {
         this.request = Objects.requireNonNull(request, "request");
         this.metrics = new PlaybackMetricsRecorder(
                 sessionId.value().toString(), services.diagnosticsSettings(), System::nanoTime, this::alert);
-        this.shared = new PlaybackBuffer.Shared(metrics, new MemoryBudget(request.bufferOptions().memoryBudgetBytes()));
+        this.owner = new OwnerThread("replay-playback-" + sessionId.value(), services.executor());
         this.listener = measured(Objects.requireNonNull(listener, "listener"));
     }
 
@@ -134,7 +130,7 @@ final class SessionAssembly {
             @Override
             public void onCompleted(
                     PlaybackSnapshot snapshot,
-                    dev.voldechse.replayframework.api.playback.PlaybackEndReason reason,
+                    PlaybackEndReason reason,
                     Throwable failure) {
                 if (logOnClose) {
                     LOGGER.log(System.Logger.Level.INFO, metrics.summary());
@@ -145,70 +141,80 @@ final class SessionAssembly {
     }
 
     /** Builds and registers the session for a verified replay. */
-    CompletionStage<PlaybackSession> assemble(ReplayArtifactReader.VerifiedReplay verified) {
-        ReplayManifest manifest = verified.manifest();
-        return prepareScene(verified)
-                .thenCompose(prepared -> {
-                    SceneParts parts = openScene(manifest, prepared);
-                    openBridge();
-                    dimensions = new ViewerDimensions(
-                            ViewerDimensions.recordedWorlds(manifest), () -> request.viewer().getWorld());
-                    scene = new SceneTracks(
-                            parts.global(), parts.worlds(), parts.barriers(), manifest.durationNanos(), bridge);
-                    buildTimeline(manifest, parts.barriers());
-                    wireStateAndInteractions(verified, parts.barriers());
-                    return placeViewer();
-                })
-                .thenCompose(ignored -> timeline.prepare())
-                .thenApply(this::register);
+    PlaybackSession assemble(ReplayArtifactReader.VerifiedReplay replay) throws IOException {
+        ReplayManifest manifest = replay.manifest();
+        Map<TrackKey, TrackReader> tracks = openSceneTracks(replay);
+        bridge = Objects.requireNonNull(
+                services.adapter().openPlayback(
+                        request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
+                "adapter.openPlayback result");
+        PlaybackBridge opened = bridge;
+        metrics.outbound(() -> opened.outboundBacklog().operations());
+        SceneTracks scene = sceneTracks(manifest, tracks);
+        ViewerDimensions dimensions = new ViewerDimensions(
+                ViewerDimensions.recordedWorlds(manifest), () -> request.viewer().getWorld());
+        StateTracks.Opener opener = track -> services.opener().open(replay, track);
+        SubjectStates subjects = new SubjectStates(manifest, bridge, opener);
+        ContainerStates containers = new ContainerStates(manifest, bridge, opener);
+        timeline = new PlaybackTimeline(
+                Duration.ofNanos(manifest.durationNanos()),
+                manifest.barriers(),
+                scene.played(),
+                bridge,
+                () -> {
+                    subjects.close();
+                    containers.close();
+                },
+                request.bufferOptions(),
+                owner,
+                services.executor(),
+                System::nanoTime,
+                listener,
+                metrics);
+        bridge.setFailureHandler(timeline::failFromBridge);
+        reportInteractions(subjects);
+        RecordedWorld shown = placeViewer(dimensions, scene);
+        bridge.viewWorld(shown.key().asString());
+        scene.view(shown.key().asString());
+        bridge.activateReplayIsolation();
+        // From here on the scene belongs to the thread of the playback.
+        Background.await(timeline.prepare());
+        DefaultPlaybackSession session = new DefaultPlaybackSession(
+                sessionId,
+                request.replayId(),
+                viewerId,
+                timeline,
+                new SessionScene(request.replayId(), dimensions, scene, subjects, containers, services.executor()),
+                metrics,
+                completion);
+        services.coordinator().register(session);
+        services.diagnostics().playbackStarted(session);
+        return session;
     }
 
     /** Closes what this assembly opened; for a session that failed to open. */
     void closeAfterFailure() {
-        PlaybackTimeline currentTimeline = timeline;
-        if (currentTimeline != null) {
-            currentTimeline.closeAsync().exceptionally(ignored -> null);
-            return;
-        }
-        buffers.forEach(PlaybackBuffer::close);
-        SubjectStateTracks currentSubjects = subjectTracks;
-        if (currentSubjects != null) {
-            currentSubjects.close();
-        }
-        BlockStateTracks currentBlocks = blockTracks;
-        if (currentBlocks != null) {
-            currentBlocks.close();
-        }
-        PlaybackBridge currentBridge = bridge;
-        if (currentBridge != null) {
-            currentBridge.close();
+        if (timeline != null) {
+            timeline.close(PlaybackEndReason.CLOSED);
+        } else if (bridge != null) {
+            bridge.close();
         }
     }
 
-    /**
-     * Prepares the tracks with the scene role, all before any is opened. State
-     * tracks are read only when a subject's state is asked for.
-     */
-    private CompletionStage<List<TrackOpener.PreparedTrack>> prepareScene(
-            ReplayArtifactReader.VerifiedReplay verified) {
-        List<CompletableFuture<TrackOpener.PreparedTrack>> preparing = verified.manifest().tracks().stream()
+    /** Opens the tracks the viewer is shown; states are read from theirs only when somebody asks. */
+    private Map<TrackKey, TrackReader> openSceneTracks(ReplayArtifactReader.VerifiedReplay replay) throws IOException {
+        List<TrackSpec> tracks = replay.manifest().tracks().stream()
                 .filter(track -> track.type().content() == TrackType.Content.SCENE)
-                .map(track -> services.opener().prepare(verified, track).toCompletableFuture())
                 .toList();
-        return CompletableFuture.allOf(preparing.toArray(CompletableFuture[]::new))
-                .thenApply(ignored -> preparing.stream().map(CompletableFuture::join).toList());
+        Map<TrackKey, TrackReader> opened = new HashMap<>();
+        for (TrackReader reader : Parallel.map(tracks, request.bufferOptions().maxParallelFetches(),
+                track -> services.opener().open(replay, track))) {
+            opened.put(reader.track().key(), reader);
+        }
+        return opened;
     }
 
-    /** Opens the prepared scene tracks: the global track and those of each world. */
-    private SceneParts openScene(ReplayManifest manifest, List<TrackOpener.PreparedTrack> prepared) {
-        Map<TrackKey, MergedTrackData.TrackData> tracks = new HashMap<>();
-        List<PlaybackBuffer> opened = new ArrayList<>(prepared.size());
-        for (TrackOpener.PreparedTrack track : prepared) {
-            TrackOpener.OpenedTrack open = services.opener().open(track, request.bufferOptions(), shared);
-            opened.add(open.buffer());
-            tracks.put(track.track().key(), open.data());
-        }
-        buffers = List.copyOf(opened);
+    private SceneTracks sceneTracks(ReplayManifest manifest, Map<TrackKey, TrackReader> tracks) {
         Map<String, SceneTracks.World> worlds = new LinkedHashMap<>();
         for (TrackSpec track : manifest.tracks()) {
             if (track instanceof WorldTrack world) {
@@ -217,45 +223,17 @@ final class SessionAssembly {
                         Optional.ofNullable(tracks.get(TerrainTrack.key(world.world())))));
             }
         }
-        return new SceneParts(tracks.get(GlobalTrack.KEY), worlds, manifest.barriers());
+        // All tracks of the session share its measurements and its memory.
+        PlaybackBufferOptions options = request.bufferOptions();
+        PlaybackBuffer.Shared shared =
+                new PlaybackBuffer.Shared(metrics, new MemoryBudget(options.memoryBudgetBytes()));
+        return new SceneTracks(
+                tracks.get(GlobalTrack.KEY), worlds, manifest.barriers(), manifest.durationNanos(), bridge,
+                reader -> new BufferedTrack(reader, manifest.durationNanos(), options, shared, owner));
     }
 
-    /** Opens the adapter's bridge for the viewer, bound to this session's identities. */
-    private void openBridge() {
-        bridge = Objects.requireNonNull(
-                services.adapter().openPlayback(
-                        request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
-                "adapter.openPlayback result");
-        PlaybackBridge opened = bridge;
-        metrics.outbound(() -> opened.outboundBacklog().operations());
-    }
-
-    private void buildTimeline(ReplayManifest manifest, BarrierTimeline barriers) {
-        PlaybackTimeline built = new PlaybackTimeline(
-                Duration.ofNanos(manifest.durationNanos()),
-                barriers,
-                scene.timeline(),
-                bridge,
-                request.bufferOptions(),
-                services.commandExecutor(),
-                System::nanoTime,
-                listener,
-                metrics);
-        bridge.setFailureHandler(built::failFromBridge);
-        timeline = built;
-    }
-
-    /** Opens state tracks on demand and reports the viewer's clicks on the replay. */
-    private void wireStateAndInteractions(ReplayArtifactReader.VerifiedReplay verified, BarrierTimeline barriers) {
-        java.util.function.Function<TrackSpec, CompletionStage<MergedTrackData.TrackData>> opener =
-                track -> services.opener().open(verified, track, request.bufferOptions(), shared)
-                        .thenApply(TrackOpener.OpenedTrack::data);
-        SubjectStateTracks subjects = new SubjectStateTracks(
-                verified.manifest().tracks(), barriers, verified.manifest().durationNanos(), bridge, opener);
-        BlockStateTracks containers = new BlockStateTracks(
-                verified.manifest().tracks(), barriers, verified.manifest().durationNanos(), bridge, opener);
-        subjectTracks = subjects;
-        blockTracks = containers;
+    /** Reports the viewer's clicks on the replay. */
+    private void reportInteractions(SubjectStates subjects) {
         PlaybackEventDispatcher events = services.eventDispatcher();
         bridge.setInteractionHandler(interaction -> events.entityInteracted(
                 sessionId, request.replayId(), viewerId,
@@ -268,121 +246,67 @@ final class SessionAssembly {
     }
 
     /**
-     * Places the viewer where the replay first shows something, lets the
-     * timeline play the recorded world the viewer was placed for, and isolates
-     * the viewer from the live world. The viewer's world is checked against
-     * that recorded world before the viewer moves, so no scene reaches a
-     * client of another dimension.
+     * Places the viewer where the replay first shows something. The viewer's
+     * world is checked against the recorded world before the viewer moves, so
+     * no scene reaches a client of another dimension.
+     *
+     * @return the recorded world the viewer was placed for
      */
-    private CompletionStage<Void> placeViewer() {
+    private RecordedWorld placeViewer(ViewerDimensions dimensions, SceneTracks scene) throws IOException {
         if (dimensions.all().isEmpty()) {
-            return CompletableFuture.failedFuture(
-                    new ViewerPlacementException("the replay shows no world: nobody was there while it was recorded"));
+            throw new ViewerPlacementException(
+                    "the replay shows no world: nobody was there while it was recorded");
         }
         ObserverPlacement placement = request.observerPlacement().orElseGet(
                 () -> ObserverPlacement.automatic(request.viewer().getWorld()));
-        CompletionStage<Void> placed = switch (placement) {
-            case ObserverPlacement.Fixed fixed -> placeFixed(fixed);
+        return switch (placement) {
+            case ObserverPlacement.Fixed fixed -> placeFixed(fixed, dimensions);
             case ObserverPlacement.Automatic automatic ->
-                    scene.firstAnchors().thenCompose(anchors -> placeAutomatic(automatic, anchors));
+                    placeAutomatic(automatic, dimensions, scene.firstAnchors());
         };
-        return placed.thenRun(bridge::activateReplayIsolation);
     }
 
     /** The viewer stands where the integration says; the first recorded world that fits it is shown. */
-    private CompletionStage<Void> placeFixed(ObserverPlacement.Fixed fixed) {
+    private RecordedWorld placeFixed(ObserverPlacement.Fixed fixed, ViewerDimensions dimensions) throws IOException {
         Location target = fixed.target();
         World world = target.getWorld();
         RecordedWorld shown = dimensions.all().stream()
                 .filter(recorded -> recorded.fits(world))
                 .findFirst()
-                .orElse(null);
-        if (shown == null) {
-            return CompletableFuture.failedFuture(new ViewerPlacementException(
-                    "no recorded world of the replay fits " + world.getName() + " (y " + world.getMinHeight()
-                            + ".." + (world.getMaxHeight() - 1) + ")"));
-        }
-        return services.observerPlacement().place(request.viewer(), List.of(target))
-                .thenRun(() -> showWorld(shown));
+                .orElseThrow(() -> new ViewerPlacementException(
+                        "no recorded world of the replay fits " + world.getName() + " (y " + world.getMinHeight()
+                                + ".." + (world.getMaxHeight() - 1) + ")"));
+        Background.await(services.observerPlacement().place(request.viewer(), List.of(target)));
+        return shown;
     }
 
     /**
      * The viewer watches the recorded world of the best anchor, in a world the
      * placement supplies for it; only anchors of that world are candidates.
      */
-    private CompletionStage<Void> placeAutomatic(
+    private RecordedWorld placeAutomatic(
             ObserverPlacement.Automatic automatic,
-            List<ObserverAnchor> anchors) {
+            ViewerDimensions dimensions,
+            List<ObserverAnchor> anchors) throws IOException {
         if (anchors.isEmpty()) {
-            return CompletableFuture.failedFuture(new ViewerPlacementException(
-                    "Replay contains no safe observer anchor"));
+            throw new ViewerPlacementException("Replay contains no safe observer anchor");
         }
         String anchorWorld = anchors.getFirst().world();
         RecordedWorld shown = dimensions.find(anchorWorld).orElseThrow();
-        List<ObserverAnchor> inWorld = anchors.stream()
-                .filter(anchor -> anchor.world().equals(anchorWorld))
-                .toList();
-        CompletionStage<World> supplied;
-        try {
-            supplied = Objects.requireNonNull(automatic.worlds().worldFor(shown), "ViewerWorlds result");
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        return supplied.thenCompose(world -> {
-            ViewerDimensions.requireFits(shown, Objects.requireNonNull(world, "viewer world"));
-            List<Location> candidates = new ArrayList<>(inWorld.size() * 2);
-            for (ObserverAnchor anchor : inWorld) {
+        World world = Objects.requireNonNull(Background.await(Objects.requireNonNull(
+                automatic.worlds().worldFor(shown), "ViewerWorlds result")), "viewer world");
+        ViewerDimensions.requireFits(shown, world);
+        List<Location> candidates = new ArrayList<>();
+        for (ObserverAnchor anchor : anchors) {
+            if (anchor.world().equals(anchorWorld)) {
                 candidates.add(new Location(
-                        world, anchor.x(), anchor.y() + 2.5D, anchor.z(),
-                        anchor.yaw(), anchor.pitch()));
+                        world, anchor.x(), anchor.y() + 2.5D, anchor.z(), anchor.yaw(), anchor.pitch()));
                 candidates.add(new Location(
-                        world, anchor.x(), anchor.y(), anchor.z(),
-                        anchor.yaw(), anchor.pitch()));
+                        world, anchor.x(), anchor.y(), anchor.z(), anchor.yaw(), anchor.pitch()));
             }
-            return services.observerPlacement().place(request.viewer(), List.copyOf(candidates));
-        }).thenRun(() -> showWorld(shown));
-    }
-
-    /** Plays the recorded world the viewer was placed for. */
-    private void showWorld(RecordedWorld shown) {
-        bridge.viewWorld(shown.key().asString());
-        scene.view(shown.key().asString());
-    }
-
-    /** Hands everything over to the session and registers it. */
-    private PlaybackSession register(PlaybackSnapshot snapshot) {
-        if (snapshot.status() != PlaybackStatus.PAUSED || !snapshot.position().isZero()) {
-            throw new IllegalStateException("initial playback view is not paused at zero");
         }
-        DefaultPlaybackSession session = new DefaultPlaybackSession(
-                sessionId,
-                request.replayId(),
-                viewerId,
-                timeline,
-                services.coordinator(),
-                subjectTracks, blockTracks,
-                scene,
-                dimensions,
-                metrics,
-                completion);
-        services.coordinator().register(session);
-        services.diagnostics().playbackStarted(session);
-        return session;
-    }
-
-    private static CompletionException corrupt(String message) {
-        return new CompletionException(new CorruptReplayArtifactException(message));
-    }
-
-    /**
-     * The opened scene tracks.
-     *
-     * @param global the track that applies in every world
-     * @param worlds the tracks of each world, in manifest order
-     * @param barriers the shared barrier timeline the session seeks on
-     */
-    private record SceneParts(
-            MergedTrackData.TrackData global, Map<String, SceneTracks.World> worlds, BarrierTimeline barriers) {
+        Background.await(services.observerPlacement().place(request.viewer(), List.copyOf(candidates)));
+        return shown;
     }
 
     /**
@@ -390,7 +314,7 @@ final class SessionAssembly {
      *
      * @param adapter opens the viewer's bridge
      * @param opener opens the tracks
-     * @param commandExecutor runs the timeline's commands
+     * @param executor runs what blocks
      * @param coordinator registers the session
      * @param eventDispatcher reports the viewer's interactions
      * @param diagnostics records the started session
@@ -400,7 +324,7 @@ final class SessionAssembly {
     record Services(
             ReplayAdapter adapter,
             TrackOpener opener,
-            Executor commandExecutor,
+            Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
@@ -410,7 +334,7 @@ final class SessionAssembly {
             Objects.requireNonNull(diagnosticsSettings, "diagnosticsSettings");
             Objects.requireNonNull(adapter, "adapter");
             Objects.requireNonNull(opener, "opener");
-            Objects.requireNonNull(commandExecutor, "commandExecutor");
+            Objects.requireNonNull(executor, "executor");
             Objects.requireNonNull(coordinator, "coordinator");
             Objects.requireNonNull(eventDispatcher, "eventDispatcher");
             Objects.requireNonNull(diagnostics, "diagnostics");

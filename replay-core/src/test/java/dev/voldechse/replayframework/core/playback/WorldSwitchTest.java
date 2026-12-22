@@ -1,20 +1,19 @@
 package dev.voldechse.replayframework.core.playback;
 
+import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
-import dev.voldechse.replayframework.adapter.StubPlaybackBridge;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
-import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.async.TestOwner;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -49,7 +48,7 @@ final class WorldSwitchTest {
         assertEquals(List.of("move:" + NETHER, "select:" + NETHER, "reset", "send:" + NETHER), fixture.events);
         assertEquals(NETHER, fixture.bridge.viewedWorld().orElseThrow());
         assertTrue(fixture.violations.isEmpty(), fixture.violations.toString());
-        fixture.timeline.closeAsync().toCompletableFuture().join();
+        fixture.timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -65,7 +64,7 @@ final class WorldSwitchTest {
         assertTrue(fixture.violations.isEmpty(), fixture.violations.toString());
         assertEquals(OVERWORLD, fixture.bridge.viewedWorld().orElseThrow());
         assertEquals(PlaybackStatus.PAUSED, fixture.timeline.snapshot().status());
-        fixture.timeline.closeAsync().toCompletableFuture().join();
+        fixture.timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -86,7 +85,7 @@ final class WorldSwitchTest {
         assertEquals(List.of("reset", "send:" + OVERWORLD), fixture.events);
         assertEquals(OVERWORLD, fixture.bridge.viewedWorld().orElseThrow());
         assertEquals(PlaybackStatus.PAUSED, fixture.timeline.snapshot().status());
-        fixture.timeline.closeAsync().toCompletableFuture().join();
+        fixture.timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -115,6 +114,7 @@ final class WorldSwitchTest {
         fixture.prepare();
         fixture.events.clear();
         CompletableFuture<Void> arrival = new CompletableFuture<>();
+        fixture.owner.hold();
 
         CompletionStage<PlaybackSnapshot> switching = fixture.timeline.switchWorld(
                 NETHER,
@@ -128,33 +128,91 @@ final class WorldSwitchTest {
         assertFalse(seeking.toCompletableFuture().isDone());
 
         arrival.complete(null);
+        fixture.owner.releaseAll();
         seeking.toCompletableFuture().join();
         switching.toCompletableFuture().join();
 
         assertEquals(List.of("move:" + NETHER, "select:" + NETHER, "reset", "send:" + NETHER), fixture.events);
         assertTrue(fixture.violations.isEmpty(), fixture.violations.toString());
         assertEquals(NETHER, fixture.bridge.viewedWorld().orElseThrow());
-        fixture.timeline.closeAsync().toCompletableFuture().join();
+        fixture.timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
-    /** One timeline over a fake bridge that notes what it sends in which order. */
+    @Test
+    void aSwitchDuringTheMoveWaitsAndMovesTheViewerAgain() {
+        Fixture fixture = new Fixture();
+        fixture.prepare();
+        fixture.events.clear();
+        CompletableFuture<Void> arrival = new CompletableFuture<>();
+        fixture.owner.hold();
+
+        CompletionStage<PlaybackSnapshot> first = fixture.timeline.switchWorld(NETHER, () -> {
+            fixture.move(NETHER);
+            return arrival;
+        }, () -> fixture.select(NETHER));
+        CompletionStage<PlaybackSnapshot> second = fixture.timeline.switchWorld(
+                OVERWORLD, () -> fixture.move(OVERWORLD), () -> fixture.select(OVERWORLD));
+        assertEquals(1, fixture.owner.held(), "one move at a time");
+        assertFalse(first.toCompletableFuture().isDone(), "nobody knows yet whether the viewer moved");
+        arrival.complete(null);
+        fixture.owner.releaseAll();
+
+        first.toCompletableFuture().join();
+        second.toCompletableFuture().join();
+        assertEquals(List.of(
+                "move:" + NETHER, "select:" + NETHER, "move:" + OVERWORLD, "select:" + OVERWORLD,
+                "reset", "send:" + OVERWORLD), fixture.events);
+        assertTrue(fixture.violations.isEmpty(), fixture.violations.toString());
+    }
+
+    @Test
+    void whoeverAskedForASwitchHearsThatTheViewerDidNotMoveAlsoWhenASeekFollowed() {
+        Fixture fixture = new Fixture();
+        fixture.prepare();
+        IllegalStateException rejected = new IllegalStateException("teleport rejected");
+        fixture.owner.hold();
+
+        CompletionStage<PlaybackSnapshot> switching = fixture.timeline.switchWorld(
+                NETHER, () -> CompletableFuture.failedFuture(rejected), () -> fixture.select(NETHER));
+        CompletionStage<PlaybackSnapshot> seeking = fixture.timeline.seekTo(Duration.ofSeconds(5L));
+        fixture.owner.releaseAll();
+
+        assertSame(rejected, assertThrows(
+                CompletionException.class, () -> switching.toCompletableFuture().join()).getCause());
+        assertEquals(Duration.ofSeconds(5L), seeking.toCompletableFuture().join().position());
+        assertEquals(OVERWORLD, fixture.bridge.viewedWorld().orElseThrow());
+    }
+
+    @Test
+    void aSwitchThatWasReplacedBeforeTheViewerLeftDoesNotMoveIt() {
+        Fixture fixture = new Fixture();
+        fixture.prepare();
+        fixture.events.clear();
+        fixture.bridge.slow = true;
+
+        CompletionStage<PlaybackSnapshot> switching = fixture.timeline.switchWorld(
+                NETHER, () -> fixture.move(NETHER), () -> fixture.select(NETHER));
+        CompletionStage<PlaybackSnapshot> seeking = fixture.timeline.seekTo(Duration.ofSeconds(5L));
+        fixture.bridge.take();
+        fixture.bridge.take();
+
+        seeking.toCompletableFuture().join();
+        assertTrue(switching.toCompletableFuture().isDone());
+        assertEquals(List.of("reset", "send:" + OVERWORLD), fixture.events);
+    }
+
+    /** One timeline over a fake viewer that notes what it is sent in which order. */
     private static final class Fixture {
-        final List<String> events = Collections.synchronizedList(new ArrayList<>());
-        final List<String> violations = Collections.synchronizedList(new ArrayList<>());
+        final List<String> events = new ArrayList<>();
+        final List<String> violations = new ArrayList<>();
         final Bridge bridge = new Bridge();
-        final Data data = new Data();
-        final PlaybackTimeline timeline = new PlaybackTimeline(
-                Duration.ofSeconds(20L),
-                BarrierTimeline.ofTimes(List.of(0L)),
-                data,
-                bridge,
-                PlaybackBufferOptions.builder().build(),
-                Runnable::run,
-                System::nanoTime);
+        final TestOwner owner = new TestOwner();
+        final PlaybackTimeline timeline = TestTimelines.timeline(
+                new Data(), bridge, owner, System::nanoTime, TestTimelines.SILENT);
         /** The world the viewer's client is in. */
-        volatile String viewerWorld = OVERWORLD;
+        String viewerWorld = OVERWORLD;
         /** The world whose scene the data returns. */
-        volatile String sceneWorld = OVERWORLD;
+        String sceneWorld = OVERWORLD;
 
         void prepare() {
             bridge.viewWorld(OVERWORLD);
@@ -175,11 +233,10 @@ final class WorldSwitchTest {
         void select(String world) {
             events.add("select:" + world);
             sceneWorld = world;
-            bridge.viewWorld(world);
         }
 
-        private final class Bridge extends StubPlaybackBridge {
-            private volatile String viewed;
+        private final class Bridge extends TestViewer {
+            private String viewed;
 
             @Override
             public void viewWorld(String recordedWorld) {
@@ -196,53 +253,28 @@ final class WorldSwitchTest {
             }
 
             @Override
-            protected void deliver(java.util.List<RawPacketFrame> frames,
-                    dev.voldechse.replayframework.adapter.PlaybackEmissionMode mode) {
+            protected void deliver(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
                 for (RawPacketFrame frame : frames) {
-                    send(frame);
-                }
-            }
-
-            private void send(RawPacketFrame frame) {
-                String world = WORLDS.get(frame.packetId());
-                events.add("send:" + world);
-                if (!world.equals(viewerWorld)) {
-                    violations.add("frame of " + world + " sent to a viewer in " + viewerWorld);
+                    String world = WORLDS.get(frame.packetId());
+                    events.add("send:" + world);
+                    if (!world.equals(viewerWorld)) {
+                        violations.add("frame of " + world + " sent to a viewer in " + viewerWorld);
+                    }
                 }
             }
         }
 
-        private final class Data implements PlaybackTimeline.PlaybackData {
-            @Override
-            public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                    Duration position, PlaybackSpeed speed, PrefetchPlanner.Direction direction) {
-                return CompletableFuture.completedFuture(progress(position));
+        private final class Data extends TestData {
+            Data() {
+                super(TestTimelines.DURATION, List.of(), List.of());
             }
 
             @Override
-            public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
-                return CompletableFuture.completedFuture(List.of(RawPacketFrame.untimed(
-                        WORLDS.indexOf(sceneWorld), PacketPayload.copyOf(new byte[0]))));
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesBetween(Duration start, Duration end) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public CompletionStage<List<RawPacketFrame>> framesAfter(
-                    BarrierTimeline.Barrier barrier, Duration endExclusive) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-
-            @Override
-            public PlaybackTimeline.BufferProgress progress(Duration position) {
-                return new PlaybackTimeline.BufferProgress(Duration.ZERO, Duration.ofSeconds(20L), true);
-            }
-
-            @Override
-            public void close() {
+            public Callable<Excerpt> restore(BarrierTimeline.Barrier barrier, long endNanos) {
+                RawPacketFrame scene = RawPacketFrame.untimed(
+                        WORLDS.indexOf(sceneWorld), PacketPayload.copyOf(new byte[0]));
+                return () -> new Excerpt(List.of(scene), List.of(), () -> {
+                });
             }
         }
     }

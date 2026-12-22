@@ -1,48 +1,53 @@
 package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.core.async.Background;
+import dev.voldechse.replayframework.core.async.Owner;
+import dev.voldechse.replayframework.core.failure.FailureTranslator;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Ended;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Opening;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Over;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Paused;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Playing;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Seek;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Seeking;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Stalled;
+import dev.voldechse.replayframework.core.playback.PlaybackState.Step;
+import dev.voldechse.replayframework.core.playback.PlaybackState.WorldChange;
+import dev.voldechse.replayframework.core.playback.buffer.BufferWindow;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
-import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-
 import java.time.Duration;
-import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-/** Owns the state and serialized commands of one viewer timeline. */
-final class PlaybackTimeline implements AutoCloseable {
-
-    interface PlaybackData {
-        CompletionStage<BufferProgress> ensureAvailable(
-                Duration position,
-                PlaybackSpeed speed,
-                PrefetchPlanner.Direction direction);
-
-        CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier barrier);
-
-        CompletionStage<List<RawPacketFrame>> framesBetween(
-                Duration startInclusive,
-                Duration endInclusive);
-
-        CompletionStage<List<RawPacketFrame>> framesAfter(BarrierTimeline.Barrier barrier, Duration endExclusive);
-
-        BufferProgress progress(Duration position);
-
-        void close();
-    }
+/**
+ * One viewer's playback: where it is, what it does and what the viewer sees.
+ *
+ * <p>All of it belongs to one thread, the {@link Owner}. Commands are handed
+ * to it and take effect in the order they were given; what blocks, such as
+ * reading a scene or moving the viewer, runs elsewhere and comes back to it.
+ * Other threads only see the last {@link View} it published.</p>
+ *
+ * <p>The one exception is {@link #closeNow}: it ends the playback on the
+ * calling thread, by publishing the last view there is. The owner publishes
+ * nothing after it and frees what the playback held.</p>
+ */
+final class PlaybackTimeline {
 
     /** Internal observer for state transitions produced by the timeline. */
     interface Listener {
@@ -71,996 +76,610 @@ final class PlaybackTimeline implements AutoCloseable {
          */
         default void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
         }
-
-        static Listener noOp() {
-            return new Listener() {
-            };
-        }
     }
 
-    record BufferProgress(
-            Duration bufferedBehind,
-            Duration bufferedAhead,
-            boolean minimumResumeSatisfied) {
-        BufferProgress {
-            Objects.requireNonNull(bufferedBehind, "bufferedBehind");
-            Objects.requireNonNull(bufferedAhead, "bufferedAhead");
-            if (bufferedBehind.isNegative() || bufferedAhead.isNegative()) {
-                throw new IllegalArgumentException("buffer durations must not be negative");
-            }
-        }
-    }
+    /** How long a playing replay rests between two looks at what is due. */
+    private static final long PLAYING_PAUSE_NANOS = 1_000_000L;
+    /** How long a replay that waits for its viewer's connection rests between two looks at it. */
+    private static final long VIEWER_PAUSE_NANOS = 5_000_000L;
 
     private final long durationNanos;
+    private final BarrierTimeline barriers;
     private final PlaybackData data;
-    private final PlaybackBridge bridge;
-    private final Executor commandExecutor;
+    private final PlaybackBridge viewer;
+    private final AutoCloseable resources;
+    private final Owner owner;
+    private final Executor callbacks;
     private final LongSupplier nowNanos;
     private final Listener listener;
     private final PlaybackObserver observer;
-    private final Object stateLock = new Object();
-    private final PlaybackClock clock;
-    private final SeekEngine seekEngine;
-    private final PacketScheduler scheduler;
-    private PlaybackStatus status = PlaybackStatus.PREPARING;
-    private boolean desiredPlaying;
-    private boolean prepared;
-    private boolean closed;
-    private boolean completionNotified;
-    private boolean resourcesClosed;
-    private boolean sceneValid;
-    private boolean operationActive;
-    /** Completes when the viewer's world is decided; later operations wait for it. */
-    private volatile CompletionStage<Void> worldChange = CompletableFuture.completedFuture(null);
-    private long operationGeneration;
-    private BufferProgress lastProgress = new BufferProgress(Duration.ZERO, Duration.ZERO, false);
+    private final LiveEmission emission;
+    private final long preloadStepNanos;
+    private final long resumeNanos;
+    private final long maximumOutboundDelayNanos;
+    private final AtomicReference<View> view;
+    private final CompletableFuture<PlaybackSnapshot> closed = new CompletableFuture<>();
 
+    // Everything below belongs to the owner.
+    private PlaybackState state = new Opening(false);
+    private PlaybackClock clock;
+    /** The position from which the data is moved on again. */
+    private long moveAtNanos;
+    /** A seek whose viewer is on its way into another world, also after a newer seek replaced it. */
+    private Seek moving;
 
-
-
+    /**
+     * @param duration the duration of the replay
+     * @param barriers its barriers
+     * @param data its frames
+     * @param viewer the viewer
+     * @param resources what else is freed with the playback
+     * @param options the buffer options of the session
+     * @param owner the thread of the playback
+     * @param callbacks runs what waits for the answer to a command
+     * @param nowNanos the time
+     * @param listener hears of every change
+     * @param observer takes the measurements
+     */
     PlaybackTimeline(
             Duration duration,
             BarrierTimeline barriers,
             PlaybackData data,
-            PlaybackBridge bridge,
+            PlaybackBridge viewer,
+            AutoCloseable resources,
             PlaybackBufferOptions options,
-            Executor commandExecutor,
-            LongSupplier nowNanos) {
-        this(
-                duration,
-                barriers,
-                data,
-                bridge,
-                options,
-                commandExecutor,
-                nowNanos,
-                Listener.noOp());
-    }
-
-    PlaybackTimeline(
-            Duration duration,
-            BarrierTimeline barriers,
-            PlaybackData data,
-            PlaybackBridge bridge,
-            PlaybackBufferOptions options,
-            Executor commandExecutor,
-            LongSupplier nowNanos,
-            Listener listener) {
-        this(duration, barriers, data, bridge, options, commandExecutor, nowNanos, listener, PlaybackObserver.NONE);
-    }
-
-    PlaybackTimeline(
-            Duration duration,
-            BarrierTimeline barriers,
-            PlaybackData data,
-            PlaybackBridge bridge,
-            PlaybackBufferOptions options,
-            Executor commandExecutor,
+            Owner owner,
+            Executor callbacks,
             LongSupplier nowNanos,
             Listener listener,
             PlaybackObserver observer) {
-        this.durationNanos = toNanos(duration, "duration");
-        if (durationNanos < 0L) {
-            throw new IllegalArgumentException("duration must not be negative");
-        }
+        this.durationNanos = duration.toNanos();
+        this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.data = Objects.requireNonNull(data, "data");
-        this.bridge = Objects.requireNonNull(bridge, "bridge");
-        Objects.requireNonNull(options, "options");
-        this.commandExecutor = new SerialExecutor(
-                Objects.requireNonNull(commandExecutor, "commandExecutor"));
+        this.viewer = Objects.requireNonNull(viewer, "viewer");
+        this.resources = Objects.requireNonNull(resources, "resources");
+        this.owner = Objects.requireNonNull(owner, "owner");
+        this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
         this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
         this.listener = Objects.requireNonNull(listener, "listener");
         this.observer = Objects.requireNonNull(observer, "observer");
-        this.clock = new PlaybackClock(durationNanos, PlaybackSpeed.NORMAL, nowNanos);
-        this.seekEngine = new SeekEngine(
-                Objects.requireNonNull(barriers, "barriers"),
-                duration,
-                data,
-                bridge,
-                commandExecutor);
-        this.scheduler = new PacketScheduler(
-                clock,
-                data,
-                bridge,
-                new SchedulerListener(),
-                options,
-                observer);
+        this.emission = new LiveEmission(data, viewer, observer);
+        this.preloadStepNanos = Math.max(1L, options.preloadAhead().toNanos() / 2L);
+        this.resumeNanos = options.minimumResumeBuffer().toNanos();
+        this.maximumOutboundDelayNanos = options.maximumOutboundDelay().toNanos();
+        this.clock = PlaybackClock.atStart(durationNanos);
+        this.view = new AtomicReference<>(new View(state.status(), clock, new BufferWindow(0L, 0L)));
+        owner.bind(this::pass, this::fail);
+    }
+
+    /** What other threads see of the playback; always replaced as a whole. */
+    private record View(PlaybackStatus status, PlaybackClock clock, BufferWindow window) {
+
+        boolean over() {
+            return status == PlaybackStatus.CLOSED || status == PlaybackStatus.FAILED;
+        }
+
+        PlaybackSnapshot at(long nowNanos) {
+            long positionNanos = clock.positionAt(nowNanos);
+            return new PlaybackSnapshot(
+                    Duration.ofNanos(positionNanos),
+                    Duration.ofNanos(clock.durationNanos()),
+                    clock.speed(),
+                    status,
+                    Duration.ofNanos(window.behind(positionNanos)),
+                    Duration.ofNanos(window.ahead(positionNanos)));
+        }
+    }
+
+    /** Where the playback is now. */
+    PlaybackSnapshot snapshot() {
+        return view.get().at(nowNanos.getAsLong());
+    }
+
+    /** What the viewer's scene shows, as one consistent copy. */
+    ShownScene shownScene() {
+        return viewer.shown();
+    }
+
+    // Commands, from any thread.
+
+    /** Shows the scene at the beginning. */
+    CompletionStage<PlaybackSnapshot> prepare() {
+        return command(answer -> begin(new Seek(0L, Optional.empty(), Optional.empty(), false, answer)));
     }
 
     void play() {
-        commandExecutor.execute(() -> {
-            StatusTransition transition;
-            synchronized (stateLock) {
-                if (isTerminal()) {
-                    return;
-                }
-                if (status == PlaybackStatus.ENDED) {
-                    return;
-                }
-                desiredPlaying = true;
-                if (!prepared) {
-                    transition = setStatusLocked(PlaybackStatus.PREPARING);
-                } else if (status == PlaybackStatus.PLAYING) {
-                    clock.play(nowNanos.getAsLong());
-                    transition = null;
-                    scheduler.start();
-                    scheduler.wake();
-                } else {
-                    transition = setStatusLocked(PlaybackStatus.BUFFERING);
-                    scheduler.start();
-                    scheduler.wake();
+        owner.execute(() -> {
+            switch (state) {
+                case Opening opening -> state = new Opening(true);
+                case Seeking seeking -> state = new Seeking(seeking.seek(), seeking.step(), true);
+                case Paused paused -> resume();
+                case Playing _, Stalled _, Ended _, Over _ -> {
+                    // It plays already, or there is nothing left to play.
                 }
             }
-            notifyStatus(transition);
         });
     }
 
     void pause() {
-        commandExecutor.execute(() -> {
-            StatusTransition transition;
-            synchronized (stateLock) {
-                if (isTerminal()) {
-                    return;
+        owner.execute(() -> {
+            switch (state) {
+                case Opening opening -> state = new Opening(false);
+                case Seeking seeking -> state = new Seeking(seeking.seek(), seeking.step(), false);
+                case Playing _, Stalled _ -> {
+                    clock = clock.stopped(nowNanos.getAsLong());
+                    enter(new Paused());
                 }
-                desiredPlaying = false;
-                clock.pause(nowNanos.getAsLong());
-                if (status == PlaybackStatus.PLAYING
-                        || status == PlaybackStatus.BUFFERING) {
-                    transition = setStatusLocked(PlaybackStatus.PAUSED);
-                } else {
-                    transition = null;
+                case Paused _, Ended _, Over _ -> {
+                    // It stands already.
                 }
-                scheduler.wake();
             }
-            notifyStatus(transition);
         });
     }
 
     void speed(PlaybackSpeed speed) {
         Objects.requireNonNull(speed, "speed");
-        commandExecutor.execute(() -> {
-            SpeedTransition transition = null;
-            synchronized (stateLock) {
-                if (isTerminal()) {
-                    return;
-                }
-                PlaybackSpeed previous = clock.speed();
-                clock.setSpeed(speed, nowNanos.getAsLong());
-                if (previous != speed) {
-                    transition = new SpeedTransition(previous, speed, snapshotLocked());
-                    scheduler.invalidatePrefetch();
-                } else {
-                    scheduler.wake();
-                }
+        owner.execute(() -> {
+            PlaybackSpeed previous = clock.speed();
+            if (previous == speed || view.get().over()) {
+                return;
             }
-            notifySpeed(transition);
-        });
-    }
-
-    CompletionStage<PlaybackSnapshot> prepare() {
-        return enqueueAsync(() -> {
-            StatusTransition preparing;
-            OperationStart operation;
-            synchronized (stateLock) {
-                if (closed || status == PlaybackStatus.FAILED) {
-                    return failedTerminal();
-                }
-                if (prepared) {
-                    return CompletableFuture.completedFuture(snapshotLocked());
-                }
-                preparing = setStatusLocked(PlaybackStatus.BUFFERING);
-                operation = startOperation(false);
+            clock = clock.at(speed, nowNanos.getAsLong());
+            // The window to load ahead changes with the speed.
+            moveAtNanos = 0L;
+            if (publish()) {
+                viewer.simulate(state instanceof Playing, speed);
+                tell(() -> listener.onSpeedChanged(previous, speed, snapshot()));
             }
-            notifyStatus(preparing);
-            long generation = operation.generation();
-            if (operation.superseded()) {
-                bridge.discardQueuedReplayPackets();
-            }
-            return seekEngine.seekTo(
-                            Duration.ZERO,
-                            clock.speed(),
-                            false,
-                            () -> isCurrentOperation(generation))
-                    .thenApplyAsync(result -> {
-                        StatusTransition preparedTransition;
-                        BufferProgress previousProgress;
-                        PlaybackSnapshot snapshot;
-                        synchronized (stateLock) {
-                            if (generation != operationGeneration || isTerminal()) {
-                                throw new IllegalStateException(
-                                        "playback preparation is no longer current");
-                            }
-                            previousProgress = applySeekResult(result);
-                            prepared = true;
-                            completeOperationLocked(generation, true);
-                            if (desiredPlaying && result.positionNanos() < durationNanos) {
-                                clock.play(nowNanos.getAsLong());
-                                preparedTransition = setStatusLocked(PlaybackStatus.PLAYING);
-                                scheduler.start();
-                                scheduler.wake();
-                            } else {
-                                preparedTransition = setStatusLocked(PlaybackStatus.PAUSED);
-                            }
-                            snapshot = snapshotLocked();
-                        }
-                        notifyBuffer(previousProgress, snapshot);
-                        notifyStatus(preparedTransition);
-                        return snapshot;
-                    }, commandExecutor)
-                    .exceptionallyCompose(failure -> cancelled(failure)
-                            ? CompletableFuture.completedFuture(snapshot())
-                            : failPreparation(failure));
         });
     }
 
     CompletionStage<PlaybackSnapshot> restart() {
-        return seek(Duration.ZERO);
-    }
-
-    /** What the viewer's scene shows, as one consistent copy. */
-    dev.voldechse.replayframework.adapter.playback.ShownScene shownScene() {
-        return bridge.shown();
-    }
-
-    /**
-     * Switches the recorded world the viewer watches as one operation: it
-     * holds back and drops everything queued for the old world, lets the
-     * integration move the viewer, selects the new world and builds its scene
-     * at the current position. Operations that start meanwhile wait until the
-     * viewer's world is settled, so nothing of the old world is sent to a
-     * viewer who has moved.
-     *
-     * @param world the recorded world to show
-     * @param move moves the viewer; its failure leaves the old world in place
-     * @param select checks the viewer's world and selects the world's scene; its
-     *               failure fails the timeline, because the client may be in a
-     *               world the scene cannot be shown in
-     */
-    CompletionStage<PlaybackSnapshot> switchWorld(
-            String world,
-            Supplier<CompletionStage<Void>> move,
-            Runnable select) {
-        Objects.requireNonNull(world, "world");
-        Objects.requireNonNull(move, "move");
-        Objects.requireNonNull(select, "select");
-        OperationStart operation = startOperation(false);
-        scheduler.suspendEmission();
-        discardSupersededOperation(operation);
-        WorldChange change = new WorldChange(world, move, select, new CompletableFuture<>());
-        return enqueueAsync(() -> {
-            worldChange = change.settled();
-            long current = clock.positionNanos(nowNanos.getAsLong());
-            return beginSeek(Duration.ofNanos(current), operation, change)
-                    .whenComplete((ignored, failure) -> change.settled().complete(null));
-        });
+        return seekTo(Duration.ZERO);
     }
 
     CompletionStage<PlaybackSnapshot> seekTo(Duration position) {
-        Objects.requireNonNull(position, "position");
-        return seek(position);
+        long targetNanos = nanos(Objects.requireNonNull(position, "position"));
+        return command(answer -> seek(targetNanos, answer));
     }
 
     CompletionStage<PlaybackSnapshot> seekBy(Duration delta) {
-        Objects.requireNonNull(delta, "delta");
-        OperationStart operation = startOperation(true);
-        scheduler.suspendEmission();
-        discardSupersededOperation(operation);
-        return enqueueAsync(() -> {
-            long current = clock.positionNanos(nowNanos.getAsLong());
-            long deltaNanos;
-            try {
-                deltaNanos = delta.toNanos();
-            } catch (ArithmeticException exception) {
-                deltaNanos = delta.isNegative() ? Long.MIN_VALUE : Long.MAX_VALUE;
-            }
-            long target;
-            try {
-                target = Math.addExact(current, deltaNanos);
-            } catch (ArithmeticException exception) {
-                target = deltaNanos < 0L ? Long.MIN_VALUE : Long.MAX_VALUE;
-            }
-            return beginSeek(Duration.ofNanos(target), operation, null);
+        long deltaNanos = nanos(Objects.requireNonNull(delta, "delta"));
+        return command(answer -> {
+            long positionNanos = clock.positionAt(nowNanos.getAsLong());
+            // The position is never negative, so only a sum above it can overflow.
+            seek(deltaNanos > Long.MAX_VALUE - positionNanos ? Long.MAX_VALUE : positionNanos + deltaNanos, answer);
         });
     }
 
-    CompletionStage<PlaybackSnapshot> closeAsync() {
-        return closeAsync(PlaybackEndReason.CLOSED);
-    }
-
     /**
-     * Closes the timeline in order with its other operations, frees its
-     * resources and then reports the completion.
+     * Switches the recorded world the viewer watches as one operation: what
+     * was sent for the old world is taken by the viewer first, then the
+     * integration moves the viewer, and the scene of the new world is built at
+     * the same position. Seeks that begin meanwhile wait until the viewer's
+     * world is settled, so nothing of the old world reaches a viewer that has
+     * moved.
+     *
+     * @param world the recorded world to show
+     * @param move moves the viewer; its failure leaves the old world in place
+     * @param select checks the viewer's world and plays the tracks of the new
+     *               one; its failure fails the playback, because the client may
+     *               be in a world the scene cannot be shown in
      */
-    CompletionStage<PlaybackSnapshot> closeAsync(PlaybackEndReason reason) {
-        Objects.requireNonNull(reason, "reason");
-        return enqueueAsync(() -> {
-            StatusTransition closedTransition = markClosed();
-            if (closedTransition == null) {
-                return CompletableFuture.completedFuture(snapshot());
-            }
-            notifyStatus(closedTransition);
-            return stopAndCloseResources(reason, true);
-        });
+    CompletionStage<PlaybackSnapshot> switchWorld(
+            String world, Supplier<CompletionStage<Void>> move, Runnable select) {
+        WorldChange change = new WorldChange(
+                Objects.requireNonNull(world, "world"),
+                Objects.requireNonNull(move, "move"),
+                Objects.requireNonNull(select, "select"));
+        return command(answer -> begin(new Seek(
+                clock.positionAt(nowNanos.getAsLong()), Optional.empty(), Optional.of(change), false, answer)));
+    }
+
+    /** Fails the playback when the viewer's connection reports an error. */
+    void failFromBridge(Throwable failure) {
+        Objects.requireNonNull(failure, "failure");
+        owner.execute(() -> fail(failure));
     }
 
     /**
-     * Closes the timeline on the calling thread and reports the completion
-     * before returning; the resources are freed afterwards in order with the
-     * timeline's other operations. For a viewer that leaves the server and for
-     * runtime shutdown, where the completion must reach listeners in the same
-     * server tick. Operations still running see the timeline closed and stop.
+     * Closes the playback after the commands given before, frees what it held
+     * and then reports its end.
+     *
+     * @return completes once everything is freed
+     */
+    CompletionStage<PlaybackSnapshot> close(PlaybackEndReason reason) {
+        Objects.requireNonNull(reason, "reason");
+        owner.execute(() -> {
+            if (publishEnd(PlaybackStatus.CLOSED)) {
+                Throwable leftOpen = release(Optional.empty());
+                tell(() -> listener.onCompleted(snapshot(), reason, leftOpen));
+                answerClosed(leftOpen);
+            }
+        });
+        return closed;
+    }
+
+    /**
+     * Ends the playback on the calling thread and reports its end before
+     * returning; what it held is freed afterwards. For a viewer that leaves the
+     * server and for the shutdown of the runtime, where the end must reach
+     * listeners in the same server tick.
+     *
+     * @return completes once everything is freed
      */
     CompletionStage<PlaybackSnapshot> closeNow(PlaybackEndReason reason) {
         Objects.requireNonNull(reason, "reason");
-        StatusTransition closedTransition = markClosed();
-        if (closedTransition == null) {
-            return CompletableFuture.completedFuture(snapshot());
+        if (publishEnd(PlaybackStatus.CLOSED)) {
+            tell(() -> listener.onCompleted(snapshot(), reason, null));
+            owner.execute(() -> answerClosed(release(Optional.empty())));
         }
-        notifyStatus(closedTransition);
-        notifyCompleted(closedTransition.snapshot(), reason, null);
-        return enqueueAsync(() -> stopAndCloseResources(reason, false));
+        return closed;
     }
 
-    /** Marks the timeline closed; null when it already was. */
-    private StatusTransition markClosed() {
-        synchronized (stateLock) {
-            if (closed) {
-                return null;
-            }
-            closed = true;
-            desiredPlaying = false;
-            operationGeneration++;
-            operationActive = false;
-            sceneValid = false;
-            // Only `closed` guards CLOSED, so the status still differs here.
-            return Objects.requireNonNull(setStatusLocked(PlaybackStatus.CLOSED), "closed transition");
-        }
-    }
-
-    private CompletionStage<PlaybackSnapshot> stopAndCloseResources(
-            PlaybackEndReason reason,
-            boolean notifyCompletion) {
-        return scheduler.stop()
-                .thenRunAsync(() -> {
-                    RuntimeException failure = null;
-                    try {
-                        closeResources();
-                    } catch (RuntimeException exception) {
-                        failure = exception;
-                    }
-                    if (notifyCompletion) {
-                        notifyCompleted(snapshot(), reason, failure);
-                    }
-                    if (failure != null) {
-                        throw failure;
-                    }
-                }, commandExecutor)
-                .thenApplyAsync(ignored -> snapshot(), commandExecutor);
-    }
-
-    /** Fails the timeline when the adapter reports an asynchronous send error. */
-    void failFromBridge(Throwable failure) {
-        Objects.requireNonNull(failure, "failure");
-        enqueueAsync(() -> failOperation(failure)).exceptionally(ignored -> null);
-    }
-
-    @Override
-    public void close() {
-        closeAsync();
-    }
-
-    PlaybackSnapshot snapshot() {
-        BufferProgress previousProgress;
-        PlaybackSnapshot snapshot;
-        synchronized (stateLock) {
-            previousProgress = lastProgress;
-            if (!closed) {
-                lastProgress = data.progress(Duration.ofNanos(clock.positionNanos(
-                        nowNanos.getAsLong())));
-            }
-            snapshot = snapshotLocked();
-        }
-        notifyBuffer(previousProgress, snapshot);
-        return snapshot;
-    }
-
-    void runSchedulerOnce(long nowNanos) {
-        scheduler.runOnce(nowNanos);
-    }
-
-    private CompletionStage<PlaybackSnapshot> seek(Duration target) {
-        OperationStart operation = startOperation(true);
-        scheduler.suspendEmission();
-        discardSupersededOperation(operation);
-        return enqueueAsync(() -> beginSeek(target, operation, null));
-    }
-
-    private CompletionStage<PlaybackSnapshot> beginSeek(
-            Duration target,
-            OperationStart operation,
-            WorldChange change) {
-        long generation = operation.generation();
-        final boolean resume;
-        final Duration requestedPosition = normalizeRequestedPosition(target);
-        StatusTransition bufferingTransition;
-        synchronized (stateLock) {
-            if (!isCurrentOperationLocked(generation)) {
-                return CompletableFuture.failedFuture(
-                        new java.util.concurrent.CancellationException(
-                                "seek was superseded before it started"));
-            }
-            if (isTerminal()) {
-                return failedTerminal();
-            }
-            resume = desiredPlaying;
-            clock.pause(nowNanos.getAsLong());
-            bufferingTransition = setStatusLocked(PlaybackStatus.BUFFERING);
-        }
-        notifyStatus(bufferingTransition);
-        CompletionStage<Void> outboundIdle;
-        try {
-            outboundIdle = Objects.requireNonNull(
-                    bridge.awaitOutboundIdle(),
-                    "awaitOutboundIdle result");
-        } catch (RuntimeException exception) {
-            outboundIdle = CompletableFuture.failedFuture(exception);
-        }
-        AtomicReference<Throwable> moveFailure = new AtomicReference<>();
-        // A seek waits for a world change in flight; the change itself does not.
-        return outboundIdle
-                .thenComposeAsync(ignored -> change == null
-                        ? worldChange
-                        : changeWorld(change, generation, moveFailure), commandExecutor)
-                .thenComposeAsync(ignored -> seekEngine.seekTo(
-                                target,
-                                clock.speed(),
-                                resume,
-                                operation.incrementalEligible(),
-                                () -> isCurrentOperation(generation)),
-                        commandExecutor)
-                .thenApplyAsync(result -> {
-                    StatusTransition finalTransition;
-                    BufferProgress previousProgress;
-                    PlaybackSnapshot snapshot;
-                    synchronized (stateLock) {
-                        if (generation != operationGeneration || isTerminal()) {
-                            throw new IllegalStateException("seek is no longer current");
-                        }
-                        previousProgress = applySeekResult(result);
-                        completeOperationLocked(generation, true);
-                        scheduler.resumeEmission();
-                        if (result.positionNanos() >= durationNanos) {
-                            desiredPlaying = false;
-                            finalTransition = setStatusLocked(PlaybackStatus.ENDED);
-                        } else if (!desiredPlaying) {
-                            finalTransition = setStatusLocked(PlaybackStatus.PAUSED);
-                        } else {
-                            clock.play(nowNanos.getAsLong());
-                            finalTransition = setStatusLocked(PlaybackStatus.PLAYING);
-                            scheduler.start();
-                            scheduler.wake();
-                        }
-                        snapshot = snapshotLocked();
-                    }
-                    notifyBuffer(previousProgress, snapshot);
-                    notifyStatus(finalTransition);
-                    notifySeek(requestedPosition, snapshot);
-                    return snapshot;
-                }, commandExecutor)
-                .exceptionallyCompose(failure -> cancelled(failure)
-                        ? CompletableFuture.completedFuture(snapshot())
-                        : failOperation(failure))
-                .thenCompose(snapshot -> moveFailure.get() == null
-                        ? CompletableFuture.completedFuture(snapshot)
-                        : CompletableFuture.<PlaybackSnapshot>failedFuture(moveFailure.get()));
-    }
-
-    /**
-     * Moves the viewer and selects the new world. A viewer that did not move
-     * keeps the old world, which the seek then builds again. A viewer that
-     * moved gets the new world even when a newer operation superseded this
-     * one, because the operations after it wait for the settled world.
-     */
-    private CompletionStage<Void> changeWorld(
-            WorldChange change,
-            long generation,
-            AtomicReference<Throwable> moveFailure) {
-        if (!isCurrentOperation(generation)) {
-            return CompletableFuture.failedFuture(new java.util.concurrent.CancellationException(
-                    "world switch was superseded before the viewer moved"));
-        }
-        CompletionStage<Void> moving;
-        try {
-            moving = Objects.requireNonNull(change.move().get(), "move result");
-        } catch (RuntimeException exception) {
-            moving = CompletableFuture.failedFuture(exception);
-        }
-        return moving.handleAsync((ignored, failure) -> {
-            try {
-                if (failure != null) {
-                    moveFailure.set(unwrap(failure));
-                } else {
-                    change.select().run();
-                    bridge.viewWorld(change.world());
-                }
-                return null;
-            } finally {
-                change.settled().complete(null);
-            }
-        }, commandExecutor);
-    }
-
-    private BufferProgress applySeekResult(SeekEngine.SeekResult result) {
-        BufferProgress previousProgress = lastProgress;
-        clock.seekTo(result.positionNanos(), nowNanos.getAsLong());
-        scheduler.sceneRebuilt();
-        lastProgress = data.progress(Duration.ofNanos(result.positionNanos()));
-        return previousProgress;
-    }
-
-    private CompletionStage<PlaybackSnapshot> failPreparation(Throwable failure) {
-        FailureTransition transition;
-        synchronized (stateLock) {
-            transition = failLocked(failure);
-        }
-        finishFailure(transition);
-        return CompletableFuture.failedFuture(unwrap(failure));
-    }
-
-    private CompletionStage<PlaybackSnapshot> failOperation(Throwable failure) {
-        FailureTransition transition;
-        synchronized (stateLock) {
-            transition = failLocked(failure);
-        }
-        finishFailure(transition);
-        return CompletableFuture.failedFuture(unwrap(failure));
-    }
-
-    private FailureTransition failLocked(Throwable failure) {
-        if (isTerminal()) {
-            return null;
-        }
-        desiredPlaying = false;
-        operationActive = false;
-        sceneValid = false;
-        StatusTransition statusTransition = setStatusLocked(PlaybackStatus.FAILED);
-        operationGeneration++;
-        return new FailureTransition(statusTransition, unwrap(failure));
-    }
-
-    private void finishFailure(FailureTransition transition) {
-        if (transition == null) {
-            return;
-        }
-        notifyStatus(transition.statusTransition());
-        scheduler.stop().thenRunAsync(() -> {
-            RuntimeException cleanupFailure = null;
-            try {
-                closeResources();
-            } catch (RuntimeException exception) {
-                cleanupFailure = exception;
-            }
-            PlaybackSnapshot snapshot = snapshot();
-            notifyCompleted(snapshot, PlaybackEndReason.FAILED, transition.failure());
-            if (cleanupFailure != null) {
-                if (transition.failure() != null && transition.failure() != cleanupFailure) {
-                    cleanupFailure.addSuppressed(transition.failure());
-                }
-                throw cleanupFailure;
-            }
-        }, commandExecutor);
-    }
-
-    private StatusTransition setStatusLocked(PlaybackStatus next) {
-        Objects.requireNonNull(next, "next");
-        if (status == next) {
-            return null;
-        }
-        PlaybackStatus previous = status;
-        status = next;
-        return new StatusTransition(previous, next, snapshotLocked());
-    }
-
-    private void notifyStatus(StatusTransition transition) {
-        if (transition == null) {
-            return;
-        }
-        simulate(transition.current(), transition.snapshot().speed());
-        try {
-            listener.onStatusChanged(
-                    transition.previous(),
-                    transition.current(),
-                    transition.snapshot());
-        } catch (RuntimeException ignored) {
-            // Internal observers must not change timeline state.
-        }
-    }
-
-    private void notifySpeed(SpeedTransition transition) {
-        if (transition == null) {
-            return;
-        }
-        simulate(transition.snapshot().status(), transition.current());
-        try {
-            listener.onSpeedChanged(
-                    transition.previous(),
-                    transition.current(),
-                    transition.snapshot());
-        } catch (RuntimeException ignored) {
-            // Internal observers must not change timeline state.
-        }
-    }
-
-    /**
-     * Sets the simulation of the viewer's client: it runs while the playback
-     * plays and at its speed, and stands in every other state. Done with every
-     * status and speed change, so a client that lost its state, as after a
-     * world change, gets it again with the next one.
-     */
-    private void simulate(PlaybackStatus status, PlaybackSpeed speed) {
-        if (status == PlaybackStatus.CLOSED || status == PlaybackStatus.FAILED) {
-            return;
-        }
-        bridge.simulate(status == PlaybackStatus.PLAYING, speed);
-    }
-
-    private void notifySeek(Duration requestedPosition, PlaybackSnapshot snapshot) {
-        try {
-            listener.onSeeked(requestedPosition, snapshot);
-        } catch (RuntimeException ignored) {
-            // Internal observers must not change timeline state.
-        }
-    }
-
-    private void notifyBuffer(BufferProgress previous, PlaybackSnapshot snapshot) {
-        BufferProgress current;
-        synchronized (stateLock) {
-            current = lastProgress;
-        }
-        if (previous.equals(current)) {
-            return;
-        }
-        try {
-            listener.onBufferChanged(snapshot);
-        } catch (RuntimeException ignored) {
-            // Internal observers must not change timeline state.
-        }
-    }
-
-    private void notifyCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
-        synchronized (stateLock) {
-            if (completionNotified) {
-                return;
-            }
-            completionNotified = true;
-        }
-        try {
-            listener.onCompleted(snapshot, reason, failure);
-        } catch (RuntimeException ignored) {
-            // Internal observers must not change timeline state.
-        }
-    }
-
-    private static Duration normalizeRequestedPosition(Duration target) {
-        try {
-            return Duration.ofNanos(Math.max(0L, target.toNanos()));
-        } catch (ArithmeticException exception) {
-            return target.isNegative()
-                    ? Duration.ZERO
-                    : Duration.ofNanos(Long.MAX_VALUE);
-        }
-    }
-
-    private record StatusTransition(
-            PlaybackStatus previous,
-            PlaybackStatus current,
-            PlaybackSnapshot snapshot) {
-    }
-
-    private record SpeedTransition(
-            PlaybackSpeed previous,
-            PlaybackSpeed current,
-            PlaybackSnapshot snapshot) {
-    }
-
-    private record FailureTransition(StatusTransition statusTransition, Throwable failure) {
-    }
-
-    /**
-     * A world change inside a seek.
-     *
-     * @param world the recorded world to show
-     * @param move moves the viewer
-     * @param select selects the new world once the viewer arrived
-     * @param settled completes when the viewer's world is decided, either way
-     */
-    private record WorldChange(
-            String world,
-            Supplier<CompletionStage<Void>> move,
-            Runnable select,
-            CompletableFuture<Void> settled) {
-    }
-
-    private record OperationStart(
-            long generation,
-            boolean incrementalEligible,
-            boolean superseded) {
-    }
-
-    private OperationStart startOperation(boolean considerIncremental) {
-        synchronized (stateLock) {
-            boolean superseded = operationActive;
-            long generation = ++operationGeneration;
-            boolean incrementalEligible = considerIncremental
-                    && !superseded
-                    && prepared
-                    && sceneValid
-                    && (status == PlaybackStatus.PLAYING
-                            || status == PlaybackStatus.PAUSED);
-            operationActive = true;
-            if (superseded) {
-                sceneValid = false;
-            }
-            return new OperationStart(
-                    generation,
-                    incrementalEligible,
-                    superseded);
-        }
-    }
-
-    private void completeOperationLocked(long generation, boolean validScene) {
-        if (generation != operationGeneration) {
-            return;
-        }
-        operationActive = false;
-        sceneValid = validScene;
-    }
-
-    private void discardSupersededOperation(OperationStart operation) {
-        if (operation.superseded()) {
-            bridge.discardQueuedReplayPackets();
-        }
-    }
-
-    private boolean isCurrentOperation(long generation) {
-        synchronized (stateLock) {
-            return isCurrentOperationLocked(generation);
-        }
-    }
-
-    private boolean isCurrentOperationLocked(long generation) {
-        return generation == operationGeneration && !isTerminal();
-    }
-
-    private static boolean cancelled(Throwable failure) {
-        return unwrap(failure) instanceof java.util.concurrent.CancellationException;
-    }
-
-    private boolean isTerminal() {
-        return closed
-                || status == PlaybackStatus.CLOSED
-                || status == PlaybackStatus.FAILED;
-    }
-
-    private CompletionStage<PlaybackSnapshot> failedTerminal() {
-        return CompletableFuture.failedFuture(
-                new IllegalStateException("playback timeline is terminal"));
-    }
-
-    private PlaybackSnapshot snapshotLocked() {
-        long positionNanos = clock.positionNanos(nowNanos.getAsLong());
-        return new PlaybackSnapshot(
-                Duration.ofNanos(positionNanos),
-                Duration.ofNanos(durationNanos),
-                clock.speed(),
-                status,
-                lastProgress.bufferedBehind(),
-                lastProgress.bufferedAhead());
-    }
-
-    private void closeResources() {
-        synchronized (stateLock) {
-            if (resourcesClosed) {
-                return;
-            }
-            resourcesClosed = true;
-        }
-        RuntimeException failure = null;
-        try {
-            data.close();
-        } catch (RuntimeException exception) {
-            failure = exception;
-        }
-        try {
-            bridge.close();
-        } catch (RuntimeException exception) {
-            if (failure == null) {
-                failure = exception;
+    private CompletionStage<PlaybackSnapshot> command(Consumer<CompletableFuture<PlaybackSnapshot>> command) {
+        CompletableFuture<PlaybackSnapshot> answer = new CompletableFuture<>();
+        owner.execute(() -> {
+            if (view.get().over()) {
+                answer(answer, new IllegalStateException("the playback is over"));
             } else {
-                failure.addSuppressed(exception);
+                command.accept(answer);
+            }
+        });
+        return answer;
+    }
+
+    // From here on everything runs on the owner's thread.
+
+    /** Does what is due now and tells the owner when to look again. */
+    private long pass() {
+        if (view.get().over()) {
+            return Owner.IDLE;
+        }
+        long pause = switch (state) {
+            case Playing _ -> playOn();
+            case Stalled _ -> tryResume();
+            default -> Owner.IDLE;
+        };
+        publish();
+        return pause;
+    }
+
+    private long playOn() {
+        long now = nowNanos.getAsLong();
+        if (viewer.outboundBacklog().oldestWait().toNanos() > maximumOutboundDelayNanos) {
+            // The frames due wait until the viewer caught up, so what it sees never falls further behind.
+            return stall(PlaybackObserver.BufferingCause.VIEWER, now);
+        }
+        long positionNanos = clock.positionAt(now);
+        if (positionNanos >= moveAtNanos) {
+            move(positionNanos);
+        }
+        return switch (emission.showUpTo(positionNanos)) {
+            case MORE -> 0L;
+            case MISSING -> stall(PlaybackObserver.BufferingCause.DATA, now);
+            case COMPLETE -> {
+                if (positionNanos < durationNanos) {
+                    yield PLAYING_PAUSE_NANOS;
+                }
+                clock = clock.stopped(now);
+                enter(new Ended());
+                yield Owner.IDLE;
+            }
+        };
+    }
+
+    private long stall(PlaybackObserver.BufferingCause cause, long now) {
+        clock = clock.stopped(now);
+        observer.bufferingCause(cause);
+        enter(new Stalled());
+        return tryResume();
+    }
+
+    /** Plays on once enough is loaded and the viewer took everything that was sent. */
+    private long tryResume() {
+        if (!loaded()) {
+            // What is missing is being loaded, and its arrival is the next pass.
+            return Owner.IDLE;
+        }
+        if (viewer.outboundBacklog().operations() > 0) {
+            return VIEWER_PAUSE_NANOS;
+        }
+        start();
+        return 0L;
+    }
+
+    /** Plays from where the playback stands, at once when it can. */
+    private void resume() {
+        move(clock.positionNanos());
+        if (loaded() && viewer.outboundBacklog().operations() == 0) {
+            start();
+        } else {
+            enter(new Stalled());
+        }
+    }
+
+    private void start() {
+        clock = clock.started(nowNanos.getAsLong());
+        enter(new Playing());
+    }
+
+    /** Whether everything from what was shown last to the least a replay resumes with is in memory. */
+    private boolean loaded() {
+        long positionNanos = clock.positionNanos();
+        return data.holds(
+                Math.min(positionNanos, LiveEmission.unshownFrom(viewer.shownPosition())),
+                Math.min(durationNanos, positionNanos + resumeNanos) + 1L);
+    }
+
+    private void move(long positionNanos) {
+        data.move(positionNanos, clock.speed());
+        moveAtNanos = positionNanos + preloadStepNanos;
+    }
+
+    private void seek(long targetNanos, CompletableFuture<PlaybackSnapshot> answer) {
+        begin(new Seek(
+                Math.clamp(targetNanos, 0L, durationNanos),
+                Optional.of(Duration.ofNanos(Math.max(0L, targetNanos))),
+                Optional.empty(),
+                state instanceof Playing || state instanceof Stalled || state instanceof Paused,
+                answer));
+    }
+
+    /** Begins a seek in place of whatever the playback does. */
+    private void begin(Seek seek) {
+        boolean play = switch (state) {
+            case Opening opening -> opening.play();
+            case Seeking seeking -> seeking.play();
+            case Playing _, Stalled _ -> true;
+            case Paused _, Ended _, Over _ -> false;
+        };
+        if (state instanceof Seeking replaced) {
+            viewer.discardQueuedReplayPackets();
+            if (replaced.seek() != moving) {
+                answer(replaced.seek(), Optional.empty());
             }
         }
-        if (failure != null) {
-            throw failure;
+        clock = clock.stopped(nowNanos.getAsLong());
+        enter(new Seeking(seek, Step.DRAINING, play));
+        onceDelivered(seek, () -> settleWorld(seek));
+    }
+
+    /** Goes on once it is known which world the viewer is in. */
+    private void settleWorld(Seek seek) {
+        if (moving != null) {
+            // The viewer of an earlier seek is still on its way.
+            state = current().at(Step.MOVING);
+        } else if (seek.worldChange.isPresent()) {
+            moveViewer(seek);
+        } else {
+            read(seek);
         }
     }
 
-    private <T> CompletionStage<T> enqueueAsync(Supplier<CompletionStage<T>> action) {
-        CompletableFuture<T> result = new CompletableFuture<>();
-        try {
-            commandExecutor.execute(() -> {
-                try {
-                    action.get().whenComplete((value, failure) -> {
-                        if (failure == null) {
-                            result.complete(value);
-                        } else {
-                            result.completeExceptionally(unwrap(failure));
-                        }
-                    });
-                } catch (RuntimeException exception) {
-                    result.completeExceptionally(exception);
-                }
-            });
-        } catch (RuntimeException exception) {
-            result.completeExceptionally(exception);
-        }
-        return result;
-    }
-
-    private static long toNanos(Duration value, String name) {
-        Objects.requireNonNull(value, name);
-        try {
-            return value.toNanos();
-        } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException(name + " exceeds nanosecond range", exception);
-        }
-    }
-
-    private static Throwable unwrap(Throwable failure) {
-        if (failure instanceof java.util.concurrent.CompletionException completion
-                && completion.getCause() != null) {
-            return completion.getCause();
-        }
-        return failure;
-    }
-
-    /** Serializes state-changing callbacks while retaining the supplied execution context. */
-    private static final class SerialExecutor implements Executor {
-        private final Executor delegate;
-        private final ArrayDeque<Runnable> queue = new ArrayDeque<>();
-        private boolean running;
-
-        private SerialExecutor(Executor delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public void execute(Runnable command) {
-            Objects.requireNonNull(command, "command");
-            synchronized (queue) {
-                queue.addLast(command);
-                if (running) {
-                    return;
-                }
-                running = true;
+    /** Goes on once the viewer's connection took what was sent, unless another seek took over. */
+    private void onceDelivered(Seek seek, Runnable next) {
+        viewer.awaitOutboundIdle().whenComplete((ignored, failure) -> owner.execute(() -> {
+            if (!isCurrent(seek)) {
+                return;
             }
-            scheduleNext();
-        }
-
-        private void scheduleNext() {
-            Runnable next;
-            synchronized (queue) {
-                next = queue.pollFirst();
-                if (next == null) {
-                    running = false;
-                    return;
-                }
+            if (failure == null) {
+                next.run();
+            } else {
+                fail(failure);
             }
+        }));
+    }
+
+    private void moveViewer(Seek seek) {
+        WorldChange change = seek.worldChange.orElseThrow();
+        moving = seek;
+        state = current().at(Step.MOVING);
+        owner.elsewhere(() -> Background.await(change.move().get()), (ignored, failure) -> {
+            if (view.get().over()) {
+                return;
+            }
+            if (failure == null) {
+                // The viewer is there; whatever is shown next is shown in the new world.
+                change.select().run();
+                viewer.viewWorld(change.world());
+            } else {
+                seek.notMoved = FailureTranslator.unwrap(failure);
+            }
+            moving = null;
+            if (isCurrent(seek)) {
+                read(seek);
+                return;
+            }
+            answer(seek, Optional.empty());
+            if (current().step() == Step.MOVING) {
+                settleWorld(current().seek());
+            }
+        });
+    }
+
+    private void read(Seek seek) {
+        state = current().at(Step.READING);
+        SceneRoute route = SceneRoute.to(seek.targetNanos, barriers, viewer.shownPosition(), seek.intact);
+        owner.elsewhere(route.read(data), (read, failure) -> {
+            if (!isCurrent(seek)) {
+                return;
+            }
+            if (failure != null) {
+                fail(failure);
+                return;
+            }
+            move(seek.targetNanos);
+            read.keep().run();
+            route.show(read, viewer);
+            state = current().at(Step.DELIVERING);
+            onceDelivered(seek, () -> finish(seek));
+        });
+    }
+
+    private void finish(Seek seek) {
+        boolean play = current().play();
+        clock = clock.movedTo(seek.targetNanos, nowNanos.getAsLong());
+        if (seek.targetNanos >= durationNanos) {
+            enter(new Ended());
+        } else if (play) {
+            resume();
+        } else {
+            enter(new Paused());
+        }
+        seek.requested.ifPresent(requested -> tell(() -> listener.onSeeked(requested, snapshot())));
+        answer(seek, Optional.empty());
+    }
+
+    private Seeking current() {
+        return (Seeking) state;
+    }
+
+    private boolean isCurrent(Seek seek) {
+        return state instanceof Seeking seeking && seeking.seek() == seek && !view.get().over();
+    }
+
+    /** Ends the playback because of a failure; the first one counts. */
+    private void fail(Throwable cause) {
+        Throwable failure = FailureTranslator.unwrap(cause);
+        if (publishEnd(PlaybackStatus.FAILED)) {
+            Throwable leftOpen = release(Optional.of(failure));
+            if (leftOpen != null && leftOpen != failure) {
+                failure.addSuppressed(leftOpen);
+            }
+            tell(() -> listener.onCompleted(snapshot(), PlaybackEndReason.FAILED, failure));
+            answerClosed(null);
+        }
+    }
+
+    /**
+     * Frees what the playback held and ends its thread.
+     *
+     * @param failure why the playback ended, for whoever still waits for a seek
+     * @return why something could not be freed, or {@code null}
+     */
+    private Throwable release(Optional<Throwable> failure) {
+        PlaybackState last = state;
+        state = new Over(view.get().status());
+        if (last instanceof Seeking seeking && seeking.seek() != moving) {
+            answer(seeking.seek(), failure);
+        }
+        if (moving != null) {
+            answer(moving, failure);
+        }
+        Throwable leftOpen = null;
+        for (AutoCloseable resource : List.<AutoCloseable>of(data, resources, viewer::close)) {
             try {
-                delegate.execute(() -> {
-                    try {
-                        next.run();
-                    } finally {
-                        scheduleNext();
-                    }
-                });
-            } catch (RuntimeException exception) {
-                synchronized (queue) {
-                    running = false;
+                resource.close();
+            } catch (Exception unfreed) {
+                if (leftOpen == null) {
+                    leftOpen = unfreed;
+                } else {
+                    leftOpen.addSuppressed(unfreed);
                 }
-                throw exception;
             }
+        }
+        owner.end();
+        return leftOpen;
+    }
+
+    // Publishing.
+
+    private void enter(PlaybackState next) {
+        state = next;
+        publish();
+    }
+
+    /**
+     * Shows other threads what the playback is now and tells the listener what
+     * changed.
+     *
+     * @return whether the playback goes on; nothing is published after its end
+     */
+    private boolean publish() {
+        View previous = view.get();
+        if (previous.over()) {
+            return false;
+        }
+        long positionNanos = clock.positionAt(nowNanos.getAsLong());
+        View next = new View(state.status(), clock, data.window(positionNanos));
+        if (next.equals(previous)) {
+            return true;
+        }
+        if (!view.compareAndSet(previous, next)) {
+            // Only the end of the playback is published by another thread.
+            return false;
+        }
+        if (previous.status() != next.status()) {
+            // The viewer's client runs while the replay does, and stands otherwise.
+            viewer.simulate(state instanceof Playing, clock.speed());
+            tell(() -> listener.onStatusChanged(previous.status(), next.status(), snapshot()));
+        }
+        if (!previous.window().equals(next.window())) {
+            tell(() -> listener.onBufferChanged(snapshot()));
+        }
+        return true;
+    }
+
+    /** Publishes the end of the playback, from any thread; whether this call was the one to end it. */
+    private boolean publishEnd(PlaybackStatus status) {
+        long now = nowNanos.getAsLong();
+        View previous = view.getAndUpdate(last -> last.over()
+                ? last
+                : new View(status, last.clock().stopped(now), last.window()));
+        if (previous.over()) {
+            return false;
+        }
+        tell(() -> listener.onStatusChanged(previous.status(), status, snapshot()));
+        return true;
+    }
+
+    /** A listener that fails must not change the playback. */
+    private static void tell(Runnable listener) {
+        try {
+            listener.run();
+        } catch (RuntimeException ignored) {
+            // It is told of the next change as well.
         }
     }
 
-    private final class SchedulerListener implements PacketScheduler.Listener {
-        @Override
-        public void onBuffering(PlaybackObserver.BufferingCause cause) {
-            commandExecutor.execute(() -> {
-                StatusTransition transition = null;
-                synchronized (stateLock) {
-                    if (!isTerminal() && desiredPlaying) {
-                        clock.pause(nowNanos.getAsLong());
-                        transition = setStatusLocked(PlaybackStatus.BUFFERING);
-                    }
-                }
-                if (transition != null) {
-                    observer.bufferingCause(cause);
-                }
-                notifyStatus(transition);
-            });
+    /** Answers a seek with where the playback is now, which is elsewhere when another seek took over. */
+    private void answer(Seek seek, Optional<Throwable> failure) {
+        if (seek.notMoved != null) {
+            answer(seek.answer, seek.notMoved);
+        } else if (failure.isPresent()) {
+            answer(seek.answer, failure.get());
+        } else {
+            answer(seek.answer, null);
         }
+    }
 
-        @Override
-        public void onBufferReady() {
-            commandExecutor.execute(() -> {
-                scheduler.acknowledgeBufferReady();
-                StatusTransition transition = null;
-                synchronized (stateLock) {
-                    if (!isTerminal()
-                            && desiredPlaying
-                            && (status == PlaybackStatus.BUFFERING
-                            || status == PlaybackStatus.PAUSED)) {
-                        clock.play(nowNanos.getAsLong());
-                        transition = setStatusLocked(PlaybackStatus.PLAYING);
-                    }
-                }
-                notifyStatus(transition);
-            });
-        }
+    private void answerClosed(Throwable failure) {
+        answer(closed, failure);
+    }
 
-        @Override
-        public boolean shouldContinueBuffering() {
-            synchronized (stateLock) {
-                return !isTerminal() && desiredPlaying;
+    /** What waits for the answer runs elsewhere, so it cannot hold the playback up. */
+    private void answer(CompletableFuture<PlaybackSnapshot> answer, Throwable failure) {
+        PlaybackSnapshot now = snapshot();
+        Runnable reply = () -> {
+            if (failure == null) {
+                answer.complete(now);
+            } else {
+                answer.completeExceptionally(failure);
             }
+        };
+        try {
+            callbacks.execute(reply);
+        } catch (RuntimeException shutDown) {
+            reply.run();
         }
+    }
 
-        @Override
-        public void onEnded() {
-            commandExecutor.execute(() -> {
-                // The session stays open at its end: the viewer may seek back.
-                StatusTransition transition = null;
-                synchronized (stateLock) {
-                    if (!isTerminal()) {
-                        desiredPlaying = false;
-                        clock.pause(nowNanos.getAsLong());
-                        transition = setStatusLocked(PlaybackStatus.ENDED);
-                    }
-                }
-                notifyStatus(transition);
-            });
-        }
-
-        @Override
-        public void onFailure(Throwable failure) {
-            commandExecutor.execute(() -> {
-                FailureTransition transition;
-                synchronized (stateLock) {
-                    transition = failLocked(failure);
-                }
-                finishFailure(transition);
-            });
+    private static long nanos(Duration duration) {
+        try {
+            return duration.toNanos();
+        } catch (ArithmeticException beyond) {
+            return duration.isNegative() ? Long.MIN_VALUE : Long.MAX_VALUE;
         }
     }
 }

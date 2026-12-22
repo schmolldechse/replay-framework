@@ -48,7 +48,7 @@ final class DefaultPlaybackService implements PlaybackService {
     private final ReplayRepository replayRepository;
     private final ReplayArtifactReader artifactReader;
     private final ReplayAdapter adapter;
-    private final Executor ioExecutor;
+    private final Executor executor;
     private final PlaybackCoordinator coordinator;
     private final PlaybackEventDispatcher eventDispatcher;
     private final ReplayDiagnostics diagnostics;
@@ -62,14 +62,13 @@ final class DefaultPlaybackService implements PlaybackService {
             ReplayIndexReader indexReader,
             ReplayCheckpointReader checkpointReader,
             ReplaySegmentReader segmentReader,
-            Executor ioExecutor,
-            Executor commandExecutor,
+            Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService) {
         this(replayRepository, artifactReader, adapter, sharedSegmentCache, indexReader, checkpointReader,
-                segmentReader, ioExecutor, commandExecutor, coordinator, eventDispatcher, diagnostics,
+                segmentReader, executor, coordinator, eventDispatcher, diagnostics,
                 observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS);
     }
 
@@ -81,8 +80,7 @@ final class DefaultPlaybackService implements PlaybackService {
             ReplayIndexReader indexReader,
             ReplayCheckpointReader checkpointReader,
             ReplaySegmentReader segmentReader,
-            Executor ioExecutor,
-            Executor commandExecutor,
+            Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
@@ -91,15 +89,15 @@ final class DefaultPlaybackService implements PlaybackService {
         this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
+        this.executor = Objects.requireNonNull(executor, "executor");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.assemblyServices = new SessionAssembly.Services(
                 adapter,
                 new TrackOpener(
-                        artifactReader, sharedSegmentCache, indexReader, checkpointReader, segmentReader, ioExecutor),
-                commandExecutor,
+                        artifactReader, sharedSegmentCache, indexReader, checkpointReader, segmentReader),
+                executor,
                 coordinator,
                 eventDispatcher,
                 diagnostics,
@@ -129,16 +127,18 @@ final class DefaultPlaybackService implements PlaybackService {
                 validatedRequest,
                 timelineListener(sessionId, validatedRequest.replayId(), viewerId, completion),
                 completion);
-        CompletionStage<PlaybackSession> opening = Background
-                .supply(ioExecutor, () -> loadReplay(validatedRequest.replayId()))
-                .thenCompose(assembly::assemble);
-
-        return FailureTranslator.translated(validatedRequest.replayId(), opening).whenComplete((session, failure) -> {
-            if (failure != null) {
-                assembly.closeAfterFailure();
-                coordinator.release(sessionId, viewerId);
-            } else {
+        return Background.supply(executor, validatedRequest.replayId(), () -> {
+            boolean opened = false;
+            try {
+                PlaybackSession session = assembly.assemble(loadReplay(validatedRequest.replayId()));
+                opened = true;
                 eventDispatcher.opened(sessionId, validatedRequest.replayId(), viewerId, session.snapshot());
+                return session;
+            } finally {
+                if (!opened) {
+                    assembly.closeAfterFailure();
+                    coordinator.release(sessionId, viewerId);
+                }
             }
         });
     }

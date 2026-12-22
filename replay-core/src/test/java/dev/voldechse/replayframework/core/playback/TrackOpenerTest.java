@@ -1,11 +1,9 @@
 package dev.voldechse.replayframework.core.playback;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
@@ -27,17 +25,17 @@ import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TerrainTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Checkpoints of a published track, read through storage. */
-class TrackOpenerCheckpointTest {
+class TrackOpenerTest {
 
     private static final String ADAPTER = "paper-26.3";
     private static final ReplayId REPLAY = new ReplayId(new UUID(0L, 5L));
@@ -48,7 +46,7 @@ class TrackOpenerCheckpointTest {
 
     @Test
     void aCheckpointWithABaseIsReadAsTheWholeState() throws Exception {
-        MergedTrackData.TrackData terrain = publish(
+        TrackReader terrain = publish(
                 new ReplayCheckpoint(0, List.of(chunk(1, 'a'), chunk(2, 'b'), chunk(3, 'c')), List.of()),
                 new ReplayCheckpoint(2, OptionalInt.of(0),
                         List.of(new StatePart(1, List.of()), chunk(3, 'x'), chunk(4, 'd')), List.of()));
@@ -60,17 +58,16 @@ class TrackOpenerCheckpointTest {
 
     @Test
     void aBaseThatLacksAPartIsDamage() throws Exception {
-        MergedTrackData.TrackData terrain = publish(
+        TrackReader terrain = publish(
                 new ReplayCheckpoint(0, List.of(chunk(1, 'a')), List.of()),
                 new ReplayCheckpoint(2, OptionalInt.of(0), List.of(new StatePart(9, List.of())), List.of()));
 
-        CompletionException failure = assertThrows(CompletionException.class, () -> state(terrain, 2));
-        assertInstanceOf(CorruptReplayArtifactException.class, failure.getCause());
+        assertThrows(CorruptReplayArtifactException.class, () -> state(terrain, 2));
     }
 
-    private static String state(MergedTrackData.TrackData track, int ordinal) {
+    private static String state(TrackReader track, int ordinal) throws IOException {
         StringBuilder text = new StringBuilder();
-        track.checkpoint(BARRIERS.barriers().get(ordinal)).toCompletableFuture().join().frames()
+        track.checkpoint(BARRIERS.barriers().get(ordinal)).frames()
                 .forEach(frame -> text.append((char) frame.payload().toByteArray()[0]));
         return text.toString();
     }
@@ -80,7 +77,7 @@ class TrackOpenerCheckpointTest {
                 RawPacketFrame.untimed(46, PacketPayload.copyOf(new byte[] {(byte) content}))));
     }
 
-    private MergedTrackData.TrackData publish(ReplayCheckpoint first, ReplayCheckpoint third) throws Exception {
+    private TrackReader publish(ReplayCheckpoint first, ReplayCheckpoint third) throws Exception {
         Path source = root.resolve("source");
         Path global = source.resolve("global.bin");
         Path index = source.resolve("terrain.bin");
@@ -111,9 +108,8 @@ class TrackOpenerCheckpointTest {
                 (replay, segment) -> {
                     throw new AssertionError("the track has no segments");
                 },
-                new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader(), Runnable::run);
+                new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader());
         return opener.open(
-                new ReplayArtifactReader.VerifiedReplay(REPLAY, published.manifest()), terrain,
-                PlaybackBufferOptions.builder().build()).toCompletableFuture().join().data();
+                new ReplayArtifactReader.VerifiedReplay(REPLAY, published.manifest()), terrain);
     }
 }

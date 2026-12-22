@@ -2,16 +2,13 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.adapter.playback.FrameCursor;
 import dev.voldechse.replayframework.adapter.playback.ShownPosition;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
-import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
+import dev.voldechse.replayframework.core.async.TestOwner;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.time.Duration;
 import java.util.List;
 import java.util.Random;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -65,7 +62,7 @@ final class PlaybackPathIndependenceTest {
         timeline.seekTo(Duration.ofSeconds(2L)).toCompletableFuture().join();
 
         assertEquals(referenceStateAt(2 * SECOND), probe.stateHash());
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -79,7 +76,7 @@ final class PlaybackPathIndependenceTest {
         timeline.seekTo(Duration.ofSeconds(8L)).toCompletableFuture().join();
 
         assertEquals(referenceStateAt(8 * SECOND), probe.stateHash());
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -95,7 +92,7 @@ final class PlaybackPathIndependenceTest {
 
         timeline.seekTo(Duration.ofSeconds(5L)).toCompletableFuture().join();
         assertEquals(referenceStateAt(5 * SECOND), probe.stateHash());
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -111,7 +108,7 @@ final class PlaybackPathIndependenceTest {
             timeline.seekTo(Duration.ofNanos(target)).toCompletableFuture().join();
             assertEquals(referenceStateAt(target), probe.stateHash(), "step " + step);
         }
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     @Test
@@ -127,7 +124,7 @@ final class PlaybackPathIndependenceTest {
             timeline.seekTo(Duration.ofNanos(target)).toCompletableFuture().join();
             assertEquals(referenceStateAt(target), probe.stateHash(), "step " + step);
         }
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
     }
 
     private static long randomTarget(Random random) {
@@ -135,21 +132,11 @@ final class PlaybackPathIndependenceTest {
     }
 
     private static String linearStateAt(long targetNanos) {
-        AtomicLong nowNanos = new AtomicLong();
-        PlaybackClock clock = new PlaybackClock(
-                DURATION.toNanos(),
-                PlaybackSpeed.NORMAL,
-                nowNanos::get);
         ClientStateProbe probe = new ClientStateProbe();
         probe.rebuild(CHECKPOINT, new ShownPosition(0L, FrameCursor.afterAllAt(0L)));
-        PacketScheduler scheduler = new PacketScheduler(
-                clock,
-                new PathData(),
-                probe,
-                new NoopSchedulerListener());
-        clock.play(0L);
 
-        scheduler.runOnce(targetNanos);
+        new LiveEmission(new TestData(DURATION, CHECKPOINT, DELTAS), probe, PlaybackObserver.NONE)
+                .showUpTo(targetNanos);
 
         return probe.stateHash();
     }
@@ -161,7 +148,7 @@ final class PlaybackPathIndependenceTest {
         timeline.prepare().toCompletableFuture().join();
         timeline.seekTo(Duration.ofNanos(targetNanos)).toCompletableFuture().join();
         String hash = probe.stateHash();
-        timeline.closeAsync().toCompletableFuture().join();
+        timeline.close(PlaybackEndReason.CLOSED).toCompletableFuture().join();
         return hash;
     }
 
@@ -175,87 +162,7 @@ final class PlaybackPathIndependenceTest {
     }
 
     private static PlaybackTimeline timeline(ClientStateProbe probe, AtomicLong nowNanos) {
-        return new PlaybackTimeline(
-                DURATION,
-                BarrierTimeline.ofTimes(List.of(0L)),
-                new PathData(),
-                probe,
-                PlaybackBufferOptions.builder().build(),
-                Runnable::run,
-                nowNanos::get);
-    }
-
-    private static final class NoopSchedulerListener implements PacketScheduler.Listener {
-        @Override
-        public void onBuffering(dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver.BufferingCause cause) {
-        }
-
-        @Override
-        public void onBufferReady() {
-        }
-
-        @Override
-        public boolean shouldContinueBuffering() {
-            return true;
-        }
-
-        @Override
-        public void onEnded() {
-        }
-
-        @Override
-        public void onFailure(Throwable failure) {
-            throw new AssertionError(failure);
-        }
-    }
-
-    private static final class PathData implements PlaybackTimeline.PlaybackData {
-
-        @Override
-        public CompletionStage<PlaybackTimeline.BufferProgress> ensureAvailable(
-                Duration position,
-                PlaybackSpeed speed,
-                PrefetchPlanner.Direction direction) {
-            return CompletableFuture.completedFuture(progress(position));
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> checkpointFrames(BarrierTimeline.Barrier point) {
-            return CompletableFuture.completedFuture(CHECKPOINT);
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesBetween(
-                Duration startInclusive,
-                Duration endExclusive) {
-            long startNanos = startInclusive.toNanos();
-            long endNanos = endExclusive.toNanos();
-            return CompletableFuture.completedFuture(DELTAS.stream()
-                    .filter(frame -> frame.elapsedNanos() >= startNanos)
-                    .filter(frame -> frame.elapsedNanos() < endNanos)
-                    .toList());
-        }
-
-        @Override
-        public CompletionStage<List<RawPacketFrame>> framesAfter(
-                BarrierTimeline.Barrier checkpoint,
-                Duration endExclusive) {
-            long endNanos = endExclusive.toNanos();
-            return CompletableFuture.completedFuture(DELTAS.stream()
-                    .filter(frame -> frame.elapsedNanos() < endNanos)
-                    .toList());
-        }
-
-        @Override
-        public PlaybackTimeline.BufferProgress progress(Duration position) {
-            return new PlaybackTimeline.BufferProgress(
-                    Duration.ZERO,
-                    DURATION,
-                    true);
-        }
-
-        @Override
-        public void close() {
-        }
+        return TestTimelines.timeline(new TestData(DURATION, CHECKPOINT, DELTAS), probe, new TestOwner(),
+                nowNanos::get, TestTimelines.SILENT);
     }
 }

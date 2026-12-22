@@ -4,89 +4,63 @@ import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
 import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.api.playback.RecordedWorld;
+import dev.voldechse.replayframework.api.playback.WorldMove;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.atomic.AtomicBoolean;
+import net.kyori.adventure.key.Key;
 
 /** Adapts one internal timeline to the public playback-session contract. */
 final class DefaultPlaybackSession implements PlaybackSession {
-    private final CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion;
     private final PlaybackSessionId id;
     private final ReplayId replayId;
     private final UUID viewerId;
     private final PlaybackTimeline timeline;
-    private final PlaybackCoordinator coordinator;
-    private final SubjectStateTracks subjectTracks;
-    private final BlockStateTracks blockTracks;
-    private final SceneTracks sceneTracks;
+    private final SessionScene scene;
     private final PlaybackMetricsRecorder metrics;
-    private final ViewerDimensions dimensions;
-    private final AtomicBoolean released = new AtomicBoolean();
+    private final CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion;
 
+    /**
+     * @param id the session
+     * @param replayId the replay
+     * @param viewerId the viewer
+     * @param timeline plays the replay
+     * @param scene what can be asked about it
+     * @param metrics the measurements
+     * @param completion completes with the end of the session
+     */
     DefaultPlaybackSession(
             PlaybackSessionId id,
             ReplayId replayId,
             UUID viewerId,
             PlaybackTimeline timeline,
-            PlaybackCoordinator coordinator) {
-        this(id, replayId, viewerId, timeline, coordinator, null, null, null, null);
-    }
-
-    DefaultPlaybackSession(
-            PlaybackSessionId id,
-            ReplayId replayId,
-            UUID viewerId,
-            PlaybackTimeline timeline,
-            PlaybackCoordinator coordinator,
-            SubjectStateTracks subjectTracks,
-            BlockStateTracks blockTracks,
-            SceneTracks sceneTracks,
-            ViewerDimensions dimensions) {
-        this(id, replayId, viewerId, timeline, coordinator, subjectTracks, blockTracks, sceneTracks, dimensions,
-                new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
-                        System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE),
-                new CompletableFuture<>());
-    }
-
-    DefaultPlaybackSession(
-            PlaybackSessionId id,
-            ReplayId replayId,
-            UUID viewerId,
-            PlaybackTimeline timeline,
-            PlaybackCoordinator coordinator,
-            SubjectStateTracks subjectTracks,
-            BlockStateTracks blockTracks,
-            SceneTracks sceneTracks,
-            ViewerDimensions dimensions,
+            SessionScene scene,
             PlaybackMetricsRecorder metrics,
             CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion) {
-        this.completion = Objects.requireNonNull(completion, "completion");
-        this.dimensions = dimensions;
-        this.metrics = Objects.requireNonNull(metrics, "metrics");
-        this.sceneTracks = sceneTracks;
         this.id = Objects.requireNonNull(id, "id");
         this.replayId = Objects.requireNonNull(replayId, "replayId");
         this.viewerId = Objects.requireNonNull(viewerId, "viewerId");
         this.timeline = Objects.requireNonNull(timeline, "timeline");
-        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
-        this.subjectTracks = subjectTracks;
-        this.blockTracks = blockTracks;
+        this.scene = Objects.requireNonNull(scene, "scene");
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
+        this.completion = Objects.requireNonNull(completion, "completion");
     }
 
     @Override
     public PlaybackScene scene() {
-        return new ShownPlaybackScene(replayId, timeline.shownScene(), subjectTracks, blockTracks, sceneTracks);
+        return scene.of(timeline.shownScene());
     }
 
     @Override
@@ -145,25 +119,18 @@ final class DefaultPlaybackSession implements PlaybackSession {
     }
 
     @Override
-    public CompletionStage<PlaybackSnapshot> switchWorld(
-            net.kyori.adventure.key.Key world,
-            dev.voldechse.replayframework.api.playback.WorldMove move) {
+    public CompletionStage<PlaybackSnapshot> switchWorld(Key world, WorldMove move) {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(move, "move");
-        dev.voldechse.replayframework.api.playback.RecordedWorld target = dimensions == null
-                ? null
-                : dimensions.find(world.asString()).orElse(null);
-        if (target == null || sceneTracks == null) {
-            return java.util.concurrent.CompletableFuture.failedFuture(new IllegalArgumentException(
+        Optional<RecordedWorld> target = scene.world(world);
+        if (target.isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
                     "the replay has no recorded world " + world.asString()));
         }
         return translated(timeline.switchWorld(
                 world.asString(),
-                () -> Objects.requireNonNull(move.moveViewer(target), "move result"),
-                () -> {
-                    dimensions.requireFits(target);
-                    sceneTracks.view(world.asString());
-                }));
+                () -> Objects.requireNonNull(move.moveViewer(target.get()), "move result"),
+                () -> scene.select(target.get())));
     }
 
     @Override
@@ -177,7 +144,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     @Override
     public CompletionStage<PlaybackSnapshot> close() {
-        return afterClose(timeline.closeAsync());
+        return timeline.close(PlaybackEndReason.CLOSED);
     }
 
     /**
@@ -185,29 +152,7 @@ final class DefaultPlaybackSession implements PlaybackSession {
      * viewer left, the runtime shuts down) and reports the completion on the
      * calling thread before returning.
      */
-    CompletionStage<PlaybackSnapshot> closeNow(dev.voldechse.replayframework.api.playback.PlaybackEndReason reason) {
-        return afterClose(timeline.closeNow(reason));
-    }
-
-    private CompletionStage<PlaybackSnapshot> afterClose(CompletionStage<PlaybackSnapshot> closeStage) {
-        closeStage.whenComplete((ignored, failure) -> {
-            if (subjectTracks != null) {
-                subjectTracks.close();
-            }
-            if (blockTracks != null) {
-                blockTracks.close();
-            }
-            if (sceneTracks != null) {
-                sceneTracks.close();
-            }
-            release();
-        });
-        return closeStage;
-    }
-
-    private void release() {
-        if (released.compareAndSet(false, true)) {
-            coordinator.release(id, viewerId);
-        }
+    CompletionStage<PlaybackSnapshot> closeNow(PlaybackEndReason reason) {
+        return timeline.closeNow(reason);
     }
 }

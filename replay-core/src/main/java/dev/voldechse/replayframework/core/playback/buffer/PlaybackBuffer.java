@@ -2,666 +2,309 @@ package dev.voldechse.replayframework.core.playback.buffer;
 
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
-import dev.voldechse.replayframework.core.async.Background;
-import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
+import dev.voldechse.replayframework.core.async.Owner;
+import dev.voldechse.replayframework.core.playback.buffer.SegmentSource.LoadedSegment;
 import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;
+import dev.voldechse.replayframework.core.playback.cache.SegmentFrames;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.index.SeekPoint;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackSpec;
-
-import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.CompletionException;
 
-/** Session-local asynchronous facade over segment cache, decode and memory retention. */
+/**
+ * What a playback holds of one track in memory: the segments around its
+ * position. It belongs to the thread of the playback and never blocks it;
+ * segments are read elsewhere and come back to it.
+ *
+ * <p>A segment that cannot be read is no failure before the playback needs
+ * it.</p>
+ */
 public final class PlaybackBuffer implements AutoCloseable {
 
-    private final ReplayArtifactReader.VerifiedReplay replay;
-    private final List<SegmentCache.SegmentRef> segments;
-    private final TrackSpec track;
-    private final SegmentCache segmentCache;
-    private final ReplaySegmentReader segmentReader;
+    private final int track;
+    private final List<SegmentRef> segments;
+    private final SegmentSource source;
+    private final long durationNanos;
     private final PlaybackBufferOptions options;
-    private final Executor ioExecutor;
-    private final MemoryPacketBuffer memoryBuffer;
-    private final PrefetchPlanner planner = new PrefetchPlanner();
-    private final Object stateLock = new Object();
-    private final Map<Integer, CompletionStage<Void>> loadingSegments = new HashMap<>();
-    private final Set<Integer> loadedSegments = new HashSet<>();
-    private final Map<Integer, Long> loadedDiskBytes = new HashMap<>();
-    private final AtomicLong generation = new AtomicLong();
+    private final Owner owner;
     private final PlaybackObserver observer;
-    /** Segments a query waits for, with the number of queries waiting. */
-    private final Map<Integer, Integer> pinnedByQueries = new HashMap<>();
-    /** Prefetched segments that did not fit; loaded again once memory is freed. */
+    private final MemoryPacketBuffer memory;
+    /** What to load next, the most urgent first. */
+    private final Deque<SegmentRef> wanted = new ArrayDeque<>();
+    private final Set<Integer> loading = new HashSet<>();
+    private final Map<Integer, Throwable> unreadable = new HashMap<>();
+    /** Loaded, but pushed out by nearer ones; they wait until memory is free. */
     private final Set<Integer> dropped = new HashSet<>();
     private long positionNanos;
+    /** The earliest time the playback still needs frames of; before the position while it catches up. */
+    private long neededFromNanos;
+    /** What was covered around the last position asked for; none after a change. */
+    private BufferWindow window;
     private boolean closed;
+    /** For the measurements, which other threads read. */
+    private volatile PlaybackObserver.Residency residency;
 
     /**
-     * Creates one independent decoded buffer for a verified replay.
-     *
-     * @param replay verified replay manifest
-     * @param segments ordered segment references of one track; may be empty
-     * @param track the track the segments belong to
-     * @param artifactReader retained for the cache boundary
-     * @param segmentCache shared verified segment cache
-     * @param segmentReader strict segment decoder
-     * @param options session buffer options
-     * @param ioExecutor executor for fetch, file and decode work
-     */
-    public PlaybackBuffer(
-            ReplayArtifactReader.VerifiedReplay replay,
-            List<SegmentCache.SegmentRef> segments,
-            TrackSpec track,
-            ReplayArtifactReader artifactReader,
-            SegmentCache segmentCache,
-            ReplaySegmentReader segmentReader,
-            PlaybackBufferOptions options,
-            Executor ioExecutor) {
-        this(replay, segments, track, artifactReader, segmentCache, segmentReader, options, ioExecutor,
-                Shared.standalone(options));
-    }
-
-    /**
-     * Creates one decoded buffer of a session: it reports to the session's
-     * measurements and shares the session's memory budget.
-     *
+     * @param track the ID of the track
+     * @param segments its segments in order of time
+     * @param source reads them
+     * @param durationNanos the duration of the replay
+     * @param options the buffer options of the session
      * @param shared what the buffers of one session share
+     * @param owner the thread of the playback
      */
     public PlaybackBuffer(
-            ReplayArtifactReader.VerifiedReplay replay,
-            List<SegmentCache.SegmentRef> segments,
-            TrackSpec track,
-            ReplayArtifactReader artifactReader,
-            SegmentCache segmentCache,
-            ReplaySegmentReader segmentReader,
+            int track,
+            List<SegmentRef> segments,
+            SegmentSource source,
+            long durationNanos,
             PlaybackBufferOptions options,
-            Executor ioExecutor,
-            Shared shared) {
-        Objects.requireNonNull(shared, "shared");
-        this.replay = Objects.requireNonNull(replay, "replay");
-        Objects.requireNonNull(artifactReader, "artifactReader");
-        this.segments = validateSegments(segments);
-        this.track = Objects.requireNonNull(track, "track");
-        this.segmentCache = Objects.requireNonNull(segmentCache, "segmentCache");
-        this.segmentReader = Objects.requireNonNull(segmentReader, "segmentReader");
+            Shared shared,
+            Owner owner) {
+        this.track = track;
+        this.segments = List.copyOf(segments);
+        this.source = Objects.requireNonNull(source, "source");
+        this.durationNanos = durationNanos;
         this.options = Objects.requireNonNull(options, "options");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
-        this.memoryBuffer = new MemoryPacketBuffer(shared.memory());
+        this.owner = Objects.requireNonNull(owner, "owner");
         this.observer = shared.observer();
-        observer.bufferOpened(this::residency);
+        this.memory = new MemoryPacketBuffer(shared.memory());
+        changed();
+        observer.bufferOpened(() -> residency);
     }
 
-    /** Returns what the buffer holds in memory; empty once it is closed. */
-    public PlaybackObserver.Residency residency() {
-        synchronized (stateLock) {
-            if (closed) {
-                return PlaybackObserver.Residency.EMPTY;
+    /** Moves the window to a position: drops what lies outside it and has what it lacks loaded. */
+    public void move(long positionNanos, PlaybackSpeed speed) {
+        this.positionNanos = positionNanos;
+        this.neededFromNanos = positionNanos;
+        Set<Integer> before = memory.segments().keySet();
+        Set<Integer> pinned = pinned();
+        Set<Integer> kept = new HashSet<>(pinned);
+        long from = Math.max(0L, positionNanos - options.retainBehind().toNanos());
+        long to = PrefetchPlanner.saturatingAdd(positionNanos, PrefetchPlanner.preloadNanos(options, speed));
+        for (int index = 0; index < segments.size(); index++) {
+            if (coveredTo(index) >= from && coveredFrom(index) <= to) {
+                kept.add(segments.get(index).ordinal());
             }
         }
-        return new PlaybackObserver.Residency(
-                memoryBuffer.residentSegmentOrdinals().size(),
-                memoryBuffer.frameCount(),
-                memoryBuffer.accountedBytes(),
-                memoryBuffer.maxBytes());
-    }
-
-    /**
-     * Ensures the requested position has a direction-appropriate buffer window.
-     *
-     * @param position requested timeline position
-     * @param speed requested playback speed
-     * @param direction movement direction
-     * @return completion carrying current buffer progress
-     */
-    public CompletionStage<BufferProgress> ensureAvailable(
-            Duration position,
-            PlaybackSpeed speed,
-            PrefetchPlanner.Direction direction) {
-        try {
-            long positionNanos = validatePosition(position);
-            Objects.requireNonNull(speed, "speed");
-            Objects.requireNonNull(direction, "direction");
-            ensureOpen();
-            PrefetchPlanner.Plan plan = planner.plan(
-                    position,
-                    Duration.ofNanos(replay.manifest().durationNanos()),
-                    speed,
-                    direction,
-                    segments,
-                    options);
-            long requestGeneration = generation.get();
-            List<SegmentCache.SegmentRef> wanted;
-            synchronized (stateLock) {
-                this.positionNanos = positionNanos;
-                Set<Integer> pinned = pinnedLocked();
-                wanted = plan.segments().stream()
-                        .filter(segment -> !dropped.contains(segment.ordinal()) || pinned.contains(segment.ordinal()))
-                        .toList();
-            }
-            return loadSegments(wanted, requestGeneration)
-                    .thenApplyAsync(ignored -> {
-                        ensureGeneration(requestGeneration);
-                        retainSegmentWindow(position, speed);
-                        return progress(Duration.ofNanos(positionNanos));
-                    }, ioExecutor);
-        } catch (RuntimeException exception) {
-            return CompletableFuture.failedFuture(exception);
-        }
-    }
-
-    /**
-     * Returns all decoded frames in the half-open interval, loading overlapping segments first.
-     *
-     * @param startInclusive inclusive frame time
-     * @param endExclusive exclusive frame time
-     * @return immutable ordered frames
-     */
-    public CompletionStage<List<RawPacketFrame>> framesBetween(
-            Duration startInclusive,
-            Duration endExclusive) {
-        try {
-            long startNanos = toNanos(startInclusive, "startInclusive");
-            long endNanos = toNanos(endExclusive, "endExclusive");
-            long durationNanos = replay.manifest().durationNanos();
-            // The exclusive end may lie just after the last frame time, so a
-            // seek to the very end includes the frames at the end.
-            long maximumEnd = durationNanos == Long.MAX_VALUE ? Long.MAX_VALUE : durationNanos + 1L;
-            if (startNanos < 0L || endNanos < startNanos || endNanos > maximumEnd) {
-                throw new IllegalArgumentException("frame interval is outside replay duration");
-            }
-            ensureOpen();
-            if (startNanos == endNanos) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-            List<SegmentCache.SegmentRef> required = segments.stream()
-                    .filter(segment -> segment.endNanos() >= startNanos
-                            && segment.startNanos() < endNanos)
-                    .toList();
-            if (areLoaded(required)) {
-                return CompletableFuture.completedFuture(
-                        memoryBuffer.framesBetween(startInclusive, endExclusive));
-            }
-            long requestGeneration = generation.get();
-            pin(required);
-            return loadSegments(required, requestGeneration)
-                    .thenApplyAsync(ignored -> {
-                        ensureGeneration(requestGeneration);
-                        return memoryBuffer.framesBetween(startInclusive, endExclusive);
-                    }, ioExecutor)
-                    .whenComplete((ignored, failure) -> unpin(required));
-        } catch (RuntimeException exception) {
-            return CompletableFuture.failedFuture(exception);
-        }
-    }
-
-    /**
-     * Returns the frames that follow a barrier, up to a time.
-     *
-     * @param point where the track resumes after the barrier
-     * @param barrierNanos the time of the barrier
-     * @param endExclusive exclusive frame time
-     */
-    public CompletionStage<List<RawPacketFrame>> framesAfter(
-            SeekPoint point,
-            long barrierNanos,
-            Duration endExclusive) {
-        try {
-            Objects.requireNonNull(point, "point");
-            long endNanos = toNanos(endExclusive, "endExclusive");
-            long maximumEnd = replay.manifest().durationNanos() == Long.MAX_VALUE
-                    ? Long.MAX_VALUE
-                    : replay.manifest().durationNanos() + 1L;
-            if (endNanos < barrierNanos
-                    || endNanos > maximumEnd) {
-                throw new IllegalArgumentException("interval after the barrier is outside replay duration");
-            }
-            ensureOpen();
-            if (endNanos == barrierNanos) {
-                return CompletableFuture.completedFuture(List.of());
-            }
-            List<SegmentCache.SegmentRef> required = segments.stream()
-                    .filter(segment -> segment.ordinal() >= point.segmentOrdinal())
-                    .filter(segment -> segment.startNanos() < endNanos)
-                    .toList();
-            if (areLoaded(required)) {
-                return CompletableFuture.completedFuture(
-                        memoryBuffer.framesAfter(point, endExclusive));
-            }
-            long requestGeneration = generation.get();
-            pin(required);
-            return loadSegments(required, requestGeneration)
-                    .thenApplyAsync(ignored -> {
-                        ensureGeneration(requestGeneration);
-                        return memoryBuffer.framesAfter(point, endExclusive);
-                    }, ioExecutor)
-                    .whenComplete((ignored, failure) -> unpin(required));
-        } catch (RuntimeException exception) {
-            return CompletableFuture.failedFuture(exception);
-        }
-    }
-
-    /** Returns progress relative to a session timeline position. */
-    public BufferProgress progress(Duration position) {
-        long positionNanos = validatePosition(position);
-        MemoryPacketBuffer.BufferWindow window = memoryBuffer.window();
-        LoadedCoverage coverage = loadedCoverage(positionNanos);
-        long behindNanos = positionNanos - coverage.startNanos();
-        long aheadNanos = coverage.endNanos() - positionNanos;
-        long diskBytes;
-        synchronized (stateLock) {
-            diskBytes = loadedDiskBytes.values().stream()
-                    .mapToLong(Long::longValue)
-                    .sum();
-        }
-        Duration minimum = options.minimumResumeBuffer();
-        long minimumNanos = toNanos(minimum, "minimumResumeBuffer");
-        long remainingNanos = replay.manifest().durationNanos() - positionNanos;
-        long requiredAheadNanos = Math.min(minimumNanos, remainingNanos);
-        return new BufferProgress(
-                Duration.ofNanos(behindNanos),
-                Duration.ofNanos(aheadNanos),
-                window.accountedBytes(),
-                diskBytes,
-                aheadNanos >= requiredAheadNanos);
-    }
-
-    /** Clears decoded frames and forgets all segment generations. */
-    public void clear() {
-        synchronized (stateLock) {
-            generation.incrementAndGet();
-            loadedSegments.clear();
-            loadedDiskBytes.clear();
-            loadingSegments.clear();
+        memory.retain(positionNanos, kept, pinned);
+        if (reportDropped(before)) {
             dropped.clear();
         }
-        memoryBuffer.clear();
-    }
-
-    /** Stops new requests and clears the session-local decoded state. */
-    @Override
-    public void close() {
-        synchronized (stateLock) {
-            if (closed) {
-                return;
-            }
-            closed = true;
-        }
-        clear();
-    }
-
-    private CompletionStage<Void> loadSegments(
-            List<SegmentCache.SegmentRef> requested,
-            long requestGeneration) {
-        if (requested.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        AtomicInteger next = new AtomicInteger();
-        int workerCount = Math.min(options.maxParallelFetches(), requested.size());
-        List<CompletionStage<Void>> workers = new ArrayList<>(workerCount);
-        for (int index = 0; index < workerCount; index++) {
-            workers.add(loadWorker(requested, requestGeneration, next));
-        }
-        CompletableFuture<?>[] futures = workers.stream()
-                .map(CompletionStage::toCompletableFuture)
-                .toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(futures);
-    }
-
-    private CompletionStage<Void> loadWorker(
-            List<SegmentCache.SegmentRef> requested,
-            long requestGeneration,
-            AtomicInteger next) {
-        int index = next.getAndIncrement();
-        if (index >= requested.size()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        return loadSegment(requested.get(index), requestGeneration)
-                .thenCompose(ignored -> loadWorker(requested, requestGeneration, next));
-    }
-
-    private CompletionStage<Void> loadSegment(
-            SegmentCache.SegmentRef segment,
-            long requestGeneration) {
-        synchronized (stateLock) {
-            ensureOpen();
-            ensureGeneration(requestGeneration);
-            if (loadedSegments.contains(segment.ordinal())) {
-                return CompletableFuture.completedFuture(null);
-            }
-            CompletionStage<Void> existing = loadingSegments.get(segment.ordinal());
-            if (existing != null) {
-                return existing;
-            }
-            CompletableFuture<Void> result = new CompletableFuture<>();
-            loadingSegments.put(segment.ordinal(), result);
-            startSegmentLoad(segment, requestGeneration, result);
-            return result;
-        }
-    }
-
-    private boolean areLoaded(List<SegmentCache.SegmentRef> requested) {
-        synchronized (stateLock) {
-            ensureOpen();
-            return requested.stream()
-                    .map(SegmentCache.SegmentRef::ordinal)
-                    .allMatch(loadedSegments::contains);
-        }
-    }
-
-    private void startSegmentLoad(
-            SegmentCache.SegmentRef segment,
-            long requestGeneration,
-            CompletableFuture<Void> result) {
-        LoadTiming timing = new LoadTiming(System.nanoTime());
-        Background.supply(ioExecutor, () -> {
-            ReplaySegmentReader.DecodedSegment decoded;
-            try (CacheEntryLease lease = segmentCache.ensureAvailable(replay, segment)) {
-                timing.cached(lease.fetched());
-                decoded = timing.decode(() -> readSegment(lease, segment));
-            }
-            long insertStart = System.nanoTime();
-            ReplaySegmentReader.DecodedSegment published = publishDecoded(segment, requestGeneration, decoded);
-            observer.segmentLoaded(timing.finish(
-                    track.id().value(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
-            return published;
-        }).whenComplete((ignored, failure) -> finishSegmentLoad(segment, result, failure));
-    }
-
-    private ReplaySegmentReader.DecodedSegment readSegment(
-            CacheEntryLease lease,
-            SegmentCache.SegmentRef segment) {
-        try {
-            return validateDecoded(segmentReader.read(lease.path()), segment);
-        } catch (Exception exception) {
-            throw new SegmentDecodeException(segment, exception);
-        }
-    }
-
-    private ReplaySegmentReader.DecodedSegment validateDecoded(
-            ReplaySegmentReader.DecodedSegment decoded,
-            SegmentCache.SegmentRef segment) {
-        if (!replay.manifest().adapterId().equals(decoded.header().adapterId())) {
-            throw new IllegalArgumentException("segment adapter id does not match replay manifest");
-        }
-        if (decoded.header().startElapsedNanos() != segment.startNanos()
-                || decoded.header().endElapsedNanos() != segment.endNanos()) {
-            throw new IllegalArgumentException(
-                    "segment " + segment.ordinal() + " time bounds do not match segment reference: "
-                            + "expected [" + segment.startNanos() + ", " + segment.endNanos()
-                            + "] but decoded [" + decoded.header().startElapsedNanos() + ", "
-                            + decoded.header().endElapsedNanos() + "]");
-        }
-        return decoded;
-    }
-
-    private ReplaySegmentReader.DecodedSegment publishDecoded(
-            SegmentCache.SegmentRef segment,
-            long requestGeneration,
-            ReplaySegmentReader.DecodedSegment decoded) {
-        synchronized (stateLock) {
-            ensureOpen();
-            ensureGeneration(requestGeneration);
-            boolean retained = memoryBuffer.addSegment(
-                    segment.ordinal(), decoded.frames(), decoded.frameOffsets(), pinnedLocked());
-            Set<Integer> residentSegments = memoryBuffer.residentSegmentOrdinals();
-            synchronizeResidencyLocked(residentSegments);
-            if (!retained) {
-                // A prefetch farther away than everything resident: it waits
-                // until memory is freed instead of pushing out what is played.
-                dropped.add(segment.ordinal());
-                return decoded;
-            }
-            dropped.remove(segment.ordinal());
-            loadedSegments.add(segment.ordinal());
-            loadedDiskBytes.put(segment.ordinal(), segment.artifact().sizeBytes());
-            return decoded;
-        }
-    }
-
-    private void finishSegmentLoad(
-            SegmentCache.SegmentRef segment,
-            CompletableFuture<Void> result,
-            Throwable failure) {
-        synchronized (stateLock) {
-            loadingSegments.remove(segment.ordinal(), result);
-        }
-        if (failure == null) {
-            result.complete(null);
-        } else {
-            result.completeExceptionally(unwrap(failure));
-        }
-    }
-
-    private void retainSegmentWindow(Duration position, PlaybackSpeed speed) {
-        long positionNanos = toNanos(position, "position");
-        long retainBehindNanos = toNanos(options.retainBehind(), "retainBehind");
-        long preloadAheadNanos = scaledPreload(options.preloadAhead(), speed);
-        long lowerBound = Math.max(0L, positionNanos - retainBehindNanos);
-        long upperBound = Math.min(
-                replay.manifest().durationNanos(),
-                saturatingAdd(positionNanos, preloadAheadNanos));
-        Set<Integer> retainedOrdinals = new HashSet<>();
-        for (int index = 0; index < segments.size(); index++) {
-            if (logicalEndNanos(index) >= lowerBound
-                    && logicalStartNanos(index) <= upperBound) {
-                retainedOrdinals.add(segments.get(index).ordinal());
+        // What could not be read is tried again before it is needed.
+        unreadable.keySet().retainAll(pinned);
+        wanted.clear();
+        for (SegmentRef segment : PrefetchPlanner.plan(positionNanos, speed, segments, options)) {
+            if (!dropped.contains(segment.ordinal()) || pinned.contains(segment.ordinal())) {
+                wanted.add(segment);
             }
         }
-        synchronized (stateLock) {
-            ensureOpen();
-            int before = loadedSegments.size();
-            Set<Integer> residentSegments = memoryBuffer.retainSegments(
-                    position,
-                    options.retainBehind(),
-                    Duration.ofNanos(preloadAheadNanos),
-                    retainedOrdinals,
-                    pinnedLocked());
-            synchronizeResidencyLocked(residentSegments);
-            if (loadedSegments.size() < before) {
-                dropped.clear();
-            }
-        }
-    }
-
-    private void synchronizeResidencyLocked(Set<Integer> residentSegments) {
-        for (int ordinal : loadedSegments) {
-            if (!residentSegments.contains(ordinal)) {
-                observer.segmentEvicted(track.id().value(), ordinal);
-            }
-        }
-        loadedSegments.retainAll(residentSegments);
-        loadedDiskBytes.keySet().retainAll(residentSegments);
+        loadNext();
     }
 
     /**
-     * Calculates contiguous decoded coverage from logical segment intervals.
-     * Segment headers retain their physical first and last frame timestamps,
-     * while known quiet time before the first frame, between adjacent segments
-     * and after the final frame is covered by the neighboring loaded segment.
+     * Whether every frame from a time on and before another is in memory. What
+     * is missing is loaded before anything else.
+     *
+     * @throws CompletionException when something in between cannot be read
      */
-    private LoadedCoverage loadedCoverage(long positionNanos) {
+    public boolean holds(long startNanos, long endNanos) {
+        neededFromNanos = Math.min(startNanos, positionNanos);
+        boolean complete = true;
+        List<SegmentRef> missing = new ArrayList<>();
+        for (int index = firstEndingAtOrAfter(startNanos);
+                index < segments.size() && segments.get(index).startNanos() < endNanos;
+                index++) {
+            SegmentRef segment = segments.get(index);
+            if (memory.holds(segment.ordinal())) {
+                continue;
+            }
+            Throwable failure = unreadable.get(segment.ordinal());
+            if (failure != null) {
+                throw new CompletionException(failure);
+            }
+            complete = false;
+            if (!loading.contains(segment.ordinal())) {
+                missing.add(segment);
+            }
+        }
+        for (SegmentRef segment : missing.reversed()) {
+            wanted.remove(segment);
+            wanted.addFirst(segment);
+        }
+        loadNext();
+        return complete;
+    }
+
+    /** The frames in memory from a time on and before another. */
+    public List<RawPacketFrame> framesBetween(long startNanos, long endNanos) {
+        return memory.framesBetween(startNanos, endNanos);
+    }
+
+    /**
+     * How much around a position is in memory. Time without frames belongs to
+     * the segment before it, so quiet stretches count as covered.
+     */
+    public BufferWindow window(long positionNanos) {
+        if (window == null || !window.contains(positionNanos)) {
+            window = covered(positionNanos);
+        }
+        return window;
+    }
+
+    /** The segments in memory, for reading that must not load them again. */
+    public Map<Integer, SegmentFrames> held() {
+        return memory.segments();
+    }
+
+    /** Takes a segment into memory. */
+    public void add(LoadedSegment loaded) {
+        int ordinal = loaded.segment().ordinal();
+        if (closed || memory.holds(ordinal)) {
+            return;
+        }
+        long started = System.nanoTime();
+        Set<Integer> before = memory.segments().keySet();
+        if (memory.add(ordinal, loaded.frames(), pinned())) {
+            dropped.remove(ordinal);
+        } else {
+            dropped.add(ordinal);
+        }
+        reportDropped(before);
+        changed();
+        observer.segmentLoaded(new PlaybackObserver.SegmentLoad(
+                track, ordinal, loaded.fetched(), loaded.cacheNanos(), loaded.decodeNanos(),
+                System.nanoTime() - started, loaded.frames().count(), loaded.segment().artifact().sizeBytes()));
+    }
+
+    /** Drops everything; what is still being loaded is ignored when it arrives. */
+    @Override
+    public void close() {
+        closed = true;
+        wanted.clear();
+        memory.clear();
+        residency = PlaybackObserver.Residency.EMPTY;
+    }
+
+    private void loadNext() {
+        while (loading.size() < options.maxParallelFetches() && !wanted.isEmpty()) {
+            SegmentRef next = wanted.removeFirst();
+            int ordinal = next.ordinal();
+            if (memory.holds(ordinal) || unreadable.containsKey(ordinal) || !loading.add(ordinal)) {
+                continue;
+            }
+            owner.elsewhere(() -> source.read(next), (loaded, failure) -> {
+                loading.remove(ordinal);
+                if (closed) {
+                    return;
+                }
+                try {
+                    if (failure == null) {
+                        add(loaded);
+                    } else {
+                        unreadable.put(ordinal, failure);
+                    }
+                } catch (MemoryPacketBuffer.MemoryBufferCapacityException tooLarge) {
+                    unreadable.put(ordinal, tooLarge);
+                }
+                loadNext();
+            });
+        }
+    }
+
+    private void changed() {
+        window = null;
+        residency = new PlaybackObserver.Residency(
+                memory.segments().size(), memory.frameCount(), memory.accountedBytes(), memory.maxBytes());
+    }
+
+    /** Reports the segments that are no longer in memory; returns whether there are any. */
+    private boolean reportDropped(Set<Integer> before) {
+        boolean any = false;
+        for (int ordinal : before) {
+            if (!memory.holds(ordinal)) {
+                observer.segmentEvicted(track, ordinal);
+                any = true;
+            }
+        }
+        if (any) {
+            changed();
+        }
+        return any;
+    }
+
+    /** The segments from what is needed next to the least the playback resumes with; they are never dropped. */
+    private Set<Integer> pinned() {
+        long to = PrefetchPlanner.saturatingAdd(positionNanos, options.minimumResumeBuffer().toNanos());
+        Set<Integer> pinned = new HashSet<>();
+        for (int index = 0; index < segments.size(); index++) {
+            if (coveredTo(index) >= neededFromNanos && coveredFrom(index) <= to) {
+                pinned.add(segments.get(index).ordinal());
+            }
+        }
+        return pinned;
+    }
+
+    private BufferWindow covered(long positionNanos) {
         if (segments.isEmpty()) {
             // A track without segments holds only checkpoints; nothing is missing.
-            return new LoadedCoverage(0L, replay.manifest().durationNanos());
+            return new BufferWindow(0L, durationNanos);
         }
-        synchronized (stateLock) {
-            int anchor = loadedSegmentCovering(positionNanos);
-            if (anchor < 0) {
-                return new LoadedCoverage(positionNanos, positionNanos);
+        int first = -1;
+        for (int index = 0; index < segments.size() && first < 0; index++) {
+            if (memory.holds(segments.get(index).ordinal())
+                    && coveredFrom(index) <= positionNanos && coveredTo(index) >= positionNanos) {
+                first = index;
             }
-
-            long startNanos = logicalStartNanos(anchor);
-            long endNanos = logicalEndNanos(anchor);
-            for (int index = anchor - 1; index >= 0; index--) {
-                SegmentCache.SegmentRef segment = segments.get(index);
-                if (!loadedSegments.contains(segment.ordinal())
-                        || logicalEndNanos(index) < startNanos) {
-                    break;
-                }
-                startNanos = logicalStartNanos(index);
-            }
-            for (int index = anchor + 1; index < segments.size(); index++) {
-                SegmentCache.SegmentRef segment = segments.get(index);
-                if (!loadedSegments.contains(segment.ordinal())
-                        || logicalStartNanos(index) > endNanos) {
-                    break;
-                }
-                endNanos = logicalEndNanos(index);
-            }
-            return new LoadedCoverage(startNanos, endNanos);
         }
+        if (first < 0) {
+            return new BufferWindow(positionNanos, positionNanos);
+        }
+        int last = first;
+        while (first > 0 && memory.holds(segments.get(first - 1).ordinal())
+                && coveredTo(first - 1) >= coveredFrom(first)) {
+            first--;
+        }
+        while (last < segments.size() - 1 && memory.holds(segments.get(last + 1).ordinal())
+                && coveredFrom(last + 1) <= coveredTo(last)) {
+            last++;
+        }
+        return new BufferWindow(coveredFrom(first), coveredTo(last));
     }
 
-    private int loadedSegmentCovering(long positionNanos) {
-        for (int index = 0; index < segments.size(); index++) {
-            SegmentCache.SegmentRef segment = segments.get(index);
-            if (loadedSegments.contains(segment.ordinal())
-                    && logicalStartNanos(index) <= positionNanos
-                    && logicalEndNanos(index) >= positionNanos) {
-                return index;
+    /** A playing replay asks for the next frames a thousand times a second, so they are not searched from the start. */
+    private int firstEndingAtOrAfter(long nanos) {
+        int low = 0;
+        int high = segments.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (segments.get(middle).endNanos() < nanos) {
+                low = middle + 1;
+            } else {
+                high = middle;
             }
         }
-        return -1;
+        return low;
     }
 
-    private long logicalStartNanos(int index) {
+    private long coveredFrom(int index) {
         return index == 0 ? 0L : segments.get(index).startNanos();
     }
 
-    private long logicalEndNanos(int index) {
-        SegmentCache.SegmentRef segment = segments.get(index);
-        if (index == segments.size() - 1) {
-            return replay.manifest().durationNanos();
-        }
-        return Math.max(segment.endNanos(), segments.get(index + 1).startNanos());
-    }
-
-    private long validatePosition(Duration position) {
-        long positionNanos = toNanos(position, "position");
-        if (positionNanos < 0L || positionNanos > replay.manifest().durationNanos()) {
-            throw new IllegalArgumentException("position is outside replay duration");
-        }
-        return positionNanos;
-    }
-
-    private void ensureOpen() {
-        synchronized (stateLock) {
-            if (closed) {
-                throw new IllegalStateException("playback buffer is closed");
-            }
-        }
-    }
-
-    private void ensureGeneration(long requestGeneration) {
-        if (requestGeneration != generation.get()) {
-            throw new IllegalStateException("playback buffer request was cleared");
-        }
-    }
-
-    private static List<SegmentCache.SegmentRef> validateSegments(
-            List<SegmentCache.SegmentRef> values) {
-        Objects.requireNonNull(values, "segments");
-        List<SegmentCache.SegmentRef> copy = values.stream()
-                .map(value -> Objects.requireNonNull(value, "segments contains null"))
-                .sorted(java.util.Comparator.comparingInt(SegmentCache.SegmentRef::ordinal))
-                .toList();
-        Set<Integer> ordinals = new HashSet<>();
-        for (SegmentCache.SegmentRef segment : copy) {
-            if (!ordinals.add(segment.ordinal())) {
-                throw new IllegalArgumentException("duplicate segment ordinal: " + segment.ordinal());
-            }
-        }
-        return copy;
-    }
-
-    private static long scaledPreload(Duration preload, PlaybackSpeed speed) {
-        long nanos = toNanos(preload, "preloadAhead");
-        return switch (speed) {
-            case QUARTER -> divideCeiling(nanos, 4L);
-            case HALF -> divideCeiling(nanos, 2L);
-            case NORMAL -> nanos;
-            case DOUBLE -> saturatingMultiply(nanos, 2L);
-            case QUADRUPLE -> saturatingMultiply(nanos, 4L);
-        };
-    }
-
-    private static long divideCeiling(long value, long divisor) {
-        long quotient = value / divisor;
-        return value % divisor == 0L ? quotient : quotient + 1L;
-    }
-
-    private static long saturatingAdd(long left, long right) {
-        try {
-            return Math.addExact(left, right);
-        } catch (ArithmeticException exception) {
-            return Long.MAX_VALUE;
-        }
-    }
-
-    private static long saturatingMultiply(long left, long right) {
-        try {
-            return Math.multiplyExact(left, right);
-        } catch (ArithmeticException exception) {
-            return Long.MAX_VALUE;
-        }
-    }
-
-    private static long toNanos(Duration value, String name) {
-        Objects.requireNonNull(value, name);
-        try {
-            return value.toNanos();
-        } catch (ArithmeticException exception) {
-            throw new IllegalArgumentException(name + " exceeds nanosecond range", exception);
-        }
-    }
-
-    private static Throwable unwrap(Throwable failure) {
-        if (failure instanceof java.util.concurrent.CompletionException completion
-                && completion.getCause() != null) {
-            return completion.getCause();
-        }
-        return failure;
-    }
-
-    /** Immutable progress snapshot for one requested timeline position. */
-    public record BufferProgress(
-            Duration bufferedBehind,
-            Duration bufferedAhead,
-            long memoryBytes,
-            long diskBytes,
-            boolean minimumResumeSatisfied) {
-
-        /** Validates progress values and freezes duration semantics. */
-        public BufferProgress {
-            Objects.requireNonNull(bufferedBehind, "bufferedBehind");
-            Objects.requireNonNull(bufferedAhead, "bufferedAhead");
-            if (bufferedBehind.isNegative() || bufferedAhead.isNegative()) {
-                throw new IllegalArgumentException("buffer durations must not be negative");
-            }
-            if (memoryBytes < 0L || diskBytes < 0L) {
-                throw new IllegalArgumentException("buffer byte counters must not be negative");
-            }
-        }
-    }
-
-    private record LoadedCoverage(long startNanos, long endNanos) {
+    private long coveredTo(int index) {
+        return index == segments.size() - 1
+                ? durationNanos
+                : Math.max(segments.get(index).endNanos(), segments.get(index + 1).startNanos());
     }
 
     /**
@@ -677,81 +320,6 @@ public final class PlaybackBuffer implements AutoCloseable {
         public Shared {
             Objects.requireNonNull(observer, "observer");
             Objects.requireNonNull(memory, "memory");
-        }
-
-        /** A buffer on its own, with the whole budget of the options and no measurements. */
-        public static Shared standalone(PlaybackBufferOptions options) {
-            return new Shared(PlaybackObserver.NONE, new MemoryBudget(options.memoryBudgetBytes()));
-        }
-    }
-
-    /**
-     * Segments that must stay in memory: those a query waits for, and those
-     * from the position to the minimum resume buffer ahead of it.
-     */
-    private Set<Integer> pinnedLocked() {
-        Set<Integer> pinned = new HashSet<>(pinnedByQueries.keySet());
-        long resumeEnd = saturatingAdd(positionNanos, toNanos(options.minimumResumeBuffer(), "minimumResumeBuffer"));
-        for (int index = 0; index < segments.size(); index++) {
-            if (logicalEndNanos(index) >= positionNanos && logicalStartNanos(index) <= resumeEnd) {
-                pinned.add(segments.get(index).ordinal());
-            }
-        }
-        return pinned;
-    }
-
-    private void pin(List<SegmentCache.SegmentRef> required) {
-        synchronized (stateLock) {
-            for (SegmentCache.SegmentRef segment : required) {
-                pinnedByQueries.merge(segment.ordinal(), 1, Integer::sum);
-            }
-        }
-    }
-
-    private void unpin(List<SegmentCache.SegmentRef> required) {
-        synchronized (stateLock) {
-            for (SegmentCache.SegmentRef segment : required) {
-                pinnedByQueries.computeIfPresent(segment.ordinal(), (ordinal, count) -> count > 1 ? count - 1 : null);
-            }
-        }
-    }
-
-    /** The stages of one segment load, for the session's measurements. */
-    private static final class LoadTiming {
-        private final long started;
-        private volatile long cacheNanos;
-        private volatile long decodeNanos;
-        private volatile boolean fetched;
-
-        private LoadTiming(long started) {
-            this.started = started;
-        }
-
-        void cached(boolean wasFetched) {
-            cacheNanos = System.nanoTime() - started;
-            fetched = wasFetched;
-        }
-
-        <T> T decode(java.util.function.Supplier<T> work) {
-            long start = System.nanoTime();
-            try {
-                return work.get();
-            } finally {
-                decodeNanos = System.nanoTime() - start;
-            }
-        }
-
-        PlaybackObserver.SegmentLoad finish(int trackId, SegmentCache.SegmentRef segment, int frames, long insertNanos) {
-            return new PlaybackObserver.SegmentLoad(
-                    trackId, segment.ordinal(), fetched, cacheNanos, decodeNanos, insertNanos,
-                    frames, segment.artifact().sizeBytes());
-        }
-    }
-
-    /** Wraps a segment reader failure with the segment identity that failed. */
-    private static final class SegmentDecodeException extends RuntimeException {
-        private SegmentDecodeException(SegmentCache.SegmentRef segment, Throwable cause) {
-            super("could not decode replay segment " + segment.ordinal(), cause);
         }
     }
 }
