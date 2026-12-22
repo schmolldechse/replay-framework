@@ -113,13 +113,9 @@
     },
     "TrackKind": {
       "title": "TrackKind",
+      "description": "The type of a track. A later framework may add types, so a reader names one it does not know by this identifier.",
       "type": "string",
-      "enum": [
-        "replay:global",
-        "replay:world",
-        "replay:subject_state",
-        "replay:block_state"
-      ]
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
     },
     "TrackReport": {
       "title": "TrackReport",

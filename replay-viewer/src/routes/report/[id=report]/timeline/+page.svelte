@@ -5,9 +5,9 @@
 	import { MediaQuery } from "svelte/reactivity";
 	import {
 		bursts,
-		KIND_LABELS,
-		KINDS,
 		kindColor,
+		kindLabel,
+		kindsOf,
 		slowestTick,
 		TICK_BUDGET_MS,
 		tickWindows,
@@ -44,7 +44,9 @@
 	// The time of the last bucket, where both axes end.
 	const end = $derived(Math.max(0, rows.length - 1) * step);
 	const shown = $derived<[number, number]>(range ?? [0, end]);
-	const visible = $derived(rows.filter((row) => row.seconds >= shown[0] && row.seconds <= shown[1]));
+	const visible = $derived(
+		rows.filter((row) => row.seconds >= shown[0] && row.seconds <= shown[1]).map(({ kinds, ...row }) => ({ ...kinds, ...row }))
+	);
 	// Two points a window, so that its value holds over its whole length.
 	const ticks = $derived(
 		windowsWithin(windows, ...shown).flatMap((window) => [
@@ -60,8 +62,8 @@
 		return `${loud}, ${slow} of ${plural(windows.length, "window")} with a tick over ${TICK_BUDGET_MS} ms`;
 	});
 
-	const kinds = $derived(KINDS.filter((kind) => report.tracks.some((track) => track.kind === kind)));
-	const series = $derived(kinds.map((kind) => ({ key: kind, label: KIND_LABELS[kind], value: kind, color: kindColor(kind) })));
+	const kinds = $derived(kindsOf(report.tracks));
+	const series = $derived(kinds.map((kind) => ({ key: kind, label: kindLabel(kind), value: kind, color: kindColor(kind) })));
 	const TICK_SERIES = [
 		{ key: "max", label: "max", value: "max", color: "var(--ink-muted)" },
 		{ key: "p95", label: "95th percentile", value: "p95", color: "var(--ink-secondary)" },

@@ -25,7 +25,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Objects;
@@ -263,11 +262,7 @@ public final class ReplayArtifactPublisher {
             PublishRequest request,
             List<ArtifactFile> files) {
         return CompletableFuture.supplyAsync(() -> {
-            ReplayManifest manifest = new ReplayManifest(
-                    ReplayFormatVersions.Artifact.MANIFEST.current(),
-                    java.util.Set.of(),
-                    request.featureFiles().stream().map(FeatureFile::feature)
-                            .collect(java.util.stream.Collectors.toSet()),
+            ReplayManifest manifest = ReplayManifest.of(
                     request.replayId().toString(),
                     request.adapterId(),
                     request.protocolVersion(),
@@ -444,47 +439,6 @@ public final class ReplayArtifactPublisher {
             BarrierTimeline barriers,
             List<TrackFiles> tracks,
             List<FeatureFile> featureFiles) {
-
-        /** Creates a request without feature files. */
-        public PublishRequest(
-                ReplayId replayId,
-                String adapterId,
-                int protocolVersion,
-                String registryFingerprint,
-                int payloadVersion,
-                long durationNanos,
-                BarrierTimeline barriers,
-                List<TrackFiles> tracks) {
-            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, barriers, tracks, List.of());
-        }
-
-        /** Creates a request without feature files and with a single initial barrier. */
-        public PublishRequest(
-                ReplayId replayId,
-                String adapterId,
-                int protocolVersion,
-                String registryFingerprint,
-                int payloadVersion,
-                long durationNanos,
-                List<TrackFiles> tracks) {
-            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, List.of());
-        }
-
-        /** Creates a request with feature files and a single initial barrier. */
-        public PublishRequest(
-                ReplayId replayId,
-                String adapterId,
-                int protocolVersion,
-                String registryFingerprint,
-                int payloadVersion,
-                long durationNanos,
-                List<TrackFiles> tracks,
-                List<FeatureFile> featureFiles) {
-            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, featureFiles);
-        }
 
         /** Validates and snapshots publication input. */
         public PublishRequest {

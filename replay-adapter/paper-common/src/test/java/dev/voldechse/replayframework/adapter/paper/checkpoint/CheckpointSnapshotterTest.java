@@ -15,8 +15,12 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.format.track.ContainerTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -183,7 +187,7 @@ class CheckpointSnapshotterTest {
                         new CheckpointTask.Containers())));
 
         assertEquals(List.of(
-                        TrackKey.global(), TrackKey.world(WORLD), TrackKey.subject(subject), TrackKey.blockState(WORLD)),
+                        GlobalTrack.KEY, WorldTrack.key(WORLD), SubjectTrack.key(subject), ContainerTrack.key(WORLD)),
                 done.contributions().stream().map(contribution -> contribution.target().key()).toList());
         assertEquals(new StatePackets(List.of("state")), done.contributions().get(2).packets());
     }
@@ -199,7 +203,7 @@ class CheckpointSnapshotterTest {
         kept.add(late);
         server.tick();
 
-        assertEquals(Set.of(TrackKey.subject(early), TrackKey.subject(late)), subjects(snapshot.join()));
+        assertEquals(Set.of(SubjectTrack.key(early), SubjectTrack.key(late)), subjects(snapshot.join()));
     }
 
     @Test
@@ -216,7 +220,7 @@ class CheckpointSnapshotterTest {
         server.holdResult.complete(null);
         server.tick();
 
-        assertEquals(Set.of(TrackKey.subject(inTheLoadedChunk)), subjects(snapshot.join()));
+        assertEquals(Set.of(SubjectTrack.key(inTheLoadedChunk)), subjects(snapshot.join()));
     }
 
     @Test
@@ -242,7 +246,7 @@ class CheckpointSnapshotterTest {
                 new CheckpointTask.Global(ScoreboardSource.mainBoard()), new CheckpointTask.Worlds(),
                 new CheckpointTask.Containers())));
 
-        assertEquals(List.of(TrackKey.global()),
+        assertEquals(List.of(GlobalTrack.KEY),
                 done.contributions().stream().map(contribution -> contribution.target().key()).toList());
         assertEquals(List.of(), world.chunks);
     }

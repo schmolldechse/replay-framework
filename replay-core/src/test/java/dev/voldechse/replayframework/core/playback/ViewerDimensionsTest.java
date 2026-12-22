@@ -2,10 +2,12 @@ package dev.voldechse.replayframework.core.playback;
 
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.api.playback.RecordedWorld;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +28,10 @@ class ViewerDimensionsTest {
     @Test
     void theRecordedWorldsComeFromTheWorldTracksInManifestOrder() {
         ReplayManifest manifest = ReplayManifest.of(
-                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L,
-                List.of(TrackSpec.global(new TrackId(0)),
-                        TrackSpec.world(new TrackId(1), "minecraft:the_nether", new WorldDimension("minecraft:the_nether", 0, 256)),
-                        TrackSpec.world(new TrackId(2), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384))),
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 775, "registry", 1, 0L, BarrierTimeline.ofTimes(List.of(0L)),
+                List.of(new GlobalTrack(new TrackId(0)),
+                        new WorldTrack(new TrackId(1), "minecraft:the_nether", new WorldDimension("minecraft:the_nether", 0, 256)),
+                        new WorldTrack(new TrackId(2), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384))),
                 List.of(index(0), index(1), index(2)));
 
         Map<String, RecordedWorld> worlds = ViewerDimensions.recordedWorlds(manifest);

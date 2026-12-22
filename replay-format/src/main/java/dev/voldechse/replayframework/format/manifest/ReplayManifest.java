@@ -3,9 +3,9 @@ package dev.voldechse.replayframework.format.manifest;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,8 +32,8 @@ import java.util.UUID;
  * @param registryFingerprint adapter registry fingerprint
  * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
- * @param barriers the checkpoint barrier timeline shared by every track
- * @param tracks the tracks of the replay, ordered by ID
+ * @param barriers the checkpoint barriers every track shares; the first one is at the start
+ * @param tracks the tracks of the replay, ordered by ID; exactly one is the {@link GlobalTrack}
  * @param files published replay artifacts: the files of the tracks and of features
  */
 public record ReplayManifest(
@@ -74,8 +74,14 @@ public record ReplayManifest(
         if (durationNanos < 0L) {
             throw new IllegalArgumentException("durationNanos must not be negative");
         }
-        Objects.requireNonNull(barriers, "barriers");
+        validateBarriers(barriers, durationNanos);
         tracks = validateTracks(tracks);
+        for (TrackSpec track : tracks) {
+            Optional<String> feature = track.type().feature();
+            if (feature.isPresent() && !declared(feature.get(), requiredFeatures, optionalFeatures)) {
+                throw new IllegalArgumentException("track belongs to an undeclared feature: " + track.key());
+            }
+        }
         Objects.requireNonNull(files, "files");
         Set<String> paths = new HashSet<>();
         Map<Integer, Integer> indexes = new HashMap<>();
@@ -87,10 +93,13 @@ public record ReplayManifest(
                 throw new IllegalArgumentException("duplicate manifest artifact path: " + file.path());
             }
             if (file.feature().isPresent()) {
-                String feature = file.feature().get();
-                if (!requiredFeatures.contains(feature) && !optionalFeatures.contains(feature)) {
+                if (!declared(file.feature().get(), requiredFeatures, optionalFeatures)) {
                     throw new IllegalArgumentException(
                             "artifact belongs to an undeclared feature: " + file.path());
+                }
+                if (tracks.stream().anyMatch(track -> file.path().startsWith(track.directory() + "/"))) {
+                    throw new IllegalArgumentException(
+                            "a feature file must lie outside the track directories: " + file.path());
                 }
                 continue;
             }
@@ -112,7 +121,8 @@ public record ReplayManifest(
     }
 
     /**
-     * Creates a manifest of the current format without features.
+     * Creates a manifest of the current format. Its features are those its
+     * tracks and files belong to, all of them optional.
      *
      * @param replayId canonical UUID string of the replay
      * @param adapterId adapter that produced the replay
@@ -120,24 +130,11 @@ public record ReplayManifest(
      * @param registryFingerprint adapter registry fingerprint
      * @param payloadVersion how the adapter encoded checkpoints and packets
      * @param durationNanos replay duration in nanoseconds
+     * @param barriers the checkpoint barriers
      * @param tracks the tracks of the replay
-     * @param files the files of the tracks
+     * @param files the files of the tracks and of features
      * @return the manifest
      */
-    public static ReplayManifest of(
-            String replayId,
-            String adapterId,
-            int protocolVersion,
-            String registryFingerprint,
-            int payloadVersion,
-            long durationNanos,
-            List<TrackSpec> tracks,
-            List<ArtifactFile> files) {
-        return of(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                durationNanos, BarrierTimeline.ofTimes(List.of(0L)), tracks, files);
-    }
-
-    /** Creates a manifest of the current format with an explicit barrier timeline. */
     public static ReplayManifest of(
             String replayId,
             String adapterId,
@@ -148,22 +145,13 @@ public record ReplayManifest(
             BarrierTimeline barriers,
             List<TrackSpec> tracks,
             List<ArtifactFile> files) {
+        Set<String> features = new TreeSet<>();
+        tracks.forEach(track -> track.type().feature().ifPresent(features::add));
+        files.forEach(file -> file.feature().ifPresent(features::add));
         return new ReplayManifest(
-                ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), Set.of(),
+                ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), features,
                 replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
                 durationNanos, barriers, tracks, files);
-    }
-
-    /** Returns a copy with an additional optional feature and its files. */
-    public ReplayManifest withOptionalFeature(String feature, List<ArtifactFile> featureFiles) {
-        ReplayFeatures.requireName(feature);
-        Set<String> optional = new TreeSet<>(optionalFeatures);
-        optional.add(feature);
-        List<ArtifactFile> all = new ArrayList<>(files);
-        all.addAll(Objects.requireNonNull(featureFiles, "featureFiles"));
-        return new ReplayManifest(
-                format, requiredFeatures, optional, replayId, adapterId, protocolVersion,
-                registryFingerprint, payloadVersion, durationNanos, barriers, tracks, all);
     }
 
     /** Returns the files of one feature, ordered by path. */
@@ -185,6 +173,19 @@ public record ReplayManifest(
                 .toList();
     }
 
+    private static boolean declared(String feature, Set<String> required, Set<String> optional) {
+        return required.contains(feature) || optional.contains(feature);
+    }
+
+    private static void validateBarriers(BarrierTimeline barriers, long durationNanos) {
+        if (Objects.requireNonNull(barriers, "barriers").isEmpty() || barriers.elapsedNanos(0) != 0L) {
+            throw new IllegalArgumentException("a replay needs a barrier at its start");
+        }
+        if (barriers.elapsedNanos(barriers.size() - 1) > durationNanos) {
+            throw new IllegalArgumentException("a barrier lies after the end of the replay");
+        }
+    }
+
     private static List<TrackSpec> validateTracks(List<TrackSpec> tracks) {
         Objects.requireNonNull(tracks, "tracks");
         Set<Integer> ids = new HashSet<>();
@@ -198,6 +199,9 @@ public record ReplayManifest(
                 throw new IllegalArgumentException("duplicate track: " + track.key());
             }
         }
+        if (!keys.contains(GlobalTrack.KEY)) {
+            throw new IllegalArgumentException("a replay needs a global track");
+        }
         return tracks.stream().sorted(Comparator.comparingInt(track -> track.id().value())).toList();
     }
 
@@ -209,7 +213,7 @@ public record ReplayManifest(
         SEGMENT,
         /** Compressed checkpoint packet bundle. */
         CHECKPOINT,
-        /** A file of a feature, outside the track directories. */
+        /** A file of a feature, also a file of a track whose feature the reader does not know. */
         FEATURE
     }
 
@@ -293,9 +297,8 @@ public record ReplayManifest(
 
         private static void validateTypePath(ArtifactType type, String path) {
             if (type == ArtifactType.FEATURE) {
-                if (path.startsWith(TRACKS) || path.equals(MANIFEST)) {
-                    throw new IllegalArgumentException(
-                            "a feature file must lie outside the track directories: " + path);
+                if (path.equals(MANIFEST)) {
+                    throw new IllegalArgumentException("the manifest does not list itself");
                 }
                 return;
             }

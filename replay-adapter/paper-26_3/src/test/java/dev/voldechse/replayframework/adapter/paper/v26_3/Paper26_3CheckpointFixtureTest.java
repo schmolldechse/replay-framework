@@ -30,6 +30,8 @@ import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -264,9 +266,9 @@ final class Paper26_3CheckpointFixtureTest {
 
         RawPacketFrame firstFrame = scene(captured).getFirst();
         TrackSpec track = firstFrame.world().isPresent()
-                ? TrackSpec.world(new TrackId(1), firstFrame.world().get(),
+                ? new WorldTrack(new TrackId(1), firstFrame.world().get(),
                         new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384))
-                : TrackSpec.global(new TrackId(0));
+                : new GlobalTrack(new TrackId(0));
         Path checkpointPath = temporaryDirectory.resolve("initial.rfc");
         new ReplayCheckpointWriter(checkpointPath, "paper-26.3", track)
                 .write(checkpoint);

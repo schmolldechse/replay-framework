@@ -16,9 +16,8 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackNames;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,7 +41,7 @@ final class TestReplay {
 
     static final long SECOND = 1_000_000_000L;
     static final String ADAPTER = "paper-26.3";
-    static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
+    static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
     /** The packet type only the checkpoints hold. */
     static final int CHECKPOINT_PACKET = 8;
 
@@ -79,7 +78,7 @@ final class TestReplay {
             try (ReplaySegmentWriter writer = new ReplaySegmentWriter(root.resolve(path), ADAPTER, track)) {
                 for (RawPacketFrame frame : segments.get(ordinal)) {
                     writer.append(new RawPacketFrame(frame.elapsedNanos(), frame.serverTick(), frame.sequence(),
-                            frame.phase(), frame.packetId(), frame.payload(), track.frameWorld()));
+                            frame.phase(), frame.packetId(), frame.payload(), track.recordedWorld()));
                 }
                 writer.finish();
             }
@@ -89,7 +88,7 @@ final class TestReplay {
         String checkpoint = track.directory() + "/checkpoints/%08d.checkpoint".formatted(0);
         new ReplayCheckpointWriter(root.resolve(checkpoint), ADAPTER, track)
                 .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]), track.frameWorld()))));
+                        0L, 1, 0, PacketPhase.PLAY, CHECKPOINT_PACKET, PacketPayload.copyOf(new byte[10]), track.recordedWorld()))));
         files.add(file(root, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         String index = track.directory() + "/index.bin";
         new ReplayIndexWriter().write(root.resolve(index), ReplayIndex.of(
@@ -110,7 +109,7 @@ final class TestReplay {
             List<RecordingDiagnostics.PacketType> packets) throws IOException {
         List<RecordingDiagnostics.TrackStatistics> statistics = tracks.stream()
                 .map(track -> new RecordingDiagnostics.TrackStatistics(
-                        track.id().value(), track.type().value(), TrackNames.name(track), 0L, 0L, 0, 0, List.of(), List.of()))
+                        track.id().value(), track.type().id(), track.displayName(), 0L, 0L, 0, 0, List.of(), List.of()))
                 .toList();
         new RecordingDiagnosticsCodec().write(root.resolve(RecordingDiagnostics.PATH), new RecordingDiagnostics(
                 RecordingDiagnostics.SCHEMA,
@@ -121,9 +120,12 @@ final class TestReplay {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = codec.read(root.resolve("manifest.json"));
         Files.delete(root.resolve("manifest.json"));
-        codec.write(root.resolve("manifest.json"), manifest.withOptionalFeature(
-                ReplayFeatures.DIAGNOSTICS, List.of(ReplayManifest.ArtifactFile.ofFeature(
-                        ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, bytes.length, sha256(bytes)))));
+        List<ReplayManifest.ArtifactFile> files = new ArrayList<>(manifest.files());
+        files.add(ReplayManifest.ArtifactFile.ofFeature(
+                ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, bytes.length, sha256(bytes)));
+        codec.write(root.resolve("manifest.json"), ReplayManifest.of(
+                manifest.replayId(), manifest.adapterId(), manifest.protocolVersion(), manifest.registryFingerprint(),
+                manifest.payloadVersion(), manifest.durationNanos(), manifest.barriers(), manifest.tracks(), files));
     }
 
     private static RawPacketFrame frame(long elapsed, long tick, int packetId, int bytes) {

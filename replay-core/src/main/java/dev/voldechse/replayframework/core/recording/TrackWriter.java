@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,7 +64,7 @@ class TrackWriter {
 
     /** Creates the writer of a track; a track type with something of its own to write has its own. */
     static TrackWriter of(TrackSpec spec, Path workspace, String adapterId, ReplayBudget budget) throws IOException {
-        return spec instanceof SubjectStateTrack subject
+        return spec instanceof SubjectTrack subject
                 ? new SubjectTrackWriter(subject, workspace, adapterId, budget)
                 : new TrackWriter(spec, workspace, adapterId, budget);
     }

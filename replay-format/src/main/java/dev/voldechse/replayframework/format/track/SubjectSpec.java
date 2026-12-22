@@ -1,56 +1,70 @@
 package dev.voldechse.replayframework.format.track;
 
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.codec.UnionCodec;
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import java.util.Objects;
+import java.util.UUID;
 
-/**
- * Identity and display metadata of a subject whose state a
- * {@link SubjectStateTrack} records. Each kind carries only the fields that
- * exist for it.
- */
-public sealed interface SubjectSpec permits SubjectSpec.Player, SubjectSpec.Entity {
+/** Who or what the state of a {@link SubjectTrack} belongs to. Each kind has only the values that exist for it. */
+public sealed interface SubjectSpec {
 
-    /** The kind and UUID that identify the subject. */
-    TrackSubject id();
+    /** How a subject is written: an object whose {@code kind} says which one it is. */
+    Codec<SubjectSpec> CODEC = UnionCodec.builder(SubjectSpec.class)
+            .discriminator("kind")
+            .variant(TrackSubject.Kind.PLAYER.label(), Player.class, codec(Player.class))
+            .variant(TrackSubject.Kind.ENTITY.label(), Entity.class, codec(Entity.class))
+            .build();
 
-    /** The name a person reads; empty when nobody named the subject. */
+    /** The UUID of the subject. */
+    UUID id();
+
+    /** The name a person gave the subject; empty when it has none. */
     String name();
 
-    /** A player subject, identified by its profile UUID. */
-    record Player(TrackSubject id, String name) implements SubjectSpec {
+    /** What identifies the subject. */
+    TrackSubject identity();
+
+    /**
+     * A player.
+     *
+     * @param id the profile ID
+     * @param name the player's name
+     */
+    record Player(UUID id, String name) implements SubjectSpec {
         public Player {
             Objects.requireNonNull(id, "id");
-            if (id.kind() != TrackSubject.Kind.PLAYER) {
-                throw new IllegalArgumentException("a player subject needs a player identity");
-            }
-            name = TrackValidation.requireName(name);
+            TrackValidation.requireName(name);
+        }
+
+        @Override
+        public TrackSubject identity() {
+            return TrackSubject.player(id);
         }
     }
 
     /**
-     * A non-player entity subject, identified by its entity UUID.
+     * An entity that is no player.
      *
-     * @param id the entity identity
+     * @param id the entity's UUID
      * @param type the namespaced entity type, such as {@code minecraft:donkey}
      * @param name the custom name of the entity; empty when it has none
      */
-    record Entity(TrackSubject id, String type, String name) implements SubjectSpec {
+    record Entity(UUID id, String type, String name) implements SubjectSpec {
         public Entity {
             Objects.requireNonNull(id, "id");
-            if (id.kind() != TrackSubject.Kind.ENTITY) {
-                throw new IllegalArgumentException("an entity subject needs an entity identity");
-            }
-            type = TrackValidation.requireIdentifier(type, "entity type");
-            name = TrackValidation.requireName(name);
+            TrackValidation.requireIdentifier(type, "entity type");
+            TrackValidation.requireName(name);
+        }
+
+        @Override
+        public TrackSubject identity() {
+            return TrackSubject.entity(id);
         }
     }
 
-    /** Creates a player subject. */
-    static Player player(TrackSubject id, String name) {
-        return new Player(id, name);
-    }
-
-    /** Creates an entity subject. */
-    static Entity entity(TrackSubject id, String type, String name) {
-        return new Entity(id, type, name);
+    private static <R extends Record> Codec<R> codec(Class<R> type) {
+        return RecordCodec.builder(type).codec(UUID.class, TrackValidation.CANONICAL_UUID).build();
     }
 }

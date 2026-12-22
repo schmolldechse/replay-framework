@@ -95,7 +95,7 @@ public final class FrameCodec {
             if (frame.phase() != PacketPhase.PLAY) {
                 throw new IllegalArgumentException("a track only holds PLAY frames");
             }
-            if (!belongsToTrack(frame.world(), track)) {
+            if (!frame.world().equals(track.recordedWorld())) {
                 throw new IllegalArgumentException(
                         "frame world " + frame.world().orElse("-")
                                 + " does not belong to track " + track.id().value());
@@ -171,7 +171,7 @@ public final class FrameCodec {
             try {
                 frame = new RawPacketFrame(
                         elapsedNanos, serverTick, sequence, PacketPhase.PLAY,
-                        packetId, payload, frameWorld(track));
+                        packetId, payload, track.recordedWorld());
             } catch (IllegalArgumentException | NullPointerException exception) {
                 throw Wire.corrupt("decoded frame values are invalid", exception);
             }
@@ -179,27 +179,5 @@ public final class FrameCodec {
             previousServerTick = serverTick;
             return frame;
         }
-    }
-
-    static boolean belongsToTrack(java.util.Optional<String> world, TrackSpec track) {
-        return switch (track.worldScope()) {
-            case dev.voldechse.replayframework.format.track.WorldScope.GlobalScene ignored ->
-                    world.isEmpty();
-            case dev.voldechse.replayframework.format.track.WorldScope.NoWorld ignored ->
-                    world.isEmpty();
-            case dev.voldechse.replayframework.format.track.WorldScope.WorldBound bound ->
-                    world.equals(java.util.Optional.of(bound.world()));
-        };
-    }
-
-    static java.util.Optional<String> frameWorld(TrackSpec track) {
-        return switch (track.worldScope()) {
-            case dev.voldechse.replayframework.format.track.WorldScope.GlobalScene ignored ->
-                    java.util.Optional.empty();
-            case dev.voldechse.replayframework.format.track.WorldScope.NoWorld ignored ->
-                    java.util.Optional.empty();
-            case dev.voldechse.replayframework.format.track.WorldScope.WorldBound bound ->
-                    java.util.Optional.of(bound.world());
-        };
     }
 }

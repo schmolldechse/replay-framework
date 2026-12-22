@@ -3,32 +3,25 @@
 // so the tests run them on the fixtures.
 import type { ReplayReport, SegmentReport, TrackKind, TrackReport, SessionDump } from "./model";
 
-/** Track kinds in palette order; the order is part of the color assignment. */
-export const KINDS: readonly TrackKind[] = [
-	"replay:global",
-	"replay:world",
-	"replay:subject_state",
-	"replay:block_state"
-];
-
-/** The readable name of every track kind. */
-export const KIND_LABELS: Record<TrackKind, string> = {
-	"replay:global": "Global",
-	"replay:world": "World",
-	"replay:subject_state": "State",
-	"replay:block_state": "Block state"
+/** What the viewer knows about a kind of track, in palette order: the order is part of the color assignment. */
+const KNOWN: Readonly<Record<TrackKind, { label: string; color: string }>> = {
+	"replay:global": { label: "Global", color: "var(--track-global)" },
+	"replay:world": { label: "World", color: "var(--track-world)" },
+	"replay:subject": { label: "Subject", color: "var(--track-subject)" },
+	"replay:container": { label: "Container", color: "var(--track-container)" }
 };
 
-export const kindLabel = (kind: string) => KIND_LABELS[kind as TrackKind] ?? kind;
+/** The kinds of the tracks: those the viewer knows in palette order, then any a newer server added. */
+export function kindsOf(tracks: readonly { kind: TrackKind }[]): TrackKind[] {
+	const present = new Set(tracks.map((track) => track.kind));
+	const known = Object.keys(KNOWN).filter((kind) => present.has(kind));
+	return [...known, ...[...present].filter((kind) => !(kind in KNOWN)).toSorted()];
+}
 
-const KIND_COLORS: Record<TrackKind, string> = {
-	"replay:global": "var(--track-global)",
-	"replay:world": "var(--track-world)",
-	"replay:subject_state": "var(--track-state)",
-	"replay:block_state": "var(--track-block-state)"
-};
+/** The readable name of a kind; one the viewer does not know keeps its identifier. */
+export const kindLabel = (kind: TrackKind) => KNOWN[kind]?.label ?? kind;
 
-export const kindColor = (kind: TrackKind) => KIND_COLORS[kind];
+export const kindColor = (kind: TrackKind) => KNOWN[kind]?.color ?? "var(--track-other)";
 
 /** What names a track, in a report or in an inspection. */
 export function trackName(track: { id: number; kind: string; label?: string | null; world?: string | null }): string {
@@ -45,7 +38,7 @@ export interface KindTotal {
 }
 
 export function kindTotals(report: ReplayReport): KindTotal[] {
-	return KINDS.map((kind) => {
+	return kindsOf(report.tracks).map((kind) => {
 		const tracks = report.tracks.filter((track) => track.kind === kind);
 		return {
 			kind,
@@ -59,7 +52,12 @@ export function kindTotals(report: ReplayReport): KindTotal[] {
 
 export type TimelineMetric = "frames" | "payloadBytes";
 
-export type TimelineRow = { seconds: number; total: number } & Record<TrackKind, number>;
+/** What a stretch of time holds: in total and by kind of track. */
+export interface TimelineRow {
+	seconds: number;
+	total: number;
+	kinds: Record<TrackKind, number>;
+}
 
 /** One row per bucket from recording time zero, each track kind summed. */
 export function timeline(report: ReplayReport, metric: TimelineMetric): TimelineRow[] {
@@ -68,19 +66,17 @@ export function timeline(report: ReplayReport, metric: TimelineMetric): Timeline
 		0,
 		...report.tracks.flatMap((track) => track.density.map((bucket) => Math.floor(bucket.startNanos / width) + 1))
 	);
+	const kinds = kindsOf(report.tracks);
 	const rows: TimelineRow[] = Array.from({ length }, (_, index) => ({
 		seconds: (index * width) / 1e9,
 		total: 0,
-		"replay:global": 0,
-		"replay:world": 0,
-		"replay:subject_state": 0,
-		"replay:block_state": 0
+		kinds: Object.fromEntries(kinds.map((kind) => [kind, 0]))
 	}));
 	for (const track of report.tracks) {
 		for (const bucket of track.density) {
 			const row = rows[Math.floor(bucket.startNanos / width)];
 			if (!row) continue;
-			row[track.kind] += bucket[metric];
+			row.kinds[track.kind] = (row.kinds[track.kind] ?? 0) + bucket[metric];
 			row.total += bucket[metric];
 		}
 	}
@@ -198,15 +194,16 @@ export interface SegmentLane {
 	segments: SegmentRow[];
 }
 
-const LANE_ORDER: readonly TrackKind[] = [
-	"replay:world",
-	"replay:block_state",
-	"replay:subject_state",
-	"replay:global"
-];
+const LANE_ORDER: readonly TrackKind[] = ["replay:world", "replay:container", "replay:subject"];
+
+/** Places a kind among the lanes; the global track and kinds the viewer does not know come last. */
+const laneOrder = (kind: TrackKind) => {
+	const position = LANE_ORDER.indexOf(kind);
+	return position < 0 ? LANE_ORDER.length : position;
+};
 
 /**
- * The lanes of the segments, worlds first. A recording has a state track per
+ * The lanes of the segments, worlds first. A recording has a track per
  * subject, so those share one lane. Segments that are slow or dense come last
  * in a lane, so that they are drawn on top.
  */
@@ -214,7 +211,7 @@ export function segmentLanes(rows: SegmentRow[]): SegmentLane[] {
 	const lanes = new Map<string, SegmentLane & { ids: Set<string> }>();
 	for (const row of rows) {
 		const id = row.key.slice(0, row.key.indexOf(":"));
-		const key = row.kind === "replay:subject_state" ? "replay:subject_state" : id;
+		const key = row.kind === "replay:subject" ? row.kind : id;
 		const lane = lanes.get(key) ?? { key, name: row.track, kind: row.kind, tracks: 0, segments: [], ids: new Set<string>() };
 		lane.ids.add(id);
 		lane.segments.push(row);
@@ -223,11 +220,11 @@ export function segmentLanes(rows: SegmentRow[]): SegmentLane[] {
 	return [...lanes.values()]
 		.map(({ ids, segments, ...lane }) => ({
 			...lane,
-			name: ids.size > 1 ? "State tracks" : lane.name,
+			name: ids.size > 1 ? "Subjects" : lane.name,
 			tracks: ids.size,
 			segments: segments.toSorted((a, b) => Number(a.slow || a.dense) - Number(b.slow || b.dense))
 		}))
-		.sort((a, b) => LANE_ORDER.indexOf(a.kind) - LANE_ORDER.indexOf(b.kind));
+		.sort((a, b) => laneOrder(a.kind) - laneOrder(b.kind));
 }
 
 /**

@@ -10,10 +10,9 @@ import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.format.track.WorldDimension;
 import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.io.IOException;
@@ -40,8 +39,8 @@ class ReportSchemaTest {
         List<TrackSpec> tracks = List.of(
                 new WorldTrack(new TrackId(1), "minecraft:overworld",
                         new WorldDimension("minecraft:overworld", -64, 384)),
-                new SubjectStateTrack(new TrackId(2),
-                        SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Steve"), List.of()));
+                new SubjectTrack(new TrackId(2),
+                        new SubjectSpec.Player(UUID.randomUUID(), "Steve"), List.of()));
         TestReplay.write(root, tracks);
         TestReplay.addDiagnostics(root, tracks);
 

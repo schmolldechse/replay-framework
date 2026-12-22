@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
+import dev.voldechse.replayframework.format.track.TrackTypes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,16 +25,30 @@ import java.util.TreeSet;
  * decides first whether this framework can read the replay at all: it checks
  * the format version and then the required features, before it looks at any
  * other field, because a newer format or a required feature may change them.
- * Past that gate, unknown fields are ignored; each track is validated
- * according to its namespaced type.</p>
+ * Past that gate, unknown fields are ignored, and so are the tracks of
+ * optional features the reader does not know: their files stay listed as
+ * files of that feature. A track of an unknown type without such a feature is
+ * damage.</p>
  */
 public final class ReplayManifestCodec {
 
     private static final String WHAT = "manifest";
     private static final Codec<ManifestDocument> CODEC = RecordCodec.of(ManifestDocument.class);
 
-    /** Creates a stateless codec. */
+    private final TrackTypes types;
+
+    /** Creates a stateless codec that knows the built-in track types. */
     public ReplayManifestCodec() {
+        this(TrackTypes.BUILT_IN);
+    }
+
+    /**
+     * Creates a stateless codec.
+     *
+     * @param types the track types it reads
+     */
+    public ReplayManifestCodec(TrackTypes types) {
+        this.types = Objects.requireNonNull(types, "types");
     }
 
     /**
@@ -61,11 +76,11 @@ public final class ReplayManifestCodec {
         ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
         Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "barriers", "tracks", "files");
         requireKnownFeatures(document);
-        return Json.decode(document, CODEC, WHAT).toManifest();
+        return Json.decode(document, CODEC, WHAT).toManifest(types);
     }
 
     /** The only place that refuses a replay for a feature it needs. */
-    private static void requireKnownFeatures(Document document) throws CorruptReplayArtifactException {
+    private void requireKnownFeatures(Document document) throws CorruptReplayArtifactException {
         Set<String> unknown = new TreeSet<>(Json.decode(
                 document.node("requiredFeatures").orElseThrow(), Codecs.STRING.listOf(), WHAT));
         try {
@@ -74,6 +89,7 @@ public final class ReplayManifestCodec {
             throw new CorruptReplayArtifactException(WHAT + " values are invalid", exception);
         }
         unknown.removeAll(ReplayFeatures.KNOWN);
+        unknown.removeAll(types.features());
         if (!unknown.isEmpty()) {
             throw new UnsupportedReplayFormatException(unknown);
         }

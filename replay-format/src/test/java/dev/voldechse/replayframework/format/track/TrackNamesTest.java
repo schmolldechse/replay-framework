@@ -3,6 +3,10 @@ package dev.voldechse.replayframework.format.track;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.format.track.ContainerTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,30 +18,26 @@ class TrackNamesTest {
         return new TrackId(value);
     }
 
-    private static TrackSubject entity() {
-        return TrackSubject.entity(UUID.randomUUID());
-    }
-
-    private static SubjectStateTrack entityTrack(int id, String type, String name) {
-        return TrackSpec.subjectState(
+    private static SubjectTrack entityTrack(int id, String type, String name) {
+        return new SubjectTrack(
                 id(id),
-                SubjectSpec.entity(entity(), type, name),
+                new SubjectSpec.Entity(UUID.randomUUID(), type, name),
                 List.of());
     }
 
     @Test
     void namesPlayersAndWorlds() {
         Map<Integer, String> names = TrackNames.of(List.of(
-                TrackSpec.global(id(0)),
-                TrackSpec.world(id(1), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384)),
-                TrackSpec.world(id(2), "minecraft:the_nether", new WorldDimension("minecraft:the_nether", 0, 256)),
-                TrackSpec.world(id(3), "minecraft:the_end", new WorldDimension("minecraft:the_end", 0, 256)),
-                TrackSpec.world(id(4), "mymod:caves", new WorldDimension("minecraft:overworld", -64, 384)),
-                TrackSpec.blockState(id(5), "minecraft:overworld"),
-                TrackSpec.subjectState(
-                        id(6), SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Voldechse"), List.of())));
+                new GlobalTrack(id(0)),
+                new WorldTrack(id(1), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384)),
+                new WorldTrack(id(2), "minecraft:the_nether", new WorldDimension("minecraft:the_nether", 0, 256)),
+                new WorldTrack(id(3), "minecraft:the_end", new WorldDimension("minecraft:the_end", 0, 256)),
+                new WorldTrack(id(4), "mymod:caves", new WorldDimension("minecraft:overworld", -64, 384)),
+                new ContainerTrack(id(5), "minecraft:overworld"),
+                new SubjectTrack(
+                        id(6), new SubjectSpec.Player(UUID.randomUUID(), "Voldechse"), List.of())));
 
-        assertEquals(List.of("Global", "Overworld", "The Nether", "The End", "mymod:caves", "Overworld blocks",
+        assertEquals(List.of("Global", "Overworld", "The Nether", "The End", "mymod:caves", "Overworld containers",
                 "Voldechse"), List.copyOf(names.values()));
     }
 
@@ -71,9 +71,8 @@ class TrackNamesTest {
     }
 
     @Test
-    void aTypeBelongsToAnEntityOnly() {
-        assertThrows(IllegalArgumentException.class, () -> SubjectSpec.entity(
-                TrackSubject.player(UUID.randomUUID()), "minecraft:player", "Steve"));
-        assertThrows(IllegalArgumentException.class, () -> SubjectSpec.entity(entity(), "not an id", ""));
+    void anEntityTypeIsANamespacedIdentifier() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new SubjectSpec.Entity(UUID.randomUUID(), "not an id", ""));
     }
 }

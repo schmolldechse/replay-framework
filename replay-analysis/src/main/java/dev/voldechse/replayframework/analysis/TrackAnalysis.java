@@ -9,10 +9,9 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.BlockStateTrack;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.TrackType;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -122,9 +121,9 @@ final class TrackAnalysis {
 
         return new ReplayReport.TrackReport(
                 track.id().value(),
-                track.type().value(),
+                track.type().id(),
                 label,
-                world(track),
+                track.recordedWorld().orElse(null),
                 subjectKind(track),
                 checkpointRefs.size(),
                 replay.manifest().files(track).stream().mapToLong(ReplayManifest.ArtifactFile::sizeBytes).sum(),
@@ -272,15 +271,14 @@ final class TrackAnalysis {
     }
 
     /**
-     * Warns once per track and packet type when a segment frame of a scene or
-     * global track has a type the adapter never takes from traffic.
+     * Warns once per track and packet type when a segment frame of the scene
+     * has a type the adapter never takes from traffic.
      * Checkpoints and state tracks hold what the adapter built itself, which is
      * not bound to that rule. Diagnostics from before the flag existed leave it
      * unknown.
      */
     private void checkCaptureEligibility(int packetId, String path) {
-        boolean stateTrack = track instanceof SubjectStateTrack || track instanceof BlockStateTrack;
-        if (!stateTrack
+        if (track.type().content() == TrackType.Content.SCENE
                 && names.capturedFromTraffic(packetId).filter(value -> !value).isPresent()
                 && reportedNonCapture.add(packetId)) {
             findings.warning(path, "contains " + names.of(packetId)
@@ -288,28 +286,24 @@ final class TrackAnalysis {
         }
     }
 
-    private static String world(TrackSpec track) {
-        return switch (track) {
-            case WorldTrack world -> world.world();
-            case BlockStateTrack blocks -> blocks.world();
-            case dev.voldechse.replayframework.format.track.GlobalTrack ignored -> null;
-            case SubjectStateTrack ignored -> null;
-        };
-    }
-
     private static String subjectKind(TrackSpec track) {
-        return track instanceof SubjectStateTrack state
-                ? state.subject().id().kind().name()
+        return track instanceof SubjectTrack state
+                ? state.subject().identity().kind().name()
                 : null;
     }
 
     private List<ReplayReport.PacketCount> packetCounts() {
         return packets.entrySet().stream()
                 .map(entry -> new ReplayReport.PacketCount(
-                        entry.getKey(), names.of(entry.getKey()), entry.getValue()[0], entry.getValue()[1]))
+                        entry.getKey(), name(entry.getKey()), entry.getValue()[0], entry.getValue()[1]))
                 .sorted(Comparator.comparingLong(ReplayReport.PacketCount::frames).reversed()
                         .thenComparingInt(ReplayReport.PacketCount::packetId))
                 .toList();
+    }
+
+    /** A track with data of its own has no packet names, whatever its packet IDs are. */
+    private String name(int packetId) {
+        return track.type().content() == TrackType.Content.OWN ? "#" + packetId : names.of(packetId);
     }
 
     /** Buckets from zero up to the last frame; empty ones too, so quiet time stays visible. */

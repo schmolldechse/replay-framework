@@ -9,7 +9,7 @@ import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.track.Presence;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackSubject;
@@ -38,7 +38,7 @@ import java.util.function.Function;
  */
 final class SubjectStateTracks implements AutoCloseable {
 
-    private final Map<TrackKey, SubjectStateTrack> tracks;
+    private final Map<TrackKey, SubjectTrack> tracks;
     private final BarrierTimeline barriers;
     private final long durationNanos;
     private final SubjectStateDecoder decoder;
@@ -70,9 +70,9 @@ final class SubjectStateTracks implements AutoCloseable {
             long durationNanos,
             SubjectStateDecoder decoder,
             Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
-        Map<TrackKey, SubjectStateTrack> subjects = new LinkedHashMap<>();
+        Map<TrackKey, SubjectTrack> subjects = new LinkedHashMap<>();
         for (TrackSpec track : tracks) {
-            if (track instanceof SubjectStateTrack subject) {
+            if (track instanceof SubjectTrack subject) {
                 subjects.put(track.key(), subject);
             }
         }
@@ -95,7 +95,7 @@ final class SubjectStateTracks implements AutoCloseable {
                         ? TrackSubject.Kind.PLAYER
                         : TrackSubject.Kind.ENTITY,
                 subject.id());
-        SubjectStateTrack track = tracks.get(TrackKey.subject(wanted));
+        SubjectTrack track = tracks.get(SubjectTrack.key(wanted));
         if (track == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
@@ -109,7 +109,7 @@ final class SubjectStateTracks implements AutoCloseable {
                 decode(trackId, read.ordinal(), since, subject, read.checkpoint(), read.after()));
     }
 
-    private CompletionStage<Read> read(SubjectStateTrack track, Duration position, long since) {
+    private CompletionStage<Read> read(SubjectTrack track, Duration position, long since) {
         BarrierTimeline.Barrier barrier = barriers.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
@@ -164,8 +164,8 @@ final class SubjectStateTracks implements AutoCloseable {
 
     /** Adds the subject state track to an entity, when the recording has one for it. */
     RecordedEntity withSubject(RecordedEntity entity) {
-        for (SubjectStateTrack track : tracks.values()) {
-            TrackSubject subject = track.subject().id();
+        for (SubjectTrack track : tracks.values()) {
+            TrackSubject subject = track.subject().identity();
             if (subject.id().equals(entity.id())) {
                 return entity.withSubject(Optional.of(new RecordedSubject(
                         subject.kind() == TrackSubject.Kind.PLAYER
@@ -186,7 +186,7 @@ final class SubjectStateTracks implements AutoCloseable {
         states.clear();
     }
 
-    private CompletableFuture<MergedTrackData.Track> open(SubjectStateTrack track) {
+    private CompletableFuture<MergedTrackData.Track> open(SubjectTrack track) {
         return open.computeIfAbsent(track.id().value(), ignored -> {
             CompletableFuture<MergedTrackData.Track> opening = opener.apply(track).toCompletableFuture();
             opening.whenComplete((opened, failure) -> {

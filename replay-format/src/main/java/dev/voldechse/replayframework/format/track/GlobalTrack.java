@@ -1,34 +1,39 @@
 package dev.voldechse.replayframework.format.track;
 
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import java.util.Objects;
 
 /**
- * The single world-wide scene track of a replay. It holds global scene
- * packets, such as chat, the tab list, player profiles and the scoreboard,
- * that a playback client applies in every world.
+ * The one track of every replay that belongs to no world. It holds what a
+ * playback client applies in every world: chat, the tab list, player profiles
+ * and the scoreboard.
  *
- * @param id the replay-unique track identifier
+ * @param id the identifier of the track
  */
 public record GlobalTrack(TrackId id) implements TrackSpec {
 
-    /** Validates the track identifier. */
+    /** The type of this track. */
+    public static final TrackType<GlobalTrack> TYPE = new TrackType<>(
+            "replay:global", GlobalTrack.class,
+            RecordCodec.builder(GlobalTrack.class).codec(TrackId.class, TrackId.CODEC).build(),
+            TrackType.Content.SCENE);
+
+    /** The key of this track. */
+    public static final TrackKey KEY = new TrackKey(TYPE, "");
+
+    /** Validates that the identifier is present. */
     public GlobalTrack {
         Objects.requireNonNull(id, "id");
     }
 
     @Override
-    public TrackTypeId type() {
-        return TrackTypeId.GLOBAL;
+    public TrackType<GlobalTrack> type() {
+        return TYPE;
     }
 
     @Override
     public TrackKey key() {
-        return TrackKey.Global.INSTANCE;
-    }
-
-    @Override
-    public WorldScope worldScope() {
-        return WorldScope.GlobalScene.INSTANCE;
+        return KEY;
     }
 
     @Override

@@ -2,13 +2,15 @@ package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -69,10 +71,10 @@ class ReplayArtifactFlowTest {
                         0,
                         "sha256:registry",
                         1,
-                        12L,
+                        12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                TrackSpec.global(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint)))))
+                                new GlobalTrack(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint))), List.of()))
                 .toCompletableFuture()
                 .join();
 
@@ -113,12 +115,12 @@ class ReplayArtifactFlowTest {
                 temporaryDirectory.resolve("publisher-work"));
 
         publisher.publish(new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
+                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackSpec.global(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
+                                        new GlobalTrack(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackSpec.world(new TrackId(1), "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of()))))
+                                        new WorldTrack(new TrackId(1), "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of())), List.of()))
                 .toCompletableFuture()
                 .join();
 
@@ -151,9 +153,9 @@ class ReplayArtifactFlowTest {
 
         CompletableFuture<ReplayArtifactPublisher.PublishedReplay> result = publisher.publish(
                         new ReplayArtifactPublisher.PublishRequest(
-                                REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
+                                REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
-                                        TrackSpec.global(new TrackId(0)), index, segments, Map.of()))))
+                                        new GlobalTrack(new TrackId(0)), index, segments, Map.of())), List.of()))
                 .toCompletableFuture();
         assertEquals(4, storage.pending.size(), "four uploads start at once");
 
@@ -173,9 +175,9 @@ class ReplayArtifactFlowTest {
                         DIRECT_EXECUTOR,
                         temporaryDirectory.resolve("publisher-work-failing"))
                 .publish(new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
+                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
-                                TrackSpec.global(new TrackId(0)), index, segments, Map.of()))))
+                                new GlobalTrack(new TrackId(0)), index, segments, Map.of())), List.of()))
                 .toCompletableFuture();
         failing.pending.removeFirst().completeExceptionally(new IOException("put failed"));
         while (!failing.pending.isEmpty()) {
@@ -210,10 +212,10 @@ class ReplayArtifactFlowTest {
                                 0,
                                 "sha256:registry",
                                 1,
-                                12L,
+                                12L, BarrierTimeline.ofTimes(List.of(0L)),
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                        TrackSpec.global(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint)))))
+                                        new GlobalTrack(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint))), List.of()))
                         .toCompletableFuture()
                         .join());
 
@@ -352,7 +354,8 @@ class ReplayArtifactFlowTest {
                 "sha256:registry",
                 1,
                 0L,
-                List.of(TrackSpec.global(new TrackId(0))),
+                BarrierTimeline.ofTimes(List.of(0L)),
+                List.of(new GlobalTrack(new TrackId(0))),
                 List.of(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", bytes.length, sha256(bytes))));
     }
 

@@ -1,9 +1,9 @@
 package dev.voldechse.replayframework.adapter;
 
-import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -45,7 +45,7 @@ public interface TrackTarget {
     record Global() implements TrackTarget {
         @Override
         public TrackKey key() {
-            return TrackKey.global();
+            return GlobalTrack.KEY;
         }
 
         @Override
@@ -66,7 +66,7 @@ public interface TrackTarget {
 
         @Override
         public TrackKey key() {
-            return TrackKey.world(worldKey);
+            return WorldTrack.key(worldKey);
         }
 
         @Override
@@ -92,20 +92,20 @@ public interface TrackTarget {
 
         @Override
         public TrackKey key() {
-            return TrackKey.subject(subject.subject());
+            return SubjectTrack.key(subject.subject());
         }
 
         @Override
         public TrackSpec describe(TrackId id, Function<String, WorldDimension> dimensions) {
             SubjectSpec spec = switch (subject.subject().kind()) {
-                case PLAYER -> SubjectSpec.player(subject.subject(), subject.label());
-                case ENTITY -> SubjectSpec.entity(
-                        subject.subject(),
+                case PLAYER -> new SubjectSpec.Player(subject.subject().id(), subject.label());
+                case ENTITY -> new SubjectSpec.Entity(
+                        subject.subject().id(),
                         subject.type().orElseThrow(() -> new IllegalArgumentException(
                                 "entity subject " + subject.subject().id() + " has no entity type")),
                         subject.label());
             };
-            return new SubjectStateTrack(id, spec, List.of());
+            return new SubjectTrack(id, spec, List.of());
         }
     }
 
@@ -121,12 +121,12 @@ public interface TrackTarget {
 
         @Override
         public TrackKey key() {
-            return TrackKey.blockState(worldKey);
+            return ContainerTrack.key(worldKey);
         }
 
         @Override
         public TrackSpec describe(TrackId id, Function<String, WorldDimension> dimensions) {
-            return new BlockStateTrack(id, worldKey);
+            return new ContainerTrack(id, worldKey);
         }
 
         @Override

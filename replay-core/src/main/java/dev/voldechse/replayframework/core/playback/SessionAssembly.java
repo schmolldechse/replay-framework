@@ -216,10 +216,7 @@ final class SessionAssembly {
             }
         }
         buffers = List.copyOf(opened);
-        BarrierTimeline barriers = manifest.barriers().isEmpty()
-                ? BarrierTimeline.from(globalTrack.index())
-                : manifest.barriers();
-        return new SceneParts(global, worlds, barriers);
+        return new SceneParts(global, worlds, manifest.barriers());
     }
 
     /** Opens the adapter's bridge for the viewer, bound to this session's identities. */

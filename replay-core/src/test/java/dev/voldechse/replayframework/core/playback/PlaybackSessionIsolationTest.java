@@ -58,6 +58,7 @@ import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -617,7 +618,7 @@ final class PlaybackSessionIsolationTest {
     private static ReplayManifest publishForeign(Path root, LocalReplayStorage storage, ReplayId replayId, int protocol,
             java.util.Set<String> requiredFeatures) throws Exception {
         String adapterId = "paper-26.2";
-        TrackSpec track = TrackSpec.global(new TrackId(0));
+        TrackSpec track = new GlobalTrack(new TrackId(0));
         Path source = root.resolve("source");
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
         String segment = "tracks/0/segments/00000000.segment";
@@ -637,7 +638,7 @@ final class PlaybackSessionIsolationTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.SEGMENT, segment));
         files.add(artifact(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
-        ReplayManifest manifest = new ReplayManifest(2, requiredFeatures, java.util.Set.of(),
+        ReplayManifest manifest = new ReplayManifest(1, requiredFeatures, java.util.Set.of(),
                 replayId.value().toString(), adapterId, protocol,
                 PacketRegistry.of(List.of()).fingerprint(), 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);

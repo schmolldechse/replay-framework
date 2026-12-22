@@ -1,42 +1,54 @@
 package dev.voldechse.replayframework.format.track;
 
+import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * The scene track of one recorded world. It holds the chunks, entities,
- * blocks, effects, boss bars, time, weather and border packets a playback
- * client in that world applies.
+ * The scene of one recorded world: its entities, effects, boss bars, time,
+ * weather and border, and its chunks and blocks.
  *
- * @param id the replay-unique track identifier
+ * @param id the identifier of the track
  * @param world the namespaced world key
- * @param dimension the dimension the world was in when the track was created
+ * @param dimension the dimension the world was in when it was first recorded
  */
 public record WorldTrack(TrackId id, String world, WorldDimension dimension) implements TrackSpec {
 
-    /** Validates the track identifier, world key and dimension. */
+    /** The type of these tracks. */
+    public static final TrackType<WorldTrack> TYPE = new TrackType<>(
+            "replay:world", WorldTrack.class,
+            RecordCodec.builder(WorldTrack.class).codec(TrackId.class, TrackId.CODEC).build(),
+            TrackType.Content.SCENE);
+
+    /** Validates the world key. */
     public WorldTrack {
         Objects.requireNonNull(id, "id");
         TrackValidation.requireWorldKey(world);
         Objects.requireNonNull(dimension, "dimension");
     }
 
+    /** The key of the track of a world. */
+    public static TrackKey key(String world) {
+        return new TrackKey(TYPE, TrackValidation.requireWorldKey(world));
+    }
+
     @Override
-    public TrackTypeId type() {
-        return TrackTypeId.WORLD;
+    public TrackType<WorldTrack> type() {
+        return TYPE;
     }
 
     @Override
     public TrackKey key() {
-        return TrackKey.world(world);
-    }
-
-    @Override
-    public WorldScope worldScope() {
-        return new WorldScope.WorldBound(world);
+        return key(world);
     }
 
     @Override
     public String displayName() {
         return TrackNames.world(world);
+    }
+
+    @Override
+    public Optional<String> recordedWorld() {
+        return Optional.of(world);
     }
 }

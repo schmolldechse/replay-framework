@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Something with state of its own that a {@link SubjectStateTrack}
+ * What identifies something with state of its own that a {@link SubjectTrack}
  * records: a player, or an entity with an inventory.
  *
  * @param kind what the subject is
@@ -28,14 +28,22 @@ public record TrackSubject(Kind kind, UUID id) {
         return new TrackSubject(Kind.ENTITY, entityId);
     }
 
-    /**
-     * Kinds of subjects. Block entities are a planned kind; they are
-     * identified by place rather than UUID and get their own identity then.
-     */
+    /** The kinds of subjects. */
     public enum Kind {
         /** A player, identified by its profile UUID. */
-        PLAYER,
-        /** A non-player entity, identified by its entity UUID. */
-        ENTITY
+        PLAYER("player"),
+        /** An entity that is no player, identified by its entity UUID. */
+        ENTITY("entity");
+
+        private final String label;
+
+        Kind(String label) {
+            this.label = label;
+        }
+
+        /** The name of the kind in a manifest. */
+        public String label() {
+            return label;
+        }
     }
 }

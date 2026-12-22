@@ -190,7 +190,7 @@ final class RecordingDiagnosticsCollector {
         }
         return new RecordingDiagnostics.TrackStatistics(
                 descriptor.id().value(),
-                descriptor.type().value(),
+                descriptor.type().id(),
                 name,
                 state == null ? 0L : state.frames,
                 state == null ? 0L : state.bytes,

@@ -11,7 +11,7 @@
 /* The viewer is dark only. These are the values; components read them as
    var(--name), and `@theme` offers the same ones to Tailwind. The track colors
    are a categorical palette checked for color vision deficiency on neighbours
-   in this order: GLOBAL, WORLD, STATE, BLOCK_STATE. */
+   in this order: global, world, subject, container. */
 :root {
 	color-scheme: dark;
 
@@ -48,8 +48,10 @@
 
 	--track-global: #3987e5;
 	--track-world: #d95926;
-	--track-state: #199e70;
-	--track-block-state: #c98500;
+	--track-subject: #199e70;
+	--track-container: #c98500;
+	/* A kind of track this viewer does not know. */
+	--track-other: #98968f;
 	--burst: rgb(236 131 90 / 20%);
 
 	--panel-shadow: 0 1px 2px rgb(0 0 0 / 50%);
@@ -82,8 +84,8 @@
 	--color-failure-text: var(--failure-text);
 	--color-track-global: var(--track-global);
 	--color-track-world: var(--track-world);
-	--color-track-state: var(--track-state);
-	--color-track-block-state: var(--track-block-state);
+	--color-track-subject: var(--track-subject);
+	--color-track-container: var(--track-container);
 	--shadow-panel: var(--panel-shadow);
 	--shadow-overlay: var(--overlay-shadow);
 }

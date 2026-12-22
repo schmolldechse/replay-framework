@@ -10,12 +10,13 @@ import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
@@ -163,7 +164,7 @@ class DiskSegmentCacheTest {
         files.add(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64)));
         ReplayManifest manifest = ReplayManifest.of(
                 REPLAY_ID.toString(), "paper-26.2", 0, "fingerprint", 1, 4_000_000_000L,
-                List.of(TrackSpec.global(new TrackId(0))), files);
+                BarrierTimeline.ofTimes(List.of(0L)), List.of(new GlobalTrack(new TrackId(0))), files);
         return new ReplayArtifactReader.VerifiedReplay(REPLAY_ID, manifest);
     }
 

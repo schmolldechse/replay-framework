@@ -7,7 +7,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
-import dev.voldechse.replayframework.format.track.BlockStateTrack;
+import dev.voldechse.replayframework.format.track.ContainerTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.time.Duration;
@@ -29,7 +29,7 @@ import java.util.function.Function;
  */
 final class BlockStateTracks implements AutoCloseable {
 
-    private final Map<TrackKey, BlockStateTrack> tracks;
+    private final Map<TrackKey, ContainerTrack> tracks;
     private final BarrierTimeline barriers;
     private final long durationNanos;
     private final BlockStateDecoder decoder;
@@ -61,9 +61,9 @@ final class BlockStateTracks implements AutoCloseable {
             long durationNanos,
             BlockStateDecoder decoder,
             Function<TrackSpec, CompletionStage<MergedTrackData.Track>> opener) {
-        Map<TrackKey, BlockStateTrack> blocksByWorld = new LinkedHashMap<>();
+        Map<TrackKey, ContainerTrack> blocksByWorld = new LinkedHashMap<>();
         for (TrackSpec track : tracks) {
-            if (track instanceof BlockStateTrack block) {
+            if (track instanceof ContainerTrack block) {
                 blocksByWorld.put(track.key(), block);
             }
         }
@@ -82,7 +82,7 @@ final class BlockStateTracks implements AutoCloseable {
         if (closed) {
             return CompletableFuture.failedFuture(new IllegalStateException("playback is closed"));
         }
-        BlockStateTrack track = tracks.get(TrackKey.blockState(world));
+        ContainerTrack track = tracks.get(ContainerTrack.key(world));
         if (track == null) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
@@ -97,7 +97,7 @@ final class BlockStateTracks implements AutoCloseable {
         });
     }
 
-    private CompletionStage<Read> read(BlockStateTrack track, Duration position) {
+    private CompletionStage<Read> read(ContainerTrack track, Duration position) {
         BarrierTimeline.Barrier barrier = barriers.seekFloor(position)
                 .orElseThrow(() -> new IllegalStateException("replay has no checkpoint before " + position));
         long end = Math.min(position.toNanos() + 1L, durationNanos + 1L);
@@ -146,7 +146,7 @@ final class BlockStateTracks implements AutoCloseable {
         blocks.clear();
     }
 
-    private CompletableFuture<MergedTrackData.Track> open(BlockStateTrack track) {
+    private CompletableFuture<MergedTrackData.Track> open(ContainerTrack track) {
         return open.computeIfAbsent(track.id().value(), ignored -> {
             CompletableFuture<MergedTrackData.Track> opening = opener.apply(track).toCompletableFuture();
             opening.whenComplete((opened, failure) -> {

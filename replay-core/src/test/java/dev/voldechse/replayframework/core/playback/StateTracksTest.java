@@ -14,12 +14,12 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
+import dev.voldechse.replayframework.format.track.ContainerTrack;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.Presence;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -145,13 +145,13 @@ class StateTracksTest {
     }
 
     private SubjectStateTracks states(FakeTrack track, List<Presence> presence) {
-        SubjectStateTrack subject = TrackSpec.subjectState(
-                new TrackId(2), SubjectSpec.player(TrackSubject.player(ALEX), "Alex"), presence);
+        SubjectTrack subject = new SubjectTrack(
+                new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), presence);
         return new SubjectStateTracks(
                 List.of(
-                        TrackSpec.global(new TrackId(0)),
+                        new GlobalTrack(new TrackId(0)),
                         subject,
-                        TrackSpec.blockState(new TrackId(3), "minecraft:overworld")),
+                        new ContainerTrack(new TrackId(3), "minecraft:overworld")),
                 REFERENCE,
                 20_000_000_000L,
                 new CountingBridge(),
@@ -166,9 +166,9 @@ class StateTracksTest {
     private BlockStateTracks blocks(FakeTrack track) {
         return new BlockStateTracks(
                 List.of(
-                        TrackSpec.global(new TrackId(0)),
-                        TrackSpec.subjectState(new TrackId(2), SubjectSpec.player(TrackSubject.player(ALEX), "Alex"), List.of()),
-                        TrackSpec.blockState(new TrackId(3), "minecraft:overworld")),
+                        new GlobalTrack(new TrackId(0)),
+                        new SubjectTrack(new TrackId(2), new SubjectSpec.Player(ALEX, "Alex"), List.of()),
+                        new ContainerTrack(new TrackId(3), "minecraft:overworld")),
                 REFERENCE,
                 20_000_000_000L,
                 new CountingBridge(),

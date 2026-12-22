@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.format.track.SubjectTrack;
+import dev.voldechse.replayframework.format.track.WorldTrack;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -37,15 +39,15 @@ class WorldDimensionTest {
 
     @Test
     void onlyAWorldTrackHasADimension() {
-        WorldTrack world = TrackSpec.world(new TrackId(1), "minecraft:the_nether", NETHER);
+        WorldTrack world = new WorldTrack(new TrackId(1), "minecraft:the_nether", NETHER);
         assertEquals(NETHER, world.dimension());
         assertEquals(1, 1);
-        assertThrows(NullPointerException.class, () -> TrackSpec.world(
+        assertThrows(NullPointerException.class, () -> new WorldTrack(
                 new TrackId(1), "minecraft:the_nether", null));
-        SubjectStateTrack state = TrackSpec.subjectState(
+        SubjectTrack state = new SubjectTrack(
                 new TrackId(2),
-                SubjectSpec.entity(TrackSubject.entity(java.util.UUID.randomUUID()), "minecraft:chest_minecart", ""),
+                new SubjectSpec.Entity(java.util.UUID.randomUUID(), "minecraft:chest_minecart", ""),
                 List.of());
-        assertTrue(state instanceof SubjectStateTrack);
+        assertTrue(state instanceof SubjectTrack);
     }
 }

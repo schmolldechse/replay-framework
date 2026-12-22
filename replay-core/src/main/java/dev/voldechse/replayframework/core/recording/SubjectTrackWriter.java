@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.core.recording;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.Presence;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,11 +16,11 @@ final class SubjectTrackWriter extends TrackWriter {
 
     private static final long ABSENT = -1L;
 
-    private final SubjectStateTrack subject;
+    private final SubjectTrack subject;
     private final List<Presence> presence = new ArrayList<>();
     private long presentSince = ABSENT;
 
-    SubjectTrackWriter(SubjectStateTrack subject, Path workspace, String adapterId, ReplayBudget budget)
+    SubjectTrackWriter(SubjectTrack subject, Path workspace, String adapterId, ReplayBudget budget)
             throws IOException {
         super(subject, workspace, adapterId, budget);
         this.subject = subject;

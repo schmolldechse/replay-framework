@@ -20,9 +20,11 @@ import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -43,7 +45,7 @@ import org.junit.jupiter.api.io.TempDir;
 class ReplayReportBuilderTest {
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 3));
-    private static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
     private static final String ADAPTER = "paper-26.3";
 
     @TempDir
@@ -116,7 +118,8 @@ class ReplayReportBuilderTest {
         files.add(file(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
         new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
-                REPLAY.value().toString(), ADAPTER, 777, "f".repeat(64), 1, 1L, List.of(TRACK), files));
+                REPLAY.value().toString(), ADAPTER, 777, "f".repeat(64), 1, 1L,
+                BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
 
         StagingReplay staging = storage.stage(REPLAY).toCompletableFuture().get();
         for (String path : List.of(segment, checkpoint, index, "manifest.json")) {

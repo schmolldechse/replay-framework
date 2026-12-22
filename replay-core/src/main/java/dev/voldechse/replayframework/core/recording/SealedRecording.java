@@ -7,7 +7,6 @@ import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
@@ -16,7 +15,6 @@ import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -85,10 +83,7 @@ final class SealedRecording {
         }
         Path tracksFile = workspace.resolve(TRACKS_FILE);
         Files.deleteIfExists(tracksFile);
-        manifestCodec.write(tracksFile, new ReplayManifest(
-                ReplayFormatVersions.Artifact.MANIFEST.current(),
-                java.util.Set.of(),
-                java.util.Set.of(),
+        manifestCodec.write(tracksFile, ReplayManifest.of(
                 // The track list is all this manifest is used for.
                 replayId.toString(),
                 adapter.adapterId(),

@@ -10,14 +10,14 @@ import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectStateTrack;
+import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.WorldDimension;
 import dev.voldechse.replayframework.format.track.WorldTrack;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,8 +31,8 @@ class RecordingDiagnosticsCollectorTest {
 
     private static final long SECOND = 1_000_000_000L;
     private static final long START = 5_000L;
-    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
-    private static final TrackSpec WORLD = TrackSpec.world(new TrackId(1), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384));
+    private static final TrackSpec GLOBAL = new GlobalTrack(new TrackId(0));
+    private static final TrackSpec WORLD = new WorldTrack(new TrackId(1), "minecraft:overworld", new WorldDimension("minecraft:overworld", -64, 384));
 
     @Test
     void countsFramesPerTrackSegmentTickAndPacketType(@TempDir Path workspace) throws Exception {
@@ -66,13 +66,13 @@ class RecordingDiagnosticsCollectorTest {
 
     @Test
     void namesTheTracksLikeTheReportDoes() throws Exception {
-        TrackSpec player = new SubjectStateTrack(new TrackId(1), SubjectSpec.player(TrackSubject.player(UUID.randomUUID()), "Steve"), java.util.List.of());
-        TrackSpec piglin = new SubjectStateTrack(
+        TrackSpec player = new SubjectTrack(new TrackId(1), new SubjectSpec.Player(UUID.randomUUID(), "Steve"), java.util.List.of());
+        TrackSpec piglin = new SubjectTrack(
                 new TrackId(2),
-                SubjectSpec.entity(TrackSubject.entity(UUID.randomUUID()), "minecraft:piglin", ""), List.of());
-        TrackSpec named = new SubjectStateTrack(
+                new SubjectSpec.Entity(UUID.randomUUID(), "minecraft:piglin", ""), List.of());
+        TrackSpec named = new SubjectTrack(
                 new TrackId(3),
-                SubjectSpec.entity(TrackSubject.entity(UUID.randomUUID()), "minecraft:donkey", "Bank of Steve"), List.of());
+                new SubjectSpec.Entity(UUID.randomUUID(), "minecraft:donkey", "Bank of Steve"), List.of());
 
         RecordingDiagnostics diagnostics = collector(ServerProbe.NONE).build(List.of(
                 artifacts(player, List.of()), artifacts(piglin, List.of()), artifacts(named, List.of())));

@@ -11,8 +11,8 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.util.List;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ final class TrackOpenerSegmentRefsTest {
                 List.of(new SegmentWindow(10L, 25L, 3L), new SegmentWindow(40L, 50L, 2L)));
 
         List<SegmentCache.SegmentRef> segments =
-                TrackOpener.buildSegmentRefs(manifest, TrackSpec.global(new TrackId(0)), index);
+                TrackOpener.buildSegmentRefs(manifest, new GlobalTrack(new TrackId(0)), index);
 
         assertEquals(2, segments.size());
         assertEquals(10L, segments.get(0).startNanos());
@@ -41,7 +41,7 @@ final class TrackOpenerSegmentRefsTest {
     @Test
     void aTrackWithoutSegmentsHasNoRefs() {
         assertEquals(List.of(), TrackOpener.buildSegmentRefs(
-                manifest(100L, 0), TrackSpec.global(new TrackId(0)), ReplayIndex.of(List.of(START), List.of())));
+                manifest(100L, 0), new GlobalTrack(new TrackId(0)), ReplayIndex.of(List.of(START), List.of())));
     }
 
     @Test
@@ -49,9 +49,9 @@ final class TrackOpenerSegmentRefsTest {
         ReplayIndex index = ReplayIndex.of(List.of(START), List.of(new SegmentWindow(0L, 10L, 1L)));
 
         assertCorrupt(
-                () -> TrackOpener.buildSegmentRefs(manifest(100L, 2), TrackSpec.global(new TrackId(0)), index));
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 2), new GlobalTrack(new TrackId(0)), index));
         assertCorrupt(
-                () -> TrackOpener.buildSegmentRefs(manifest(100L, 0), TrackSpec.global(new TrackId(0)), index));
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 0), new GlobalTrack(new TrackId(0)), index));
     }
 
     @Test
@@ -59,7 +59,7 @@ final class TrackOpenerSegmentRefsTest {
         ReplayIndex index = ReplayIndex.of(List.of(START), List.of(new SegmentWindow(0L, 200L, 1L)));
 
         assertCorrupt(
-                () -> TrackOpener.buildSegmentRefs(manifest(100L, 1), TrackSpec.global(new TrackId(0)), index));
+                () -> TrackOpener.buildSegmentRefs(manifest(100L, 1), new GlobalTrack(new TrackId(0)), index));
     }
 
     @Test
@@ -67,10 +67,10 @@ final class TrackOpenerSegmentRefsTest {
         ReplayIndex index = ReplayIndex.of(List.of(START, new SeekPoint(30L, 1, 0, 0L, false)), List.of());
 
         assertCorrupt(() -> TrackOpener.buildSegmentRefs(
-                manifest(100L, 0), TrackSpec.global(new TrackId(0)), index));
+                manifest(100L, 0), new GlobalTrack(new TrackId(0)), index));
         assertCorrupt(() -> TrackOpener.buildSegmentRefs(
                 manifest(100L, 0, BarrierTimeline.ofTimes(List.of(0L, 25L))),
-                TrackSpec.global(new TrackId(0)), index));
+                new GlobalTrack(new TrackId(0)), index));
     }
 
     private static void assertCorrupt(org.junit.jupiter.api.function.Executable action) {
@@ -91,7 +91,7 @@ final class TrackOpenerSegmentRefsTest {
                 1,
                 durationNanos,
                 barriers,
-                List.of(TrackSpec.global(new TrackId(0))),
+                List.of(new GlobalTrack(new TrackId(0))),
                 java.util.stream.Stream.concat(
                         java.util.stream.IntStream.range(0, segmentCount)
                                 .mapToObj(TrackOpenerSegmentRefsTest::segmentArtifact),

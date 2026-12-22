@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The names a person reads for the tracks of a replay, in reports, in the
@@ -40,44 +41,27 @@ public final class TrackNames {
      * @return the name by track ID
      */
     public static Map<Integer, String> of(List<? extends TrackSpec> tracks) {
-        Map<String, Integer> unnamedByType = new HashMap<>();
-        for (TrackSpec track : tracks) {
-            if (isUnnamedEntity(track)) {
-                SubjectSpec.Entity entity = (SubjectSpec.Entity) subjectOf(track);
-                unnamedByType.merge(entity.type(), 1, Integer::sum);
-            }
-        }
-        Map<String, Integer> counters = new HashMap<>();
+        Map<String, Integer> unnamed = new HashMap<>();
+        tracks.forEach(track -> unnamedType(track).ifPresent(type -> unnamed.merge(type, 1, Integer::sum)));
+        Map<String, Integer> numbers = new HashMap<>();
         Map<Integer, String> names = new LinkedHashMap<>();
         for (TrackSpec track : tracks) {
-            String name = name(track);
-            if (isUnnamedEntity(track)) {
-                SubjectSpec.Entity entity = (SubjectSpec.Entity) subjectOf(track);
-                if (unnamedByType.get(entity.type()) > 1) {
-                    name = name + " " + counters.merge(entity.type(), 1, Integer::sum);
-                }
-            }
-            names.put(track.id().value(), name);
+            String number = unnamedType(track)
+                    .filter(type -> unnamed.get(type) > 1)
+                    .map(type -> " " + numbers.merge(type, 1, Integer::sum))
+                    .orElse("");
+            names.put(track.id().value(), track.displayName() + number);
         }
         return names;
     }
 
-    /** The name of one track. */
-    public static String name(TrackSpec track) {
-        return track.displayName();
-    }
-
-    private static boolean isUnnamedEntity(TrackSpec track) {
-        return track instanceof SubjectStateTrack state
+    /** The entity type of a subject that only its type names. */
+    private static Optional<String> unnamedType(TrackSpec track) {
+        return track instanceof SubjectTrack state
                 && state.subject() instanceof SubjectSpec.Entity entity
-                && entity.name().isBlank();
-    }
-
-    private static SubjectSpec subjectOf(TrackSpec track) {
-        if (track instanceof SubjectStateTrack state) {
-            return state.subject();
-        }
-        return null;
+                && entity.name().isBlank()
+                ? Optional.of(entity.type())
+                : Optional.empty();
     }
 
     /** The name of one subject before duplicate numbering. */

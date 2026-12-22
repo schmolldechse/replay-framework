@@ -35,6 +35,7 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
@@ -42,6 +43,7 @@ import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -69,7 +71,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PacketInspectionTest {
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 4));
-    private static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
     private static final String ADAPTER = "paper-26.3";
     private static final PacketRegistry REGISTRY = PacketRegistry.of(List.of(descriptor(7), descriptor(9)));
     private static final int SEGMENTS = 6;
@@ -303,7 +305,7 @@ class PacketInspectionTest {
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
         new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
                 REPLAY.value().toString(), ADAPTER, 777, REGISTRY.fingerprint(), 1, seconds(SEGMENTS * 2),
-                List.of(TRACK), files));
+                BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
         paths.add("manifest.json");
 
         StagingReplay staging = target.stage(REPLAY).toCompletableFuture().get();

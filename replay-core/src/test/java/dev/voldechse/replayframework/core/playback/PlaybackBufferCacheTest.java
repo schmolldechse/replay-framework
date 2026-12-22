@@ -16,11 +16,13 @@ import dev.voldechse.replayframework.core.playback.metrics.PlaybackObserver;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -38,7 +40,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -54,14 +55,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PlaybackBufferCacheTest {
 
-    private static final TrackSpec GLOBAL = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec GLOBAL = new GlobalTrack(new TrackId(0));
 
     private static List<ArtifactFile> withIndex(List<ArtifactFile> artifacts) {
         List<ArtifactFile> files = new ArrayList<>(artifacts);
@@ -794,6 +794,7 @@ class PlaybackBufferCacheTest {
                 "fingerprint",
                 1,
                 duration.toNanos(),
+                BarrierTimeline.ofTimes(List.of(0L)),
                 List.of(GLOBAL),
                 withIndex(artifacts));
         return new ReplayArtifactReader.VerifiedReplay(REPLAY_ID, manifest);

@@ -1,7 +1,10 @@
 package dev.voldechse.replayframework.format.track;
 
+import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.codec.Codecs;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /** Validation rules shared by track specifications and their manifest representation. */
@@ -13,6 +16,15 @@ final class TrackValidation {
     static final int MAX_WORLD_LENGTH = 256;
 
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+
+    /** A UUID in the only spelling a manifest may have, so that equal subjects have equal text. */
+    static final Codec<UUID> CANONICAL_UUID = Codecs.text("canonical UUID", UUID::toString, text -> {
+        UUID uuid = UUID.fromString(text);
+        if (!uuid.toString().equals(text)) {
+            throw new IllegalArgumentException("not canonical: " + text);
+        }
+        return uuid;
+    });
 
     private TrackValidation() {
     }

@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ReplayCheckpointCodecTest {
 
-    private static final TrackSpec TRACK = TrackSpec.global(new TrackId(0));
+    private static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
 
     @TempDir
     Path temporaryDirectory;

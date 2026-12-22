@@ -34,7 +34,7 @@ public record InspectionOverview(
      * A track of the replay.
      *
      * @param id track ID
-     * @param kind {@code GLOBAL}, {@code WORLD}, {@code STATE} or {@code BLOCK_STATE}
+     * @param kind the type of the track, such as {@code replay:world}
      * @param world world of the track's frames, when it has one
      * @param label display name, for example a player's name; may be empty
      * @param segments number of segments

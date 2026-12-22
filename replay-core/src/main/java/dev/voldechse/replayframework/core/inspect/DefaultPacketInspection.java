@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.TrackType;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
@@ -138,7 +139,7 @@ final class DefaultPacketInspection implements PacketInspection {
                     if (ref.frame() >= frames.size()) {
                         throw new IllegalArgumentException("the segment has no frame " + ref.frame());
                     }
-                    return detail(ref, frames.get(ref.frame()));
+                    return detail(ref, track, frames.get(ref.frame()));
                 }, executor);
             });
         });
@@ -201,32 +202,40 @@ final class DefaultPacketInspection implements PacketInspection {
                 if (found.size() == query.limit()) {
                     return CompletableFuture.completedFuture(new PacketPage(found, Optional.of(ref)));
                 }
-                found.add(summary(ref, frame));
+                found.add(summary(ref, track, frame));
             }
             return scan(query, track, refs, index + 1, 0, found, segmentsLeft - 1);
         }, executor);
     }
 
-    private PacketSummary summary(PacketRef ref, RawPacketFrame frame) {
+    private PacketSummary summary(PacketRef ref, TrackSpec track, RawPacketFrame frame) {
+        boolean packet = holdsPackets(track);
         return new PacketSummary(
                 ref,
                 frame.elapsedNanos(),
                 frame.serverTick(),
                 frame.sequence(),
                 frame.packetId(),
-                names.getOrDefault(frame.packetId(), "#" + frame.packetId()),
-                Optional.ofNullable(dispositions.get(frame.packetId())),
+                packet ? names.getOrDefault(frame.packetId(), "#" + frame.packetId()) : "#" + frame.packetId(),
+                packet ? Optional.ofNullable(dispositions.get(frame.packetId())) : Optional.empty(),
                 frame.payload().length());
     }
 
-    private PacketDetail detail(PacketRef ref, RawPacketFrame frame) {
+    /** Whether the packet IDs of a track are those of the adapter's protocol. */
+    private static boolean holdsPackets(TrackSpec track) {
+        return track.type().content() != TrackType.Content.OWN;
+    }
+
+    private PacketDetail detail(PacketRef ref, TrackSpec track, RawPacketFrame frame) {
         byte[] payload = frame.payload().toByteArray();
         if (payload.length > PacketDetail.MAX_PAYLOAD) {
             payload = Arrays.copyOf(payload, PacketDetail.MAX_PAYLOAD);
         }
         Optional<PacketField> fields = Optional.empty();
         Optional<String> undecoded = overview.decodingUnavailable();
-        if (inspector.isPresent()) {
+        if (!holdsPackets(track)) {
+            undecoded = Optional.of("the frames of a " + track.type() + " track are no packets");
+        } else if (inspector.isPresent()) {
             try {
                 fields = Optional.of(inspector.get().describe(frame));
             } catch (RuntimeException | LinkageError failure) {
@@ -234,7 +243,7 @@ final class DefaultPacketInspection implements PacketInspection {
                         + Objects.requireNonNullElse(failure.getMessage(), failure.getClass().getSimpleName()));
             }
         }
-        return new PacketDetail(summary(ref, frame), frame.world(), payload, fields, undecoded);
+        return new PacketDetail(summary(ref, track, frame), track.recordedWorld(), payload, fields, undecoded);
     }
 
     private TrackSpec track(int id) {

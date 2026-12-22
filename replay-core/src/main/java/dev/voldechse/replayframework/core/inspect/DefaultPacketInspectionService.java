@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -167,14 +166,8 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
                         .sorted(Comparator.comparingInt((TrackSpec track) -> track.id().value()))
                         .map(track -> new InspectionOverview.InspectedTrack(
                                 track.id().value(),
-                                track.type().value(),
-                                switch (track) {
-                                    case dev.voldechse.replayframework.format.track.WorldTrack world ->
-                                            java.util.Optional.of(world.world());
-                                    case dev.voldechse.replayframework.format.track.BlockStateTrack blocks ->
-                                            java.util.Optional.of(blocks.world());
-                                    default -> java.util.Optional.empty();
-                                },
+                                track.type().id(),
+                                track.recordedWorld(),
                                 trackNames.get(track.id().value()),
                                 (int) manifest.files(track).stream()
                                         .filter(file -> file.type() == ReplayManifest.ArtifactType.SEGMENT)

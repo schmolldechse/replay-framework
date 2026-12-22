@@ -34,7 +34,7 @@ export const overview: InspectionOverview = {
 	tracks: [
 		{ id: 0, kind: "replay:global", label: "", segments: 0 },
 		{ id: 1, kind: "replay:world", world: "minecraft:overworld", label: "", segments: 200 },
-		{ id: 2, kind: "replay:subject_state", label: "Steve", segments: 3 }
+		{ id: 2, kind: "replay:subject", label: "Steve", segments: 3 }
 	],
 	packetTypes: TYPES
 };
