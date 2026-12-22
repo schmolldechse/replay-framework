@@ -4,7 +4,8 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.playback.ReplayIdentityMap;
-import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerRewriter;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -21,7 +22,7 @@ import net.minecraft.world.entity.EntityType;
  * packet catalog. It never decodes or encodes blocked control packets.
  */
 public final class Paper26_3ReplayPacketRewriter
-        implements dev.voldechse.replayframework.adapter.paper.playback.ViewerRewriter {
+        implements ViewerRewriter {
 
     private final ReplayIdentityMap identities;
     private final ViewerSimulation simulation = new ViewerSimulation();

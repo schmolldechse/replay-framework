@@ -1,10 +1,5 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.world;
 
-import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
-
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
-import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
-
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,22 +8,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.serialization.Lifecycle;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -232,12 +230,13 @@ final class Id115SetTimePacketDefinitionTest {
                         PacketPayload.copyOf(nativePayload((ClientboundSetTimePacket) candidate.nativePacket()))),
                 Runnable::run);
 
-        var checkpoint = encoder.capture(new CheckpointEncoder.CheckpointRequest(RecordingScope.builder().build()))
+        var checkpoint = encoder.capture(new BarrierCheckpointRequest(
+                Coverage.NOTHING, ChunkLoadingPolicy.LOADED_ONLY, List.of(new CheckpointTask.Worlds())))
                 .toCompletableFuture()
                 .join();
 
-        assertEquals(1, checkpoint.initializationFrames().size());
-        RawPacketFrame frame = checkpoint.initializationFrames().getFirst();
+        assertEquals(1, sceneFrames(checkpoint).size());
+        RawPacketFrame frame = sceneFrames(checkpoint).getFirst();
         assertEquals(PACKET_ID, frame.packetId());
         ClientboundSetTimePacket restored = decode(protocol(), fullWire(frame.payload().toByteArray()));
         assertEquals(packet.gameTime(), restored.gameTime());
@@ -516,11 +515,14 @@ final class Id115SetTimePacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void encode(ProtocolInfo<?> protocol, ByteBuf buffer, Packet<?> packet) {
         ((StreamCodec) protocol.codec()).encode(buffer, packet);
+    }
+    private static java.util.List<dev.voldechse.replayframework.format.RawPacketFrame> sceneFrames(BarrierCheckpointResult result) {
+        return result.contributions().getFirst().state().getFirst().frames();
     }
 }

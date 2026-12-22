@@ -44,9 +44,8 @@ Studio (`replay-studio`) is the complete example.
 ## Place the observer
 
 Observer placement completes before the first checkpoint is applied. The
-default, used when no placement is supplied, derives a position from a player
-or entity in the first replay checkpoint and uses the viewer's current
-world. Integrations that create a dedicated replay world should select it
+default, used when no placement is supplied, derives a position from the first
+player or entity the replay shows and uses the viewer's current world. Integrations that create a dedicated replay world should select it
 explicitly:
 
 ```java
@@ -71,10 +70,11 @@ shows first, with the dimension it was recorded in:
 ```
 
 Automatic placement prefers a replayed player, falls back to another replayed
-entity, and tests candidate positions around that anchor. It fails the open
-operation when the checkpoint has no usable anchor. This is preferable to
-placing the observer at an unrelated spawn location where the replay chunks
-are not visible.
+entity, and tests candidate positions around that anchor. It takes the first
+moment of the replay that shows either: a recording that follows players shows
+no world before one of them is there. It fails the open operation when the
+whole replay has no usable anchor. This is preferable to placing the observer
+at an unrelated spawn location where the replay chunks are not visible.
 
 An integration can instead select an exact position:
 
@@ -197,53 +197,53 @@ manifest, and adapter compatibility, creates the Paper playback bridge, and
 registers the session only when the reservation remains valid. A terminal
 session releases both its session ID and viewer reservation.
 
-The session owns a `PlaybackTimeline` that serializes control operations and a
-separate virtual packet scheduler for frame emission. The timeline retains the
-user's play intent separately from its current status: an intended playback can
-become `BUFFERING` while storage work is pending, then resume automatically
-only after the buffer reports that `minimumResumeBuffer` is available. A manual
-pause clears the play intent, so a completed prefetch does not unexpectedly
-resume a viewer who paused.
+The session owns a `PlaybackTimeline`, which belongs to one virtual thread.
+Commands such as `play()` or `seekTo(...)` are handed to it and take effect in
+the order they were given; loading a segment, reading a scene or moving the
+viewer runs elsewhere and comes back to it. The timeline remembers whether the
+viewer wants to play apart from what it does at the moment: a playing replay
+becomes `BUFFERING` while it lacks data and goes on by itself once
+`minimumResumeBuffer` is loaded. A pause takes that wish back, so data that
+arrives later does not resume a viewer who paused.
 
-The timeline plays two [tracks](recording-tracks.md): the global track and the
-track of the viewed world. Each has its own buffer, and the timeline merges
-their frames by elapsed time, server tick and sequence. The least buffered of
-the two decides when playback may resume.
+The timeline plays the global [track](recording-tracks.md) and the terrain and
+world tracks of the viewed world. Each has its own buffer, and their frames
+are merged by elapsed time, server tick and sequence. The least buffered of
+them decides when playback may resume.
 
-The prefetch planner selects immutable segments around the current position.
-For forward playback it retains the configured history and preloads ahead; for
-seeking it prioritizes the target range. The forward window is scaled by the
-selected speed and every plan is constrained by the session-local disk budget.
-The shared disk cache verifies segment digests on both cache hits and fetches,
-coalesces concurrent fetches of the same digest, and gives sessions leases so
-active segments cannot be evicted.
+A buffer loads the segment at the position first and then those that follow
+within `preloadAhead`, scaled by the speed and limited by the session's disk
+budget, and keeps `retainBehind` of what was played. The shared disk cache
+verifies segment digests on both cache hits and fetches, lets sessions that
+want the same segment share its download, and holds a segment for whoever uses
+it, so it cannot be evicted meanwhile. A segment that cannot be read fails the
+playback only once it is needed; until then it is tried again as the position
+comes closer.
 
-Decoded frames enter a session-local buffer. The virtual scheduler orders them
-by elapsed time, server tick, and sequence, emits only frames beyond the
-viewer's shown position, and sends them through the Paper viewer bridge. A buffer miss pauses
-the virtual clock rather than advancing the timeline without packets. The
-bridge applies the version-specific rewrite and outbound gating required to
-keep replay packets confined to the intended viewer.
+While the replay plays, the timeline looks every millisecond for frames that
+are due and hands those the viewer was not shown yet to the Paper viewer
+bridge. When frames are missing, the clock stops instead of running on without
+them. The bridge applies the version-specific rewrite and outbound gating
+required to keep replay packets confined to the intended viewer. A paused
+playback has nothing to look for, and its thread sleeps.
 
 The viewer's connection paces the bridge. Its outbound queue writes only while
 the connection is writable, so what the viewer has not received yet waits in
 the queue, where a seek can still discard it, and not in the connection's
 write buffer. When the oldest queued packet waited longer than
-`maximumOutboundDelay`, the scheduler pauses the clock as for a buffer miss
+`maximumOutboundDelay`, the timeline stops the clock as for missing frames
 and resumes once the queue is empty and the data is there. The status is
 `BUFFERING` in both cases; the stall monitor tells them apart.
 
-Decoded segments are atomic memory-residency units. If any frame from a segment
-is registered as loaded, the complete segment remains available until the
-retention window or memory budget evicts that segment as a whole. This prevents
-prefetch retention from creating silent gaps inside a loaded segment.
+A decoded segment is in memory as a whole or not at all, so what is loaded
+never has a gap.
 
 The memory budget belongs to the whole session; the buffers of all its tracks
-share it, so a dense world track can use what quiet tracks leave free. A frame
+share it, so a dense track can use what quiet tracks leave free. A frame
 is accounted with its payload plus 96 bytes for the objects that hold it, so a
 dense segment of a million frames takes about 100 MiB. Eviction drops the
 segments farthest from the position first, but never the segment at the
-position (up to the minimum resume buffer ahead) or one a query waits for. A
+position, up to the minimum resume buffer ahead. A
 prefetched segment that does not fit is dropped instead of pushing those out,
 and loaded again once memory is freed; pinned segments may exceed the budget
 rather than break playback. The budget must be large enough for at least one
@@ -413,8 +413,8 @@ seek completes, `scene()` shows the target position. The scene answers:
 |---|---|---|
 | `entities()` | every entity of the viewed world with type, position, name, health, equipment, effects and flags | none |
 | `entity(int)` | the entity a viewer's client knows by this ID | none |
-| `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity; empty where the recording did not keep the subject | reads the subject's state track |
-| `container(Key, BlockPosition)` | the contents of a chest, barrel, furnace or other container block | reads the world's block state track |
+| `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity; empty where the recording did not keep the subject | reads the subject's track |
+| `container(Key, BlockPosition)` | the contents of a chest, barrel, furnace or other container block | reads the world's container track |
 | `players()` | every player in every world | reads other world tracks |
 
 A viewer clicking a replay entity produces a `PlaybackEntityInteracted`
@@ -431,12 +431,13 @@ position.
 ```mermaid
 flowchart LR
     preparing["PREPARING"] -->|"prepare() begins"| buffering["BUFFERING"]
-    buffering -->|"minimum resume buffer ready<br/>and play intent is true"| playing["PLAYING"]
-    buffering -->|"pause or completed seek<br/>without play intent"| paused["PAUSED"]
+    buffering -->|"minimum resume buffer ready<br/>and the viewer wants to play"| playing["PLAYING"]
+    buffering -->|"pause, or a seek ends<br/>that began paused"| paused["PAUSED"]
 
     playing -->|"pause"| paused
-    paused -->|"play"| buffering
-    playing -->|"segment range unavailable"| buffering
+    paused -->|"play"| playing
+    paused -->|"play while data is missing, or a seek"| buffering
+    playing -->|"data is missing, the viewer<br/>is behind, or a seek"| buffering
     playing -->|"timeline reaches duration"| ended["ENDED"]
 
     preparing -->|"open, seek, bridge, or artifact failure"| failed["FAILED"]
@@ -448,11 +449,13 @@ flowchart LR
     buffering -->|"close"| closed
     playing -->|"close"| closed
     paused -->|"close"| closed
+    ended -->|"seek back"| buffering
     ended -->|"close"| closed
 ```
 
 - `PREPARING`: replay metadata and the viewer bridge are being initialized.
-- `BUFFERING`: checkpoint or segment data is loading.
+- `BUFFERING`: a seek is under way, data is missing, or the viewer's
+  connection has not taken what was sent.
 - `PLAYING`: the virtual playback clock advances and due frames are emitted.
 - `PAUSED`: the timeline is intentionally stopped but may retain or prefetch
   data.
@@ -461,9 +464,9 @@ flowchart LR
 - `CLOSED`: resources were released and the session cannot be used again.
 - `FAILED`: the session stopped after an artifact, bridge, or playback error.
 
-Do not equate a full configured prefetch window with immediate playback. The
-runtime needs at least `minimumResumeBuffer` before automatic resume after a
-buffering transition.
+A playback resumes as soon as `minimumResumeBuffer` is loaded and does not
+wait for the whole `preloadAhead`. `PlaybackBufferChanged` is published
+whenever what is loaded around the position changes.
 
 ## Seek reconstruction
 
@@ -474,19 +477,18 @@ the checkpoint, then applies packet deltas through the requested position. This
 reconstructs a coherent client-visible state without replaying the entire
 recording from its beginning.
 
-Internally, a seek first increments the timeline's operation generation,
-suspends scheduled frame emission, and waits for already accepted live output
-to become idle. The seek engine clamps the target to the replay duration and
-finds the floor checkpoint in the index. A backward seek, a target in another
-checkpoint lineage, an invalid scene, or a superseded operation resets the
-bridge and applies the complete checkpoint plus its required deltas.
+A seek has four steps. It waits until the viewer's connection has taken
+what was sent before, waits for a viewer who is on its way into another world,
+reads the scene, and hands it over and waits until it was taken. `SceneRoute`
+decides how the scene is reached. A position before the current one, one behind
+another barrier, or a scene the viewer did not receive completely is rebuilt
+from the checkpoint and the frames after it.
 
-A forward seek can use an incremental path when the current scene is valid and
-the current and target positions share the same floor checkpoint. In that case
-the runtime retains the loaded chunks and replay entities and applies only
-frames after the viewer's shown cursor through the target. This is
-the common path for a short forward control such as `+10s`. The conservative
-full rebuild remains the fallback whenever those invariants cannot be proven.
+A position ahead is reached by moving the scene on when no barrier lies in
+between and the viewer's client shows exactly what it was sent. The
+runtime then keeps the loaded chunks and replay entities and applies only
+the frames after the last one shown. This is
+the common path for a short forward control such as `+10s`.
 
 Both paths hand their reconstruction data to the bridge in one call; the
 viewer's connection paces it. Versioned adapters retain only
@@ -498,12 +500,11 @@ at most their existing bounded number of outbound operations per event-loop
 turn, flush once per turn, and stop while the viewer's connection is not
 writable.
 
-The timeline completes a seek only after the bridge reports its replay output
-idle: everything was accepted by the connection and
-the connection is writable again. A newer seek discards an older operation's
-queued output, marks the partially reconstructed scene invalid, and forces the
-new operation through a full rebuild. Integrations must therefore handle a
-superseded seek stage without treating it as replay corruption.
+A seek ends once the connection took the new scene and is writable again. A
+newer seek takes the place of one that is still under way: what that had queued
+is discarded, its scene counts as damaged, and the new one rebuilds it. The
+stage of the replaced seek completes with where the playback is at that time,
+so an integration must not take it for the position it asked for.
 
 Checkpoint reconstruction starts at the checkpoint's indexed segment-body
 offset, not at its timestamp alone. The offset is an exclusive state boundary:
@@ -514,8 +515,8 @@ recording order remains deterministic without applying a frame twice or
 silently omitting it.
 
 The viewer's shown position is one value, owned by the bridge: the time up to
-which every frame was handed over, and the last frame that was. The scheduler
-and the seek engine read it; there is no second cursor. A seek hands its frames
+which every frame was handed over, and the last frame that was. There is no
+second cursor. A seek hands its frames
 over together with the position it serves up to, and the bridge changes the
 scene it shows and that position in one step. An incremental seek that finds
 no new frames therefore leaves the cursor unchanged; resetting it to the
@@ -523,9 +524,9 @@ checkpoint would replay frames the viewer already received. A full rebuild
 that finds no delta frames moves the cursor past every frame at the checkpoint
 timestamp, because the checkpoint body already represents them. A full rebuild
 builds its new scene aside, so `PlaybackSession.scene()` keeps answering with
-the old scene and its position until the rebuilt one replaces it. The playback
-clock is one immutable state behind a volatile reference; a scheduler pass
-reads it once and decides everything on that one state.
+the old scene and its position until the rebuilt one replaces it. What
+`snapshot()` answers from, status, clock and buffer window, is one immutable
+value the timeline replaces as a whole.
 The path-independence tests compare the
 client state of linear playback, direct and backward seeks, random seek
 sequences and a restart at the same replay time.

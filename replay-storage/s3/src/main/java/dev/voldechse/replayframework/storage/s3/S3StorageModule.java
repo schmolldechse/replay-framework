@@ -14,52 +14,24 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
 
 import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.Executor;
 
 /** Internal Guice composition root for the S3 replay storage. */
 public final class S3StorageModule extends AbstractModule {
 
     private final S3StorageConfiguration configuration;
-    private final Executor ioExecutor;
-    private final Optional<AwsCredentialsProvider> injectedCredentialsProvider;
 
-    public S3StorageModule(
-            S3StorageConfiguration configuration,
-            Executor ioExecutor) {
-        this(configuration, ioExecutor, null);
-    }
-
-    public S3StorageModule(
-            S3StorageConfiguration configuration,
-            Executor ioExecutor,
-            AwsCredentialsProvider injectedCredentialsProvider) {
+    public S3StorageModule(S3StorageConfiguration configuration) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
-        this.injectedCredentialsProvider = Optional.ofNullable(injectedCredentialsProvider);
-    }
-
-    @Provides
-    @Singleton
-    S3StorageConfiguration provideConfiguration() {
-        return configuration;
-    }
-
-    @Provides
-    @Singleton
-    Executor provideIoExecutor() {
-        return ioExecutor;
     }
 
     @Provides
     @Singleton
     AwsCredentialsProvider provideCredentialsProvider() {
-        return injectedCredentialsProvider.orElseGet(() -> switch (
-                configuration.credentialProviderSelection()) {
+        return switch (configuration.credentialProviderSelection()) {
             case DEFAULT_CHAIN -> DefaultCredentialsProvider.create();
             case PROFILE -> ProfileCredentialsProvider.create(
                     configuration.profileName().orElseThrow());
-        });
+        };
     }
 
     @Provides
@@ -90,16 +62,7 @@ public final class S3StorageModule extends AbstractModule {
 
     @Provides
     @Singleton
-    S3ReplayStorage provideStorage(
-            S3AsyncClient client,
-            S3StorageConfiguration configuration,
-            Executor ioExecutor) {
-        return new S3ReplayStorage(client, configuration, ioExecutor);
-    }
-
-    @Provides
-    @Singleton
-    ReplayStorage provideReplayStorage(S3ReplayStorage storage) {
-        return storage;
+    ReplayStorage provideReplayStorage(S3AsyncClient client) {
+        return new S3ReplayStorage(client, configuration);
     }
 }

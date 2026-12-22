@@ -1,17 +1,16 @@
 package dev.voldechse.replayframework.api.playback;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
-import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
-import dev.voldechse.replayframework.api.id.ReplayId;
 import java.lang.reflect.Proxy;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlaybackRequestObserverPlacementTest {
 

@@ -3,14 +3,16 @@ package dev.voldechse.replayframework.analysis;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackKind;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.TrackType;
+import dev.voldechse.replayframework.format.track.type.SubjectTrack;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,7 +39,7 @@ final class TrackAnalysis {
     }
 
     private final ReplayDirectory replay;
-    private final TrackDescriptor track;
+    private final TrackSpec track;
     private final String label;
     private final PacketNames names;
     private final long bucketNanos;
@@ -54,7 +56,7 @@ final class TrackAnalysis {
 
     TrackAnalysis(
             ReplayDirectory replay,
-            TrackDescriptor track,
+            TrackSpec track,
             String label,
             PacketNames names,
             long bucketNanos,
@@ -73,7 +75,7 @@ final class TrackAnalysis {
         List<ReplayDirectory.ArtifactRef> segmentRefs = replay.segments(track);
         List<ReplayDirectory.ArtifactRef> checkpointRefs = replay.checkpoints(track);
         checkOrdinals(segmentRefs, "segment");
-        ReplayIndex index = readIndex(segmentRefs.size(), checkpointRefs);
+        ReplayIndex index = readIndex(track.id().value(), segmentRefs.size(), checkpointRefs);
 
         List<ReplayReport.SegmentReport> segments = new ArrayList<>();
         long previousEnd = -1L;
@@ -82,7 +84,7 @@ final class TrackAnalysis {
             ReplaySegmentReader.DecodedSegment decoded;
             long started = System.nanoTime();
             try {
-                decoded = new ReplaySegmentReader().read(replay.path(ref.file()), track);
+                decoded = new ReplaySegmentReader().read(replay.path(ref.file()));
             } catch (IOException exception) {
                 findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
                 continue;
@@ -105,25 +107,18 @@ final class TrackAnalysis {
             segments.add(measure(ref, decoded, decodeMicros));
         }
 
+        Map<Integer, Set<Long>> complete = new HashMap<>();
         for (ReplayDirectory.ArtifactRef ref : checkpointRefs) {
             totals.checkpoints++;
-            try {
-                ReplayCheckpoint checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()), track);
-                if (checkpoint.ordinal() != ref.ordinal()) {
-                    findings.error(ref.file().path(),
-                            "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
-                }
-            } catch (IOException exception) {
-                findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
-            }
+            checkCheckpoint(ref, complete);
         }
 
         return new ReplayReport.TrackReport(
-                track.id(),
-                track.kind().name(),
+                track.id().value(),
+                track.type().id(),
                 label,
-                track.world().orElse(null),
-                track.subject().map(subject -> subject.kind().name()).orElse(null),
+                track.recordedWorld().orElse(null),
+                subjectKind(track),
                 checkpointRefs.size(),
                 replay.manifest().files(track).stream().mapToLong(ReplayManifest.ArtifactFile::sizeBytes).sum(),
                 frames,
@@ -133,6 +128,37 @@ final class TrackAnalysis {
                 segments,
                 packetCounts(),
                 density());
+    }
+
+    /**
+     * A checkpoint must belong to the barrier its name says, and a base must
+     * be a complete checkpoint that has the parts taken from it.
+     *
+     * @param complete the parts of the complete checkpoints before it, by ordinal
+     */
+    private void checkCheckpoint(ReplayDirectory.ArtifactRef ref, Map<Integer, Set<Long>> complete) {
+        ReplayCheckpoint checkpoint;
+        try {
+            checkpoint = new ReplayCheckpointReader().read(replay.path(ref.file()));
+        } catch (IOException exception) {
+            findings.error(ref.file().path(), "cannot be read: " + exception.getMessage());
+            return;
+        }
+        if (checkpoint.ordinal() != ref.ordinal()) {
+            findings.error(ref.file().path(),
+                    "holds ordinal " + checkpoint.ordinal() + ", its name says " + ref.ordinal());
+        }
+        Set<Long> parts = new HashSet<>();
+        Set<Long> named = new HashSet<>();
+        for (StatePart part : checkpoint.state()) {
+            (part.frames().isEmpty() ? named : parts).add(part.key());
+        }
+        if (checkpoint.base().isEmpty()) {
+            complete.put(ref.ordinal(), parts);
+        } else if (!complete.getOrDefault(checkpoint.base().getAsInt(), Set.of()).containsAll(named)) {
+            findings.error(ref.file().path(),
+                    "takes parts from checkpoint " + checkpoint.base().getAsInt() + ", which does not have them");
+        }
     }
 
     private ReplayReport.SegmentReport measure(
@@ -172,7 +198,7 @@ final class TrackAnalysis {
      *
      * @return the index, or {@code null} when it cannot be read
      */
-    private ReplayIndex readIndex(int segmentCount, List<ReplayDirectory.ArtifactRef> checkpointRefs) {
+    private ReplayIndex readIndex(int trackId, int segmentCount, List<ReplayDirectory.ArtifactRef> checkpointRefs) {
         String path = replay.index(track).path();
         ReplayIndex index;
         try {
@@ -194,12 +220,16 @@ final class TrackAnalysis {
                         + ", but the index has " + barriers + " barriers");
             }
         }
-        for (SeekPoint point : index.points()) {
-            if (point.checkpointStored() != files.contains(point.checkpointOrdinal())) {
-                findings.error(path, "barrier " + point.checkpointOrdinal() + " says its checkpoint is "
-                        + (point.checkpointStored() ? "stored" : "not stored")
-                        + ", which the checkpoint files contradict");
+        for (int ordinal = 0; ordinal < barriers; ordinal++) {
+            boolean stored = index.points().get(ordinal).checkpointStored();
+            if (stored != files.contains(ordinal)) {
+                findings.error(path, "barrier " + ordinal + " says its checkpoint is "
+                        + (stored ? "stored" : "not stored") + ", which the checkpoint files contradict");
             }
+        }
+        if (replay.manifest().barriers().size() != barriers) {
+            findings.error(path, "has seek points for " + barriers + " barriers, the manifest has "
+                    + replay.manifest().barriers().size());
         }
         return index;
     }
@@ -255,14 +285,14 @@ final class TrackAnalysis {
     }
 
     /**
-     * Warns once per track and packet type when a segment frame of a scene or
-     * global track has a type the adapter never takes from traffic.
-     * Checkpoints and state tracks hold what the adapter built itself, which is
+     * Warns once per track and packet type when a segment frame of the scene
+     * has a type the adapter never takes from traffic.
+     * Checkpoints and the tracks of subjects and containers hold what the adapter built itself, which is
      * not bound to that rule. Diagnostics from before the flag existed leave it
      * unknown.
      */
     private void checkCaptureEligibility(int packetId, String path) {
-        if (track.kind().role() != TrackKind.Role.STATE
+        if (track.type().content() == TrackType.Content.SCENE
                 && names.capturedFromTraffic(packetId).filter(value -> !value).isPresent()
                 && reportedNonCapture.add(packetId)) {
             findings.warning(path, "contains " + names.of(packetId)
@@ -270,13 +300,24 @@ final class TrackAnalysis {
         }
     }
 
+    private static String subjectKind(TrackSpec track) {
+        return track instanceof SubjectTrack state
+                ? state.subject().identity().kind().name()
+                : null;
+    }
+
     private List<ReplayReport.PacketCount> packetCounts() {
         return packets.entrySet().stream()
                 .map(entry -> new ReplayReport.PacketCount(
-                        entry.getKey(), names.of(entry.getKey()), entry.getValue()[0], entry.getValue()[1]))
+                        entry.getKey(), name(entry.getKey()), entry.getValue()[0], entry.getValue()[1]))
                 .sorted(Comparator.comparingLong(ReplayReport.PacketCount::frames).reversed()
                         .thenComparingInt(ReplayReport.PacketCount::packetId))
                 .toList();
+    }
+
+    /** A track with data of its own has no packet names, whatever its packet IDs are. */
+    private String name(int packetId) {
+        return track.type().content() == TrackType.Content.OWN ? "#" + packetId : names.of(packetId);
     }
 
     /** Buckets from zero up to the last frame; empty ones too, so quiet time stays visible. */

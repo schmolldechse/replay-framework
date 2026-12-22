@@ -26,8 +26,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +50,8 @@ class DefaultReplayServiceMetadataTest {
                 repository,
                 new NoopStorage(),
                 () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
-                new MetadataDecoder(registry));
+                new MetadataDecoder(registry),
+                Runnable::run);
 
         ReplayMetadata found = service.find(replayId).toCompletableFuture().join().orElseThrow();
         ReplayMetadata queried = service.query(ReplayQuery.builder().build())
@@ -107,66 +106,65 @@ class DefaultReplayServiceMetadataTest {
         }
 
         @Override
-        public CompletionStage<ReplayRow> create(ReplayCreate command) {
+        public ReplayRow create(ReplayCreate command) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
-            return CompletableFuture.completedFuture(Optional.of(row));
+        public Optional<ReplayRow> find(ReplayId replayId) {
+            return Optional.of(row);
         }
 
         @Override
-        public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+        public List<String> metadataValues(Key key, int limit) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
-            return CompletableFuture.completedFuture(
-                    new ReplayPage<>(List.of(row), Optional.empty()));
+        public ReplayPage<ReplayRow> page(ReplayQuery query) {
+            return new ReplayPage<>(List.of(row), Optional.empty());
         }
 
         @Override
-        public CompletionStage<ReplayRow> transition(ReplayTransition command) {
+        public ReplayRow transition(ReplayTransition command) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
+        public void delete(ReplayId replayId) {
             throw new UnsupportedOperationException();
         }
     }
 
     private static final class NoopStorage implements ReplayStorage {
         @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
+        public StagingReplay stage(ReplayId replayId) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
+        public void put(StagingReplay staging, ArtifactKey key, Path source) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
+        public void publish(StagingReplay staging) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Path> fetch(
+        public Path fetch(
                 ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
+        public boolean exists(ReplayId replayId, ArtifactKey key) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
+        public void delete(ReplayId replayId) {
             throw new UnsupportedOperationException();
         }
     }

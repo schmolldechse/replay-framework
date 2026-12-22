@@ -12,11 +12,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
 
 /**
- * Internal asynchronous persistence port for replay catalog rows.
+ * Internal persistence port for replay catalog rows.
  *
  * <p>This interface is an implementation boundary between core orchestration and a database
  * adapter. It is not part of the public framework API.</p>
@@ -24,22 +23,22 @@ import net.kyori.adventure.key.Key;
 public interface ReplayRepository {
 
     /** Creates a replay in {@link RecordingStatus#INITIALIZING}. */
-    CompletionStage<ReplayRow> create(ReplayCreate command);
+    ReplayRow create(ReplayCreate command);
 
     /** Loads one replay row without exposing its Hibernate entity. */
-    CompletionStage<Optional<ReplayRow>> find(ReplayId replayId);
+    Optional<ReplayRow> find(ReplayId replayId);
 
     /** Executes the supported catalog query and returns an immutable page. */
-    CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query);
+    ReplayPage<ReplayRow> page(ReplayQuery query);
 
     /** Applies one compare-and-transition lifecycle operation atomically. */
     /** Different text values of a metadata key among available replays, sorted. */
-    CompletionStage<List<String>> metadataValues(Key key, int limit);
+    List<String> metadataValues(Key key, int limit);
 
-    CompletionStage<ReplayRow> transition(ReplayTransition command);
+    ReplayRow transition(ReplayTransition command);
 
     /** Deletes catalog data after the replay has entered {@link RecordingStatus#DELETING}. */
-    CompletionStage<Void> delete(ReplayId replayId);
+    void delete(ReplayId replayId);
 
     /** Immutable input for creating a replay catalog row. */
     record ReplayCreate(

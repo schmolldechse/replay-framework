@@ -153,8 +153,9 @@ so a compromised release has time to be noticed and pulled.
 | `relay/`                                   | the relay: sessions and forwarding, their binding to Bun, and the service                          |
 | `testing/`                                 | the simulated server with a made-up inspector and editor, for the tests and `bun run demo`         |
 
-The track colors keep this order everywhere: `GLOBAL` blue, `WORLD` orange,
-`STATE` aqua, `BLOCK_STATE` yellow. A status (healthy, warning, stall,
+Every kind of track has one color everywhere: global blue, world orange,
+subject aqua, container yellow, terrain pink. A kind the viewer does not know is
+gray and shown under its identifier. A status (healthy, warning, stall,
 failure) always shows its icon and a label.
 
 ## When a document changes

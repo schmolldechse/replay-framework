@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -60,7 +62,7 @@ class CompatibilityCheckTest {
             int format, String adapterId, int protocol, int payload, String fingerprint) {
         return new ReplayManifest(
                 format, Set.of(), Set.of(), "123e4567-e89b-12d3-a456-426614174000", adapterId, protocol,
-                fingerprint, payload, 0L, List.of(TrackDescriptor.global(0)),
+                fingerprint, payload, 0L, BarrierTimeline.ofTimes(List.of(0L)), List.of(new GlobalTrack(new TrackId(0))),
                 List.of(new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64))));
     }

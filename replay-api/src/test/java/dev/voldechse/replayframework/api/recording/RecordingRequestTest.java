@@ -1,16 +1,14 @@
 package dev.voldechse.replayframework.api.recording;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import dev.voldechse.replayframework.api.ReplayDefaults;
-import dev.voldechse.replayframework.api.recording.RecordingOptions;
-import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RecordingRequestTest {
 

@@ -32,9 +32,9 @@ export const overview: InspectionOverview = {
 	replayId: "5b1e7c9a-0000-4000-8000-000000000042",
 	durationNanos: 200 * SEGMENT_NANOS,
 	tracks: [
-		{ id: 0, kind: "GLOBAL", label: "", segments: 0 },
-		{ id: 1, kind: "WORLD", world: "minecraft:overworld", label: "", segments: 200 },
-		{ id: 2, kind: "STATE", world: "minecraft:overworld", label: "Steve", segments: 3 }
+		{ id: 0, kind: "replay:global", label: "", segments: 0 },
+		{ id: 1, kind: "replay:world", world: "minecraft:overworld", label: "", segments: 200 },
+		{ id: 2, kind: "replay:subject", label: "Steve", segments: 3 }
 	],
 	packetTypes: TYPES
 };

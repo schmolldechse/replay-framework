@@ -1,22 +1,22 @@
 package dev.voldechse.replayframework.core;
 
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 
-/** Observation without eyes: its watches cover the requested scope. */
+/** Observation without eyes: its watches see nothing. */
 public final class FakeSceneObservation implements SceneObservation {
 
     @Override
     public Watch watch(Request request) {
-        RecordingScope scope = request.scope();
         return new Watch() {
             @Override
-            public RecordingScope coverage() {
-                return scope;
+            public Coverage coverage() {
+                return Coverage.NOTHING;
             }
 
             @Override
-            public java.util.Set<dev.voldechse.replayframework.format.track.TrackSubject> subjects() {
+            public java.util.Set<TrackSubject> subjects() {
                 return java.util.Set.of();
             }
 

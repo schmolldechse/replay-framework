@@ -22,9 +22,10 @@ builds a first integration step by step.
   plugin or player count can see them. A recording therefore does not
   depend on who is online, and nobody is missing from it, not even the
   recorded players themselves.
-- **Tracks** keep a recording's data apart: one global track, one track per
-  world and one per subject with private state, such as a player's inventory
-  or the chest of a llama. Playback reads only what the viewer watches.
+- **Tracks** keep a recording's data apart: one global track, the terrain and
+  the scene of each world, and one track per subject with private state, such
+  as a player's inventory or the chest of a llama. Playback reads only what
+  the viewer watches.
 - **Playback** rebuilds the scene from checkpoints and packet deltas on each
   viewer's own timeline, with seeking, five speeds and buffering against
   remote storage.
@@ -81,7 +82,7 @@ How it is built:
 |---|---|
 | [Architecture](docs/architecture.md) | modules and the data flow from capture to playback |
 | [Argus: virtual observers](docs/virtual-observer.md) | eyes, their placement, scene merging and ambient sources |
-| [Recording tracks](docs/recording-tracks.md) | track kinds, subjects, checkpoints, file format and the state API |
+| [Recording tracks](docs/recording-tracks.md) | track types, subjects, checkpoints, file format and the state API |
 | [Capture source policy](docs/capture-source-policy.md) | which packet comes from which source, and how copies are merged |
 | [Packet definition layout](docs/packet-definition-layout.md) | naming and placement of per-packet definitions |
 | [Version adapters](docs/adapters/README.md) | the supported versions, what an adapter implements, and one document per adapter with the policy of every packet |

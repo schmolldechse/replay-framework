@@ -1,10 +1,10 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.definition.connection;
 
+import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.definition.AbstractBlockedPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;

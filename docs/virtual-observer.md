@@ -54,7 +54,7 @@ flowchart LR
     end
 
     eyes --> merge["Scene merge<br/>reference counts and identity"]
-    merge --> route["Capture route"]
+    merge --> route["Typed capture targets"]
     sampled --> route
     subjects --> route
     sends --> route
@@ -63,9 +63,10 @@ flowchart LR
     route --> tracks["Tracks of the recording"]
 ```
 
-Each source covers what the others cannot. The capture route tags every
-packet with its `CaptureOrigin` and accepts each kind of packet from exactly
-one source, so no scene change is recorded twice.
+Each source covers what the others cannot. Everything captured names the one
+[track](recording-tracks.md#capture-events) it belongs to, so each kind of
+packet has exactly one source and no scene change is recorded twice. Scoreboard and player-list
+values are global scene values and can only enter the global track.
 
 | Source | Delivers |
 |---|---|
@@ -73,7 +74,7 @@ one source, so no scene change is recorded twice.
 | sampled world state | the values of a world and of the server: spawn, border, clocks, weather, boss bars and the player list, see [ambient packets](#ambient-packets) |
 | sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
 | ears | chat that every online player received |
-| own state | the recipient's own health and experience, kept in its state track |
+| own state | the recipient's own health and experience, kept in its track |
 | server sends | the sounds, level events and block-breaking progress the server sends around a position or from an entity, taken where it sends them, also those it keeps from the acting player |
 
 Every packet that no eye received is published once for each watch that
@@ -265,9 +266,10 @@ and none of another, and the core does not look at a packet's position. A
 region recording therefore contains its regions plus the margin its eyes see.
 
 Packets the server hook or a player connection deliver have no eye. Argus
-assigns them to the watches whose coverage contains their position, or, for
-a packet of a whole world such as chat, whose coverage is in that world.
-Stream and checkpoint so share one boundary.
+assigns them to the watches whose coverage contains their position. A packet
+of a whole world goes to the watches whose coverage is in that world, and one
+that applies in every world, such as chat, to the watches that cover
+anything. Stream and checkpoint so share one boundary.
 
 Filtering scene packets one by one by position would corrupt movement. The
 tracker sends entity movement as steps relative to the last position:
@@ -286,8 +288,15 @@ the other untouched.
 A watch reports its coverage: one rectangle per open eye, over the full
 height of its world, refreshed every tick. Every checkpoint asks for it at
 the moment it is taken; the first checkpoint is taken once the watch is
-open, so it asks like every other. While a watch has no eye, its coverage is
-the requested scope.
+open, so it asks like every other.
+
+A watch without an eye covers nothing. A scope that names a world, or
+nothing, asks for what its players see there, not for the world itself: while
+none of them is online, or once the last of them has been gone for longer
+than the grace period, no packet of a place is recorded, every subject and
+container has left the recording, and a checkpoint holds the global values
+only. A replay may therefore start, end or pause without a world; a viewer
+is placed where it [first shows something](playback.md#place-the-observer).
 
 A checkpoint and the stream that follows it must describe the same area,
 otherwise a seek would restore a scene the following packets do not fit.
@@ -398,7 +407,7 @@ that is recorded from the scene only, is not taken.
 The scene shows what every client sees of an entity. Some state is visible
 only to the entity itself or to whoever opens it: a player's inventory, its
 health and experience, the chest of a llama. Argus records it per subject,
-in a state track of its own:
+in a track of its own:
 
 - Argus reads a player's inventory and selected slot every tick and
   publishes the slots that changed. The player's own connection is not
@@ -414,10 +423,10 @@ in a state track of its own:
   it changed. Every entity of the coverage is seen every tick, so the tick
   it comes and goes is exact.
 - When a subject comes into a watch's coverage, its complete state is
-  published, so a state track can be started at any checkpoint.
+  published, so its track can be started at any checkpoint.
 - Containers such as chests are read completely when their chunk is loaded
   and in the coverage, and after that one block at a time, in the tick after
-  the server changed it. They are recorded in one block state track per
+  the server changed it. They are recorded in one container track per
   world.
 
 Which entities have such state, and how playback reads it, is described in
@@ -426,13 +435,13 @@ Which entities have such state, and how playback reads it, is described in
 ## Worlds
 
 A recording can span several worlds, because companions follow players
-through portals. Every world is recorded in a track of its own; chat, the
+through portals. Every world is recorded in tracks of its own; chat, the
 tab list and other world-wide packets go to the global track and apply
 everywhere.
 
 A client can show one world at a time: a chunk of another dimension has a
 different height and breaks the client's connection. Playback therefore
-sends a viewer the global track and one world track. It starts with the
+sends a viewer the global track and the tracks of one world. It starts with the
 world of the anchor the viewer is placed at and switches when the
 integration calls `PlaybackSession.switchWorld(...)`, which also lets it move
 the viewer into a world of the new dimension. The recorded dimension is part of
@@ -478,17 +487,18 @@ Everything except the eye itself is shared by all adapters.
 |---|---|---|
 | `SceneObservation` | `replay-adapter:api` | core boundary: open and close a watch per recording |
 | `Argus`, `ArgusWatch` | `paper-common` | plans eyes for a scope, drives them every tick, publishes the scene |
-| `ArgusScene`, `WatchScene` | `paper-common` | reference counts and broadcast identity per watch and world |
-| `WatchValueSource`, `BossBarValue`, `PlayerListValue`, `BossBarRegistry` | `paper-common` | writes the values no eye receives when they change |
+| `ArgusScene`, `WorldScene` | `paper-common` | reference counts and broadcast identity per watch and world |
+| `GlobalValues`, `WatchValueSource`, `BossBarValue`, `PlayerListValue`, `BossBarRegistry` | `paper-common` | writes the values no eye receives when they change; `GlobalValues` publishes only to `GlobalSceneSink` |
 | `EyePlacement`, `LatticeEyePlacement`, `EyeSpec` | `paper-common` | where fixed eyes stand |
 | `PlayerAnchor` | `paper-common` | where a companion stands and how far it sees |
-| `SubjectSample`, `SubjectStates` | `paper-common` | sampled subject state |
+| `SubjectSample`, `SubjectStates`, `BlockStates` | `paper-common` | sampled subject state and block state; each publishes only to its own typed sink |
+| `ArgusSinks` | `paper-common` | collects `GlobalSceneSink`, `WorldSceneSink`, `SubjectStateSink` and `BlockStateSink` |
 | `ArgusPlatform`, `ArgusEye`, `WatchValue` | `paper-common` | the interfaces one Minecraft version implements |
 | `PaperCaptureBridge`, `CaptureOrder`, `CaptureStateIndex`, `CaptureHooks` | `paper-common` | publishes the scene, player-only packets and state through the packet definitions, in one capture order |
 | `Paper<version>ArgusPlatform`, `Paper<version>ArgusEye`, `Paper<version>AmbientValues`, `Paper<version>SubjectStates`, `Paper<version>CaptureHooks` | `paper-<version>` | the implementation of one Minecraft version |
 
 The core opens a watch when a recording becomes active and closes it when
-the recording leaves the capture route. Eyes open on the next server tick.
+the recording leaves the active set. Eyes open on the next server tick.
 Closing an eye publishes the unloads of whatever only it was holding.
 
 ## Version contract

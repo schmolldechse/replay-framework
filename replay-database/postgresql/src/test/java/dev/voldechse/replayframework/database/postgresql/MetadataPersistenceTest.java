@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.database.postgresql;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
-import java.util.concurrent.CompletionException;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.document.node.StringNode;
@@ -37,7 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,16 +75,14 @@ class MetadataPersistenceTest {
                 Duration.ofMinutes(5),
                 Duration.ofMinutes(30),
                 Duration.ofSeconds(30),
-                Duration.ofSeconds(20),
-                2,
-                16);
+                Duration.ofSeconds(20));
         injector = Guice.createInjector(new PostgresModule(configuration));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
         replayRepository = injector.getInstance(ReplayRepository.class);
         metadataRepository = injector.getInstance(MetadataRepository.class);
         MetadataRegistry registry = injector.getInstance(MetadataRegistry.class);
-        metadataService = new DefaultReplayMetadataService(metadataRepository, registry);
+        metadataService = new DefaultReplayMetadataService(metadataRepository, registry, Runnable::run);
     }
 
     @AfterEach
@@ -109,15 +105,12 @@ class MetadataPersistenceTest {
 
     @Test
     void aDatabaseFailureReachesTheCallerAsAStorageFailure() {
-        CompletionException failure = assertThrows(CompletionException.class, () -> sessionFactory
-                .executeAsync(session -> session
+        ReplayStorageException failure = assertThrows(ReplayStorageException.class, () -> sessionFactory
+                .inTransaction(session -> session
                         .createNativeQuery("select * from no_such_table", Object.class)
-                        .getResultList())
-                .toCompletableFuture()
-                .join());
+                        .getResultList()));
 
-        ReplayStorageException storage = assertInstanceOf(ReplayStorageException.class, failure.getCause());
-        assertEquals(ReplayFailureCode.DATABASE_ERROR, storage.code());
+        assertEquals(ReplayFailureCode.DATABASE_ERROR, failure.code());
     }
 
     @Test
@@ -136,7 +129,7 @@ class MetadataPersistenceTest {
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-08-24T12:00:00Z"),
-                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty()));
 
         var initial = metadataService.get(replayId).toCompletableFuture().join();
         var updated = metadataService.apply(
@@ -155,7 +148,7 @@ class MetadataPersistenceTest {
 
         var page = replayRepository.page(ReplayQuery.builder()
                 .where(arenaKey, MetadataPredicate.equalTo("castle"))
-                .build()).toCompletableFuture().join();
+                .build());
         assertEquals(List.of(replayId), page.items().stream()
                 .map(ReplayRepository.ReplayRow::replayId)
                 .toList());
@@ -195,7 +188,7 @@ class MetadataPersistenceTest {
                 ReplayStorageBackend.LOCAL,
                 "integration/" + replayId,
                 Instant.parse("2026-12-15T12:00:00Z"),
-                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty()));
 
         metadataService.apply(MetadataMutation.builder(replayId)
                 .expectedRevision(0L)
@@ -267,7 +260,7 @@ class MetadataPersistenceTest {
         assertEquals(List.of(first, second, third), walked);
 
         assertEquals(List.of("duel-" + marker, "ffa-" + marker),
-                replayRepository.metadataValues(Key.key("example:category"), 1000).toCompletableFuture().join()
+                replayRepository.metadataValues(Key.key("example:category"), 1000)
                         .stream().filter(value -> value.endsWith(marker)).toList());
     }
 
@@ -277,8 +270,7 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 created, title, description, "paper-26_2", 774, 1, 1,
                 ReplayStorageBackend.LOCAL, "integration/" + created,
-                Instant.parse("2026-12-08T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
-                .toCompletableFuture().join();
+                Instant.parse("2026-12-08T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()));
         searched.add(created);
         execute("update replay set status = 'AVAILABLE', completion_reason = 'MANUAL', completed_at = now(),"
                         + " manifest_sha256 = repeat('0', 64), duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
@@ -301,7 +293,7 @@ class MetadataPersistenceTest {
 
     private dev.voldechse.replayframework.api.query.ReplayPage<ReplayRepository.ReplayRow> page(
             ReplayQuery.Builder query) {
-        return replayRepository.page(query.build()).toCompletableFuture().join();
+        return replayRepository.page(query.build());
     }
 
     private static List<ReplayId> ids(
@@ -316,7 +308,7 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Failed replay", "", "paper-26_2", 774, 1, 1,
                 ReplayStorageBackend.LOCAL, "integration/" + replayId, createdAt,
-                dev.voldechse.replayframework.api.document.node.Document.empty())).toCompletableFuture().join();
+                dev.voldechse.replayframework.api.document.node.Document.empty()));
         replayRepository.transition(new ReplayRepository.ReplayTransition(
                 replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.INITIALIZING,
                 dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
@@ -324,17 +316,17 @@ class MetadataPersistenceTest {
                 java.util.Optional.of(new ReplayRepository.FailureDetails(
                         dev.voldechse.replayframework.api.failure.ReplayFailureCode.STORAGE_ERROR,
                         "disk full", createdAt.plusSeconds(5))),
-                java.util.Optional.empty())).toCompletableFuture().join();
+                java.util.Optional.empty()));
 
         var deleting = replayRepository.transition(new ReplayRepository.ReplayTransition(
                 replayId, dev.voldechse.replayframework.api.recording.RecordingStatus.FAILED,
                 dev.voldechse.replayframework.api.recording.RecordingStatus.DELETING,
                 java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
-                java.util.Optional.empty(), java.util.Optional.empty())).toCompletableFuture().join();
+                java.util.Optional.empty(), java.util.Optional.empty()));
 
         assertEquals("disk full", deleting.failureDescription().orElseThrow());
-        replayRepository.delete(replayId).toCompletableFuture().join();
-        assertTrue(replayRepository.find(replayId).toCompletableFuture().join().isEmpty());
+        replayRepository.delete(replayId);
+        assertTrue(replayRepository.find(replayId).isEmpty());
     }
 
     record Kill(String killer, String victim, Duration at) {
@@ -356,8 +348,7 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 replayId, "Tree replay", "metadata trees", "paper-26_2", 774, 1, 1,
                 ReplayStorageBackend.LOCAL, "integration/" + replayId,
-                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()))
-                .toCompletableFuture().join();
+                Instant.parse("2026-12-07T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()));
         Match match = new Match("duel",
                 List.of(new Round(1, "alex", List.of(new Kill("alex", "sam", Duration.ofSeconds(12)))),
                         new Round(2, "sam", List.of(new Kill("sam", "alex", Duration.ofSeconds(30)),
@@ -377,8 +368,7 @@ class MetadataPersistenceTest {
     }
 
     private <T> List<ReplayId> ids(MetadataPredicate<T> predicate, ReplayMetadataKey<T> key) {
-        return replayRepository.page(ReplayQuery.builder().where(key, predicate).build())
-                .toCompletableFuture().join().items().stream()
+        return replayRepository.page(ReplayQuery.builder().where(key, predicate).build()).items().stream()
                 .map(ReplayRepository.ReplayRow::replayId)
                 .filter(replayId::equals)
                 .toList();

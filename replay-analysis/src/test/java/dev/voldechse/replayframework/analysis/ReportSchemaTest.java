@@ -9,8 +9,12 @@ import com.networknt.schema.InputFormat;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
+import dev.voldechse.replayframework.format.track.type.SubjectTrack;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -32,9 +36,11 @@ class ReportSchemaTest {
 
     @Test
     void aFreshReportFitsTheSchema() throws Exception {
-        List<TrackDescriptor> tracks = List.of(
-                TrackDescriptor.world(1, "minecraft:overworld", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)),
-                TrackDescriptor.state(2, TrackSubject.player(UUID.randomUUID()), "Steve"));
+        List<TrackSpec> tracks = List.of(
+                new WorldTrack(new TrackId(1), "minecraft:overworld",
+                        new WorldDimension("minecraft:overworld", -64, 384)),
+                new SubjectTrack(new TrackId(2),
+                        new SubjectSpec.Player(UUID.randomUUID(), "Steve"), List.of()));
         TestReplay.write(root, tracks);
         TestReplay.addDiagnostics(root, tracks);
 

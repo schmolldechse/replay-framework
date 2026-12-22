@@ -5,10 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.capture.Paper26_3CaptureTestState;
 import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
@@ -124,7 +125,7 @@ final class Id124SystemChatPacketDefinitionTest {
         var definition = new Id124SystemChatPacketDefinition();
 
         assertEquals("identical payload to all players", definition.recipientCopies().toString());
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
     }
 
     @Test
@@ -135,7 +136,7 @@ final class Id124SystemChatPacketDefinitionTest {
 
         assertFalse(definition.suppressesRecipientState(
                 joined, Paper26_3CaptureTestState.create(), 0L, null));
-        assertTrue(definition.worldWide());
+        assertEquals(SceneTrack.GLOBAL, definition.sceneTrack());
         assertTrue(definition.recipientCopies().identity(joined, PacketPayload.copyOf(new byte[] {1})).isPresent());
     }
 
@@ -171,7 +172,7 @@ final class Id124SystemChatPacketDefinitionTest {
                             decoded, descriptor(), null,
                             Paper26_3CaptureTestState.create(), 0L);
                     assertEquals(Optional.of(component.getString()), context.normalizedChat());
-                    assertEquals(Optional.of(PacketDisposition.CONFIGURABLE), context.disposition());
+                    assertEquals(PacketDisposition.CONFIGURABLE, context.disposition());
                 } finally {
                     encoded.release();
                 }
@@ -206,7 +207,7 @@ final class Id124SystemChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

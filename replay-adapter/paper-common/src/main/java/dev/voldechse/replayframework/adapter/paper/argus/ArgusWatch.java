@@ -1,11 +1,20 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.ScopeMembership;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusServices;
+import dev.voldechse.replayframework.adapter.paper.argus.scene.GlobalValues;
+import dev.voldechse.replayframework.adapter.paper.argus.scene.WorldScene;
+import dev.voldechse.replayframework.adapter.paper.argus.sink.ArgusSinks;
+import dev.voldechse.replayframework.adapter.paper.argus.state.BlockStates;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChanges;
+import dev.voldechse.replayframework.adapter.paper.argus.state.SubjectStates;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.api.recording.CuboidRegion;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -34,43 +43,47 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private static final Logger LOGGER = Logger.getLogger(ArgusWatch.class.getName());
     private static final int CHUNK_BLOCKS = 16;
-    private static final int WORLD_MIN_Y = -2048;
-    private static final int WORLD_MAX_Y = 2047;
     private static final long MILLIS_PER_TICK = 50L;
 
     private final ArgusServices services;
     private final SceneObservation.Request request;
     private final List<EyeSpec> fixedEyes;
     private final Consumer<ArgusWatch> onClose;
-    private final Map<String, WatchScene> scenes = new LinkedHashMap<>();
+    private final Map<String, WorldScene> scenes = new LinkedHashMap<>();
     private final Map<UUID, Companion> companions = new LinkedHashMap<>();
     private final Set<UUID> overBudget = new HashSet<>();
-    private final WatchValueSource serverValues;
+    private final ArgusSinks sinks;
+    private final GlobalValues globalValues;
     private final SubjectStates subjects;
     private final BlockStates blocks;
-    private volatile RecordingScope coverage;
+    private volatile Coverage coverage;
     private volatile boolean closeRequested;
     private boolean opened;
 
     ArgusWatch(
             ArgusServices services,
+            ArgusSinks sinks,
             SceneObservation.Request request,
             List<EyeSpec> fixedEyes,
-            RecordingScope initialCoverage,
+            Coverage initialCoverage,
             Consumer<ArgusWatch> onClose) {
         this.services = services;
+        this.sinks = sinks;
         this.request = request;
         this.fixedEyes = List.copyOf(fixedEyes);
         this.coverage = initialCoverage;
         this.onClose = onClose;
-        this.serverValues = new WatchValueSource(
-                services.platform().serverValues(this::coverage, request.scoreboard()));
-        this.subjects = new SubjectStates(services, request.observationId());
-        this.blocks = new BlockStates(services, request.observationId());
+        this.globalValues = new GlobalValues(
+                services.platform(), sinks.globalScene(), request.observationId(),
+                this::coverage, request.scoreboard());
+        this.subjects = new SubjectStates(
+                services.platform(), sinks.subjectState(), request.observationId());
+        this.blocks = new BlockStates(
+                services.platform(), sinks.blockState(), request.observationId());
     }
 
     @Override
-    public RecordingScope coverage() {
+    public Coverage coverage() {
         return coverage;
     }
 
@@ -83,20 +96,14 @@ final class ArgusWatch implements SceneObservation.Watch {
         return subjects.present();
     }
 
-    /** Whether a packet of this world and block belongs to the recording; see {@link Argus#covering}. */
-    boolean covers(String world, BlockPosition position) {
-        RecordingScope current = coverage;
-        if (world == null) {
-            return request.scope().worlds().isEmpty() && request.scope().regions().isEmpty();
-        }
-        if (position != null) {
-            return ScopeMembership.contains(current, world, position.x(), position.y(), position.z());
-        }
-        boolean worldListed = current.worlds().isEmpty()
-                || current.worlds().stream().anyMatch(key -> key.asString().equals(world));
-        boolean regionPresent = current.regions().isEmpty()
-                || current.regions().stream().anyMatch(region -> region.world().asString().equals(world));
-        return worldListed && regionPresent;
+    /** Whether something of a track, at a position if it has one, belongs to the recording; see {@link Argus#covering}. */
+    boolean covers(TrackTarget target, BlockPosition position) {
+        Coverage seen = coverage;
+        return target.world()
+                .map(world -> position == null
+                        ? seen.contains(world)
+                        : seen.contains(world, position.x(), position.z()))
+                .orElseGet(() -> !seen.areas().isEmpty());
     }
 
     @Override
@@ -134,28 +141,17 @@ final class ArgusWatch implements SceneObservation.Watch {
         return followed;
     }
 
-    /**
-     * The scope the given eyes see: one rectangle per eye over the full
-     * height of its world. Without eyes it is the requested scope.
-     */
-    static RecordingScope coverage(RecordingScope requested, Collection<EyeSpec> eyes) {
-        if (eyes.isEmpty()) {
-            return requested;
-        }
-        RecordingScope.Builder builder = RecordingScope.builder()
-                .chunkLoadingPolicy(requested.chunkLoadingPolicy());
-        requested.worlds().forEach(builder::addWorld);
+    /** What the given eyes see: one square per eye; nothing without eyes. */
+    static Coverage coverage(Collection<EyeSpec> eyes) {
+        List<Coverage.Area> areas = new ArrayList<>(eyes.size());
         for (EyeSpec eye : eyes) {
             // The loader sends one chunk more than the view distance.
             int reach = (eye.viewDistance() + 1) * CHUNK_BLOCKS;
             int x = (int) Math.floor(eye.x());
             int z = (int) Math.floor(eye.z());
-            builder.addRegion(new CuboidRegion(
-                    Key.key(eye.world()),
-                    new BlockPosition(x - reach, WORLD_MIN_Y, z - reach),
-                    new BlockPosition(x + reach, WORLD_MAX_Y, z + reach)));
+            areas.add(new Coverage.Area(eye.world(), x - reach, z - reach, x + reach, z + reach));
         }
-        return builder.build();
+        return new Coverage(areas);
     }
 
     /** Opens the fixed eyes. */
@@ -176,19 +172,16 @@ final class ArgusWatch implements SceneObservation.Watch {
      */
     void tick(List<PlayerAnchor> online, long serverTick, StateChanges.Drained changes) {
         follow(online, serverTick);
-        new ArrayList<>(scenes.values()).forEach(WatchScene::tick);
+        new ArrayList<>(scenes.values()).forEach(WorldScene::tick);
         refreshCoverage();
-        serverValues.sample().forEach(
-                packet -> services.publisher().publishGlobal(request.observationId(), packet));
-        if (!scenes.isEmpty()) {
-            subjects.tick(coverage, changes::changed);
-            blocks.tick(coverage, changes.blocks());
-        }
+        globalValues.tick();
+        subjects.tick(coverage, changes::changed);
+        blocks.tick(coverage, changes.blocks());
     }
 
     /** Closes every eye and publishes the unloads of what they held. */
     void closeEyes() {
-        new ArrayList<>(scenes.values()).forEach(WatchScene::closeAll);
+        new ArrayList<>(scenes.values()).forEach(WorldScene::closeAll);
         scenes.clear();
         companions.clear();
         refreshCoverage();
@@ -196,7 +189,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     /** Closes every eye without publishing; for shutdown. */
     void closeQuietly() {
-        scenes.values().forEach(WatchScene::closeQuietly);
+        scenes.values().forEach(WorldScene::closeQuietly);
         scenes.clear();
         companions.clear();
     }
@@ -251,7 +244,7 @@ final class ArgusWatch implements SceneObservation.Watch {
 
     private void stopFollowing(Companion companion) {
         companions.remove(companion.playerId);
-        WatchScene scene = scenes.get(companion.world);
+        WorldScene scene = scenes.get(companion.world);
         if (scene == null) {
             return;
         }
@@ -261,16 +254,16 @@ final class ArgusWatch implements SceneObservation.Watch {
         }
     }
 
-    private WatchScene scene(String world) {
+    private WorldScene scene(String world) {
         return scenes.computeIfAbsent(
-                world, key -> new WatchScene(
-                        services, request.observationId(), key, this::coverage));
+                world, key -> new WorldScene(
+                        services, sinks.worldScene(), request.observationId(), key, this::coverage));
     }
 
     private void refreshCoverage() {
         List<EyeSpec> eyes = new ArrayList<>();
         scenes.values().forEach(scene -> eyes.addAll(scene.eyes()));
-        coverage = coverage(request.scope(), eyes);
+        coverage = coverage(eyes);
     }
 
     /** One followed player and the eye that follows it. */

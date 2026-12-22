@@ -123,7 +123,7 @@ Snapshot data is converted to native packets before it leaves the server
 thread. The shared `CheckpointAssembler` in `paper-common` then orders them by
 family (dimension, chunks, block entities, global state, entities and their
 metadata), world and target, checks each against the registry and its
-definition, and numbers the frames. The checkpoint of a `STATE` track is the complete state of
+definition, and numbers the frames. The checkpoint of a `replay:subject_state` track is the complete state of
 its subject, built from the same packets a client receives on join or when
 opening the subject.
 

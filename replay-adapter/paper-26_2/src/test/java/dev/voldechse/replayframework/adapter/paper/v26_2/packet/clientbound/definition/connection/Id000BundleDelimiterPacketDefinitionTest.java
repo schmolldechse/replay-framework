@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
@@ -67,8 +66,7 @@ final class Id000BundleDelimiterPacketDefinitionTest {
                 false,
                 "paper-26.2/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.UNSAFE);
-        RawPacketFrame frame = new RawPacketFrame(
-                0L, 0L, 0, PacketPhase.PLAY, 0, PacketPayload.copyOf(new byte[0]));
+        RawPacketFrame frame = RawPacketFrame.untimed(0, PacketPayload.copyOf(new byte[0]));
         AtomicBoolean decoded = new AtomicBoolean();
         PacketCodec<Object> codec = new PacketCodec<>() {
             @Override

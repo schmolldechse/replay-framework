@@ -483,7 +483,7 @@ final class Id009BossEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 9, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(9, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundBossEventPacket decoded) {

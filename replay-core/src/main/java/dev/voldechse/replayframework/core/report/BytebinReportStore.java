@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,8 +13,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
 
 /**
@@ -41,28 +40,30 @@ public final class BytebinReportStore implements ReportStore {
     }
 
     @Override
-    public CompletionStage<String> upload(byte[] envelope) {
+    public String upload(byte[] envelope) throws IOException {
         HttpRequest request = HttpRequest.newBuilder(post)
                 .timeout(TIMEOUT)
                 .header("Content-Type", "application/x-replay-report")
                 .header("User-Agent", "replay-framework")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(envelope))
                 .build();
-        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                .thenApply(BytebinReportStore::id);
+        try {
+            return id(client.send(request, HttpResponse.BodyHandlers.ofString()));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("interrupted while uploading a report");
+        }
     }
 
-    private static String id(HttpResponse<String> response) {
+    private static String id(HttpResponse<String> response) throws IOException {
         if (response.statusCode() / 100 != 2) {
-            throw new CompletionException(new IOException(
-                    "the report store answered with status " + response.statusCode()));
+            throw new IOException("the report store answered with status " + response.statusCode());
         }
         return response.headers().firstValue("Location")
                 .map(location -> location.substring(location.lastIndexOf('/') + 1))
                 .or(() -> bodyKey(response.body()))
                 .filter(value -> ID.matcher(value).matches())
-                .orElseThrow(() -> new CompletionException(
-                        new IOException("the report store answered without a key")));
+                .orElseThrow(() -> new IOException("the report store answered without a key"));
     }
 
     private static Optional<String> bodyKey(String body) {

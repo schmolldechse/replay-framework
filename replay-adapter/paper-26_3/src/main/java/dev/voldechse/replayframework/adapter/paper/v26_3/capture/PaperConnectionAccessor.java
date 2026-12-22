@@ -58,14 +58,11 @@ public final class PaperConnectionAccessor {
         if (!connection.channel().isOpen()) {
             throw incompatible("Paper playback channel is closed", null);
         }
-        if (frame.phase() != PacketPhase.PLAY) {
-            throw incompatible("replay frame is not in PLAY phase", null);
-        }
         PacketDescriptor descriptor = registry.find(
-                        frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElseThrow(() -> incompatible("replay packet ID is not in the verified registry", null));
         if (!registry.replayAllowed(
-                frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 || !descriptor.replayable()) {
             throw incompatible("replay packet is blocked by the verified registry", null);
         }
@@ -83,9 +80,9 @@ public final class PaperConnectionAccessor {
         }
 
         ProtocolInfo<?> protocolInfo = protocolInfoOf(packetEncoder);
-        if (phaseOf(protocolInfo.id()) != frame.phase()
+        if (phaseOf(protocolInfo.id()) != PacketPhase.PLAY
                 || protocolInfo.flow() != PacketFlow.CLIENTBOUND) {
-            throw incompatible("Paper clientbound codec does not match the captured phase", null);
+            throw incompatible("the viewer's connection is not in PLAY phase", null);
         }
 
         ByteBuf buffer = Unpooled.buffer();

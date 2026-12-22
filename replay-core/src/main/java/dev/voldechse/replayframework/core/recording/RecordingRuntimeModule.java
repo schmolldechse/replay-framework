@@ -3,31 +3,35 @@ package dev.voldechse.replayframework.core.recording;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
-import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
+import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.RecordingService;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
-import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.recording.publication.MetadataMarkerWriter;
+import dev.voldechse.replayframework.core.recording.publication.RecordingResumption;
+import dev.voldechse.replayframework.core.recording.publication.RecordingWorkspaces;
+import dev.voldechse.replayframework.core.recording.publication.ReplayFinalizer;
+import dev.voldechse.replayframework.core.recording.session.RecordingCoordinator;
+import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManager;
+import dev.voldechse.replayframework.core.recording.session.ResolvedRecordingScope;
+import dev.voldechse.replayframework.core.recording.track.WorldDimensions;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadFactory;
 
-/** Internal Guice composition for the asynchronous recording pipeline. */
+/** Internal Guice composition for the recording pipeline. */
 public final class RecordingRuntimeModule extends AbstractModule {
     private final ReplayAdapter adapter;
     private final ReplayStorageBackend storageBackend;
@@ -57,13 +61,12 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     RecordingCoordinator.ScopeResolver provideScopeResolver() {
-        return request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ResolvedRecordingScope(
-                        request.scope(),
-                        request.scope().worlds(),
-                        request.scope().regions(),
-                        CapturePolicy.builder().build(),
-                        request.participants()));
+        return request -> new ResolvedRecordingScope(
+                request.scope(),
+                request.scope().worlds(),
+                request.scope().regions(),
+                CapturePolicy.builder().build(),
+                request.participants());
     }
 
     @Provides
@@ -101,22 +104,12 @@ public final class RecordingRuntimeModule extends AbstractModule {
     RecordingLeaseManager provideLeaseManager(
             LeaseRepository repository,
             Clock clock,
-            @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
-            Executor callbackExecutor,
             ReplayDiagnostics diagnostics) {
         RecordingLeaseManager manager =
-                new RecordingLeaseManager(repository, clock, scheduler, callbackExecutor);
+                new RecordingLeaseManager(repository, clock);
         manager.observeRetries((replayId, cause) -> diagnostics.recordingIncident(
                 RecordingIncidents.Kind.LEASE_RENEWAL_RETRY, replayId, cause));
         return manager;
-    }
-
-    @Provides
-    @Singleton
-    @Named("replay-recording-scheduler")
-    ScheduledExecutorService provideRecordingScheduler() {
-        ThreadFactory factory = Thread.ofPlatform().name("replay-recording-heartbeat-", 0).factory();
-        return Executors.newScheduledThreadPool(1, factory);
     }
 
     @Provides

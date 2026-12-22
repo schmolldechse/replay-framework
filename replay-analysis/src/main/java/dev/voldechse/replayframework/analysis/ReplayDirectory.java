@@ -6,7 +6,7 @@ import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,7 +93,7 @@ public final class ReplayDirectory {
      * @param track a track of the manifest
      * @return its segments
      */
-    public List<ArtifactRef> segments(TrackDescriptor track) {
+    public List<ArtifactRef> segments(TrackSpec track) {
         return refs(track, ReplayManifest.ArtifactType.SEGMENT);
     }
 
@@ -103,7 +103,7 @@ public final class ReplayDirectory {
      * @param track a track of the manifest
      * @return its checkpoints
      */
-    public List<ArtifactRef> checkpoints(TrackDescriptor track) {
+    public List<ArtifactRef> checkpoints(TrackSpec track) {
         return refs(track, ReplayManifest.ArtifactType.CHECKPOINT);
     }
 
@@ -113,7 +113,7 @@ public final class ReplayDirectory {
      * @param track a track of the manifest
      * @return its index
      */
-    public ReplayManifest.ArtifactFile index(TrackDescriptor track) {
+    public ReplayManifest.ArtifactFile index(TrackSpec track) {
         return manifest.files(track).stream()
                 .filter(file -> file.type() == ReplayManifest.ArtifactType.INDEX)
                 .findFirst()
@@ -125,7 +125,7 @@ public final class ReplayDirectory {
         return Files.isRegularFile(path(file));
     }
 
-    private List<ArtifactRef> refs(TrackDescriptor track, ReplayManifest.ArtifactType type) {
+    private List<ArtifactRef> refs(TrackSpec track, ReplayManifest.ArtifactType type) {
         return manifest.files(track).stream()
                 .filter(file -> file.type() == type)
                 .map(ArtifactRef::of)

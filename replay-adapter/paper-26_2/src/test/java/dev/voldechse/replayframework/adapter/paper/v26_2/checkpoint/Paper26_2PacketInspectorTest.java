@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry
 import dev.voldechse.replayframework.adapter.paper.v26_2.inspect.Paper26_2PacketInspector;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -91,8 +90,8 @@ class Paper26_2PacketInspectorTest {
     @Test
     void rejectsAPayloadThatDoesNotFit() {
         RawPacketFrame whole = frame(new ClientboundSystemChatPacket(Component.literal("x"), false));
-        RawPacketFrame longer = new RawPacketFrame(0, 0, 0, PacketPhase.PLAY, whole.packetId(),
-                PacketPayload.copyOf(Arrays.copyOf(whole.payload().toByteArray(), whole.payload().length() + 1)));
+        RawPacketFrame longer = RawPacketFrame.untimed(
+                whole.packetId(), PacketPayload.copyOf(Arrays.copyOf(whole.payload().toByteArray(), whole.payload().length() + 1)));
 
         assertThrows(RuntimeException.class, () -> inspector.describe(longer));
     }
@@ -107,7 +106,7 @@ class Paper26_2PacketInspectorTest {
         ByteBuf buffer = Unpooled.buffer();
         try {
             body.accept(buffer);
-            return new RawPacketFrame(0, 0, 0, PacketPhase.PLAY, id, PacketPayload.copyOf(ByteBufUtil.getBytes(buffer)));
+            return RawPacketFrame.untimed(id, PacketPayload.copyOf(ByteBufUtil.getBytes(buffer)));
         } finally {
             buffer.release();
         }
@@ -119,7 +118,7 @@ class Paper26_2PacketInspectorTest {
         try {
             ((StreamCodec) protocol.codec()).encode(buffer, packet);
             int id = VarInt.read(buffer);
-            return new RawPacketFrame(0, 0, 0, PacketPhase.PLAY, id, PacketPayload.copyOf(ByteBufUtil.getBytes(buffer)));
+            return RawPacketFrame.untimed(id, PacketPayload.copyOf(ByteBufUtil.getBytes(buffer)));
         } finally {
             buffer.release();
         }

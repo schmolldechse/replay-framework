@@ -11,6 +11,9 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
+import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
+import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
@@ -43,7 +46,7 @@ public final class PlaybackRuntimeModule extends AbstractModule {
             ReplayIndexReader indexReader,
             ReplayCheckpointReader checkpointReader,
             ReplaySegmentReader segmentReader,
-            Executor ioExecutor,
+            Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
@@ -57,8 +60,7 @@ public final class PlaybackRuntimeModule extends AbstractModule {
                 indexReader,
                 checkpointReader,
                 segmentReader,
-                ioExecutor,
-                ioExecutor,
+                executor,
                 coordinator,
                 eventDispatcher,
                 diagnostics,

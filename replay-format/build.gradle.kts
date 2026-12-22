@@ -3,7 +3,8 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":replay-document"))
+    // A track type says how its descriptions are written, so the codecs are part of the API.
+    api(project(":replay-document"))
     implementation(libs.zstd.jni)
     // Only to compare bytes with what the format wrote before the document kit.
     testImplementation(libs.gson)

@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.document.node.ArrayNode;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.remote.Requests;
 import dev.voldechse.replayframework.core.remote.SessionProtocol;
 import java.io.IOException;
@@ -13,9 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.Executor;
 
 /**
  * The protocol of the metadata editor, as {@code schema/editor.schema.json}
@@ -26,10 +27,12 @@ import java.util.Set;
 final class EditorProtocol implements SessionProtocol {
 
     private final MetadataDesk desk;
+    private final Executor executor;
     private final Runnable closed;
 
-    EditorProtocol(MetadataDesk desk, Runnable closed) {
+    EditorProtocol(MetadataDesk desk, Executor executor, Runnable closed) {
         this.desk = Objects.requireNonNull(desk, "desk");
+        this.executor = Objects.requireNonNull(executor, "executor");
         this.closed = Objects.requireNonNull(closed, "closed");
     }
 
@@ -46,19 +49,19 @@ final class EditorProtocol implements SessionProtocol {
     @Override
     public Query read(String type, Document request) throws IOException {
         return switch (type) {
-            case "overview" -> () -> desk.view()
-                    .thenApply(view -> Reply.of("overview", "overview", overview(view)));
+            case "overview" -> () -> Background.supply(executor,
+                    () -> Reply.of("overview", "overview", overview(desk.view())));
             case "history" -> {
                 OptionalLong before = request.contains("before")
                         ? OptionalLong.of(Requests.whole(request, "before"))
                         : OptionalLong.empty();
-                yield () -> desk.history(before)
-                        .thenApply(history -> Reply.of("history", "history", history(history)));
+                yield () -> Background.supply(executor,
+                        () -> Reply.of("history", "history", history(desk.history(before))));
             }
             case "propose" -> {
                 MetadataDesk.Draft draft = draft(Requests.object(request, "draft"));
-                yield () -> desk.propose(draft)
-                        .thenApply(proposal -> Reply.of("proposal", "proposal", proposal(proposal)));
+                yield () -> Background.supply(executor,
+                        () -> Reply.of("proposal", "proposal", proposal(desk.propose(draft))));
             }
             case "await" -> {
                 String code = Requests.text(request.node("code").orElse(null));

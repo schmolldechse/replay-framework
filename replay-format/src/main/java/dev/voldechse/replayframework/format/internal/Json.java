@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.format.internal;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.format.Style;
 import dev.voldechse.replayframework.api.document.format.json.JsonFormat;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -107,6 +108,25 @@ public final class Json {
             throws CorruptReplayArtifactException {
         try {
             return codec.decode(node);
+        } catch (DocumentException exception) {
+            throw new CorruptReplayArtifactException(what + " has invalid fields: " + exception.getMessage(), exception);
+        }
+    }
+
+    /**
+     * Reads one required field of a parsed document.
+     *
+     * @param document the parsed document
+     * @param field the field
+     * @param what the name of the document for error messages
+     * @param <T> the field type
+     * @return the value
+     * @throws CorruptReplayArtifactException when it is absent or has the wrong type
+     */
+    public static <T> T decode(Document document, Field<T> field, String what)
+            throws CorruptReplayArtifactException {
+        try {
+            return document.require(field);
         } catch (DocumentException exception) {
             throw new CorruptReplayArtifactException(what + " has invalid fields: " + exception.getMessage(), exception);
         }

@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.def
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import java.util.Objects;
@@ -80,5 +81,10 @@ final class Id006BlockEntityDataPacketDefinition extends RebuildingPacketDefinit
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution distribution() {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketDistribution.BROADCAST;
+    }
+
+    @Override
+    public SceneTrack sceneTrack() {
+        return SceneTrack.TERRAIN;
     }
 }

@@ -26,8 +26,9 @@ public interface PlaybackObserver {
     }
 
     /**
-     * Why the playback is about to wait; reported right before the status
-     * change to {@link PlaybackStatus#BUFFERING} that it causes.
+     * What interrupted playing; reported right before the status change to
+     * {@link PlaybackStatus#BUFFERING} that it causes. A change without a cause
+     * follows a seek or the start and is no stall.
      *
      * @param cause what the playback waits for
      */

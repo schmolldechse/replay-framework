@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.CaptureContext;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -76,12 +76,12 @@ public abstract class ClientboundPacketDefinition<C> {
     }
 
     /**
-     * Whether the packet concerns its whole world instead of a place in it,
-     * such as a tab-list entry or public chat. A recording of a region in
-     * that world then accepts it wherever its recipient stands.
+     * The scene track this packet belongs to. A recording of a region accepts
+     * a packet of the {@link SceneTrack#GLOBAL} track wherever its recipient
+     * stands.
      */
-    public boolean worldWide() {
-        return false;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.WORLD;
     }
 
     /**
@@ -203,7 +203,7 @@ public abstract class ClientboundPacketDefinition<C> {
         validateDescriptor(descriptor);
         Objects.requireNonNull(codec, "codec");
         Objects.requireNonNull(context, "context");
-        if (frame.phase() != descriptor.phase() || frame.packetId() != descriptor.packetId()) {
+        if (frame.packetId() != descriptor.packetId()) {
             throw new IncompatibleAdapterException(
                     "replay frame does not match descriptor for " + typeName);
         }

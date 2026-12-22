@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.def
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ValueRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import java.util.Objects;
@@ -68,5 +69,10 @@ final class Id037ForgetLevelChunkPacketDefinition extends RebuildingPacketDefini
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership sceneMembership(Object decodedPacket) {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership.chunkLost(net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket.class.cast(decodedPacket).pos().x(), net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket.class.cast(decodedPacket).pos().z());
+    }
+
+    @Override
+    public SceneTrack sceneTrack() {
+        return SceneTrack.TERRAIN;
     }
 }

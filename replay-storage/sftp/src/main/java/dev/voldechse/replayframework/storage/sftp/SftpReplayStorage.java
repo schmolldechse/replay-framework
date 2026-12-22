@@ -25,19 +25,17 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import net.schmizz.sshj.sftp.SFTPException;
 
-/** SSHJ-backed implementation of the internal asynchronous replay storage port. */
+/** SSHJ-backed implementation of the internal replay storage port. */
 public final class SftpReplayStorage implements ReplayStorage {
 
     private static final Logger LOGGER = Logger.getLogger(SftpReplayStorage.class.getName());
@@ -57,47 +55,22 @@ public final class SftpReplayStorage implements ReplayStorage {
     private final ConcurrentHashMap<ReplayId, ReentrantReadWriteLock> lifecycleLocks =
             new ConcurrentHashMap<>();
 
-    /** Creates a backend with a pool owned by this storage instance. */
-    public SftpReplayStorage(
-            SftpStorageConfiguration configuration,
-            Executor ioExecutor) {
-        this(configuration, ioExecutor, null);
+    /** Creates a backend that owns its connections. */
+    public SftpReplayStorage(SftpStorageConfiguration configuration) {
+        this(configuration, null);
     }
 
     /** Creates a backend with an optional local target root used by contract tests. */
-    public SftpReplayStorage(
-            SftpStorageConfiguration configuration,
-            Executor ioExecutor,
-            Path forbiddenTargetRoot) {
-        this(
-                configuration,
-                new SftpConnectionPool(configuration, ioExecutor),
-                ioExecutor,
-                forbiddenTargetRoot);
-    }
-
-    SftpReplayStorage(
-            SftpStorageConfiguration configuration,
-            SftpConnectionPool connectionPool,
-            Executor ioExecutor) {
-        this(configuration, connectionPool, ioExecutor, null);
-    }
-
-    private SftpReplayStorage(
-            SftpStorageConfiguration configuration,
-            SftpConnectionPool connectionPool,
-            Executor ioExecutor,
-            Path forbiddenTargetRoot) {
+    public SftpReplayStorage(SftpStorageConfiguration configuration, Path forbiddenTargetRoot) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.connectionPool = Objects.requireNonNull(connectionPool, "connectionPool");
-        Objects.requireNonNull(ioExecutor, "ioExecutor");
+        this.connectionPool = new SftpConnectionPool(configuration);
         this.forbiddenTargetRoot = forbiddenTargetRoot == null
                 ? null
                 : forbiddenTargetRoot.toAbsolutePath().normalize();
     }
 
     @Override
-    public CompletionStage<StagingReplay> stage(ReplayId replayId) {
+    public StagingReplay stage(ReplayId replayId) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         return connectionPool.execute(lease -> {
             ReentrantReadWriteLock lock = lockFor(replayId);
@@ -120,7 +93,7 @@ public final class SftpReplayStorage implements ReplayStorage {
                     sftp.mkdir(stagingPath);
                     ReplayHandle handle = new ReplayHandle(this, replayId, stagingPath);
                     activeHandles.put(replayId, handle);
-                    return (StagingReplay) handle;
+                    return handle;
                 } catch (IOException | RuntimeException failure) {
                     deleteIfExists(sftp, stageLockPath(replayId));
                     throw failure;
@@ -132,20 +105,20 @@ public final class SftpReplayStorage implements ReplayStorage {
     }
 
     @Override
-    public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
+    public void put(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
         Objects.requireNonNull(staging, "staging");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(source, "source");
         ReplayHandle handle = requireHandle(staging);
         ReentrantReadWriteLock lock = lockFor(handle.replayId);
-        return connectionPool.execute(lease -> {
+        connectionPool.execute(lease -> {
             lock.readLock().lock();
             try {
                 ensureOpen(handle);
                 if (handle.manifestStaged) {
                     throw new IllegalStateException("manifest has already been staged");
                 }
-                putSynchronously(lease.sftp(), handle, key, source);
+                upload(lease.sftp(), handle, key, source);
                 if (MANIFEST_KEY.equals(key)) {
                     handle.manifestStaged = true;
                 }
@@ -157,17 +130,17 @@ public final class SftpReplayStorage implements ReplayStorage {
     }
 
     @Override
-    public CompletionStage<Void> publish(StagingReplay staging) {
+    public void publish(StagingReplay staging) throws IOException {
         Objects.requireNonNull(staging, "staging");
         ReplayHandle handle = requireHandle(staging);
         ReentrantReadWriteLock lock = lockFor(handle.replayId);
-        return connectionPool.execute(lease -> {
+        connectionPool.execute(lease -> {
             lock.writeLock().lock();
             try {
                 ensureOpen(handle);
                 handle.state = StorageState.PUBLISHING;
                 try {
-                    publishSynchronously(lease.sftp(), handle);
+                    moveToPublished(lease.sftp(), handle);
                     handle.state = StorageState.PUBLISHED;
                     activeHandles.remove(handle.replayId, handle);
                     try {
@@ -195,31 +168,28 @@ public final class SftpReplayStorage implements ReplayStorage {
     }
 
     @Override
-    public CompletionStage<Path> fetch(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<ByteRange> range,
-            Path target) {
+    public Path fetch(ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target)
+            throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(range, "range");
         Objects.requireNonNull(target, "target");
         return connectionPool.execute(lease ->
-                fetchSynchronously(lease.sftp(), replayId, key, range, target));
+                download(lease.sftp(), replayId, key, range, target));
     }
 
     @Override
-    public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
+    public boolean exists(ReplayId replayId, ArtifactKey key) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(key, "key");
-        return connectionPool.execute(lease -> existsSynchronously(lease.sftp(), replayId, key));
+        return connectionPool.execute(lease -> isPublished(lease.sftp(), replayId, key));
     }
 
     @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
+    public void delete(ReplayId replayId) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         ReentrantReadWriteLock lock = lockFor(replayId);
-        return connectionPool.execute(lease -> {
+        connectionPool.execute(lease -> {
             lock.writeLock().lock();
             try {
                 ReplayHandle handle = activeHandles.remove(replayId);
@@ -236,12 +206,12 @@ public final class SftpReplayStorage implements ReplayStorage {
         });
     }
 
-    /** Stops accepting new operations and closes all verified SFTP resources. */
-    public CompletionStage<Void> close() {
-        return connectionPool.close();
+    @Override
+    public void close() throws IOException {
+        connectionPool.close();
     }
 
-    private void putSynchronously(
+    private void upload(
             SFTPClient sftp,
             ReplayHandle handle,
             ArtifactKey key,
@@ -295,7 +265,7 @@ public final class SftpReplayStorage implements ReplayStorage {
         }
     }
 
-    private void publishSynchronously(SFTPClient sftp, ReplayHandle handle) throws IOException {
+    private void moveToPublished(SFTPClient sftp, ReplayHandle handle) throws IOException {
         if (!handle.manifestStaged) {
             throw new NoSuchFileException("manifest.json is missing from staging");
         }
@@ -314,7 +284,7 @@ public final class SftpReplayStorage implements ReplayStorage {
                 EnumSet.of(RenameFlags.ATOMIC, RenameFlags.NATIVE));
     }
 
-    private Path fetchSynchronously(
+    private Path download(
             SFTPClient sftp,
             ReplayId replayId,
             ArtifactKey key,
@@ -372,7 +342,7 @@ public final class SftpReplayStorage implements ReplayStorage {
         }
     }
 
-    private boolean existsSynchronously(SFTPClient sftp, ReplayId replayId, ArtifactKey key)
+    private boolean isPublished(SFTPClient sftp, ReplayId replayId, ArtifactKey key)
             throws IOException {
         if (!isRegularFile(sftp, artifactPath(publishedPath(replayId), MANIFEST_KEY))) {
             return false;
@@ -396,14 +366,28 @@ public final class SftpReplayStorage implements ReplayStorage {
             current = current.equals("/")
                     ? current + segment
                     : current.isEmpty() ? segment : current + "/" + segment;
-            FileAttributes attributes = sftp.statExistence(current);
-            if (attributes == null) {
-                sftp.mkdir(current);
-            } else if (attributes.getType() == FileMode.Type.SYMLINK
-                    || attributes.getType() != FileMode.Type.DIRECTORY) {
+            if (sftp.statExistence(current) == null) {
+                makeDirectory(sftp, current);
+            } else if (!isDirectory(sftp, current)) {
                 throw new IOException("remote path is not a directory");
             }
         }
+    }
+
+    /** Another upload of the same replay may make the directory at the same moment, which the server refuses. */
+    private static void makeDirectory(SFTPClient sftp, String path) throws IOException {
+        try {
+            sftp.mkdir(path);
+        } catch (SFTPException failure) {
+            if (!isDirectory(sftp, path)) {
+                throw failure;
+            }
+        }
+    }
+
+    private static boolean isDirectory(SFTPClient sftp, String path) throws IOException {
+        FileAttributes attributes = sftp.statExistence(path);
+        return attributes != null && attributes.getType() == FileMode.Type.DIRECTORY;
     }
 
     private static void ensureNoSymlinkComponents(SFTPClient sftp, String path)

@@ -31,8 +31,8 @@
 	const trackNames = [
 		["global", "Global", "var(--track-global)"],
 		["world", "World", "var(--track-world)"],
-		["state", "State", "var(--track-state)"],
-		["block-state", "Block state", "var(--track-block-state)"]
+		["subject", "Subject", "var(--track-subject)"],
+		["container", "Container", "var(--track-container)"]
 	] as const;
 </script>
 

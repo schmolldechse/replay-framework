@@ -42,7 +42,7 @@ the replay analysis needs nothing else.
   "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL", "capturedFromTraffic": true } ],
   "tracks": [
     {
-      "id": 1, "kind": "WORLD", "label": "minecraft:overworld",
+      "id": 1, "kind": "replay:world", "label": "minecraft:overworld",
       "frames": 0, "payloadBytes": 0, "peakFramesPerTick": 0, "checkpoints": 0,
       "segments": [
         { "ordinal": 0, "startNanos": 0, "endNanos": 0, "frames": 0,
@@ -70,11 +70,13 @@ the replay analysis needs nothing else.
   JARs. `capturedFromTraffic` says whether capture takes a type from what the
   server sends: `false` for connection-control, unsupported and discarded
   viewer-local packets. The analysis warns when a segment of a scene or global
-  track contains such a frame. Checkpoints and state tracks may: the adapter
+  track contains such a frame. Checkpoints and the tracks of subjects and containers may: the adapter
   builds their packets from what it reads itself.
 - **`tracks`**: frames, payload bytes and the peak frames per server tick per
   track and per segment, the stored size of every segment file, the number
-  of checkpoints, and the ten packet types with the most frames.
+  of checkpoints, and the ten packet types with the most frames. `kind` is
+  the type of the [track](recording-tracks.md#track-types), such as
+  `replay:terrain`.
 - **`timeline`** uses fixed windows of 10 seconds of recording time instead
   of segments, because each track rotates its segments independently. The
   last window ends with the last frame.
@@ -103,10 +105,10 @@ it.
 
 | Data | In diagnostics and reports |
 |---|---|
-| player names | kept, in the name of the player's state track |
-| world keys | kept, in the name of a world track |
-| entity types | kept, in the name of an entity's state track |
-| custom names of entities | kept, in the name of the entity's state track. This is text a player wrote: share a report only where that is acceptable |
+| player names | kept, in the name of the player's track |
+| world keys | kept, in the names of the world's tracks |
+| entity types | kept, in the name of an entity's track |
+| custom names of entities | kept, in the name of the entity's track. This is text a player wrote: share a report only where that is acceptable |
 | UUIDs of players and entities | never |
 | paths on the server | never: findings name files relative to the replay |
 | chat, inventories, IP addresses, server configuration values | never |
@@ -132,7 +134,7 @@ object. No allocation per frame.
 `PlaybackMetricsRecorder` in
 `core.playback.metrics` measures one session. The playback path reports to
 it through `PlaybackObserver` (segment loads and evictions from
-`PlaybackBuffer`, frame queries and emission from `PacketScheduler`, status
+`PlaybackBuffer`, frame queries and emission from `LiveEmission`, status
 changes from the timeline); code without a session uses
 `PlaybackObserver.NONE`.
 
@@ -149,7 +151,7 @@ max.
 | Buffering | episodes, **stalls** (episodes that interrupted playing, as opposed to seeks), total time, longest episode, the running episode |
 | Segments | loads, of them fetched from storage, evictions, **reloads after eviction**; load, decode and insert time *window* |
 | Buffer | resident segments, resident frames, accounted bytes and budget, over every buffer of the session |
-| Scheduler | frames sent, frames per second over 10 s, **query time of the frames due** *window*, lag of the last frame sent behind the position |
+| Emission | frames sent, frames per second over 10 s, **query time of the frames due** *window*, lag of the last frame sent behind the position |
 | Outbound | operations waiting for the viewer's connection now and at most, from `ViewerStream.outboundBacklog()` (the Paper bridge reports its `ViewerOutboundQueue`) |
 | GC | collections and collection time of the server while the session was open |
 
@@ -224,11 +226,11 @@ first) and returns a `ReplayReport`, written as `report.json` by
 | per segment | time range, frames, payload, stored size, ticks, peak frames per tick, measured decode time |
 | packets | packet types per track by frames and bytes, named from `diagnostics.json` |
 | density | frames, bytes, ticks and peak frames per tick per bucket (default 1 s), empty buckets included |
-| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, anchors on frame boundaries and consistent with the checkpoint files and segment headers, equal anchor counts across tracks, scene and global segment frames of a packet type the adapter never takes from traffic; unlisted files as warnings |
+| verification | sizes and SHA-256 of every file, every artifact decoded, ordinals contiguous, anchors on frame boundaries and consistent with the checkpoint files and segment headers, equal anchor counts across tracks, everything a checkpoint takes from its base, scene and global segment frames of a packet type the adapter never takes from traffic; unlisted files as warnings |
 
 A scene or global segment frame of a packet type whose diagnostics entry has
 `capturedFromTraffic: false` produces one warning per track and packet type.
-Checkpoints and state tracks are not warned about. Diagnostics from before the field existed
+Checkpoints and the tracks of subjects and containers are not warned about. Diagnostics from before the field existed
 leave it unknown and are not warned about.
 
 Every file is hashed and every artifact decoded exactly once, one segment in

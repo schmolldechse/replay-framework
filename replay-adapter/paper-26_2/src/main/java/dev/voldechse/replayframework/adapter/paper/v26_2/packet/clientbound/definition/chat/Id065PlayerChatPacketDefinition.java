@@ -1,13 +1,14 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.chat;
 
-import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
@@ -89,8 +90,8 @@ final class Id065PlayerChatPacketDefinition
 
     /** Chat is not a place: every recording of the world accepts it. */
     @Override
-    public boolean worldWide() {
-        return true;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.GLOBAL;
     }
 
     /**

@@ -54,8 +54,8 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private final List<ResidencySource> buffers = new CopyOnWriteArrayList<>();
     /** Nothing is queued for the viewer before its bridge opened. */
     private volatile IntSupplier outboundDepth = () -> 0;
-    /** The cause the playback reported for the status change that follows. */
-    private volatile BufferingCause pendingCause = BufferingCause.DATA;
+    /** What interrupted playing, reported for the status change that follows; {@code null} when nothing did. */
+    private volatile BufferingCause pendingCause;
 
     private final Object bufferingLock = new Object();
     private long episodes;
@@ -63,8 +63,8 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     private long bufferingNanos;
     private long longestEpisodeNanos;
     private long episodeStart = -1L;
-    private boolean episodeIsStall;
-    private BufferingCause episodeCause = BufferingCause.DATA;
+    /** What the running episode interrupted playing for; {@code null} when it follows a seek or the start. */
+    private BufferingCause stallCause;
 
     private final LongAdder loads = new LongAdder();
     private final LongAdder fetched = new LongAdder();
@@ -115,29 +115,26 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
     @Override
     public void statusChanged(PlaybackStatus previous, PlaybackStatus current) {
         long now = clock.getAsLong();
-        // The cause belongs to this change only; any other change starts from data.
+        // The cause belongs to this change only.
         BufferingCause cause = pendingCause;
-        pendingCause = BufferingCause.DATA;
+        pendingCause = null;
         long ended = -1L;
-        boolean endedStall = false;
-        BufferingCause endedCause;
+        BufferingCause endedStall = null;
         synchronized (bufferingLock) {
             if (current == PlaybackStatus.BUFFERING && episodeStart < 0L) {
                 episodeStart = now;
-                episodeIsStall = previous == PlaybackStatus.PLAYING;
-                episodeCause = cause;
+                stallCause = cause;
                 episodes++;
-                if (episodeIsStall) {
+                if (cause != null) {
                     stalls++;
                 }
             } else if (current != PlaybackStatus.BUFFERING && episodeStart >= 0L) {
                 ended = now - episodeStart;
-                endedStall = episodeIsStall;
+                endedStall = stallCause;
                 bufferingNanos += ended;
                 longestEpisodeNanos = Math.max(longestEpisodeNanos, ended);
                 episodeStart = -1L;
             }
-            endedCause = episodeCause;
         }
         if (ended < 0L) {
             return;
@@ -145,13 +142,13 @@ public final class PlaybackMetricsRecorder implements PlaybackObserver {
         PlaybackEvents.Buffering event = new PlaybackEvents.Buffering();
         if (event.isEnabled()) {
             event.session = session;
-            event.stall = endedStall;
-            event.cause = endedCause.name();
+            event.stall = endedStall != null;
+            event.cause = endedStall == null ? null : endedStall.name();
             event.lengthNanos = ended;
             event.commit();
         }
-        if (endedStall && ended > settings.stallThreshold().toNanos()) {
-            alerts.raise(endedCause == BufferingCause.VIEWER
+        if (endedStall != null && ended > settings.stallThreshold().toNanos()) {
+            alerts.raise(endedStall == BufferingCause.VIEWER
                     ? PlaybackDiagnostic.Kind.VIEWER_STALL
                     : PlaybackDiagnostic.Kind.STALL, Duration.ofNanos(ended));
         }

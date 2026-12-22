@@ -11,7 +11,7 @@ import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.playback.ViewerSimulation;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -210,9 +210,7 @@ final class Id127TickingStatePacketDefinitionTest {
             }
         };
         PacketRewriteResult result = definition.handlePlayback(
-                new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY,
-                        Id127TickingStatePacketDefinition.PACKET_ID, PacketPayload.copyOf(bytes)),
+                RawPacketFrame.untimed(Id127TickingStatePacketDefinition.PACKET_ID, PacketPayload.copyOf(bytes)),
                 descriptor(), codec, rewriter);
         assertEquals(PacketRewriteResult.Decision.SEND, result.decision());
         return assertInstanceOf(ClientboundTickingStatePacket.class, result.packet().orElseThrow());

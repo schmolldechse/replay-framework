@@ -10,15 +10,19 @@ import java.util.regex.Pattern;
  * <p>A manifest lists the features it uses as required or optional.
  * {@link dev.voldechse.replayframework.format.manifest.ReplayManifestCodec}
  * refuses a replay with a required feature it does not know; optional ones
- * are ignored. Feature names are never reused with another
- * meaning; see the feature registry in {@code docs/format-versioning.md}.</p>
+ * are ignored. Feature names are never reused with another meaning; see the
+ * feature registry in {@code docs/format-versioning.md}.</p>
+ *
+ * <p>A feature brings files of its own, tracks of its own, or both. The
+ * features of tracks are those of the known
+ * {@link dev.voldechse.replayframework.format.track.type.TrackTypes}.</p>
  */
 public final class ReplayFeatures {
 
     /** Recording diagnostics in {@code diagnostics.json}. Optional. */
     public static final String DIAGNOSTICS = "diagnostics";
 
-    /** Every feature this framework understands. */
+    /** Every feature with files of its own that this framework understands. */
     public static final Set<String> KNOWN = Set.of(DIAGNOSTICS);
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");

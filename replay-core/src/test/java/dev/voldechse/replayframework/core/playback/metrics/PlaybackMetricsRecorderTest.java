@@ -26,9 +26,11 @@ class PlaybackMetricsRecorderTest {
         recorder.statusChanged(PlaybackStatus.PAUSED, PlaybackStatus.BUFFERING);
         now += 300 * MS;
         recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
+        recorder.bufferingCause(PlaybackObserver.BufferingCause.DATA);
         recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
         now += 1_500 * MS;
         recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
+        recorder.bufferingCause(PlaybackObserver.BufferingCause.DATA);
         recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
         now += 200 * MS;
 
@@ -49,13 +51,24 @@ class PlaybackMetricsRecorderTest {
         recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
         now += 1_500 * MS;
         recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
-        // The cause belonged to that change only: the next stall waits for data.
+        recorder.bufferingCause(PlaybackObserver.BufferingCause.DATA);
         recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
         now += 1_500 * MS;
         recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
 
         assertEquals(List.of(PlaybackDiagnostic.Kind.VIEWER_STALL, PlaybackDiagnostic.Kind.STALL), alerts);
         assertEquals(2, recorder.metrics().buffering().stalls());
+    }
+
+    @Test
+    void aSeekWhilePlayingIsNoStallHoweverLongItTakes() {
+        recorder.statusChanged(PlaybackStatus.PLAYING, PlaybackStatus.BUFFERING);
+        now += 1_500 * MS;
+        recorder.statusChanged(PlaybackStatus.BUFFERING, PlaybackStatus.PLAYING);
+
+        assertEquals(List.of(), alerts);
+        assertEquals(1, recorder.metrics().buffering().episodes());
+        assertEquals(0, recorder.metrics().buffering().stalls());
     }
 
     @Test

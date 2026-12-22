@@ -13,11 +13,11 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.metadata.MetadataValues;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.io.IOException;
-import java.io.StringReader;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,7 +34,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.function.LongSupplier;
 import net.kyori.adventure.key.Key;
@@ -44,7 +43,8 @@ import net.kyori.adventure.key.Key;
  * proposal and what became of earlier ones. Custom values travel as JSON
  * text, so a browser does not round large numbers.
  *
- * <p>Thread safe. Futures are never completed while the desk is locked.</p>
+ * <p>Thread safe. What reads or writes the catalog blocks; futures are never
+ * completed while the desk is locked.</p>
  */
 final class MetadataDesk {
 
@@ -131,29 +131,28 @@ final class MetadataDesk {
         this.nanos = Objects.requireNonNull(nanos, "nanos");
     }
 
-    CompletionStage<View> view() {
-        return current().thenApply(snapshot -> {
-            List<Field> fields = new ArrayList<>();
-            for (ReplayMetadataKey<?> key : registry.keys()) {
-                Optional<Node> value = snapshot.values().node(key.key().asString());
-                fields.add(field(key.key().asString(), key, value));
+    View view() {
+        MetadataRepository.MetadataSnapshot snapshot = current();
+        List<Field> fields = new ArrayList<>();
+        for (ReplayMetadataKey<?> key : registry.keys()) {
+            Optional<Node> value = snapshot.values().node(key.key().asString());
+            fields.add(field(key.key().asString(), key, value));
+        }
+        // Unknown keys are not in the registry but must stay visible and
+        // editable as raw JSON, otherwise a stale plugin can block the
+        // whole replay in the editor.
+        TreeMap<String, Node> unknown = new TreeMap<>();
+        snapshot.values().entries().forEach((name, stored) -> {
+            if (find(name).isEmpty()) {
+                unknown.put(name, stored);
             }
-            // Unknown keys are not in the registry but must stay visible and
-            // editable as raw JSON, otherwise a stale plugin can block the
-            // whole replay in the editor.
-            TreeMap<String, Node> unknown = new TreeMap<>();
-            snapshot.values().entries().forEach((name, stored) -> {
-                if (find(name).isEmpty()) {
-                    unknown.put(name, stored);
-                }
-            });
-            unknown.forEach((name, stored) -> fields.add(new Field(
-                    name,
-                    Shape.any(),
-                    Optional.of(MetadataValues.text(stored)))));
-            return new View(
-                    replayId, snapshot.title(), snapshot.description(), snapshot.revision(), List.copyOf(fields));
         });
+        unknown.forEach((name, stored) -> fields.add(new Field(
+                name,
+                Shape.any(),
+                Optional.of(MetadataValues.text(stored)))));
+        return new View(
+                replayId, snapshot.title(), snapshot.description(), snapshot.revision(), List.copyOf(fields));
     }
 
     private static Field field(String name, ReplayMetadataKey<?> key, Optional<Node> stored) {
@@ -173,36 +172,34 @@ final class MetadataDesk {
     }
 
     /** Revisions below {@code before}, newest first. */
-    CompletionStage<History> history(OptionalLong before) {
-        return repository.history(replayId).thenApply(rows -> {
-            List<Revision> page = new ArrayList<>();
-            long characters = 0;
-            for (int index = rows.size() - 1; index >= 0; index--) {
-                MetadataRepository.MetadataRevisionRow row = rows.get(index);
-                if (before.isPresent() && row.revision() >= before.getAsLong()) {
-                    continue;
-                }
-                if (page.size() == HISTORY_PAGE || characters >= HISTORY_CHARACTERS) {
-                    return new History(List.copyOf(page), OptionalLong.of(page.getLast().revision()));
-                }
-                Revision revision = revision(row);
-                characters += revision.description().length()
-                        + revision.values().values().stream().mapToLong(String::length).sum();
-                page.add(revision);
+    History history(OptionalLong before) {
+        List<MetadataRepository.MetadataRevisionRow> rows = repository.history(replayId);
+        List<Revision> page = new ArrayList<>();
+        long characters = 0;
+        for (int index = rows.size() - 1; index >= 0; index--) {
+            MetadataRepository.MetadataRevisionRow row = rows.get(index);
+            if (before.isPresent() && row.revision() >= before.getAsLong()) {
+                continue;
             }
-            return new History(List.copyOf(page), OptionalLong.empty());
-        });
+            if (page.size() == HISTORY_PAGE || characters >= HISTORY_CHARACTERS) {
+                return new History(List.copyOf(page), OptionalLong.of(page.getLast().revision()));
+            }
+            Revision revision = revision(row);
+            characters += revision.description().length()
+                    + revision.values().values().stream().mapToLong(String::length).sum();
+            page.add(revision);
+        }
+        return new History(List.copyOf(page), OptionalLong.empty());
     }
 
     /** Checks a draft and holds it as the open proposal, in place of an earlier one. */
-    CompletionStage<MetadataProposal> propose(Draft draft) {
+    MetadataProposal propose(Draft draft) {
         Objects.requireNonNull(draft, "draft");
-        return current().thenApply(snapshot -> {
-            if (snapshot.revision() != draft.revision()) {
-                throw new MetadataConflictException(replayId, draft.revision(), snapshot.revision());
-            }
-            return hold(snapshot, draft);
-        });
+        MetadataRepository.MetadataSnapshot snapshot = current();
+        if (snapshot.revision() != draft.revision()) {
+            throw new MetadataConflictException(replayId, draft.revision(), snapshot.revision());
+        }
+        return hold(snapshot, draft);
     }
 
     synchronized Optional<MetadataProposal> proposal(String code) {
@@ -210,42 +207,27 @@ final class MetadataDesk {
     }
 
     /** Writes the open proposal; its code is used up, whatever comes of it. */
-    CompletionStage<ReplayMetadata> apply(String code) {
+    ReplayMetadata apply(String code) throws IOException {
         Pending taken;
         synchronized (this) {
             taken = matching(code);
             if (taken == null) {
-                return CompletableFuture.failedFuture(
-                        new ProposalNotFoundException());
+                throw new ProposalNotFoundException();
             }
             pending = null;
         }
         String used = taken.proposal().code();
-        CompletionStage<ReplayMetadata> writing;
+        Resolution resolution = Resolution.of(Outcome.FAILED);
         try {
-            writing = metadata.apply(taken.mutation());
-        } catch (RuntimeException failure) {
-            writing = CompletableFuture.failedFuture(failure);
+            ReplayMetadata written = Background.await(metadata.apply(taken.mutation()));
+            resolution = new Resolution(Outcome.APPLIED, OptionalLong.of(written.revision()));
+            return written;
+        } catch (MetadataConflictException conflict) {
+            resolution = Resolution.of(Outcome.CONFLICT);
+            throw conflict;
+        } finally {
+            resolve(used, resolution);
         }
-        CompletableFuture<ReplayMetadata> applied = new CompletableFuture<>();
-        writing.whenComplete((written, failure) -> {
-            if (failure == null) {
-                resolve(used, new Resolution(Outcome.APPLIED, OptionalLong.of(written.revision())));
-                applied.complete(written);
-                return;
-            }
-            Throwable cause = failure instanceof CompletionException && failure.getCause() != null
-                    ? failure.getCause()
-                    : failure;
-            if (cause instanceof MetadataConflictException) {
-                resolve(used, Resolution.of(Outcome.CONFLICT));
-                applied.completeExceptionally(cause);
-            } else {
-                resolve(used, Resolution.of(Outcome.FAILED));
-                applied.completeExceptionally(cause);
-            }
-        });
-        return applied;
     }
 
     boolean discard(String code) {
@@ -394,9 +376,9 @@ final class MetadataDesk {
     }
 
     /** The current metadata, including keys this server cannot decode. */
-    private CompletionStage<MetadataRepository.MetadataSnapshot> current() {
-        return repository.current(replayId).thenApply(found -> found.orElseThrow(
-                () -> new IllegalArgumentException("there is no replay " + replayId.value())));
+    private MetadataRepository.MetadataSnapshot current() {
+        return repository.current(replayId).orElseThrow(
+                () -> new IllegalArgumentException("there is no replay " + replayId.value()));
     }
 
     private Revision revision(MetadataRepository.MetadataRevisionRow row) {

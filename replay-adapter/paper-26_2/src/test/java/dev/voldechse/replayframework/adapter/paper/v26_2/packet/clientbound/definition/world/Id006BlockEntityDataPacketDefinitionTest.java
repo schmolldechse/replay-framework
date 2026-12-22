@@ -270,7 +270,7 @@ final class Id006BlockEntityDataPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 6, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(6, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundBlockEntityDataPacket decoded) {

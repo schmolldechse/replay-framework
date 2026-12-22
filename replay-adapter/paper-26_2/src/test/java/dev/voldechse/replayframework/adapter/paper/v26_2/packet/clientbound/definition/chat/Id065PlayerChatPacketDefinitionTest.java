@@ -11,6 +11,7 @@ import com.mojang.serialization.Lifecycle;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.v26_2.Paper26_2PacketRegistry;
@@ -376,7 +377,7 @@ final class Id065PlayerChatPacketDefinitionTest {
                 captureContext(hiddenWithUnsignedText, descriptor).normalizedChat());
     }
 
-    private static dev.voldechse.replayframework.adapter.CaptureContext captureContext(
+    private static CaptureContext captureContext(
             Object packet, PacketDescriptor descriptor) {
         return new Id065PlayerChatPacketDefinition().captureContext(
                 packet, descriptor, null, Paper26_2CaptureTestState.create(), 0L);
@@ -538,7 +539,7 @@ final class Id065PlayerChatPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame(byte[] payload) {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, PACKET_ID, PacketPayload.copyOf(payload));
+        return RawPacketFrame.untimed(PACKET_ID, PacketPayload.copyOf(payload));
     }
 
     private static Paper26_2ReplayPacketRewriter rewriter() {

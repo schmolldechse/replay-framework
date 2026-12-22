@@ -297,7 +297,7 @@ final class Id001AddEntityPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundAddEntityPacket decoded) {

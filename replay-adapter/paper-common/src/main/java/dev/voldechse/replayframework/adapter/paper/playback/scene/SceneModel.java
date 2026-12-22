@@ -58,8 +58,8 @@ public final class SceneModel {
      *
      * @param typeName the frame's descriptor type name
      */
-    public synchronized void observe(RawPacketFrame frame, String typeName) {
-        for (SceneChange change : decoder.decode(frame, typeName, entities::containsKey)) {
+    public synchronized void observe(String world, RawPacketFrame frame, String typeName) {
+        for (SceneChange change : decoder.decode(world, frame, typeName, entities::containsKey)) {
             apply(change);
         }
     }

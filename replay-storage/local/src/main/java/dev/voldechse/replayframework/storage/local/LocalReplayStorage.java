@@ -23,19 +23,14 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * Local filesystem implementation of the replay storage contract.
  *
- * <p>All filesystem work runs on the supplied executor. Published replay directories are made
- * visible only by an atomic directory move from the staging namespace.</p>
+ * <p>Published replay directories are made visible only by an atomic directory move from the
+ * staging namespace.</p>
  */
 public final class LocalReplayStorage implements ReplayStorage {
 
@@ -46,7 +41,6 @@ public final class LocalReplayStorage implements ReplayStorage {
     private final Path root;
     private final Path stagingRoot;
     private final Path publishedRoot;
-    private final Executor ioExecutor;
     private final ConcurrentHashMap<ReplayId, ReplayHandle> activeHandles =
             new ConcurrentHashMap<>();
     private final ConcurrentHashMap<ReplayId, ReentrantReadWriteLock> lifecycleLocks =
@@ -56,92 +50,16 @@ public final class LocalReplayStorage implements ReplayStorage {
      * Creates a local backend.
      *
      * @param root trusted local storage root
-     * @param ioExecutor executor for all filesystem operations
      */
-    public LocalReplayStorage(Path root, Executor ioExecutor) {
+    public LocalReplayStorage(Path root) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.stagingRoot = this.root.resolve(".staging");
         this.publishedRoot = this.root.resolve("replays");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
     }
 
     @Override
-    public CompletionStage<StagingReplay> stage(ReplayId replayId) {
+    public StagingReplay stage(ReplayId replayId) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
-        return submit(() -> stageSynchronously(replayId));
-    }
-
-    @Override
-    public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-        Objects.requireNonNull(staging, "staging");
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(source, "source");
-        return submit(() -> {
-            ReplayHandle handle = requireHandle(staging);
-            ReentrantReadWriteLock lock = lockFor(handle.replayId);
-            lock.readLock().lock();
-            try {
-                ensureOpen(handle);
-                putSynchronously(handle, key, source);
-                return null;
-            } finally {
-                lock.readLock().unlock();
-            }
-        });
-    }
-
-    @Override
-    public CompletionStage<Void> publish(StagingReplay staging) {
-        Objects.requireNonNull(staging, "staging");
-        return submit(() -> {
-            ReplayHandle handle = requireHandle(staging);
-            ReentrantReadWriteLock lock = lockFor(handle.replayId);
-            lock.writeLock().lock();
-            try {
-                publishSynchronously(handle);
-                return null;
-            } finally {
-                lock.writeLock().unlock();
-            }
-        });
-    }
-
-    @Override
-    public CompletionStage<Path> fetch(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<ByteRange> range,
-            Path target) {
-        Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(range, "range");
-        Objects.requireNonNull(target, "target");
-        return submit(() -> fetchSynchronously(replayId, key, range, target));
-    }
-
-    @Override
-    public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-        Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(key, "key");
-        return submit(() -> existsSynchronously(replayId, key));
-    }
-
-    @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
-        Objects.requireNonNull(replayId, "replayId");
-        return submit(() -> {
-            ReentrantReadWriteLock lock = lockFor(replayId);
-            lock.writeLock().lock();
-            try {
-                deleteSynchronously(replayId);
-                return null;
-            } finally {
-                lock.writeLock().unlock();
-            }
-        });
-    }
-
-    private StagingReplay stageSynchronously(ReplayId replayId) throws IOException {
         ReentrantReadWriteLock lock = lockFor(replayId);
         lock.writeLock().lock();
         try {
@@ -172,7 +90,34 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private void putSynchronously(ReplayHandle handle, ArtifactKey key, Path source)
+    @Override
+    public void put(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(source, "source");
+        ReplayHandle handle = requireHandle(staging);
+        ReentrantReadWriteLock lock = lockFor(handle.replayId);
+        lock.readLock().lock();
+        try {
+            ensureOpen(handle);
+            copyInto(handle, key, source);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    @Override
+    public void publish(StagingReplay staging) throws IOException {
+        ReplayHandle handle = requireHandle(staging);
+        ReentrantReadWriteLock lock = lockFor(handle.replayId);
+        lock.writeLock().lock();
+        try {
+            publish(handle);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private void copyInto(ReplayHandle handle, ArtifactKey key, Path source)
             throws IOException {
         Path normalizedSource = source.toAbsolutePath().normalize();
         if (Files.isSymbolicLink(normalizedSource)
@@ -217,7 +162,7 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private void publishSynchronously(ReplayHandle handle) throws IOException {
+    private void publish(ReplayHandle handle) throws IOException {
         ensureOpen(handle);
         handle.state = StorageState.PUBLISHING;
         try {
@@ -249,11 +194,12 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private Path fetchSynchronously(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<ByteRange> range,
-            Path target) throws IOException {
+    @Override
+    public Path fetch(ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target)
+            throws IOException {
+        Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(range, "range");
         Path normalizedTarget = target.toAbsolutePath().normalize();
         if (normalizedTarget.startsWith(root)) {
             throw new IOException("fetch target must be outside local storage root");
@@ -308,7 +254,10 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private boolean existsSynchronously(ReplayId replayId, ArtifactKey key) throws IOException {
+    @Override
+    public boolean exists(ReplayId replayId, ArtifactKey key) throws IOException {
+        Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(key, "key");
         try {
             ensureNoSymlinkComponents(root, publishedRoot);
         } catch (IOException exception) {
@@ -338,7 +287,18 @@ public final class LocalReplayStorage implements ReplayStorage {
         return Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS);
     }
 
-    private void deleteSynchronously(ReplayId replayId) throws IOException {
+    @Override
+    public void delete(ReplayId replayId) throws IOException {
+        ReentrantReadWriteLock lock = lockFor(Objects.requireNonNull(replayId, "replayId"));
+        lock.writeLock().lock();
+        try {
+            deleteTrees(replayId);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private void deleteTrees(ReplayId replayId) throws IOException {
         ReplayHandle handle = activeHandles.remove(replayId);
         if (handle != null) {
             handle.state = StorageState.DELETED;
@@ -570,20 +530,6 @@ public final class LocalReplayStorage implements ReplayStorage {
         } catch (IOException cleanupFailure) {
             primary.addSuppressed(cleanupFailure);
         }
-    }
-
-    private <T> CompletionStage<T> submit(Callable<T> action) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return action.call();
-            } catch (CompletionException exception) {
-                throw exception;
-            } catch (RuntimeException exception) {
-                throw exception;
-            } catch (Exception exception) {
-                throw new CompletionException(exception);
-            }
-        }, ioExecutor);
     }
 
     private enum StorageState {

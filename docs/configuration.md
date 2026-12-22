@@ -47,12 +47,14 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
     "idleTimeout": "PT5M",
     "maxLifetime": "PT30M",
     "socketTimeout": "PT30S",
-    "statementTimeout": "PT20S",
-    "databaseParallelism": 4,
-    "databaseQueueCapacity": 256
+    "statementTimeout": "PT20S"
   }
 }
 ```
+
+`maximumPoolSize` is the only limit on how many database operations run at
+once. An operation that finds every connection in use waits for one, for at
+most `connectionTimeout`.
 
 `socketTimeout` ends a database call the server does not answer, and
 `statementTimeout` makes the database stop a statement that runs too long;

@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.report;
 
+import java.io.IOException;
 import java.net.URI;
-import java.util.concurrent.CompletionStage;
 
 /**
  * A store that keeps encrypted reports and hands them to a browser by ID.
@@ -10,12 +10,13 @@ import java.util.concurrent.CompletionStage;
 public interface ReportStore extends AutoCloseable {
 
     /**
-     * Uploads a report.
+     * Uploads a report. Blocks until the store has it.
      *
      * @param envelope the encrypted report
      * @return the ID the viewer fetches it by
+     * @throws IOException when the store did not take it
      */
-    CompletionStage<String> upload(byte[] envelope);
+    String upload(byte[] envelope) throws IOException;
 
     /** Releases connections. */
     @Override

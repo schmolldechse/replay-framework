@@ -281,8 +281,6 @@ public final class ReplayRuntimeConfiguration {
         private final Duration maxLifetime;
         private final Duration socketTimeout;
         private final Duration statementTimeout;
-        private final int databaseParallelism;
-        private final int databaseQueueCapacity;
 
         public PostgresSettings(
                 String jdbcUrl,
@@ -295,9 +293,7 @@ public final class ReplayRuntimeConfiguration {
                 Duration idleTimeout,
                 Duration maxLifetime,
                 Duration socketTimeout,
-                Duration statementTimeout,
-                int databaseParallelism,
-                int databaseQueueCapacity) {
+                Duration statementTimeout) {
             this.jdbcUrl = requireNonBlank(jdbcUrl, "jdbcUrl");
             if (!this.jdbcUrl.startsWith("jdbc:postgresql:")) {
                 throw new IllegalArgumentException("jdbcUrl must use the PostgreSQL JDBC scheme");
@@ -319,14 +315,6 @@ public final class ReplayRuntimeConfiguration {
             this.maxLifetime = requirePositive(maxLifetime, "maxLifetime");
             this.socketTimeout = requirePositive(socketTimeout, "socketTimeout");
             this.statementTimeout = requirePositive(statementTimeout, "statementTimeout");
-            if (databaseParallelism <= 0) {
-                throw new IllegalArgumentException("databaseParallelism must be positive");
-            }
-            if (databaseQueueCapacity <= 0) {
-                throw new IllegalArgumentException("databaseQueueCapacity must be positive");
-            }
-            this.databaseParallelism = databaseParallelism;
-            this.databaseQueueCapacity = databaseQueueCapacity;
         }
 
         public String jdbcUrl() {
@@ -373,14 +361,6 @@ public final class ReplayRuntimeConfiguration {
             return maxLifetime;
         }
 
-        public int databaseParallelism() {
-            return databaseParallelism;
-        }
-
-        public int databaseQueueCapacity() {
-            return databaseQueueCapacity;
-        }
-
         @Override
         public String toString() {
             return "PostgresSettings["
@@ -388,7 +368,6 @@ public final class ReplayRuntimeConfiguration {
                     + ", username=<configured>"
                     + ", password=<redacted>"
                     + ", pool=" + maximumPoolSize
-                    + ", databaseParallelism=" + databaseParallelism
                     + ']';
         }
     }

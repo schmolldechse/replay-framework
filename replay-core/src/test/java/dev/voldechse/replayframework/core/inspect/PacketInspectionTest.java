@@ -6,15 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.inspect.FieldWalker;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
@@ -23,26 +24,26 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
+import dev.voldechse.replayframework.format.checkpoint.StatePart;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
-import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.index.SegmentWindow;
-import dev.voldechse.replayframework.format.segment.SegmentHeader;
-import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.segment.SegmentHeader;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.StagingReplay;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
@@ -68,7 +69,7 @@ import org.junit.jupiter.api.io.TempDir;
 class PacketInspectionTest {
 
     private static final ReplayId REPLAY = new ReplayId(new UUID(0, 4));
-    private static final TrackDescriptor TRACK = TrackDescriptor.global(0);
+    private static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
     private static final String ADAPTER = "paper-26.3";
     private static final PacketRegistry REGISTRY = PacketRegistry.of(List.of(descriptor(7), descriptor(9)));
     private static final int SEGMENTS = 6;
@@ -80,7 +81,7 @@ class PacketInspectionTest {
 
     @BeforeEach
     void publish() throws Exception {
-        storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        storage = new LocalReplayStorage(root.resolve("storage"));
         publish(storage);
     }
 
@@ -204,7 +205,7 @@ class PacketInspectionTest {
 
     private DefaultPacketInspectionService service(boolean enabled, ReplayAdapter adapter) {
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(), Runnable::run,
+                storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(),
                 root.resolve("downloads"));
         ReplayRepository replays = ReplayCatalogStub.available(REPLAY, manifestSha256());
         return new DefaultPacketInspectionService(
@@ -223,7 +224,7 @@ class PacketInspectionTest {
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
         return new ReplayAdapter() {
             @Override
-            public dev.voldechse.replayframework.adapter.SceneObservation sceneObservation() {
+            public SceneObservation sceneObservation() {
                 return new dev.voldechse.replayframework.core.FakeSceneObservation();
             }
 
@@ -272,21 +273,21 @@ class PacketInspectionTest {
     private void publish(LocalReplayStorage target) throws Exception {
         Path source = root.resolve("source");
         String checkpoint = "tracks/0/checkpoints/00000000.checkpoint";
-        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER, TRACK)
-                .write(new ReplayCheckpoint(0, 0L, List.of(new RawPacketFrame(
-                        0L, 0L, 0, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0})))));
-        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0L, 0, 0, 0L, true)));
+        new ReplayCheckpointWriter(source.resolve(checkpoint), ADAPTER)
+                .write(new ReplayCheckpoint(0, StatePart.single(List.of(RawPacketFrame.untimed(
+                        7, PacketPayload.copyOf(new byte[] {0})))), List.of()));
+        List<SeekPoint> points = new ArrayList<>(List.of(new SeekPoint(0, 0L, true)));
         List<SegmentWindow> windows = new ArrayList<>();
         List<String> paths = new ArrayList<>(List.of(checkpoint));
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>();
         for (int ordinal = 0; ordinal < SEGMENTS; ordinal++) {
             String segment = "tracks/0/segments/0000000" + ordinal + ".segment";
-            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER, TRACK)) {
+            try (ReplaySegmentWriter writer = new ReplaySegmentWriter(source.resolve(segment), ADAPTER)) {
                 for (int frame = 0; frame < 2; frame++) {
                     int second = ordinal * 2 + frame;
                     int packet = second == SEGMENTS * 2 - 1 ? 9 : 7;
-                    writer.append(new RawPacketFrame(seconds(second), second * 20L, 0, PacketPhase.PLAY, packet,
-                            PacketPayload.copyOf(new byte[] {(byte) second, (byte) second})));
+                    writer.append(new RawPacketFrame(
+                            seconds(second), second * 20L, 0, packet, PacketPayload.copyOf(new byte[] {(byte) second, (byte) second})));
                 }
                 SegmentHeader header = writer.finish();
                 windows.add(new SegmentWindow(
@@ -302,14 +303,14 @@ class PacketInspectionTest {
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
         new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
                 REPLAY.value().toString(), ADAPTER, 777, REGISTRY.fingerprint(), 1, seconds(SEGMENTS * 2),
-                List.of(TRACK), files));
+                BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
         paths.add("manifest.json");
 
-        StagingReplay staging = target.stage(REPLAY).toCompletableFuture().get();
+        StagingReplay staging = target.stage(REPLAY);
         for (String path : paths) {
-            target.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+            target.put(staging, ArtifactKey.of(path), source.resolve(path));
         }
-        target.publish(staging).toCompletableFuture().get();
+        target.publish(staging);
     }
 
     private static ReplayManifest.ArtifactFile file(Path source, ReplayManifest.ArtifactType type, String path)

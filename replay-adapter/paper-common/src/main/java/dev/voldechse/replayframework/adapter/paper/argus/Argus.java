@@ -1,16 +1,23 @@
 package dev.voldechse.replayframework.adapter.paper.argus;
 
-import dev.voldechse.replayframework.adapter.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.EyePlacement;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.LatticeEyePlacement;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusServices;
+import dev.voldechse.replayframework.adapter.paper.argus.sink.ArgusSinks;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChanges;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -30,7 +37,7 @@ import java.util.function.LongSupplier;
  *
  * <p>This class is shared by all adapters. It owns planning, lifecycle and
  * merging; an {@link ArgusPlatform} supplies the version-specific eye and
- * packets, and an {@link ArgusPublisher} receives the merged scenes.</p>
+ * packets, and {@link ArgusSinks} receives the typed observations.</p>
  *
  * <p>{@link #watch(Request)}, {@link #coverage(Request)} and closing a watch
  * are safe from any thread. Changes take effect on the next {@link #tick()},
@@ -39,6 +46,7 @@ import java.util.function.LongSupplier;
 public final class Argus implements SceneObservation, AutoCloseable {
 
     private final ArgusServices services;
+    private final ArgusSinks sinks;
     private final Queue<Runnable> commands = new ConcurrentLinkedQueue<>();
     private final StateChanges changes = new StateChanges();
     private final List<ArgusWatch> watches = new ArrayList<>();
@@ -49,22 +57,22 @@ public final class Argus implements SceneObservation, AutoCloseable {
 
     public Argus(
             ArgusPlatform platform,
-            ArgusPublisher publisher,
+            ArgusSinks sinks,
             LongSupplier serverTick,
             Consumer<Throwable> failureHandler) {
         this.services = new ArgusServices(
                 Objects.requireNonNull(platform, "platform"),
-                Objects.requireNonNull(publisher, "publisher"),
                 Objects.requireNonNull(serverTick, "serverTick"),
                 Objects.requireNonNull(failureHandler, "failureHandler"),
                 () -> closed);
+        this.sinks = Objects.requireNonNull(sinks, "sinks");
     }
 
-    /** The scope a watch on this request sees when it opens. */
-    private RecordingScope coverage(Request request) {
+    /** What a watch on this request sees when it opens. */
+    private Coverage coverage(Request request) {
         List<EyeSpec> eyes = new ArrayList<>(fixedEyes(request));
         ArgusWatch.followed(request, online).forEach(player -> eyes.add(player.eye()));
-        return ArgusWatch.coverage(request.scope(), eyes);
+        return ArgusWatch.coverage(eyes);
     }
 
     /**
@@ -84,19 +92,17 @@ public final class Argus implements SceneObservation, AutoCloseable {
     }
 
     /**
-     * The observations whose watch covers a packet that no eye received, such
-     * as one the server sends around a position. A watch is the only boundary
-     * of its recording. May be called from any thread.
+     * The observations whose recording something belongs to that no eye
+     * receives. What applies in every world belongs to every recording that
+     * sees anything. May be called from any thread.
      *
-     * @param world namespaced world key; {@code null} when the packet belongs
-     *              to no known world, which only a recording of everything takes
-     * @param position block the packet concerns; {@code null} when it concerns
-     *                 its whole world
+     * @param target the track it belongs to
+     * @param position the block it happened at, or {@code null} when it concerns its whole world
      */
-    public List<UUID> covering(String world, BlockPosition position) {
+    public List<UUID> covering(TrackTarget target, BlockPosition position) {
         List<UUID> observations = new ArrayList<>(1);
         for (ArgusWatch watch : routed) {
-            if (watch.covers(world, position)) {
+            if (watch.covers(target, position)) {
                 observations.add(watch.observationId());
             }
         }
@@ -116,7 +122,7 @@ public final class Argus implements SceneObservation, AutoCloseable {
         Objects.requireNonNull(request, "request");
         List<EyeSpec> fixed = fixedEyes(request);
         ArgusWatch watch = new ArgusWatch(
-                services, request, fixed, coverage(request),
+                services, sinks, request, fixed, coverage(request),
                 closing -> {
                     routed.remove(closing);
                     commands.add(() -> close(closing));

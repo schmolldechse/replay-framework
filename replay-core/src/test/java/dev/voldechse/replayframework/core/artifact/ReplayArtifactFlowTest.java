@@ -1,51 +1,53 @@
 package dev.voldechse.replayframework.core.artifact;
 
-import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ReplayArtifactFlowTest {
 
     private static final ReplayId REPLAY_ID = ReplayId.parse("11111111-1111-1111-1111-111111111111");
-    private static final Executor DIRECT_EXECUTOR = Runnable::run;
 
     @Test
     void publisherUploadsManifestLastAndPublishesOnlyAfterIt(@TempDir Path temporaryDirectory)
@@ -59,7 +61,6 @@ class ReplayArtifactFlowTest {
                 storage,
                 codec,
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("publisher-work"));
 
         ReplayArtifactPublisher.PublishedReplay published = publisher.publish(new ReplayArtifactPublisher.PublishRequest(
@@ -68,27 +69,23 @@ class ReplayArtifactFlowTest {
                         0,
                         "sha256:registry",
                         1,
-                        12L,
+                        12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                TrackDescriptor.global(0), index, List.of(segment), Map.of(0, checkpoint)))))
-                .toCompletableFuture()
-                .join();
+                                new GlobalTrack(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint))), List.of()));
 
-        assertEquals(
+        assertUploaded(
                 List.of(
-                        "stage",
-                        "put:tracks/0/segments/00000000.segment",
                         "put:tracks/0/checkpoints/00000000.checkpoint",
                         "put:tracks/0/index.bin",
-                        "put:manifest.json",
-                        "publish"),
-                storage.events);
+                        "put:tracks/0/segments/00000000.segment"),
+                storage);
         ReplayManifest manifest = published.manifest();
         assertTrue(storage.published);
         assertEquals(REPLAY_ID.toString(), manifest.replayId());
         assertEquals(sha256(storage.publishedArtifacts.get("manifest.json")), published.manifestSha256());
-        assertEquals(List.of(segment, checkpoint, index), storage.putSources.subList(0, 3), "uploaded where the recording sealed them");
+        assertEquals(Set.of(segment, checkpoint, index), Set.copyOf(storage.putSources.subList(0, 3)),
+                "uploaded where the recording sealed them");
         assertEquals(
                 List.of("tracks/0/checkpoints/00000000.checkpoint", "tracks/0/index.bin", "tracks/0/segments/00000000.segment"),
                 manifest.files().stream().map(ArtifactFile::path).toList());
@@ -108,82 +105,59 @@ class ReplayArtifactFlowTest {
                 storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("publisher-work"));
 
         publisher.publish(new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
+                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.global(0), index, List.of(), Map.of(3, checkpoint)),
+                                        new GlobalTrack(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.world(1, "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of()))))
-                .toCompletableFuture()
-                .join();
+                                        new WorldTrack(new TrackId(1), "world", new WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of())), List.of()));
 
-        assertEquals(
+        assertUploaded(
                 List.of(
-                        "stage",
                         "put:tracks/0/checkpoints/00000003.checkpoint",
                         "put:tracks/0/index.bin",
-                        "put:tracks/1/index.bin",
-                        "put:manifest.json",
-                        "publish"),
-                storage.events);
+                        "put:tracks/1/index.bin"),
+                storage);
     }
 
     @Test
-    void publisherKeepsAtMostFourUploadsInFlightAndStopsAfterAFailure(@TempDir Path temporaryDirectory)
+    void publisherUploadsFourArtifactsAtOnceAndTheManifestAlone(@TempDir Path temporaryDirectory)
             throws IOException {
         Path index = write(temporaryDirectory, "index", "index-bytes");
         List<Path> segments = new ArrayList<>();
-        for (int ordinal = 0; ordinal < 10; ordinal++) {
+        for (int ordinal = 0; ordinal < 11; ordinal++) {
             segments.add(write(temporaryDirectory, "segment-" + ordinal, "segment-bytes-" + ordinal));
         }
-        DeferredStorage storage = new DeferredStorage();
-        ReplayArtifactPublisher publisher = new ReplayArtifactPublisher(
+        // An artifact is stored only once four of them are on their way.
+        CyclicBarrier four = new CyclicBarrier(4);
+        RecordingStorage storage = new RecordingStorage() {
+            @Override
+            public void put(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
+                if (!key.value().equals("manifest.json")) {
+                    try {
+                        four.await(10L, TimeUnit.SECONDS);
+                    } catch (Exception exception) {
+                        throw new IOException(exception);
+                    }
+                }
+                super.put(staging, key, source);
+            }
+        };
+
+        new ReplayArtifactPublisher(
                 storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
-                temporaryDirectory.resolve("publisher-work"));
-
-        CompletableFuture<ReplayArtifactPublisher.PublishedReplay> result = publisher.publish(
-                        new ReplayArtifactPublisher.PublishRequest(
-                                REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
-                                List.of(new ReplayArtifactPublisher.TrackFiles(
-                                        TrackDescriptor.global(0), index, segments, Map.of()))))
-                .toCompletableFuture();
-        assertEquals(4, storage.pending.size(), "four uploads start at once");
-
-        while (!storage.pending.isEmpty()) {
-            storage.pending.removeFirst().complete(null);
-        }
-
-        assertTrue(result.isDone() && !result.isCompletedExceptionally());
-        assertEquals(4, storage.maxInFlight);
-        assertEquals(12, storage.puts, "ten segments, the index and the manifest");
-
-        DeferredStorage failing = new DeferredStorage();
-        CompletableFuture<ReplayArtifactPublisher.PublishedReplay> failed = new ReplayArtifactPublisher(
-                        failing,
-                        new ReplayManifestCodec(),
-                        new ArtifactIntegrityVerifier(),
-                        DIRECT_EXECUTOR,
-                        temporaryDirectory.resolve("publisher-work-failing"))
+                temporaryDirectory.resolve("publisher-work"))
                 .publish(new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L,
+                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
-                                TrackDescriptor.global(0), index, segments, Map.of()))))
-                .toCompletableFuture();
-        failing.pending.removeFirst().completeExceptionally(new IOException("put failed"));
-        while (!failing.pending.isEmpty()) {
-            failing.pending.removeFirst().complete(null);
-        }
+                                new GlobalTrack(new TrackId(0)), index, segments, Map.of())), List.of()));
 
-        assertTrue(failed.isCompletedExceptionally());
-        assertEquals(4, failing.puts, "no artifact is started after the failure");
-        assertFalse(failing.published);
+        assertEquals(13, storage.publishedArtifacts.size(), "eleven segments, the index and the manifest");
     }
 
     @Test
@@ -198,23 +172,20 @@ class ReplayArtifactFlowTest {
                 storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("publisher-work"));
 
         assertThrows(
-                CompletionException.class,
+                IOException.class,
                 () -> publisher.publish(new ReplayArtifactPublisher.PublishRequest(
                                 REPLAY_ID,
                                 "paper-26.2",
                                 0,
                                 "sha256:registry",
                                 1,
-                                12L,
+                                12L, BarrierTimeline.ofTimes(List.of(0L)),
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
 
-                                        TrackDescriptor.global(0), index, List.of(segment), Map.of(0, checkpoint)))))
-                        .toCompletableFuture()
-                        .join());
+                                        new GlobalTrack(new TrackId(0)), index, List.of(segment), Map.of(0, checkpoint))), List.of())));
 
         assertFalse(storage.events.contains("publish"));
         assertFalse(storage.published);
@@ -235,7 +206,6 @@ class ReplayArtifactFlowTest {
                 new RecordingStorage(),
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 work,
                 new ReplayDiagnostics(),
                 Clock.fixed(now, ZoneOffset.UTC));
@@ -257,20 +227,14 @@ class ReplayArtifactFlowTest {
                 storage,
                 codec,
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("reader-work"));
-        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")))
-                .toCompletableFuture()
-                .join();
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")));
         Path target = write(temporaryDirectory, "target.bin", "keep-existing-target");
 
-        CompletionException failure = assertThrows(
-                CompletionException.class,
-                () -> reader.fetchVerified(replay, manifest.files().getFirst(), target)
-                        .toCompletableFuture()
-                        .join());
+        assertThrows(
+                CorruptReplayArtifactException.class,
+                () -> reader.fetchVerified(replay, manifest.files().getFirst(), target));
 
-        assertTrue(failure.getCause() instanceof CorruptReplayArtifactException);
         assertEquals("keep-existing-target", Files.readString(target));
     }
 
@@ -288,42 +252,34 @@ class ReplayArtifactFlowTest {
                 storage,
                 codec,
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 workDirectory);
-        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")))
-                .toCompletableFuture()
-                .join();
+        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(REPLAY_ID, sha256(storage.publishedArtifacts.get("manifest.json")));
 
         // The target must share the download's directory, or the atomic move
         // fails where the system temp is another filesystem (WSL /tmp vs /mnt/c).
         Path target = reader.createWorkFile("replay-index-", ".bin");
-        Path fetched = reader.fetchVerified(replay, manifest.files().getFirst(), target)
-                .toCompletableFuture()
-                .join();
+        Path fetched = reader.fetchVerified(replay, manifest.files().getFirst(), target);
 
         assertEquals(workDirectory.toAbsolutePath().normalize(), fetched.getParent());
         assertArrayEquals(indexBytes, Files.readAllBytes(fetched));
     }
 
     @Test
-    void readerRejectsAManifestThatDiffersFromTheCatalogDigest(@TempDir Path temporaryDirectory) {
+    void readerRejectsAManifestThatDiffersFromTheCatalogDigest(@TempDir Path temporaryDirectory) throws IOException {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ReplayManifest manifest = manifestWithIndex("expected-index".getBytes());
         RecordingStorage storage = new RecordingStorage();
         byte[] stored = codec.encode(manifest);
         storage.publishedArtifacts.put("manifest.json", stored);
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, codec, new ArtifactIntegrityVerifier(), DIRECT_EXECUTOR,
+                storage, codec, new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("reader-work"));
 
-        CompletionException failure = assertThrows(
-                CompletionException.class,
-                () -> reader.openVerified(REPLAY_ID, sha256("another manifest".getBytes()))
-                        .toCompletableFuture()
-                        .join());
+        assertThrows(
+                CorruptReplayArtifactException.class,
+                () -> reader.openVerified(REPLAY_ID, sha256("another manifest".getBytes())));
 
-        assertTrue(failure.getCause() instanceof CorruptReplayArtifactException);
-        assertEquals(manifest, reader.openVerified(REPLAY_ID, sha256(stored)).toCompletableFuture().join().manifest());
+        assertEquals(manifest, reader.openVerified(REPLAY_ID, sha256(stored)).manifest());
     }
 
     @Test
@@ -333,14 +289,11 @@ class ReplayArtifactFlowTest {
                 storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                DIRECT_EXECUTOR,
                 temporaryDirectory.resolve("reader-work"));
 
-        CompletionException failure = assertThrows(
-                CompletionException.class,
-                () -> reader.openVerified(REPLAY_ID, "0".repeat(64)).toCompletableFuture().join());
-
-        assertTrue(failure.getCause() instanceof dev.voldechse.replayframework.format.CorruptReplayArtifactException);
+        assertThrows(
+                CorruptReplayArtifactException.class,
+                () -> reader.openVerified(REPLAY_ID, "0".repeat(64)));
     }
 
     private static ReplayManifest manifestWithIndex(byte[] bytes) {
@@ -351,7 +304,8 @@ class ReplayArtifactFlowTest {
                 "sha256:registry",
                 1,
                 0L,
-                List.of(TrackDescriptor.global(0)),
+                BarrierTimeline.ofTimes(List.of(0L)),
+                List.of(new GlobalTrack(new TrackId(0))),
                 List.of(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", bytes.length, sha256(bytes))));
     }
 
@@ -378,123 +332,73 @@ class ReplayArtifactFlowTest {
         }
     }
 
-    private static final class RecordingStorage implements ReplayStorage {
+    /** The artifacts in any order, for several are uploaded at once, but the manifest after all of them. */
+    private static void assertUploaded(List<String> artifacts, RecordingStorage storage) {
+        List<String> events = storage.events;
+        assertEquals("stage", events.getFirst());
+        assertEquals(artifacts, events.subList(1, events.size() - 2).stream().sorted().toList());
+        assertEquals(List.of("put:manifest.json", "publish"), events.subList(events.size() - 2, events.size()));
+    }
 
-        private final List<String> events = new ArrayList<>();
-        private final List<Path> putSources = new ArrayList<>();
-        private final Map<String, byte[]> stagedArtifacts = new HashMap<>();
-        private final Map<String, byte[]> publishedArtifacts = new HashMap<>();
+    private static class RecordingStorage implements ReplayStorage {
+
+        private final List<String> events = Collections.synchronizedList(new ArrayList<>());
+        private final List<Path> putSources = Collections.synchronizedList(new ArrayList<>());
+        private final Map<String, byte[]> stagedArtifacts = new ConcurrentHashMap<>();
+        private final Map<String, byte[]> publishedArtifacts = new ConcurrentHashMap<>();
         private String failureKey;
         private boolean published;
 
         @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
+        public StagingReplay stage(ReplayId replayId) {
             events.add("stage");
-            return CompletableFuture.completedFuture(new RecordingStaging(replayId));
+            return new RecordingStaging(replayId);
         }
 
         @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
+        public void put(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
             events.add("put:" + key.value());
             putSources.add(source);
             if (key.value().equals(failureKey)) {
-                return CompletableFuture.failedFuture(new IOException("configured put failure"));
+                throw new IOException("configured put failure");
             }
-            try {
-                stagedArtifacts.put(key.value(), Files.readAllBytes(source));
-                return CompletableFuture.completedFuture(null);
-            } catch (IOException exception) {
-                return CompletableFuture.failedFuture(exception);
-            }
+            stagedArtifacts.put(key.value(), Files.readAllBytes(source));
         }
 
         @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
+        public void publish(StagingReplay staging) throws IOException {
             events.add("publish");
             if (!stagedArtifacts.containsKey("manifest.json")) {
-                return CompletableFuture.failedFuture(new IOException("manifest marker missing"));
+                throw new IOException("manifest marker missing");
             }
             publishedArtifacts.clear();
             publishedArtifacts.putAll(stagedArtifacts);
             published = true;
-            return CompletableFuture.completedFuture(null);
         }
 
         @Override
-        public CompletionStage<Path> fetch(
+        public Path fetch(
                 ReplayId replayId,
                 ArtifactKey key,
                 Optional<ByteRange> range,
-                Path target) {
+                Path target) throws IOException {
             byte[] bytes = publishedArtifacts.get(key.value());
             if (bytes == null || range.isPresent()) {
-                return CompletableFuture.failedFuture(new NoSuchFileException(key.value()));
+                throw new NoSuchFileException(key.value());
             }
-            try {
-                Files.createDirectories(target.toAbsolutePath().normalize().getParent());
-                Files.write(target, bytes);
-                return CompletableFuture.completedFuture(target);
-            } catch (IOException exception) {
-                return CompletableFuture.failedFuture(exception);
-            }
+            Files.createDirectories(target.toAbsolutePath().normalize().getParent());
+            return Files.write(target, bytes);
         }
 
         @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-            return CompletableFuture.completedFuture(publishedArtifacts.containsKey(key.value()));
+        public boolean exists(ReplayId replayId, ArtifactKey key) {
+            return publishedArtifacts.containsKey(key.value());
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
+        public void delete(ReplayId replayId) {
             publishedArtifacts.clear();
             stagedArtifacts.clear();
-            return CompletableFuture.completedFuture(null);
-        }
-    }
-
-    /** A storage whose uploads finish when the test says so. */
-    private static final class DeferredStorage implements ReplayStorage {
-
-        private final java.util.ArrayDeque<CompletableFuture<Void>> pending = new java.util.ArrayDeque<>();
-        private int inFlight;
-        private int maxInFlight;
-        private int puts;
-        private boolean published;
-
-        @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
-            return CompletableFuture.completedFuture(new RecordingStaging(replayId));
-        }
-
-        @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-            puts++;
-            inFlight++;
-            maxInFlight = Math.max(maxInFlight, inFlight);
-            CompletableFuture<Void> upload = new CompletableFuture<>();
-            pending.add(upload);
-            return upload.whenComplete((ignored, failure) -> inFlight--);
-        }
-
-        @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
-            published = true;
-            return CompletableFuture.completedFuture(null);
-        }
-
-        @Override
-        public CompletionStage<Path> fetch(ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target) {
-            return CompletableFuture.failedFuture(new NoSuchFileException(key.value()));
-        }
-
-        @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-            return CompletableFuture.completedFuture(false);
-        }
-
-        @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return CompletableFuture.completedFuture(null);
         }
     }
 

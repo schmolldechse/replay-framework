@@ -1,24 +1,24 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Maps;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3Scoreboard;
-import dev.voldechse.replayframework.api.recording.ScoreboardSource;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BossBars;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3PlayerList;
-import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3AmbientValues;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3BlockStates;
-import dev.voldechse.replayframework.adapter.paper.v26_3.argus.Paper26_3SubjectStates;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCoverage;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.ChunkRef;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.DetachedWorld;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.DetachedWorld;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.EntitySelection;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3BlockStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.state.Paper26_3SubjectStates;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3AmbientValues;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3BossBars;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Maps;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3PlayerList;
+import dev.voldechse.replayframework.adapter.paper.v26_3.argus.value.Paper26_3Scoreboard;
+import dev.voldechse.replayframework.api.recording.ScoreboardSource;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,18 +26,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
-import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
-import net.minecraft.network.protocol.game.ClientboundProjectilePowerPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -49,12 +50,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
 
 /**
  * Reads the live Paper 26.3 world for a checkpoint and turns it into native,
  * detached packet values. The spreading over ticks belongs to the
- * {@link dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshotter}.
+ * {@link dev.voldechse.replayframework.adapter.paper.checkpoint.snapshot.CheckpointSnapshotter}.
  */
 public final class Paper26_3SnapshotProvider implements DetachedWorld {
 
@@ -73,36 +75,35 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
     }
 
     @Override
-    public Opening open(
-            RecordingScope scope, ScoreboardSource scoreboard, List<ChunkRef> chunks, Set<TrackSubject> held) {
-        Map<String, Set<ChunkCoordinate>> selectedByWorld = new HashMap<>();
-        for (ChunkRef chunk : chunks) {
-            selectedByWorld.computeIfAbsent(chunk.worldKey(), ignored -> new HashSet<>())
-                    .add(new ChunkCoordinate(chunk.x(), chunk.z()));
-        }
-
+    public List<PacketBlueprint> globalPackets(Coverage coverage, ScoreboardSource scoreboard) {
         List<PacketBlueprint> packets = new ArrayList<>();
-        List<CheckpointSnapshot.Subject> subjects = new ArrayList<>();
-        for (Map.Entry<String, Set<ChunkCoordinate>> entry : selectedByWorld.entrySet()) {
-            String worldKey = entry.getKey();
-            ServerLevel level = handle(worldKey);
-            Set<ChunkCoordinate> selected = entry.getValue();
-            Paper26_3SubjectStates
-                    .snapshot(level, entity -> held.contains(Paper26_3SubjectStates.trackSubject(entity)))
-                    .forEach(subject -> subjects.add(new CheckpointSnapshot.Subject(
-                            subject.subject(), List.<Object>copyOf(subject.packets()))));
-            addGlobalPackets(packets, level, worldKey, scope);
-            addEntityPackets(packets, level, worldKey, selected);
+        // They belong to no world; a blueprint names one only to be ordered by it.
+        String listWorld = server.getWorlds().getFirst().getKey().toString();
+        addValue(packets, new Paper26_3PlayerList(), listWorld);
+        addValue(packets, new Paper26_3Scoreboard(() -> coverage, scoreboard), listWorld);
+        return packets;
+    }
+
+    @Override
+    public List<PacketBlueprint> worldPackets(Coverage coverage, String worldKey, List<ChunkRef> chunks) {
+        ServerLevel level = handle(worldKey);
+        Set<ChunkCoordinate> selected = new HashSet<>();
+        for (ChunkRef chunk : chunks) {
+            selected.add(new ChunkCoordinate(chunk.x(), chunk.z()));
         }
-        if (!selectedByWorld.isEmpty() || !server.getWorlds().isEmpty()) {
-            // The player list belongs to no world; a checkpoint files it under one.
-            String listWorld = selectedByWorld.isEmpty()
-                    ? server.getWorlds().getFirst().getKey().toString()
-                    : selectedByWorld.keySet().stream().min(String::compareTo).orElseThrow();
-            addValue(packets, new Paper26_3PlayerList(), listWorld);
-            addValue(packets, new Paper26_3Scoreboard(() -> scope, scoreboard), listWorld);
-        }
-        return new Opening(packets, subjects);
+        List<PacketBlueprint> packets = new ArrayList<>();
+        addGlobalPackets(packets, level, worldKey, coverage);
+        addEntityPackets(packets, level, worldKey, selected);
+        return packets;
+    }
+
+    @Override
+    public List<CheckpointSnapshot.Subject> subjectPackets(Set<TrackSubject> kept) {
+        MinecraftServer minecraft = ((CraftServer) server).getServer();
+        return kept.stream()
+                .map(subject -> Paper26_3SubjectStates.snapshot(minecraft, subject))
+                .flatMap(Optional::stream)
+                .toList();
     }
 
     @Override
@@ -142,10 +143,10 @@ public final class Paper26_3SnapshotProvider implements DetachedWorld {
             List<PacketBlueprint> packets,
             ServerLevel level,
             String worldKey,
-            RecordingScope scope) {
+            Coverage coverage) {
         List<WatchValue<?>> values = new ArrayList<>(Paper26_3AmbientValues.of(level));
-        values.add(new Paper26_3BossBars(level, () -> scope, bossBars));
-        values.add(new Paper26_3Maps(level, () -> scope));
+        values.add(new Paper26_3BossBars(level, () -> coverage, bossBars));
+        values.add(new Paper26_3Maps(level, () -> coverage));
         values.forEach(value -> addValue(packets, value, worldKey));
         // PlayerList owns one server-wide value; include it in every world's scoped state.
         packets.add(blueprint(

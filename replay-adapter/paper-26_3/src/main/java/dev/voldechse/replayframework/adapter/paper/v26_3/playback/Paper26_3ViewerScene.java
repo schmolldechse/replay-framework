@@ -3,21 +3,20 @@ package dev.voldechse.replayframework.adapter.paper.v26_3.playback;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.playback.ViewerScene;
 import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerScene;
+import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import net.kyori.adventure.key.Key;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -44,10 +43,10 @@ final class Paper26_3ViewerScene implements ViewerScene {
 
     /** Reads the players of frames that are not played, with a scene of their own. */
     @Override
-    public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
+    public List<RecordedPlayer> players(String world, List<RawPacketFrame> frames) {
         SceneModel own = newModel();
         for (RawPacketFrame frame : frames) {
-            typeName(frame).ifPresent(typeName -> own.observe(frame, typeName));
+            typeName(frame).ifPresent(typeName -> own.observe(world, frame, typeName));
         }
         return own.players();
     }
@@ -75,23 +74,22 @@ final class Paper26_3ViewerScene implements ViewerScene {
     }
 
     @Override
-    public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames) {
-        return observerAnchors(checkpointFrames, registry, codec);
+    public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
+        return observerAnchors(world, frames, registry, codec);
     }
 
     /**
-     * The players and living entities of a checkpoint, players first: where a
+     * The players and living entities that frames spawn, players first: where a
      * viewer can be placed so that it sees the scene.
      */
     static List<ObserverAnchor> observerAnchors(
-            List<RawPacketFrame> checkpointFrames, PacketRegistry registry, PacketCodec<Object> codec) {
-        Objects.requireNonNull(checkpointFrames, "checkpointFrames");
+            String world, List<RawPacketFrame> frames, PacketRegistry registry, PacketCodec<Object> codec) {
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(codec, "codec");
         List<ObserverAnchor> anchors = new ArrayList<>();
-        for (RawPacketFrame frame : checkpointFrames) {
+        for (RawPacketFrame frame : frames) {
             PacketDescriptor descriptor = registry.find(
-                            frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                            PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                     .orElse(null);
             if (descriptor == null || !descriptor.typeName().endsWith(":add_entity")) {
                 continue;
@@ -104,9 +102,9 @@ final class Paper26_3ViewerScene implements ViewerScene {
                 }
                 anchors.add(new ObserverAnchor(
                         player ? ObserverAnchor.Kind.PLAYER : ObserverAnchor.Kind.ENTITY,
+                        world,
                         packet.getX(), packet.getY(), packet.getZ(),
-                        packet.getYRot(), packet.getXRot(),
-                        frame.world()));
+                        packet.getYRot(), packet.getXRot()));
             }
         }
         anchors.sort(Comparator.comparing(ObserverAnchor::kind));
@@ -114,7 +112,7 @@ final class Paper26_3ViewerScene implements ViewerScene {
     }
 
     private Optional<String> typeName(RawPacketFrame frame) {
-        return registry.find(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+        return registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .map(PacketDescriptor::typeName);
     }
 }

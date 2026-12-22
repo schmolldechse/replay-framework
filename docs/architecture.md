@@ -41,7 +41,7 @@ packet definitions, the codec of its protocol and its access to the server.
 
 | `paper-common` package | Owns | Hook a version implements |
 |---|---|---|
-| `argus` | virtual observers, scene merge, sampled state and block states | the eye and the platform queries |
+| `argus` | virtual observers, scene merge, sampled state and block states; `GlobalValues`, `WorldScene`, `SubjectStates` and `BlockStates` publish through their own typed sinks | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
 | `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
 | `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
@@ -57,6 +57,28 @@ what an adapter implements; each adapter has its own document. A drift check
 in `paper-common` compares the production sources of the version modules after
 normalizing version names and packet IDs; only reviewed differences in a
 fingerprinted allowlist may remain.
+
+### Packages of the core
+
+`core.recording` and `core.playback` keep only their service, its lifecycle
+and its Guice module at the top. Everything else is in a package named after
+what it does, and these packages depend on each other in one direction only.
+The `package-info.java` of each says what belongs to it.
+
+| Package | Owns |
+|---|---|
+| `recording.session` | starting recordings, their sessions, leases and failures |
+| `recording.writer` | the queue and the single writer of a recording: checkpoints, budget, diagnostics |
+| `recording.track` | the files of each track and the barriers they share |
+| `recording.publication` | sealing a workspace and publishing it as a replay |
+| `recording.recovery` | what a stopped server left behind |
+| `playback.session` | assembling a playback, its session, events and registry |
+| `playback.timeline` | what the viewer sees and when, on one thread per playback |
+| `playback.track` | opening, buffering and reading the tracks of a replay |
+| `playback.state` | states of subjects and contents of containers at a position |
+| `playback.viewer` | placing the viewer and matching its world |
+| `playback.buffer`, `playback.cache` | decoded segments in memory, and segments on disk |
+| `playback.metrics` | the measurements of a session |
 
 ## Recording data flow
 
@@ -74,7 +96,7 @@ flowchart TD
     first -->|yes| capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
-    queue --> writer["Single virtual writer thread<br/>routes to tracks; segments,<br/>checkpoints, barrier anchors per track"]
+    queue --> writer["Single virtual writer thread<br/>routes typed targets to tracks; segments,<br/>shared barrier timeline, per-track anchors"]
 
     writer --> stop{"Manual stop, server shutdown,<br/>or clean budget limit?"}
     stop -->|yes| finalizing["Transition to FINALIZING<br/>Unregister sink and drain queue"]
@@ -126,19 +148,49 @@ signals, and seals the artifacts after admission closes.
 
 In the core, the `RecordingCoordinator` owns the registry of active
 recordings, shutdown, finalization and the failures that end a recording. A
-start runs as a `RecordingInitialization`, one step per asynchronous port:
+start runs as a `RecordingInitialization`, one step after the other:
 create the catalog row, take the lease, verify the adapter and resolve the
 scope, register the session, move the catalog to RECORDING, activate the
-session and start its writer. The writer's first act is the first checkpoint, which
-starts the recording and completes the start; a checkpoint that fails fails
-the start. `SceneWatches` keeps
-the virtual observers of each recording and the scope its checkpoints cover;
-`RecordingFailures` publishes failure events, releases the lease and moves
-the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps its
-tracks in a `TrackSet`, where a track created late gets empty checkpoints
+session, start its writer and wait for it. The writer's first act is the first
+checkpoint, which starts the recording and completes the start; whatever ends
+the session before that fails the start. `SceneWatches` keeps
+the virtual observers of each recording and the coverage its checkpoints
+read; `RecordingFailures` publishes failure events, releases the lease and
+moves the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps
+its tracks in a `TrackSet`, where a track created late gets empty checkpoints
 for the earlier barriers, and writes each checkpoint barrier through a
 `CheckpointBarrierWriter`, which checks the adapter's capture against its
-capture point before it reaches the tracks.
+capture point before it reaches the tracks. `CheckpointBase` decides what of a
+large state a checkpoint stores itself. The manifest holds the
+`BarrierTimeline` all tracks share, while each track keeps only its own
+segment anchor per barrier. Before the first checkpoint the writer waits for
+the scene watch to observe its first tick, so the first barrier already
+contains the watch's subjects.
+
+`ReplayFinalizer` publishes a recording that has ended: it seals the
+workspace, then uploads, writes the markers and makes the catalog row
+AVAILABLE, and repeats that in place until it works or the retry window ends.
+`RecordingMaintenance` looks for sealed recordings to continue, expired leases
+and old workspaces, on threads of its own.
+
+## Threads
+
+The public API returns stages where something takes time, because integrations
+call it from the server thread. Behind it the core blocks: it runs on virtual
+threads and is written as it runs, one step after the other. The classes in
+`core.async` carry that:
+
+| Class | Role |
+|---|---|
+| `Background` | the border: turns blocking work into a stage, and waits for what answers with one, such as the server thread |
+| `Parallel` | runs a bounded number of blocking steps at once |
+| `Owner`, `OwnerThread` | one thread that owns something nobody else touches, so it needs no locks; others hand it work, and what blocks runs elsewhere and comes back to it |
+
+The storage and catalog ports block. The runtime gives every task a virtual
+thread of its own; the resources that need a bound bring it themselves: the
+database connection pool, the SFTP connection permits and the S3 client.
+Nothing is rejected while the runtime is open, so a slow backend cannot keep
+unrelated work, such as a finalization, from running.
 
 ## Playback data flow
 
@@ -147,31 +199,29 @@ flowchart TD
     request["PlaybackRequest<br/>replay + Paper viewer"] --> reserve["Reserve one active session<br/>for the viewer UUID"]
     reserve --> validate{"Catalog, manifest, integrity, and<br/>adapter compatibility valid?"}
     validate -->|no| failed["Fail opening or playback session"]
-    validate -->|yes| timeline["Create isolated PlaybackTimeline<br/>and Paper viewer bridge"]
+    validate -->|yes| timeline["Create the viewer bridge and a PlaybackTimeline<br/>with a thread of its own"]
 
-    timeline --> tracks["Timeline merges the global track<br/>and the viewed world track"]
-    tracks --> plan["Prefetch planner selects segment ranges<br/>within session disk budget"]
-    plan --> cache{"Verified segment<br/>cache hit?"}
-    cache -->|yes| decode["Decode frames into session-local buffer"]
-    cache -->|no| fetch["Fetch artifact, verify digest,<br/>then acquire cache lease"]
-    fetch --> decode
-
-    decode --> scheduler["Virtual packet scheduler advances<br/>the session clock"]
-    scheduler --> bridge["Version-specific Paper rewrite and outbound gate"]
+    timeline --> route["Rebuild the scene from a checkpoint,<br/>or move it on"]
+    route --> playing["Play: show the frames that are due"]
+    playing --> bridge["Version-specific Paper rewrite and outbound gate"]
+    route --> bridge
     bridge --> viewer["One viewer's client-visible replay state"]
 
-    scheduler -->|needs data| plan
-    scheduler -->|send, read, or decode failure| failed
+    playing -->|needs data| buffer["Buffer per track: segments around<br/>the position, within the session's budgets"]
+    buffer --> cache{"Verified segment<br/>in the disk cache?"}
+    cache -->|yes| decode["Decode elsewhere, hand back<br/>to the playback's thread"]
+    cache -->|no| fetch["Fetch artifact, verify digest"]
+    fetch --> decode
+    decode --> playing
+
+    playing -->|send, read, or decode failure| failed
 ```
 
-Each viewer receives a dedicated session. The playback engine reads the global
-track and the track of the viewed world; other world tracks and state tracks
-are read only when an integration queries players or subject state. Within those
-tracks it reads only the required replay ranges, maintains a session-local decoded buffer, and uses the
-shared disk segment cache within configured limits. Seeking begins from the
-nearest checkpoint at or before the target, then replays deltas through that
-position. A virtual playback worker schedules due frames according to the
-session's own clock and speed.
+Each viewer receives a dedicated session. The playback reads the global
+track and the terrain and world tracks of the viewed world; the tracks of
+other worlds, subjects and containers are read only when an integration asks
+for players or a state. Seeking begins from the nearest checkpoint at or
+before the target, then applies the frames through that position.
 
 The Paper adapter owns packet-level viewer isolation. A version catalog binds
 every supported PLAY packet to exactly one definition. The definition applies
@@ -189,10 +239,11 @@ interfaces, each used by the part of the core that needs it:
 
 | Role | Methods | Used by |
 |---|---|---|
-| `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, isolation, the outbound queue | `PacketScheduler`, `SeekEngine` |
+| `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, isolation, the outbound queue | `LiveEmission`, `SceneRoute` |
 | `ViewerWorld` | choosing the recorded world the viewer watches | `PlaybackTimeline` |
 | `SceneQueries` | the shown scene (`ShownScene`), players of other worlds, observer anchors | `SceneTracks`, `PlaybackTimeline` |
-| `StateDecoder` | subject and block state | `StateTracks` |
+| `SubjectStateDecoder` | subject state | `SubjectStates` |
+| `BlockStateDecoder` | the contents of containers | `ContainerStates` |
 | `ViewerInteractions` | the viewer's clicks on entities and blocks | `SessionAssembly` |
 
 The roles have no default methods, so an adapter states every capability
@@ -206,38 +257,34 @@ reservation exists. Terminal cleanup releases the session and viewer
 reservation together.
 
 `DefaultPlaybackService` reserves, loads and verifies; a `SessionAssembly`
-builds the session in named steps: prepare and open the scene tracks, open
-the bridge, build the timeline, wire up state tracks and interactions, place
-the viewer, register. Every track is opened by one `TrackOpener`, which
-checks its index, segments and checkpoints before it builds a buffer; the
-scene prepares all its tracks before opening any, and state tracks open on
-demand through the same opener.
+builds the session in named steps: open the scene tracks and the bridge,
+build the timeline, wire up `SubjectStates`, `ContainerStates` and the
+interactions, place the viewer, show the beginning, register. `TrackOpener`
+opens every track and checks its index, segments and checkpoints;
+`TrackReader` then reads it.
 
-The `PlaybackBuffer` asks the prefetch planner for ranges around the timeline
-position. It retains data behind the viewer, preloads data ahead, scales the
-forward window for the selected speed, and keeps the plan within the
-session-local disk budget. `DiskSegmentCache` serves only complete,
-integrity-checked immutable segments: a cache miss fetches to an inflight path,
-verifies the digest, then atomically promotes a cacheable result. Each playback
-session receives leases for the segments it uses, preventing an active segment
-from being evicted. The disk is the cache's only source: when the cache is
+A `PlaybackTimeline` belongs to one thread, an `Owner`. Its state is one value
+of `PlaybackState`; commands are handed to the thread and take effect in the
+order they were given. What blocks, such as reading a scene, loading a segment
+or moving the viewer, runs elsewhere and comes back to it. Other threads see
+the last view it published, which is replaced as a whole. Around it:
+
+| Class | Role |
+|---|---|
+| `SceneRoute` | decides whether a seek rebuilds the scene or moves it on, and shows it |
+| `LiveEmission` | shows the frames that are due while the replay plays |
+| `PlayedTracks`, `BufferedTrack` | the played tracks merged into one stream, each with its buffer |
+| `PlaybackBuffer`, `PrefetchPlanner` | which segments of a track are in memory, and which are loaded next |
+| `StateTracks`, `PositionReader` | reading a track at a position when somebody asks |
+
+`DiskSegmentCache` serves only complete, integrity-checked immutable segments:
+a cache miss fetches to an inflight path, verifies the digest, then atomically
+promotes a cacheable result. Callers that want the same segment share its
+download. A segment is held for whoever uses it, so it cannot be evicted
+meanwhile. The disk is the cache's only source: when the cache is
 created it indexes `segments/` by modification time, removes leftovers and
 foreign files and evicts down to the budget; a hit refreshes the file's time, so
 the eviction order survives a restart.
-
-The runtime runs its continuations (storage I/O, finalization, events, relay
-callbacks, the cache) on one virtual thread per task. The resources that need a
-bound bring their own: the database executor, the SFTP connection permits and
-the S3 client. Nothing is rejected while the runtime is open, so a slow backend
-cannot keep an unrelated continuation, such as a finalization step, from running.
-
-Frame emission is driven by a virtual scheduler. It obtains decoded ranges from
-the session-local buffer, orders frames by elapsed time, server tick, and
-sequence number, and sends only frames after the position the bridge reports it served up to. If a needed range is
-not immediately available, it pauses the clock and enters `BUFFERING`; when
-the minimum resume window is available, it resumes only if the viewer still has
-play intent. This separates the user's requested state from transient storage
-latency.
 
 ## Catalog and metadata
 

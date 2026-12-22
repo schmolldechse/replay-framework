@@ -37,15 +37,15 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 
 | Axis | Where | Changes when | Reader rule |
 |---|---|---|---|
-| **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from `1` to its own; refuses a newer one |
+| **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from its oldest readable version to its own; refuses a newer one |
 | **Features** | manifest fields `requiredFeatures`, `optionalFeatures` | data is added | refuses a replay with an unknown required feature; ignores unknown optional features and their data |
 | **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout or the compression of that artifact kind changes | reads every released version it wrote |
 | **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version or the packet registry changes | needs an adapter with exactly this identity |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
-Every version starts at `1` with v1. Everything the format contains today is
-the baseline of version 1, so the current feature lists are empty. Nothing has
-been released yet, so the framework reads only the current versions.
+Every version starts at `1` with the first release. Until then the formats
+change without a new version, and a replay written by an earlier build may
+not be readable.
 
 ## Manifest
 
@@ -60,6 +60,7 @@ been released yet, so the framework reads only the current versions.
   "registryFingerprint": "…",
   "payloadVersion": 1,
   "durationNanos": 0,
+  "barriers": [ { "elapsedNanos": 0 } ],
   "tracks": [],
   "files": []
 }
@@ -74,15 +75,26 @@ been released yet, so the framework reads only the current versions.
 - **Unknown fields.** Past that gate a reader ignores unknown top-level fields
   and unknown fields inside objects it knows. A writer only writes a field
   that a feature or the container version defines.
-- **Unknown values.** Track kinds, subject kinds and file types are closed
-  lists of a container version. A new one comes with a required feature or a
+- **Tracks.** A track's `type` is a namespaced identifier. The built-in types
+  are `replay:global`, `replay:terrain`, `replay:world`, `replay:subject` and
+  `replay:container`; each carries only its own fields. A type a feature
+  brings also names that `feature`. A reader that does not know the type
+  leaves the track out when the feature is optional, and lists its files as
+  files of that feature, so they are still verified. A track type that is
+  unknown and names no optional feature is damage.
+- **Barriers.** The `barriers` list is the `BarrierTimeline` all tracks share:
+  the position of an entry is its ordinal, its `elapsedNanos` its time. The
+  first barrier lies at the start and none after the end.
+- **Unknown values.** Subject kinds and file types are closed lists of a
+  container version. A new one comes with a required feature or a
   new container version, so a value that is unknown past the gate is damage.
 - **Files of a feature** have the type `FEATURE` and name their feature.
   They lie outside the track directories, and their feature must be listed
   in `requiredFeatures` or `optionalFeatures`. Because the type is the same
   for every feature, a reader parses the files of features it does not know.
-  This is how data is added that an older reader may ignore: an optional
-  feature brings files of its own, never tracks.
+- **Data an older reader may ignore** comes with an optional feature: as a
+  file when it belongs to the replay as a whole, and as a track when it is
+  a stream over time.
   Playback fetches only the files of the tracks it plays;
   the [replay analysis](diagnostics.md#replay-analysis) verifies every file listed.
 
@@ -155,11 +167,13 @@ model, the reader and the writer of its artifact:
 | Package | Contents |
 | --- | --- |
 | `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame` |
-| `format.track` | `TrackDescriptor`, `TrackKey`, `TrackKind`, `TrackSubject` |
+| `format.track` | what every track has: `TrackType`, `TrackSpec`, `TrackKey`, `TrackId` |
+| `format.track.type` | the types of this framework: `GlobalTrack`, `TerrainTrack`, `WorldTrack`, `SubjectTrack` and `ContainerTrack`, with `TrackTypes`, `TrackNames` and `WorldDimension` |
+| `format.track.subject` | whose state a `SubjectTrack` holds and when: `SubjectSpec`, `TrackSubject`, `Presence` |
 | `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
-| `format.checkpoint` | `ReplayCheckpoint`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
-| `format.index` | `ReplayIndex`, `SeekPoint`, `SegmentWindow`, `ReplayIndexReader`, `ReplayIndexWriter` |
+| `format.checkpoint` | `ReplayCheckpoint`, `StatePart`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
+| `format.index` | `ReplayIndex`, `SeekPoint`, `SegmentWindow`, `BarrierTimeline`, `ReplayIndexReader`, `ReplayIndexWriter` |
 | `format.diagnostics` | `RecordingDiagnostics`, `RecordingDiagnosticsCodec` |
 | `format.internal` | shared encoding, not API and left out of the Javadoc |
 
@@ -222,7 +236,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 1 | 1 | 1 | baseline of v1. A `WORLD` track carries the `dimension` of its world (`type`, `minY`, `height`), a `STATE` track the `presence` of its subject (intervals of replay time in which the recording kept it). The index holds one anchor per checkpoint barrier and one time window per segment, with no entry per frame, and a checkpoint file exists only where a track had content at the barrier. Segment and checkpoint headers hold no compression code; the version fixes it |
+| 1 | 1 | 1 | 1 | first format: typed [tracks](recording-tracks.md) with the fields their type defines, one shared `barriers` timeline, an index per track with one anchor per barrier and one time window per segment, checkpoints made of parts that may name a base. Segment and checkpoint headers hold no compression code; the version fixes it |
 
 ## Limits
 

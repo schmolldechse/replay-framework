@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,9 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import net.kyori.adventure.key.Key;
 import org.bukkit.plugin.Plugin;
 
@@ -34,18 +34,21 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     private final MetadataRepository repository;
     private final MetadataRegistry registry;
     private final MetadataDecoder decoder;
+    private final Executor executor;
 
     /**
      * Creates a metadata service over the supplied internal repository port.
      *
      * @param repository internal metadata repository
      * @param registry runtime metadata definition registry
+     * @param executor runs the work on the catalog
      */
     public DefaultReplayMetadataService(
             MetadataRepository repository,
-            MetadataRegistry registry) {
+            MetadataRegistry registry,
+            Executor executor) {
         this(repository, registry, new MetadataDecoder(
-                Objects.requireNonNull(registry, "registry")));
+                Objects.requireNonNull(registry, "registry")), executor);
     }
 
     /**
@@ -54,15 +57,18 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
      * @param repository internal metadata repository
      * @param registry runtime metadata definition registry
      * @param decoder shared document decoder
+     * @param executor runs the work on the catalog
      */
     @Inject
     public DefaultReplayMetadataService(
             MetadataRepository repository,
             MetadataRegistry registry,
-            MetadataDecoder decoder) {
+            MetadataDecoder decoder,
+            Executor executor) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.decoder = Objects.requireNonNull(decoder, "decoder");
+        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
     @Override
@@ -78,65 +84,60 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     @Override
     public CompletionStage<ReplayMetadata> get(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.current(replayId)
-                .thenApply(current -> requireCurrent(current, replayId));
+        return Background.supply(executor, () -> current(replayId));
     }
 
     @Override
     public CompletionStage<ReplayMetadata> apply(MetadataMutation mutation) {
         Objects.requireNonNull(mutation, "mutation");
-        return repository.current(mutation.replayId())
-                .thenCompose(current -> {
-                    ReplayMetadata observed = requireCurrent(current, mutation.replayId());
-                    if (observed.revision() != mutation.expectedRevision()) {
-                        return CompletableFuture.failedFuture(new MetadataConflictException(
-                                mutation.replayId(), mutation.expectedRevision(), observed.revision()));
-                    }
+        return Background.supply(executor, () -> write(mutation));
+    }
 
-                    ReplayMetadata next = buildNextSnapshot(mutation, observed);
-                    if (sameSnapshot(observed, next)) {
-                        return CompletableFuture.completedFuture(toPortSnapshot(observed));
-                    }
-
-                    MetadataRepository.MetadataWrite write = new MetadataRepository.MetadataWrite(
-                            mutation.replayId(),
-                            mutation.expectedRevision(),
-                            toPortSnapshot(next),
-                            operation(mutation),
-                            Instant.now());
-                    return repository.apply(write);
-                })
-                .thenApply(this::decodeSnapshot);
+    private ReplayMetadata write(MetadataMutation mutation) {
+        ReplayMetadata observed = current(mutation.replayId());
+        if (observed.revision() != mutation.expectedRevision()) {
+            throw new MetadataConflictException(
+                    mutation.replayId(), mutation.expectedRevision(), observed.revision());
+        }
+        ReplayMetadata next = buildNextSnapshot(mutation, observed);
+        if (sameSnapshot(observed, next)) {
+            return observed;
+        }
+        return decodeSnapshot(repository.apply(new MetadataRepository.MetadataWrite(
+                mutation.replayId(),
+                mutation.expectedRevision(),
+                toPortSnapshot(next),
+                operation(mutation),
+                Instant.now())));
     }
 
     @Override
     public CompletionStage<List<MetadataRevision>> history(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.history(replayId).thenApply(rows -> {
-            List<MetadataRevision> result = new ArrayList<>(rows.size());
-            long expectedRevision = 1L;
-            for (MetadataRepository.MetadataRevisionRow row : rows) {
-                if (row.revision() != expectedRevision) {
-                    throw new IllegalStateException(
-                            "metadata history has a revision gap for " + replayId);
-                }
-                ReplayMetadata snapshot = decodeSnapshot(row.snapshot());
-                if (snapshot.revision() != row.revision()) {
-                    throw new IllegalStateException(
-                            "metadata history snapshot revision mismatch for " + replayId);
-                }
-                result.add(new MetadataRevision(
-                        row.revision(), row.timestamp(), row.operation(), snapshot));
-                expectedRevision++;
-            }
-            return List.copyOf(result);
-        });
+        return Background.supply(executor, () -> readHistory(replayId));
     }
 
-    private ReplayMetadata requireCurrent(
-            Optional<MetadataRepository.MetadataSnapshot> current,
-            ReplayId replayId) {
-        return current
+    private List<MetadataRevision> readHistory(ReplayId replayId) {
+        List<MetadataRepository.MetadataRevisionRow> rows = repository.history(replayId);
+        List<MetadataRevision> result = new ArrayList<>(rows.size());
+        long expectedRevision = 1L;
+        for (MetadataRepository.MetadataRevisionRow row : rows) {
+            if (row.revision() != expectedRevision) {
+                throw new IllegalStateException("metadata history has a revision gap for " + replayId);
+            }
+            ReplayMetadata snapshot = decodeSnapshot(row.snapshot());
+            if (snapshot.revision() != row.revision()) {
+                throw new IllegalStateException(
+                        "metadata history snapshot revision mismatch for " + replayId);
+            }
+            result.add(new MetadataRevision(row.revision(), row.timestamp(), row.operation(), snapshot));
+            expectedRevision++;
+        }
+        return List.copyOf(result);
+    }
+
+    private ReplayMetadata current(ReplayId replayId) {
+        return repository.current(replayId)
                 .map(this::decodeSnapshot)
                 .orElseThrow(() -> new ReplayNotFoundException(replayId));
     }

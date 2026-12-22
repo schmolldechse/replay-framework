@@ -54,7 +54,7 @@ final class Paper26_3ReplayPacketRewriterTest {
         PacketCodec<Object> codec = codec(original);
 
         dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult result = rewriter.rewrite(
-                new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[] {1})),
+                RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[] {1})),
                 descriptor,
                 codec);
         ClientboundAddEntityPacket rewritten = assertInstanceOf(
@@ -72,7 +72,7 @@ final class Paper26_3ReplayPacketRewriterTest {
         PacketDescriptor animationDescriptor = animateDescriptor();
         PacketCodec<Object> animationCodec = codec(animation);
         dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult animationResult = rewriter.rewrite(
-                new RawPacketFrame(1L, 1L, 0, PacketPhase.PLAY, 2, PacketPayload.copyOf(new byte[] {1})),
+                new RawPacketFrame(1L, 1L, 0, 2, PacketPayload.copyOf(new byte[] {1})),
                 animationDescriptor,
                 animationCodec);
         ClientboundAnimatePacket rewrittenAnimation = assertInstanceOf(
@@ -114,7 +114,7 @@ final class Paper26_3ReplayPacketRewriterTest {
         PacketCodec<Object> codec = failingViewerLocalCodec(decodes);
 
         dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult result = rewriter.rewrite(
-                new RawPacketFrame(2L, 2L, 0, PacketPhase.PLAY, 3, PacketPayload.copyOf(new byte[0])),
+                new RawPacketFrame(2L, 2L, 0, 3, PacketPayload.copyOf(new byte[0])),
                 awardStatsDescriptor(),
                 codec);
 

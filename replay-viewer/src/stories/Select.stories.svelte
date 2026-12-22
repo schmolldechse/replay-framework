@@ -39,7 +39,7 @@
 	const kinds = [
 		{ value: "global", label: "Global", swatch: "var(--track-global)" },
 		{ value: "world", label: "World", swatch: "var(--track-world)" },
-		{ value: "state", label: "State", swatch: "var(--track-state)" }
+		{ value: "subject", label: "Subject", swatch: "var(--track-subject)" }
 	];
 	const worlds = [
 		{ value: "world", label: "world (World)" },

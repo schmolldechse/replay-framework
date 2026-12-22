@@ -1,25 +1,31 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
-import java.util.Set;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.api.recording.ObserverOptions;
-import dev.voldechse.replayframework.adapter.SceneObservation;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.TrackRoute;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.Coverage;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
+import dev.voldechse.replayframework.adapter.capture.SubjectPresence;
+import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
-import dev.voldechse.replayframework.adapter.paper.argus.StateChange;
-import dev.voldechse.replayframework.adapter.paper.argus.BlockSample;
-import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
-import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
-import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.ArgusEye;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.EyeSpec;
+import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.BlockSample;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
@@ -28,8 +34,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientC
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
+import dev.voldechse.replayframework.api.recording.ObserverOptions;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import io.netty.channel.Channel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -37,15 +46,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaperCaptureBridgeTest {
 
@@ -102,12 +109,13 @@ class PaperCaptureBridgeTest {
         capture(bridge);
 
         assertEquals(2, sink.packets.size());
-        CaptureBridge.CapturePacket entered = sink.packets.get(0);
-        assertEquals(keeper, entered.context().observation().orElseThrow());
-        assertTrue(entered.context().route() instanceof TrackRoute.Presence presence && presence.present());
-        CaptureBridge.CapturePacket captured = sink.packets.get(1);
-        assertEquals(keeper, captured.context().observation().orElseThrow());
-        assertTrue(captured.context().route() instanceof TrackRoute.Subject);
+        SubjectPresence entered = assertInstanceOf(SubjectPresence.class, sink.packets.get(0));
+        assertEquals(keeper, entered.observation());
+        assertTrue(entered.present());
+        assertEquals(TrackSubject.player(RecipientStateHooks.PLAYER_ID), entered.target().subject().subject());
+        CapturedPacket captured = assertInstanceOf(CapturedPacket.class, sink.packets.get(1));
+        assertEquals(keeper, captured.observation());
+        assertEquals(entered.target().key(), captured.target().key());
     }
 
     @Test
@@ -146,6 +154,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         capture(bridge, alex, PublicityHooks.SOUND);
@@ -154,9 +163,7 @@ class PaperCaptureBridgeTest {
         publishSent(bridge, "minecraft:overworld", PublicityHooks.SOUND);
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(1, sink.packets.size(), "the hook supplies the sound once");
-        assertEquals(
-                "minecraft:overworld",
-                sink.packets.getFirst().context().world().orElseThrow().asString());
+        assertEquals(new TrackTarget.World("minecraft:overworld"), sink.packets.getFirst().target());
     }
 
     @Test
@@ -165,6 +172,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.CHAT);
@@ -190,6 +198,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
         Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
 
@@ -206,6 +215,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
         Channel steve = hooks.connect(bridge, PublicityHooks.STEVE);
         hooks.connect(bridge, PublicityHooks.NOTCH);
@@ -222,6 +232,7 @@ class PaperCaptureBridgeTest {
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
+        watchTheOverworld(bridge);
         Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
 
         capture(bridge, alex, PublicityHooks.CHAT);
@@ -249,15 +260,10 @@ class PaperCaptureBridgeTest {
         Field sinkField = PaperCaptureBridge.class.getDeclaredField("sink");
         sinkField.setAccessible(true);
         sinkField.set(bridge, sink);
-
-        argus(bridge).watch(new SceneObservation.Request(
-                UUID.randomUUID(), RecordingScope.builder().build(),
-                // Follows nobody, so the watch needs no eyes of the test platform.
-                Set.of(UUID.randomUUID()), ObserverOptions.defaults()));
     }
 
-    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
-    private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
+    /** Opens a recording of a region of the overworld; returns its observation. */
+    private static UUID watchTheOverworld(PaperCaptureBridge bridge) throws Exception {
         UUID observation = UUID.randomUUID();
         argus(bridge).watch(new SceneObservation.Request(
                 observation,
@@ -266,6 +272,12 @@ class PaperCaptureBridgeTest {
                         new BlockPosition(0, 0, 0), new BlockPosition(15, 15, 15))).build(),
                 Set.of(),
                 ObserverOptions.defaults()));
+        return observation;
+    }
+
+    /** Opens a recording of a region whose watch keeps the test player; returns its observation. */
+    private static UUID keepThePlayer(PaperCaptureBridge bridge) throws Exception {
+        UUID observation = watchTheOverworld(bridge);
         captureState(bridge).world(RecipientStateHooks.PLAYER_ID, "minecraft:overworld");
         argus(bridge).tick();
         return observation;
@@ -505,7 +517,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public void accept(CaptureBridge.CapturePacket packet) {
+        public void accept(CaptureEvent packet) {
         }
 
         @Override
@@ -522,10 +534,10 @@ class PaperCaptureBridgeTest {
     }
 
     private static final class CollectingSink implements CaptureBridge.PacketSink {
-        private final List<CaptureBridge.CapturePacket> packets = new ArrayList<>();
+        private final List<CaptureEvent> packets = new ArrayList<>();
 
         @Override
-        public void accept(CaptureBridge.CapturePacket packet) {
+        public void accept(CaptureEvent packet) {
             packets.add(packet);
         }
 
@@ -860,13 +872,13 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<RecordingScope> coverage) {
+        public List<WatchValue<?>> worldValues(String world, java.util.function.Supplier<Coverage> coverage) {
             return List.of();
         }
 
         @Override
         public List<WatchValue<?>> serverValues(
-                java.util.function.Supplier<dev.voldechse.replayframework.api.recording.RecordingScope> coverage,
+                java.util.function.Supplier<Coverage> coverage,
                 dev.voldechse.replayframework.api.recording.ScoreboardSource scoreboard) {
             return List.of();
         }
@@ -878,12 +890,12 @@ class PaperCaptureBridgeTest {
 
         @Override
         public List<SubjectSample> subjects(
-                String world, Collection<CuboidRegion> areas, java.util.function.Predicate<Object> changed) {
+                String world, Collection<Coverage.Area> areas, java.util.function.Predicate<Object> changed) {
             if (!keepsPlayer) {
                 return List.of();
             }
-            dev.voldechse.replayframework.adapter.CaptureSubject player = new dev.voldechse.replayframework.adapter.CaptureSubject(
-                    dev.voldechse.replayframework.format.track.TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
+            CaptureSubject player = new CaptureSubject(
+                    TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
             return List.of(new SubjectSample(player, true, () -> 1L, () -> List::of));
         }
 

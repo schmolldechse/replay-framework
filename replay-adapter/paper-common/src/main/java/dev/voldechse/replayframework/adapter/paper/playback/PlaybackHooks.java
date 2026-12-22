@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
 import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerParts;
 import io.netty.channel.Channel;
 import org.bukkit.entity.Player;
 

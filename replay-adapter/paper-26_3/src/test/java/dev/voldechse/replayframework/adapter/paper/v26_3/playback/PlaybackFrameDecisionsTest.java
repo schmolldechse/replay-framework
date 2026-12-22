@@ -1,12 +1,16 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.playback;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
+import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -18,10 +22,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlaybackFrameDecisionsTest {
 
@@ -365,17 +365,18 @@ class PlaybackFrameDecisionsTest {
             }
         };
         List<RawPacketFrame> frames = List.of(
-                new RawPacketFrame(0L, 0L, 1, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {0})),
-                new RawPacketFrame(0L, 0L, 2, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {1})),
-                new RawPacketFrame(0L, 0L, 3, PacketPhase.PLAY, 7, PacketPayload.copyOf(new byte[] {2})));
+                new RawPacketFrame(0L, 0L, 1, 7, PacketPayload.copyOf(new byte[] {0})),
+                new RawPacketFrame(0L, 0L, 2, 7, PacketPayload.copyOf(new byte[] {1})),
+                new RawPacketFrame(0L, 0L, 3, 7, PacketPayload.copyOf(new byte[] {2})));
 
         List<ObserverAnchor> anchors = Paper26_3ViewerScene.observerAnchors(
-                frames, registry, codec);
+                "minecraft:overworld", frames, registry, codec);
 
         assertEquals(2, anchors.size());
         assertEquals(ObserverAnchor.Kind.PLAYER, anchors.get(0).kind());
         assertEquals(20.0D, anchors.get(0).x());
         assertEquals(ObserverAnchor.Kind.ENTITY, anchors.get(1).kind());
+        assertEquals("minecraft:overworld", anchors.get(1).world());
     }
 
     private static PacketDescriptor descriptor(
@@ -395,7 +396,6 @@ class PlaybackFrameDecisionsTest {
     }
 
     private static RawPacketFrame frame(int packetId) {
-        return new RawPacketFrame(
-                0L, 0L, packetId, PacketPhase.PLAY, packetId, PacketPayload.copyOf(new byte[] {1}));
+        return new RawPacketFrame(0L, 0L, packetId, packetId, PacketPayload.copyOf(new byte[] {1}));
     }
 }

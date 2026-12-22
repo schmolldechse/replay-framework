@@ -7,19 +7,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
 
-/** Internal asynchronous persistence port for current metadata and its mutation history. */
+/** Internal persistence port for current metadata and its mutation history. */
 public interface MetadataRepository {
 
     /** Loads the current snapshot, including revision zero when no mutation exists. */
-    CompletionStage<Optional<MetadataSnapshot>> current(ReplayId replayId);
+    Optional<MetadataSnapshot> current(ReplayId replayId);
 
     /** Loads only persisted mutation revisions in ascending order. */
-    CompletionStage<List<MetadataRevisionRow>> history(ReplayId replayId);
+    List<MetadataRevisionRow> history(ReplayId replayId);
 
     /** Applies a complete next snapshot and its revision in one transaction. */
-    CompletionStage<MetadataSnapshot> apply(MetadataWrite command);
+    MetadataSnapshot apply(MetadataWrite command);
 
     /** Immutable current metadata read model used between core and the database adapter. */
     record MetadataSnapshot(

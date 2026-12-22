@@ -11,10 +11,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,7 +23,7 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
     private SftpReplayStorage backend;
 
     @Override
-    protected ReplayStorage createStorage(Path root, Executor executor) {
+    protected ReplayStorage createStorage(Path root) {
         String host = requiredProperty("replay.sftp.test.host");
         int port = Integer.parseInt(requiredProperty("replay.sftp.test.port"));
         String username = requiredProperty("replay.sftp.test.username");
@@ -53,7 +49,7 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
                 .maxBackoff(Duration.ofMillis(1))
                 .build();
 
-        backend = new SftpReplayStorage(configuration, executor, root);
+        backend = new SftpReplayStorage(configuration, root);
         BACKENDS.add(backend);
         return backend;
     }
@@ -63,8 +59,8 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
         IOException failure = null;
         for (SftpReplayStorage current : BACKENDS) {
             try {
-                current.close().toCompletableFuture().join();
-            } catch (RuntimeException exception) {
+                current.close();
+            } catch (IOException | RuntimeException exception) {
                 if (failure == null) {
                     failure = new IOException("SFTP storage close failed", exception);
                 } else {
@@ -100,21 +96,16 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
                         "[127.0.0.1]:" + configuredPort,
                         unmatchedHost));
 
-        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         SftpReplayStorage untrustedBackend = new SftpReplayStorage(
                 configuredBuilder(untrustedKnownHosts)
                         .privateKey(Path.of(requiredProperty("replay.sftp.test.private-key")))
-                        .build(),
-                executor);
+                        .build());
         try {
-            assertThrows(CompletionException.class, () -> untrustedBackend
+            assertThrows(IOException.class, () -> untrustedBackend
                     .stage(dev.voldechse.replayframework.api.id.ReplayId.parse(
-                            "22222222-2222-2222-2222-222222222222"))
-                    .toCompletableFuture()
-                    .join());
+                            "22222222-2222-2222-2222-222222222222")));
         } finally {
-            untrustedBackend.close().toCompletableFuture().join();
-            executor.close();
+            untrustedBackend.close();
         }
     }
 

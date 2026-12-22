@@ -4,8 +4,9 @@
 	import { tick } from "svelte";
 	import {
 		DENSE_FRAMES_PER_TICK,
-		KINDS,
 		kindColor,
+		kindLabel,
+		kindsOf,
 		segmentLanes,
 		segmentRows,
 		SLOW_DECODE_MICROS,
@@ -17,8 +18,6 @@
 	import { createDataTableState, DataTable, type DataTableColumn } from "#lib/components/ui/table/index.ts";
 	import { ToggleGroupItem, ToggleGroupRoot } from "#lib/components/ui/toggle-group/index.ts";
 	import { bytes, clock, count, duration } from "#lib/format.ts";
-
-	const NAMES = { GLOBAL: "Global", WORLD: "World", STATE: "State", BLOCK_STATE: "Block state" };
 
 	const open = getReportContext();
 
@@ -63,14 +62,14 @@
 			.filter(Boolean)
 			.join(", ");
 
-	const columns: DataTableColumn<SegmentRow>[] = [
+	const columns: DataTableColumn<SegmentRow>[] = $derived([
 		{ id: "track", label: "Track", getValue: (s) => s.track, sort: "text", cell: trackCell },
 		{
 			id: "kind",
 			label: "Kind",
 			getValue: (s) => s.kind,
 			sort: "text",
-			filter: { type: "select", options: KINDS.map((kind) => ({ value: kind, label: NAMES[kind] })) },
+			filter: { type: "select", options: kindsOf(segments).map((kind) => ({ value: kind, label: kindLabel(kind) })) },
 			cell: kindCell
 		},
 		{ id: "ordinal", label: "#", align: "end", getValue: (s) => s.ordinal, sort: "number" },
@@ -80,7 +79,7 @@
 		{ id: "stored", label: "Stored", align: "end", getValue: (s) => s.storedBytes, sort: "number", cell: storedCell },
 		{ id: "peak", label: "Peak / tick", align: "end", getValue: (s) => s.peakFramesPerTick, sort: "number", cell: peakCell },
 		{ id: "decode", label: "Decode", align: "end", getValue: (s) => s.decodeMicros, sort: "number", cell: decodeCell }
-	];
+	]);
 
 	/** Marks a segment of the lanes in the table and brings its row into view. */
 	async function show(segment: SegmentRow) {
@@ -107,7 +106,7 @@
 		{segment.track}<span data-ordinal>#{segment.ordinal}</span>
 	</span>
 {/snippet}
-{#snippet kindCell(segment: SegmentRow)}{NAMES[segment.kind]}{/snippet}
+{#snippet kindCell(segment: SegmentRow)}{kindLabel(segment.kind)}{/snippet}
 {#snippet startCell(segment: SegmentRow)}{clock(segment.startNanos)}{/snippet}
 {#snippet lengthCell(segment: SegmentRow)}{duration(segment.durationNanos)}{/snippet}
 {#snippet framesCell(segment: SegmentRow)}{count(segment.frames)}{/snippet}
@@ -147,8 +146,6 @@
 							{lane.name}
 							{#if lane.tracks > 1}
 								<small>{plural(lane.tracks, "track")}</small>
-							{:else if lane.kind === "BLOCK_STATE"}
-								<small>block state</small>
 							{/if}
 						</span>
 						<div data-lane>

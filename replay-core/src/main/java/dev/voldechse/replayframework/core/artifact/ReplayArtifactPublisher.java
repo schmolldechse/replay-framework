@@ -1,10 +1,12 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.core.async.Parallel;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
+import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
-import dev.voldechse.replayframework.format.track.TrackDescriptor;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -24,23 +26,19 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Builds and atomically publishes a replay artifact set.
  *
  * <p>The manifest is the commit marker. All replay files are uploaded, a few at a time, from the
  * sealed files of the recording; then {@code manifest.json} is uploaded, and only then is the
- * opaque storage staging handle published. A failed chain never invokes
- * {@link ReplayStorage#publish(StagingReplay)}.</p>
+ * opaque storage staging handle published. After a failure {@link ReplayStorage#publish} is never
+ * called.</p>
+ *
+ * <p>Publishing blocks and runs on a virtual thread.</p>
  */
 public final class ReplayArtifactPublisher {
 
@@ -52,31 +50,27 @@ public final class ReplayArtifactPublisher {
     private final ReplayStorage storage;
     private final ReplayManifestCodec manifestCodec;
     private final ArtifactIntegrityVerifier integrityVerifier;
-    private final Executor executor;
     private final Path workDirectory;
     private final ReplayDiagnostics diagnostics;
     private final Clock clock;
 
     /**
-     * Creates a publisher whose blocking file work is isolated from the server thread.
+     * Creates a publisher.
      *
-     * @param storage asynchronous storage port
+     * @param storage storage port
      * @param manifestCodec manifest codec
      * @param integrityVerifier artifact metadata verifier
-     * @param executor executor for local file work and continuation scheduling
      * @param workDirectory private local directory for generated commit markers
      */
     public ReplayArtifactPublisher(
             ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
-            Executor executor,
             Path workDirectory) {
         this(
                 storage,
                 manifestCodec,
                 integrityVerifier,
-                executor,
                 workDirectory,
                 new ReplayDiagnostics());
     }
@@ -85,10 +79,9 @@ public final class ReplayArtifactPublisher {
             ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
-            Executor executor,
             Path workDirectory,
             ReplayDiagnostics diagnostics) {
-        this(storage, manifestCodec, integrityVerifier, executor, workDirectory, diagnostics,
+        this(storage, manifestCodec, integrityVerifier, workDirectory, diagnostics,
                 Clock.systemUTC());
     }
 
@@ -96,14 +89,12 @@ public final class ReplayArtifactPublisher {
             ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
-            Executor executor,
             Path workDirectory,
             ReplayDiagnostics diagnostics,
             Clock clock) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.manifestCodec = Objects.requireNonNull(manifestCodec, "manifestCodec");
         this.integrityVerifier = Objects.requireNonNull(integrityVerifier, "integrityVerifier");
-        this.executor = Objects.requireNonNull(executor, "executor");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory")
                 .toAbsolutePath()
                 .normalize();
@@ -116,25 +107,18 @@ public final class ReplayArtifactPublisher {
      * Stages, describes and uploads a complete replay, then publishes it atomically.
      *
      * @param request immutable replay publication input
-     * @return the published manifest and its digest, returned only after the storage publish
-     *     operation completes
+     * @return the published manifest and its digest
+     * @throws IOException when a file could not be read or the storage failed; the replay is not
+     *     published then
      */
-    public CompletionStage<PublishedReplay> publish(PublishRequest request) {
+    public PublishedReplay publish(PublishRequest request) throws IOException {
         Objects.requireNonNull(request, "request");
-        return CompletableFuture.supplyAsync(
-                        () -> createWorkDirectory(request.replayId()),
-                        executor)
-                .thenCompose(work -> {
-                    CompletionStage<PublishedReplay> publication;
-                    try {
-                        publication = publishInto(work, request);
-                    } catch (Throwable failure) {
-                        deleteWorkDirectory(work);
-                        return CompletableFuture.failedFuture(failure);
-                    }
-                    return publication.whenComplete(
-                            (published, failure) -> deleteWorkDirectory(work));
-                });
+        Path work = createWorkDirectory(request.replayId());
+        try {
+            return publishInto(work, request);
+        } finally {
+            deleteWorkDirectory(work);
+        }
     }
 
     /**
@@ -142,158 +126,63 @@ public final class ReplayArtifactPublisher {
      * did not learn of it; it is not uploaded again. Whatever else an earlier attempt left behind is
      * removed first, so a retry starts from a clean staging area.
      */
-    private CompletionStage<PublishedReplay> publishInto(Path work, PublishRequest request) {
-        return storage.exists(request.replayId(), ArtifactKey.of(MANIFEST_PATH))
-                .thenCompose(published -> published
-                        ? describeOnly(work, request)
-                        : storage.delete(request.replayId())
-                                .thenCompose(ignored -> stageAndUpload(work, request)));
-    }
-
-    private CompletionStage<PublishedReplay> describeOnly(Path work, PublishRequest request) {
-        return CompletableFuture.supplyAsync(
-                        () -> artifactSpecs(request).stream().map(this::describe).toList(), executor)
-                .thenCompose(files -> writeManifest(work, request, files));
-    }
-
-    private CompletionStage<PublishedReplay> stageAndUpload(Path work, PublishRequest request) {
-        return storage.stage(request.replayId())
-                .thenCompose(staging -> validateStaging(staging, request.replayId())
-                        .thenCompose(ignored -> uploadArtifacts(staging, artifactSpecs(request)))
-                        .thenCompose(files -> writeManifest(work, request, files)
-                                .thenCompose(published -> measuredPut(
-                                        staging,
-                                        ArtifactKey.of(MANIFEST_PATH),
-                                        work.resolve(MANIFEST_PATH))
-                                        .thenCompose(ignored -> storage.publish(staging))
-                                        .thenApply(ignored -> published))));
-    }
-
-    private CompletionStage<Void> validateStaging(StagingReplay staging, ReplayId replayId) {
-        Objects.requireNonNull(staging, "storage returned null staging handle");
-        if (!replayId.equals(staging.replayId())) {
-            return CompletableFuture.failedFuture(
-                    new IllegalStateException("storage returned a staging handle for another replay"));
-        }
-        return CompletableFuture.completedFuture(null);
-    }
-
-    /**
-     * Describes and uploads the artifacts, at most {@link #UPLOAD_PARALLELISM} at a time. The files
-     * are read where the recording sealed them: they are written once and never changed, and the
-     * integrity verifier refuses anything but a regular file. The first failure stops the workers
-     * from starting further artifacts.
-     */
-    private CompletionStage<List<ArtifactFile>> uploadArtifacts(
-            StagingReplay staging, List<ArtifactSpec> specs) {
-        ArtifactFile[] files = new ArtifactFile[specs.size()];
-        AtomicInteger next = new AtomicInteger();
-        AtomicBoolean failed = new AtomicBoolean();
-        List<CompletableFuture<Void>> workers = new ArrayList<>();
-        for (int worker = 0; worker < Math.min(UPLOAD_PARALLELISM, specs.size()); worker++) {
-            workers.add(uploadNext(staging, specs, files, next, failed));
-        }
-        return CompletableFuture.allOf(workers.toArray(CompletableFuture[]::new))
-                .thenApply(ignored -> List.of(files));
-    }
-
-    private CompletableFuture<Void> uploadNext(
-            StagingReplay staging,
-            List<ArtifactSpec> specs,
-            ArtifactFile[] files,
-            AtomicInteger next,
-            AtomicBoolean failed) {
-        int position = next.getAndIncrement();
-        if (failed.get() || position >= specs.size()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        ArtifactSpec spec = specs.get(position);
-        return CompletableFuture.supplyAsync(() -> describe(spec), executor)
-                .thenCompose(file -> measuredPut(staging, ArtifactKey.of(file.path()), spec.source())
-                        .thenApply(ignored -> file))
-                .whenComplete((file, failure) -> {
-                    if (failure != null) {
-                        failed.set(true);
-                    } else {
-                        files[position] = file;
-                    }
-                })
-                .thenCompose(ignored -> uploadNext(staging, specs, files, next, failed));
-    }
-
-    private CompletionStage<Void> measuredPut(
-            StagingReplay staging,
-            ArtifactKey key,
-            Path source) {
-        final long size;
-        try {
-            size = Files.size(source);
-        } catch (IOException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(size);
-        final CompletionStage<Void> put;
-        try {
-            put = Objects.requireNonNull(storage.put(staging, key, source), "storage.put result");
-        } catch (Throwable failure) {
-            operation.fail();
-            return CompletableFuture.failedFuture(failure);
-        }
-        return put.whenComplete((ignored, failure) -> {
-            if (failure == null) {
-                operation.complete();
-            } else {
-                operation.fail();
+    private PublishedReplay publishInto(Path work, PublishRequest request) throws IOException {
+        List<ArtifactSpec> specs = artifactSpecs(request);
+        if (storage.exists(request.replayId(), ArtifactKey.of(MANIFEST_PATH))) {
+            List<ArtifactFile> files = new ArrayList<>();
+            for (ArtifactSpec spec : specs) {
+                files.add(describe(spec));
             }
+            return writeManifest(work, request, files);
+        }
+        storage.delete(request.replayId());
+        StagingReplay staging = storage.stage(request.replayId());
+        // The files are read where the recording sealed them: they are written once and never
+        // changed, and the integrity verifier refuses anything but a regular file.
+        List<ArtifactFile> files = Parallel.map(specs, UPLOAD_PARALLELISM, spec -> {
+            ArtifactFile file = describe(spec);
+            measuredPut(staging, ArtifactKey.of(file.path()), spec.source());
+            return file;
+        });
+        PublishedReplay published = writeManifest(work, request, files);
+        measuredPut(staging, ArtifactKey.of(MANIFEST_PATH), work.resolve(MANIFEST_PATH));
+        storage.publish(staging);
+        return published;
+    }
+
+    private void measuredPut(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
+        diagnostics.measureStorage(Files.size(source), () -> {
+            storage.put(staging, key, source);
+            return null;
         });
     }
 
-    private ArtifactFile describe(ArtifactSpec spec) {
-        try {
-            return integrityVerifier.describe(spec.type(), spec.path(), spec.source(), spec.feature());
-        } catch (IOException exception) {
-            throw new ArtifactPublicationException(
-                "could not describe replay artifact " + spec.path(), exception);
-        }
+    private ArtifactFile describe(ArtifactSpec spec) throws IOException {
+        return integrityVerifier.describe(spec.type(), spec.path(), spec.source(), spec.feature());
     }
 
-    private CompletionStage<PublishedReplay> writeManifest(
+    private PublishedReplay writeManifest(
             Path work,
             PublishRequest request,
-            List<ArtifactFile> files) {
-        return CompletableFuture.supplyAsync(() -> {
-            ReplayManifest manifest = new ReplayManifest(
-                    ReplayFormatVersions.Artifact.MANIFEST.current(),
-                    java.util.Set.of(),
-                    request.featureFiles().stream().map(FeatureFile::feature)
-                            .collect(java.util.stream.Collectors.toSet()),
-                    request.replayId().toString(),
-                    request.adapterId(),
-                    request.protocolVersion(),
-                    request.registryFingerprint(),
-                    request.payloadVersion(),
-                    request.durationNanos(),
-                    request.tracks().stream().map(TrackFiles::descriptor).toList(),
-                    files);
-            try {
-                manifestCodec.write(work.resolve(MANIFEST_PATH), manifest);
-                return new PublishedReplay(
-                        manifest, integrityVerifier.sha256(work.resolve(MANIFEST_PATH)));
-            } catch (IOException exception) {
-                throw new ArtifactPublicationException("could not write replay manifest", exception);
-            }
-        }, executor);
+            List<ArtifactFile> files) throws IOException {
+        ReplayManifest manifest = ReplayManifest.of(
+                request.replayId().toString(),
+                request.adapterId(),
+                request.protocolVersion(),
+                request.registryFingerprint(),
+                request.payloadVersion(),
+                request.durationNanos(),
+                request.barriers(),
+                request.tracks().stream().map(TrackFiles::spec).toList(),
+                files);
+        Path target = work.resolve(MANIFEST_PATH);
+        manifestCodec.write(target, manifest);
+        return new PublishedReplay(manifest, integrityVerifier.sha256(target));
     }
 
-    private Path createWorkDirectory(ReplayId replayId) {
-        try {
-            Files.createDirectories(workDirectory);
-            return Files.createTempDirectory(
-                    workDirectory,
-                    ".publish-" + replayId + "-");
-        } catch (IOException exception) {
-            throw new ArtifactPublicationException("could not create publisher work directory", exception);
-        }
+    private Path createWorkDirectory(ReplayId replayId) throws IOException {
+        Files.createDirectories(workDirectory);
+        return Files.createTempDirectory(workDirectory, ".publish-" + replayId + "-");
     }
 
     private void cleanupStaleWorkDirectories() {
@@ -337,7 +226,7 @@ public final class ReplayArtifactPublisher {
     private static List<ArtifactSpec> artifactSpecs(PublishRequest request) {
         List<ArtifactSpec> specs = new ArrayList<>();
         for (TrackFiles track : request.tracks()) {
-            String directory = track.descriptor().directory();
+            String directory = track.spec().directory();
             for (int index = 0; index < track.segmentFiles().size(); index++) {
                 specs.add(new ArtifactSpec(
                         ArtifactType.SEGMENT,
@@ -378,21 +267,21 @@ public final class ReplayArtifactPublisher {
     /**
      * The local files of one track.
      *
-     * @param descriptor the track
+     * @param spec the track
      * @param indexFile its index
      * @param segmentFiles its segments in playback order
      * @param checkpointFiles its checkpoint files by barrier ordinal; a barrier at which the track
      *     had no content has none
      */
     public record TrackFiles(
-            TrackDescriptor descriptor,
+            TrackSpec spec,
             Path indexFile,
             List<Path> segmentFiles,
             Map<Integer, Path> checkpointFiles) {
 
         /** Validates and snapshots the track's files. */
         public TrackFiles {
-            Objects.requireNonNull(descriptor, "descriptor");
+            Objects.requireNonNull(spec, "spec");
             indexFile = PublishRequest.normalizeSource(indexFile, "indexFile");
             segmentFiles = PublishRequest.normalizeSources(segmentFiles, "segmentFiles");
             Map<Integer, Path> normalized = new TreeMap<>();
@@ -428,6 +317,7 @@ public final class ReplayArtifactPublisher {
      * @param registryFingerprint adapter registry fingerprint
      * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
+     * @param barriers the shared checkpoint barrier timeline
      * @param tracks the replay's tracks with their files; at least one
      * @param featureFiles files of optional features, such as {@code diagnostics.json}
      */
@@ -438,21 +328,9 @@ public final class ReplayArtifactPublisher {
             String registryFingerprint,
             int payloadVersion,
             long durationNanos,
+            BarrierTimeline barriers,
             List<TrackFiles> tracks,
             List<FeatureFile> featureFiles) {
-
-        /** Creates a request without feature files. */
-        public PublishRequest(
-                ReplayId replayId,
-                String adapterId,
-                int protocolVersion,
-                String registryFingerprint,
-                int payloadVersion,
-                long durationNanos,
-                List<TrackFiles> tracks) {
-            this(replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
-                    durationNanos, tracks, List.of());
-        }
 
         /** Validates and snapshots publication input. */
         public PublishRequest {
@@ -474,6 +352,7 @@ public final class ReplayArtifactPublisher {
             if (durationNanos < 0L) {
                 throw new IllegalArgumentException("durationNanos must not be negative");
             }
+            Objects.requireNonNull(barriers, "barriers");
             tracks = List.copyOf(Objects.requireNonNull(tracks, "tracks"));
             if (tracks.isEmpty()) {
                 throw new IllegalArgumentException("at least one track is required");
@@ -499,14 +378,6 @@ public final class ReplayArtifactPublisher {
     private record ArtifactSpec(ArtifactType type, String path, Path source, Optional<String> feature) {
         ArtifactSpec(ArtifactType type, String path, Path source) {
             this(type, path, source, Optional.empty());
-        }
-    }
-
-    /** Runtime wrapper preserving the failed publication's checked cause in the async chain. */
-    private static final class ArtifactPublicationException extends RuntimeException {
-
-        private ArtifactPublicationException(String message, IOException cause) {
-            super(message, cause);
         }
     }
 }

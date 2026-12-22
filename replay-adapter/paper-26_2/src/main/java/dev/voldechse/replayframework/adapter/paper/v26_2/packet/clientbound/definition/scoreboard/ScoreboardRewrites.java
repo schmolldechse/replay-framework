@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.v26_2.packet.clientbound.definition.scoreboard;
 
-import dev.voldechse.replayframework.adapter.paper.v26_2.argus.Paper26_2Scoreboard;
+import dev.voldechse.replayframework.adapter.paper.v26_2.argus.value.Paper26_2Scoreboard;
 import dev.voldechse.replayframework.adapter.paper.v26_2.playback.Paper26_2ReplayPacketRewriter;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;

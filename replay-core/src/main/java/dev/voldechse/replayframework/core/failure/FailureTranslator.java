@@ -71,7 +71,8 @@ public final class FailureTranslator {
                 : ReplayFailureCode.INTERNAL_ERROR;
     }
 
-    private static Throwable unwrap(Throwable failure) {
+    /** The reason of a failure without the wrappers of a completion. */
+    public static Throwable unwrap(Throwable failure) {
         Throwable current = failure;
         while ((current instanceof CompletionException || current instanceof ExecutionException)
                 && current.getCause() != null) {

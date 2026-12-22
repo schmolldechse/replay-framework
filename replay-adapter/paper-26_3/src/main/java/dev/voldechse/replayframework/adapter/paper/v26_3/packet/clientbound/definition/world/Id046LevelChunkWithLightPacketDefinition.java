@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneTrack;
 import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3ReplayPacketRewriter;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 
@@ -58,5 +59,10 @@ final class Id046LevelChunkWithLightPacketDefinition
     @Override
     public dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership sceneMembership(Object decodedPacket) {
         return dev.voldechse.replayframework.adapter.paper.packet.clientbound.SceneMembership.chunkGained(net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket.class.cast(decodedPacket).x(), net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket.class.cast(decodedPacket).z());
+    }
+
+    @Override
+    public SceneTrack sceneTrack() {
+        return SceneTrack.TERRAIN;
     }
 }

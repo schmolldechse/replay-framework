@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.database.postgresql;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
@@ -16,17 +15,9 @@ import dev.voldechse.replayframework.database.postgresql.repository.HibernateRep
 import dev.voldechse.replayframework.database.postgresql.query.PostgresReplayQueryCompiler;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 /** Guice module composing the internal PostgreSQL persistence graph. */
 public final class PostgresModule extends AbstractModule {
-    /** Named binding used by the Hibernate execution boundary. */
-    public static final String DATABASE_EXECUTOR = "replay-database";
-
     private final Configuration configuration;
 
     /**
@@ -67,28 +58,12 @@ public final class PostgresModule extends AbstractModule {
         hikari.setValidationTimeout(settings.validationTimeout().toMillis());
         hikari.setIdleTimeout(settings.idleTimeout().toMillis());
         hikari.setMaxLifetime(settings.maxLifetime().toMillis());
-        // Without these bounds a hung connection blocks a database thread for good
+        // Without these bounds a hung connection is lost to the pool for good
         // and keeps a lease renewal from ever being retried.
         hikari.addDataSourceProperty("socketTimeout", Long.toString(settings.socketTimeout().toSeconds()));
         hikari.addDataSourceProperty(
                 "options", "-c statement_timeout=" + settings.statementTimeout().toMillis());
         return new HikariDataSource(hikari);
-    }
-
-    /** Creates the bounded executor that owns every Hibernate operation. */
-    @Provides
-    @Singleton
-    @Named(DATABASE_EXECUTOR)
-    ExecutorService provideDatabaseExecutor(Configuration settings) {
-        ThreadFactory threads = Thread.ofPlatform().name("replay-db-", 0).factory();
-        return new ThreadPoolExecutor(
-                settings.databaseParallelism(),
-                settings.databaseParallelism(),
-                0L,
-                TimeUnit.MILLISECONDS,
-                new ArrayBlockingQueue<>(settings.databaseQueueCapacity()),
-                threads,
-                new ThreadPoolExecutor.AbortPolicy());
     }
 
     /** Immutable internal configuration for the PostgreSQL module. */
@@ -103,11 +78,9 @@ public final class PostgresModule extends AbstractModule {
             Duration idleTimeout,
             Duration maxLifetime,
             Duration socketTimeout,
-            Duration statementTimeout,
-            int databaseParallelism,
-            int databaseQueueCapacity) {
+            Duration statementTimeout) {
 
-        /** Validates configuration before Hikari or an executor is created. */
+        /** Validates configuration before Hikari is created. */
         public Configuration {
             requireNonBlank(jdbcUrl, "jdbcUrl");
             if (!jdbcUrl.startsWith("jdbc:postgresql:")) {
@@ -130,12 +103,6 @@ public final class PostgresModule extends AbstractModule {
             requirePositive(maxLifetime, "maxLifetime");
             requirePositive(socketTimeout, "socketTimeout");
             requirePositive(statementTimeout, "statementTimeout");
-            if (databaseParallelism <= 0) {
-                throw new IllegalArgumentException("databaseParallelism must be positive");
-            }
-            if (databaseQueueCapacity <= 0) {
-                throw new IllegalArgumentException("databaseQueueCapacity must be positive");
-            }
         }
 
         /** Prevents credentials from appearing in diagnostics produced for this configuration. */
@@ -153,8 +120,6 @@ public final class PostgresModule extends AbstractModule {
                     + ", maxLifetime=" + maxLifetime
                     + ", socketTimeout=" + socketTimeout
                     + ", statementTimeout=" + statementTimeout
-                    + ", databaseParallelism=" + databaseParallelism
-                    + ", databaseQueueCapacity=" + databaseQueueCapacity
                     + ']';
         }
 

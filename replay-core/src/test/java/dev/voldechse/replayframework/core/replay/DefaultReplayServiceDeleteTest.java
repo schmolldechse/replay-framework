@@ -23,9 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -86,88 +84,85 @@ class DefaultReplayServiceDeleteTest {
         DefaultReplayService service() {
             return new DefaultReplayService(new Repository(), new Storage(),
                     () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
-                    new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())));
+                    new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())), Runnable::run);
         }
 
         private final class Repository implements ReplayRepository {
             @Override
-            public CompletionStage<ReplayRow> create(ReplayCreate command) {
+            public ReplayRow create(ReplayCreate command) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
+            public Optional<ReplayRow> find(ReplayId replayId) {
                 if (status == null) {
-                    return CompletableFuture.completedFuture(Optional.empty());
+                    return Optional.empty();
                 }
                 Instant now = Instant.parse("2026-12-09T10:00:00Z");
                 boolean failed = status == RecordingStatus.FAILED;
-                return CompletableFuture.completedFuture(Optional.of(new ReplayRow(
+                return Optional.of(new ReplayRow(
                         replayId, "Title", "", status, Optional.empty(),
                         failed ? Optional.of(ReplayFailureCode.STORAGE_ERROR) : Optional.empty(),
                         failed ? Optional.of("disk full") : Optional.empty(),
                         "paper-26_2", 782, 1, 1, ReplayStorageBackend.LOCAL, "key", 0, 0, 0, 0, 0, Optional.empty(),
-                        now, Optional.empty(), Optional.empty(), Document.empty(), 0, 0)));
+                        now, Optional.empty(), Optional.empty(), Document.empty(), 0, 0));
             }
 
             @Override
-            public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+            public List<String> metadataValues(Key key, int limit) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
+            public ReplayPage<ReplayRow> page(ReplayQuery query) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<ReplayRow> transition(ReplayTransition command) {
+            public ReplayRow transition(ReplayTransition command) {
                 if (command.expectedStatus() != status) {
-                    return CompletableFuture.failedFuture(new ReplayStateException(
-                            command.replayId(), command.expectedStatus()));
+                    throw new ReplayStateException(command.replayId(), command.expectedStatus());
                 }
                 steps.add(command.expectedStatus() + "->" + command.nextStatus());
-                return CompletableFuture.completedFuture(null);
+                return null;
             }
 
             @Override
-            public CompletionStage<Void> delete(ReplayId replayId) {
+            public void delete(ReplayId replayId) {
                 steps.add("catalog");
-                return CompletableFuture.completedFuture(null);
             }
         }
 
         private final class Storage implements ReplayStorage {
             @Override
-            public CompletionStage<StagingReplay> stage(ReplayId replayId) {
+            public StagingReplay stage(ReplayId replayId) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
+            public void put(StagingReplay staging, ArtifactKey key, Path source) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Void> publish(StagingReplay staging) {
+            public void publish(StagingReplay staging) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Path> fetch(
+            public Path fetch(
                     ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
+            public boolean exists(ReplayId replayId, ArtifactKey key) {
                 throw new UnsupportedOperationException();
             }
 
             @Override
-            public CompletionStage<Void> delete(ReplayId replayId) {
+            public void delete(ReplayId replayId) {
                 steps.add("storage");
-                return CompletableFuture.completedFuture(null);
             }
         }
     }

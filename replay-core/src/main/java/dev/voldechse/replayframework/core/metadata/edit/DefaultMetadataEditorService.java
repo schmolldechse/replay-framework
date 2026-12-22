@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorSession;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.core.remote.LifetimePolicy;
@@ -35,7 +36,7 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
     private final MetadataRegistry registry;
     private final RelaySessions sessions;
     private final LifetimePolicy lifetime;
-    private final Executor callbacks;
+    private final Executor executor;
     private final Semaphore free = new Semaphore(MAX_OPEN);
 
     /**
@@ -47,7 +48,7 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
      * @param registry the registered keys
      * @param sessions opens the sessions; without a relay none starts
      * @param lifetime when unused sessions end
-     * @param callbacks runs the calls to listeners
+     * @param executor runs the calls to listeners and the work on the catalog
      */
     public DefaultMetadataEditorService(
             boolean enabled,
@@ -56,14 +57,14 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
             MetadataRegistry registry,
             RelaySessions sessions,
             LifetimePolicy lifetime,
-            Executor callbacks) {
+            Executor executor) {
         this.enabled = enabled;
         this.metadata = Objects.requireNonNull(metadata, "metadata");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.lifetime = Objects.requireNonNull(lifetime, "lifetime");
-        this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
+        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
     @Override
@@ -85,26 +86,27 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
         }
         MetadataDesk desk = new MetadataDesk(
                 replayId, metadata, repository, registry,
-                () -> callbacks.execute(listener::changeProposed), System::nanoTime);
+                () -> executor.execute(listener::changeProposed), System::nanoTime);
         AtomicBoolean released = new AtomicBoolean();
-        EditorProtocol protocol = new EditorProtocol(desk, () -> {
+        EditorProtocol protocol = new EditorProtocol(desk, executor, () -> {
             if (released.compareAndSet(false, true)) {
                 free.release();
             }
         });
         // Reading first: a replay that cannot be edited gets no session.
-        return desk.view()
+        return Background.supply(executor, desk::view)
                 .whenComplete((view, failure) -> {
                     if (failure != null) {
                         protocol.close();
                     }
                 })
                 .thenCompose(view -> sessions.open(replayId, protocol, lifetime, listener))
-                .thenApply(session -> new Session(session, desk));
+                .thenApply(session -> new Session(session, desk, executor));
     }
 
     /** A relay session with the desk it serves. */
-    private record Session(RemoteSession session, MetadataDesk desk) implements MetadataEditorSession {
+    private record Session(RemoteSession session, MetadataDesk desk, Executor executor)
+            implements MetadataEditorSession {
 
         @Override
         public ReplayId replayId() {
@@ -133,7 +135,7 @@ public final class DefaultMetadataEditorService implements MetadataEditorService
 
         @Override
         public CompletionStage<ReplayMetadata> apply(String code) {
-            return desk.apply(code);
+            return Background.supply(executor, () -> desk.apply(code));
         }
 
         @Override

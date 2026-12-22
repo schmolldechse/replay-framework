@@ -3,23 +3,24 @@ package dev.voldechse.replayframework.core.playback.cache;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
+import java.io.IOException;
 
 import java.util.Objects;
-import java.util.concurrent.CompletionStage;
 
-/** Internal asynchronous cache contract for immutable replay segments. */
+/** Internal cache contract for immutable replay segments. */
 public interface SegmentCache {
 
     /**
-     * Ensures that one verified segment is available for decoding.
+     * Ensures that one verified segment is available for decoding. Blocks
+     * while it is downloaded.
      *
      * @param replay verified replay handle
      * @param segment segment metadata from the verified manifest
      * @return lease for the complete local segment file
      */
-    CompletionStage<CacheEntryLease> ensureAvailable(
+    CacheEntryLease ensureAvailable(
             ReplayArtifactReader.VerifiedReplay replay,
-            SegmentRef segment);
+            SegmentRef segment) throws IOException;
 
     /** Immutable segment identity and time span used by the playback buffer. */
     record SegmentRef(

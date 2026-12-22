@@ -69,7 +69,7 @@ final class PlaybackEvents {
         @Description("The episode interrupted playing, rather than following a seek or the start")
         boolean stall;
         @Label("Cause")
-        @Description("What playing waited for: DATA or VIEWER")
+        @Description("What interrupted playing: DATA or VIEWER; nothing after a seek or the start")
         String cause;
         @Label("Length")
         @Timespan(Timespan.NANOSECONDS)

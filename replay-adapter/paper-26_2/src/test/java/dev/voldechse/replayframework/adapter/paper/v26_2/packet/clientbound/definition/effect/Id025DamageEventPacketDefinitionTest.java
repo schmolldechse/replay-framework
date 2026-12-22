@@ -330,7 +330,7 @@ final class Id025DamageEventPacketDefinitionTest {
     }
 
     private static RawPacketFrame frame() {
-        return new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 25, PacketPayload.copyOf(new byte[] {1}));
+        return RawPacketFrame.untimed(25, PacketPayload.copyOf(new byte[] {1}));
     }
 
     private static PacketCodec<Object> codec(ClientboundDamageEventPacket decoded) {

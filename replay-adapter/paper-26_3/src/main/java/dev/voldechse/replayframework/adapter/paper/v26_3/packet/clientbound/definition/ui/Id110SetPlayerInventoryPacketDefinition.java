@@ -13,7 +13,7 @@ import dev.voldechse.replayframework.adapter.paper.v26_3.playback.Paper26_3Repla
  * drops it before decoding the ItemStack so the observer's inventory is never
  * replaced by the recorded player's state.</p>
  *
- * <p>Not part of the recipient's state track: the server does not send every
+ * <p>Not part of the recipient's track: the server does not send every
  * change of a player's own inventory or selected slot, so Argus reads both
  * every tick instead (see {@code Paper26_3SubjectStates}).</p>
  */

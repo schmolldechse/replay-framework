@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +30,7 @@ class SceneModelTest {
     private static final Key PLAYER = Key.key("minecraft:player");
     private static final Key ZOMBIE = Key.key("minecraft:zombie");
 
-    private final SceneModel scene = new SceneModel((frame, typeName, known) -> List.of());
+    private final SceneModel scene = new SceneModel((world, frame, typeName, known) -> List.of());
 
     @Test
     void followsSpawnMovementTeleportAndRemoval() {
@@ -157,15 +156,15 @@ class SceneModelTest {
     @Test
     void theDecoderLearnsWhichEntitiesAreKnown() {
         List<Boolean> asked = new ArrayList<>();
-        SceneModel decoded = new SceneModel((frame, typeName, known) -> {
+        SceneModel decoded = new SceneModel((world, frame, typeName, known) -> {
             asked.add(known.test(7));
             return typeName.equals("spawn") ? List.of(spawn(7, ALEX, PLAYER, OVERWORLD, 0, 0, 0)) : List.of();
         });
-        RawPacketFrame frame = new RawPacketFrame(0L, 0L, 0, PacketPhase.PLAY, 1, PacketPayload.copyOf(new byte[0]));
+        RawPacketFrame frame = RawPacketFrame.untimed(1, PacketPayload.copyOf(new byte[0]));
 
-        decoded.observe(frame, "other");
-        decoded.observe(frame, "spawn");
-        decoded.observe(frame, "other");
+        decoded.observe(OVERWORLD, frame, "other");
+        decoded.observe(OVERWORLD, frame, "spawn");
+        decoded.observe(OVERWORLD, frame, "other");
 
         assertEquals(List.of(false, false, true), asked);
     }

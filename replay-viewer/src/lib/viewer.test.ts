@@ -3,6 +3,8 @@ import report from "./fixtures/report.json";
 import session from "./fixtures/session.json";
 import {
 	bursts,
+	kindColor,
+	kindLabel,
 	kindTotals,
 	packets,
 	segmentRows,
@@ -33,7 +35,7 @@ describe("load", () => {
 		expect(() => parse("x", "[]")).toThrow("JSON object");
 		expect(() => parse("x", "{}")).toThrow("neither");
 		expect(() => parse("x", JSON.stringify({ ...report, schema: 2 }))).toThrow("schema 2");
-		expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "WORLD" }] }))).toThrow("tracks[0].id");
+		expect(() => parse("x", JSON.stringify({ ...report, tracks: [{ kind: "replay:world" }] }))).toThrow("tracks[0].id");
 	});
 });
 
@@ -77,7 +79,7 @@ describe("load refuses incomplete documents", () => {
 describe("analysis of the #16 reference recording", () => {
 	test("track kinds add up to the replay", () => {
 		const sums = kindTotals(fixture);
-		expect(sums.map((kind) => kind.kind)).toEqual(["GLOBAL", "WORLD", "STATE", "BLOCK_STATE"]);
+		expect(sums.map((kind) => kind.kind)).toEqual(["replay:global", "replay:world", "replay:subject", "replay:container"]);
 		expect(sums.reduce((all, kind) => all + kind.frames, 0)).toBe(totals(fixture).frames);
 		expect(sums.reduce((all, kind) => all + kind.tracks, 0)).toBe(fixture.tracks.length);
 	});
@@ -86,8 +88,22 @@ describe("analysis of the #16 reference recording", () => {
 		const rows = timeline(fixture, "frames");
 		expect(rows.reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
 		for (const row of rows) {
-			expect(row.GLOBAL + row.WORLD + row.STATE + row.BLOCK_STATE).toBe(row.total);
+			expect(Object.values(row.kinds).reduce((all, frames) => all + frames, 0)).toBe(row.total);
 		}
+	});
+
+	test("a kind of track the viewer does not know is counted and named by its identifier", () => {
+		const newer = structuredClone(fixture);
+		for (const track of newer.tracks) if (track.kind === "replay:container") track.kind = "voice:audio";
+		expect(kindTotals(newer).map((kind) => kind.kind)).toEqual([
+			"replay:global",
+			"replay:world",
+			"replay:subject",
+			"voice:audio"
+		]);
+		expect(timeline(newer, "frames").reduce((all, row) => all + row.total, 0)).toBe(totals(fixture).frames);
+		expect(kindLabel("voice:audio")).toBe("voice:audio");
+		expect(kindColor("voice:audio")).toBe("var(--track-other)");
 	});
 
 	test("finds the TNT burst", () => {
@@ -163,20 +179,22 @@ describe("segment lanes", () => {
 
 	test("put the state of all subjects into one lane, worlds first", () => {
 		const lanes = segmentLanes([
-			row("0:0", "GLOBAL", "Global"),
-			row("1:0", "STATE", "Player"),
-			row("2:0", "STATE", "minecraft:piglin"),
-			row("3:0", "WORLD", "minecraft:overworld")
+			row("0:0", "replay:global", "Global"),
+			row("1:0", "replay:subject", "Player"),
+			row("2:0", "replay:subject", "minecraft:piglin"),
+			row("3:0", "replay:world", "Overworld"),
+			row("4:0", "replay:terrain", "Overworld terrain")
 		]);
 		expect(lanes.map((lane) => [lane.name, lane.tracks])).toEqual([
-			["minecraft:overworld", 1],
-			["State tracks", 2],
+			["Overworld", 1],
+			["Overworld terrain", 1],
+			["Subjects", 2],
 			["Global", 1]
 		]);
 	});
 
-	test("draw slow segments on top and keep the name of a single state track", () => {
-		const [lane] = segmentLanes([row("1:0", "STATE", "Player", true), row("1:1", "STATE", "Player")]);
+	test("draw slow segments on top and keep the name of a single subject track", () => {
+		const [lane] = segmentLanes([row("1:0", "replay:subject", "Player", true), row("1:1", "replay:subject", "Player")]);
 		expect(lane?.name).toBe("Player");
 		expect(lane?.segments.map((segment) => segment.key)).toEqual(["1:1", "1:0"]);
 	});

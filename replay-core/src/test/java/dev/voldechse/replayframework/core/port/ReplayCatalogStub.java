@@ -8,11 +8,10 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.key.Key;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 /** A replay catalog that knows one available replay and its manifest digest. */
 public final class ReplayCatalogStub implements ReplayRepository {
@@ -28,6 +27,18 @@ public final class ReplayCatalogStub implements ReplayRepository {
         return new ReplayCatalogStub(null);
     }
 
+    /** A catalog with one available replay as its manifest describes it. */
+    public static ReplayRepository available(ReplayManifest manifest, String manifestSha256) {
+        return new ReplayCatalogStub(new ReplayRow(
+                ReplayId.parse(manifest.replayId()), "replay", "", RecordingStatus.AVAILABLE,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
+                ReplayStorageBackend.LOCAL, manifest.replayId(),
+                manifest.durationNanos(), 0L, 0L, 0L, 0L, Optional.of(manifestSha256),
+                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                Document.empty(), 0L, 0L));
+    }
+
     /** A catalog with one available replay whose manifest has this digest. */
     public static ReplayRepository available(ReplayId replayId, String manifestSha256) {
         return new ReplayCatalogStub(new ReplayRow(
@@ -41,33 +52,32 @@ public final class ReplayCatalogStub implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
-        return CompletableFuture.completedFuture(
-                row != null && row.replayId().equals(replayId) ? Optional.of(row) : Optional.empty());
+    public Optional<ReplayRow> find(ReplayId replayId) {
+        return row != null && row.replayId().equals(replayId) ? Optional.of(row) : Optional.empty();
     }
 
     @Override
-    public CompletionStage<ReplayRow> create(ReplayCreate command) {
+    public ReplayRow create(ReplayCreate command) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
+    public ReplayPage<ReplayRow> page(ReplayQuery query) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+    public List<String> metadataValues(Key key, int limit) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<ReplayRow> transition(ReplayTransition command) {
+    public ReplayRow transition(ReplayTransition command) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
+    public void delete(ReplayId replayId) {
         throw new UnsupportedOperationException();
     }
 }

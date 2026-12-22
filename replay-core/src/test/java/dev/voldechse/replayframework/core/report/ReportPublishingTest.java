@@ -76,7 +76,7 @@ class ReportPublishingTest {
     @Test
     void writesAFileWithoutAStore() throws Exception {
         PublishedReport published = publisher(Optional.empty())
-                .publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT).toCompletableFuture().get();
+                .publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT);
 
         Path file = published.file().orElseThrow();
         assertEquals(directory.toAbsolutePath(), file.getParent());
@@ -93,7 +93,7 @@ class ReportPublishingTest {
         HttpServer server = bytebin(201, stored);
         try {
             PublishedReport published = publisher(Optional.of(store(server)))
-                    .publish(PublishedReport.Kind.SESSION, REPLAY, REPORT).toCompletableFuture().get();
+                    .publish(PublishedReport.Kind.SESSION, REPLAY, REPORT);
 
             assertEquals("aBc123", published.location());
             assertEquals(URI.create("https://viewer.example/report/aBc123#k=" + published.key()),
@@ -110,7 +110,7 @@ class ReportPublishingTest {
         HttpServer server = bytebin(500, new AtomicReference<>());
         try {
             PublishedReport published = publisher(Optional.of(store(server)))
-                    .publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT).toCompletableFuture().get();
+                    .publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT);
 
             assertEquals("the report store answered with status 500", published.uploadFailure().orElseThrow());
             assertArrayEquals(REPORT, envelope.open(
@@ -122,7 +122,7 @@ class ReportPublishingTest {
 
     private ReportPublisher publisher(Optional<ReportStore.Linked> store) {
         return new ReportPublisher(directory, store, Optional.of(URI.create("https://viewer.example")),
-                Runnable::run, Clock.systemUTC());
+                Clock.systemUTC());
     }
 
     private static ReportStore.Linked store(HttpServer server) {

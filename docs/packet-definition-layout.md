@@ -80,6 +80,9 @@ Each version adapter exposes `packet` as a sibling of the runtime consumers:
 replay-adapter/paper-<version>/src/main/java/
 └── dev/voldechse/replayframework/adapter/paper/v<version>/
     ├── argus/
+    │   ├── eye/
+    │   ├── state/
+    │   └── value/
     ├── capture/
     ├── checkpoint/
     ├── packet/

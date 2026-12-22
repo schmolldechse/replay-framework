@@ -18,7 +18,7 @@ import java.util.Objects;
 public final class ReplayIndexReader {
 
     /** The least bytes a seek point takes on the wire. */
-    private static final long MINIMUM_POINT_BYTES = 4L;
+    private static final long MINIMUM_POINT_BYTES = 3L;
     /** The least bytes a segment window takes on the wire. */
     private static final long MINIMUM_WINDOW_BYTES = 3L;
 
@@ -44,16 +44,14 @@ public final class ReplayIndexReader {
                 BinaryArtifact.readStart(input, ReplayFormatVersions.Artifact.INDEX);
                 int pointCount = readCount(input, fileSize, "seek point", MINIMUM_POINT_BYTES);
                 List<SeekPoint> points = new ArrayList<>(pointCount);
-                long elapsed = 0L;
                 for (int ordinal = 0; ordinal < pointCount; ordinal++) {
-                    elapsed = Math.addExact(elapsed, Wire.readVarLong(input, "seek point time"));
                     int segmentOrdinal = Wire.readVarInt(input, "seek point segment ordinal");
                     long frameOffset = Wire.readVarLong(input, "seek point frame offset");
                     int stored = Wire.readVarInt(input, "seek point checkpoint flag");
                     if (stored != 0 && stored != 1) {
                         throw corrupt("seek point checkpoint flag is not 0 or 1");
                     }
-                    points.add(new SeekPoint(elapsed, ordinal, segmentOrdinal, frameOffset, stored == 1));
+                    points.add(new SeekPoint(segmentOrdinal, frameOffset, stored == 1));
                 }
 
                 int windowCount = readCount(input, fileSize, "segment", MINIMUM_WINDOW_BYTES);
