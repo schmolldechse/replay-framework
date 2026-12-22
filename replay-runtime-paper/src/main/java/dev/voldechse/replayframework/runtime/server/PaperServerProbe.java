@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.runtime;
+package dev.voldechse.replayframework.runtime.server;
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;

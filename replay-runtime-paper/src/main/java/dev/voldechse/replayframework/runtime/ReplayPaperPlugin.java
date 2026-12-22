@@ -32,6 +32,8 @@ import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
+import dev.voldechse.replayframework.runtime.listener.PluginOwnershipListener;
+import dev.voldechse.replayframework.runtime.listener.ViewerDisconnectListener;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import java.io.IOException;
 import java.time.Duration;

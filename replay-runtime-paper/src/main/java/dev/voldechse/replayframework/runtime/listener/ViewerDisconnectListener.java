@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.runtime;
+package dev.voldechse.replayframework.runtime.listener;
 
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeLifecycle;
 import java.util.Objects;
@@ -14,11 +14,11 @@ import org.bukkit.event.player.PlayerQuitEvent;
  * player only afterwards, so integrations that react to the completion can
  * restore the player in time. A kick also ends in a quit event.
  */
-final class ViewerDisconnectListener implements Listener {
+public final class ViewerDisconnectListener implements Listener {
 
     private final PlaybackRuntimeLifecycle playback;
 
-    ViewerDisconnectListener(PlaybackRuntimeLifecycle playback) {
+    public ViewerDisconnectListener(PlaybackRuntimeLifecycle playback) {
         this.playback = Objects.requireNonNull(playback, "playback");
     }
 
@@ -32,7 +32,7 @@ final class ViewerDisconnectListener implements Listener {
         playback.viewerDisconnected(event.getPlayer().getUniqueId());
     }
 
-    void unregister() {
+    public void unregister() {
         HandlerList.unregisterAll(this);
     }
 }

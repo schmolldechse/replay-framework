@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.runtime;
+package dev.voldechse.replayframework.runtime.listener;
 
 import dev.voldechse.replayframework.core.ownership.Owned;
 import java.util.List;
@@ -16,12 +16,12 @@ import org.bukkit.plugin.Plugin;
  * tick: a plugin can still write its metadata and hear events while it
  * disables.
  */
-final class PluginOwnershipListener implements Listener {
+public final class PluginOwnershipListener implements Listener {
 
     private final Plugin runtime;
     private final List<Owned> owned;
 
-    PluginOwnershipListener(Plugin runtime, List<Owned> owned) {
+    public PluginOwnershipListener(Plugin runtime, List<Owned> owned) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.owned = List.copyOf(owned);
     }
@@ -37,7 +37,7 @@ final class PluginOwnershipListener implements Listener {
         runtime.getServer().getScheduler().runTask(runtime, () -> owned.forEach(Owned::purge));
     }
 
-    void unregister() {
+    public void unregister() {
         HandlerList.unregisterAll(this);
     }
 }
