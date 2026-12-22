@@ -1,30 +1,26 @@
 package dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint;
 
-import dev.voldechse.replayframework.adapter.paper.v26_3.checkpoint.Paper26_3TestSnapshotSource;
-
-import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
-import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
-
-import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
-import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
+import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.v26_3.Paper26_3PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.v26_3.packet.clientbound.Paper26_3ClientboundPacketCatalog;
 import dev.voldechse.replayframework.format.PacketPhase;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.world.Difficulty;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 final class Paper26_3NativePacketCodecTest {
 

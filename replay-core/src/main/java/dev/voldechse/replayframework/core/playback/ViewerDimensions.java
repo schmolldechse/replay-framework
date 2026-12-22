@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.api.playback.RecordedWorld;
+import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.WorldDimension;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;

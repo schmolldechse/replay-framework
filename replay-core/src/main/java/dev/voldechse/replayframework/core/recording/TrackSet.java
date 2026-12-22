@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
-import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;

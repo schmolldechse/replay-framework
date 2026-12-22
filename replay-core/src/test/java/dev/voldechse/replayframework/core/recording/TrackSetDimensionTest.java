@@ -1,16 +1,17 @@
 package dev.voldechse.replayframework.core.recording;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.WriterFailures.CorruptWriterException;
-import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** A world track records the dimension the server reports for its world. */
 class TrackSetDimensionTest {
@@ -27,8 +28,8 @@ class TrackSetDimensionTest {
         TrackWriter nether = tracks.track(new TrackTarget.World("minecraft:the_nether"));
         TrackWriter overworld = tracks.track(new TrackTarget.World("minecraft:overworld"));
 
-        assertEquals(NETHER, ((dev.voldechse.replayframework.format.track.WorldTrack) nether.spec()).dimension());
-        assertEquals(TestWorldDimensions.OVERWORLD, ((dev.voldechse.replayframework.format.track.WorldTrack) overworld.spec()).dimension());
+        assertEquals(NETHER, ((WorldTrack) nether.spec()).dimension());
+        assertEquals(TestWorldDimensions.OVERWORLD, ((WorldTrack) overworld.spec()).dimension());
     }
 
     @Test

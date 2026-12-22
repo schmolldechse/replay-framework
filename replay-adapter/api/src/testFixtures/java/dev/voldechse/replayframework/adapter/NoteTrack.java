@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackType;
-import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import java.util.Optional;
 import java.util.function.Function;
 

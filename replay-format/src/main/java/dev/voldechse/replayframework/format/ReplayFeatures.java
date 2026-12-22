@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  *
  * <p>A feature brings files of its own, tracks of its own, or both. The
  * features of tracks are those of the known
- * {@link dev.voldechse.replayframework.format.track.TrackTypes}.</p>
+ * {@link dev.voldechse.replayframework.format.track.type.TrackTypes}.</p>
  */
 public final class ReplayFeatures {
 

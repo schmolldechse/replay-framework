@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;

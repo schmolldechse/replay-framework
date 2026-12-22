@@ -15,12 +15,12 @@ import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot.StatePackets;
 import dev.voldechse.replayframework.api.recording.ChunkLoadingPolicy;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
-import dev.voldechse.replayframework.format.track.ContainerTrack;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackKey;
-import dev.voldechse.replayframework.format.track.TrackSubject;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
+import dev.voldechse.replayframework.format.track.type.ContainerTrack;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.format.track.type.SubjectTrack;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

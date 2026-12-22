@@ -13,7 +13,7 @@ import dev.voldechse.replayframework.format.internal.Json;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackType;
-import dev.voldechse.replayframework.format.track.TrackTypes;
+import dev.voldechse.replayframework.format.track.type.TrackTypes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

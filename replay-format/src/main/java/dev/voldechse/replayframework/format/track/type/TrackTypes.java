@@ -1,5 +1,6 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.type;
 
+import dev.voldechse.replayframework.format.track.TrackType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

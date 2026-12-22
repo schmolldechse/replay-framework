@@ -8,7 +8,9 @@ import java.util.Optional;
 /**
  * A kind of track: what identifies it in the manifest, what its manifest
  * entry holds and what its frames are. Each {@link TrackSpec} class has one
- * as a constant, and {@link TrackTypes} lists those a reader knows.
+ * as a constant, and
+ * {@link dev.voldechse.replayframework.format.track.type.TrackTypes} lists
+ * those a reader knows.
  *
  * <p>A track of a type that names an optional feature may be ignored by a
  * reader that does not know the type; every other type is part of what a
@@ -44,7 +46,7 @@ public record TrackType<T extends TrackSpec>(
     }
 
     /** A type that belongs to no feature. */
-    TrackType(String id, Class<T> spec, Codec<T> fields, Content content) {
+    public TrackType(String id, Class<T> spec, Codec<T> fields, Content content) {
         this(id, spec, fields, content, Optional.empty());
     }
 

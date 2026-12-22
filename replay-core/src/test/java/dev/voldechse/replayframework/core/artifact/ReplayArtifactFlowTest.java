@@ -1,34 +1,38 @@
 package dev.voldechse.replayframework.core.artifact;
 
-import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.format.track.TrackId;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactType;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -38,12 +42,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ReplayArtifactFlowTest {
 
@@ -113,7 +113,7 @@ class ReplayArtifactFlowTest {
                                 new ReplayArtifactPublisher.TrackFiles(
                                         new GlobalTrack(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
                                 new ReplayArtifactPublisher.TrackFiles(
-                                        new WorldTrack(new TrackId(1), "world", new dev.voldechse.replayframework.format.track.WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of())), List.of()));
+                                        new WorldTrack(new TrackId(1), "world", new WorldDimension("minecraft:overworld", -64, 384)), index, List.of(), Map.of())), List.of()));
 
         assertUploaded(
                 List.of(

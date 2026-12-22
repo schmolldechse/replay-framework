@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;

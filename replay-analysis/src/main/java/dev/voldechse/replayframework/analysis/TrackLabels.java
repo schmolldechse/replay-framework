@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.TrackNames;
+import dev.voldechse.replayframework.format.track.type.TrackNames;
 import java.util.List;
 import java.util.Map;
 

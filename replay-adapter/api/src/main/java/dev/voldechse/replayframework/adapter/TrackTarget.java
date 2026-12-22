@@ -1,15 +1,15 @@
 package dev.voldechse.replayframework.adapter;
 
-import dev.voldechse.replayframework.format.track.ContainerTrack;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectTrack;
-import dev.voldechse.replayframework.format.track.TerrainTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackKey;
 import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.WorldDimension;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
+import dev.voldechse.replayframework.format.track.type.ContainerTrack;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.format.track.type.SubjectTrack;
+import dev.voldechse.replayframework.format.track.type.TerrainTrack;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

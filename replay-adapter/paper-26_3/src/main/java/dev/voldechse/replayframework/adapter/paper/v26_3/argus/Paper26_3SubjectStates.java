@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.adapter.CaptureSubject;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointSnapshot;
 import dev.voldechse.replayframework.adapter.paper.v26_3.state.Paper26_3StateAspects;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

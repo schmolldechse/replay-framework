@@ -1,5 +1,7 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.type;
 
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

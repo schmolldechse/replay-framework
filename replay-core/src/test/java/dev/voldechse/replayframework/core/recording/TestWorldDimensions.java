@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.recording;
 
-import dev.voldechse.replayframework.format.track.WorldDimension;
+import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import java.util.Optional;
 
 /** The dimensions of the worlds in recording tests: every world is an overworld. */

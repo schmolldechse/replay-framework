@@ -1,11 +1,10 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
-import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.adapter.playback.BlockStateDecoder;
+import dev.voldechse.replayframework.adapter.playback.SubjectStateDecoder;
 import dev.voldechse.replayframework.api.playback.RecordedSubject;
 import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -13,13 +12,13 @@ import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.ContainerTrack;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.Presence;
-import dev.voldechse.replayframework.format.track.SubjectSpec;
-import dev.voldechse.replayframework.format.track.SubjectTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.subject.Presence;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
+import dev.voldechse.replayframework.format.track.type.ContainerTrack;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
+import dev.voldechse.replayframework.format.track.type.SubjectTrack;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;

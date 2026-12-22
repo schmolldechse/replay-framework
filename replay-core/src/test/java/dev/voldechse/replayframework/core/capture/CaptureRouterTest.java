@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.TestEvents;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -87,7 +88,7 @@ final class CaptureRouterTest {
         List<CaptureEvent> accepted = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, accepted, null));
         dev.voldechse.replayframework.adapter.CaptureSubject alex = new dev.voldechse.replayframework.adapter.CaptureSubject(
-                dev.voldechse.replayframework.format.track.TrackSubject.player(java.util.UUID.randomUUID()), "Alex");
+                TrackSubject.player(java.util.UUID.randomUUID()), "Alex");
 
         router.accept(TestEvents.presence(1L, 1L, 0, alex, true));
 

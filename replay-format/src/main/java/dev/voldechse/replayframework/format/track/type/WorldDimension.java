@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.type;
 
 import java.util.Objects;
 import java.util.regex.Pattern;

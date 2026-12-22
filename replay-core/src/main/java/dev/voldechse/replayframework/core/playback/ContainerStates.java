@@ -5,7 +5,7 @@ import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.ContainerTrack;
+import dev.voldechse.replayframework.format.track.type.ContainerTrack;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;

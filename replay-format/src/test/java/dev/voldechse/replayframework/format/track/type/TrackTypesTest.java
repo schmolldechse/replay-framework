@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -10,6 +10,12 @@ import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.TrackKey;
+import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.TrackType;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.subject;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.Field;
@@ -20,7 +20,7 @@ public record Presence(long fromNanos, OptionalLong untilNanos) {
     private static final Field<Long> UNTIL = Codecs.LONG.field("untilNanos");
 
     /** How an interval is written; one that lasts to the end leaves {@code untilNanos} out. */
-    static final Codec<Presence> CODEC = ObjectCodec.<Presence>builder("Presence")
+    public static final Codec<Presence> CODEC = ObjectCodec.<Presence>builder("Presence")
             .field(FROM, Presence::fromNanos)
             .field(UNTIL, presence -> presence.untilNanos().isPresent()
                     ? presence.untilNanos().getAsLong()

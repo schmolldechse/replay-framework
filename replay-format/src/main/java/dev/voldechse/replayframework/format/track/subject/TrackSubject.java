@@ -1,10 +1,11 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.subject;
 
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * What identifies something with state of its own that a {@link SubjectTrack}
+ * What identifies something with state of its own that a
+ * {@link dev.voldechse.replayframework.format.track.type.SubjectTrack}
  * records: a player, or an entity with an inventory.
  *
  * @param kind what the subject is

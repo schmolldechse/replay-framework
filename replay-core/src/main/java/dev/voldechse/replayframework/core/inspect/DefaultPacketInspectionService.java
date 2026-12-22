@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.core.inspect;
 
-import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.api.diagnostics.inspect.InspectionOverview;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionService;
+import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
@@ -20,8 +20,8 @@ import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCode
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.track.TrackNames;
 import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.type.TrackNames;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

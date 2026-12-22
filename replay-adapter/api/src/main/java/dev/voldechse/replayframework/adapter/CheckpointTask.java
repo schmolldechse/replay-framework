@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter;
 
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
-import dev.voldechse.replayframework.format.track.TrackSubject;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;

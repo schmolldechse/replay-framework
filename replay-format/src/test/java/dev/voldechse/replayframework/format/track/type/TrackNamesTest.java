@@ -1,12 +1,10 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.voldechse.replayframework.format.track.ContainerTrack;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
-import dev.voldechse.replayframework.format.track.SubjectTrack;
-import dev.voldechse.replayframework.format.track.WorldTrack;
+import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.subject.SubjectSpec;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

@@ -10,8 +10,8 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

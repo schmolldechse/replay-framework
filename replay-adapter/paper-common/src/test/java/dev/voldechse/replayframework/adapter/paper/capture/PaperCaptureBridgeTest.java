@@ -1,30 +1,30 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
-import java.util.Set;
-import dev.voldechse.replayframework.api.recording.RecordingScope;
-import dev.voldechse.replayframework.api.recording.ObserverOptions;
-import dev.voldechse.replayframework.adapter.SceneObservation;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import dev.voldechse.replayframework.adapter.CaptureBridge;
 import dev.voldechse.replayframework.adapter.CaptureEvent;
+import dev.voldechse.replayframework.adapter.CapturedPacket;
+import dev.voldechse.replayframework.adapter.Coverage;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.PacketDisposition;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.CapturedPacket;
-import dev.voldechse.replayframework.adapter.Coverage;
+import dev.voldechse.replayframework.adapter.SceneObservation;
 import dev.voldechse.replayframework.adapter.SubjectPresence;
 import dev.voldechse.replayframework.adapter.TrackTarget;
-import dev.voldechse.replayframework.format.track.TrackSubject;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
-import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.argus.Argus;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusEye;
 import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
-import dev.voldechse.replayframework.adapter.paper.argus.StateChange;
 import dev.voldechse.replayframework.adapter.paper.argus.BlockSample;
+import dev.voldechse.replayframework.adapter.paper.argus.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.EyeSpec;
 import dev.voldechse.replayframework.adapter.paper.argus.PlayerAnchor;
+import dev.voldechse.replayframework.adapter.paper.argus.StateChange;
 import dev.voldechse.replayframework.adapter.paper.argus.SubjectSample;
+import dev.voldechse.replayframework.adapter.paper.argus.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
@@ -33,8 +33,11 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientC
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RecipientState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.recording.CuboidRegion;
+import dev.voldechse.replayframework.api.recording.ObserverOptions;
+import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import io.netty.channel.Channel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -42,16 +45,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaperCaptureBridgeTest {
 
@@ -894,7 +894,7 @@ class PaperCaptureBridgeTest {
                 return List.of();
             }
             dev.voldechse.replayframework.adapter.CaptureSubject player = new dev.voldechse.replayframework.adapter.CaptureSubject(
-                    dev.voldechse.replayframework.format.track.TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
+                    TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
             return List.of(new SubjectSample(player, true, () -> 1L, () -> List::of));
         }
 

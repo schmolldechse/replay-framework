@@ -18,7 +18,11 @@ public interface TrackSpec {
     /** What identifies the track within its replay. */
     TrackKey key();
 
-    /** The name a person reads, before {@link TrackNames} tells equal ones apart. */
+    /**
+     * The name a person reads, before
+     * {@link dev.voldechse.replayframework.format.track.type.TrackNames} tells
+     * equal ones apart.
+     */
     String displayName();
 
     /** The recorded world the track belongs to; empty when it belongs to none. */

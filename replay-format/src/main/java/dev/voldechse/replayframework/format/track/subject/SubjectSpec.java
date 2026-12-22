@@ -1,13 +1,18 @@
-package dev.voldechse.replayframework.format.track;
+package dev.voldechse.replayframework.format.track.subject;
 
 import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
+import dev.voldechse.replayframework.format.track.TrackValidation;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Who or what the state of a {@link SubjectTrack} belongs to. Each kind has only the values that exist for it. */
+/**
+ * Who or what the state of a
+ * {@link dev.voldechse.replayframework.format.track.type.SubjectTrack} belongs
+ * to. Each kind has only the values that exist for it.
+ */
 public sealed interface SubjectSpec {
 
     /** How a subject is written: an object whose {@code kind} says which one it is. */

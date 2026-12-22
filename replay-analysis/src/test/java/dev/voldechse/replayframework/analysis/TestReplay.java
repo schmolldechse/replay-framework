@@ -1,13 +1,13 @@
 package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.PacketPayload;
-import dev.voldechse.replayframework.format.ReplayFeatures;
-import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
-import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import dev.voldechse.replayframework.format.checkpoint.StatePart;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
+import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
@@ -16,9 +16,9 @@ import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
+import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

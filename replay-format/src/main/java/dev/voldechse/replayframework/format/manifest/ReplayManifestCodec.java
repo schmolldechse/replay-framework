@@ -10,7 +10,7 @@ import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.UnsupportedReplayFormatException;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
-import dev.voldechse.replayframework.format.track.TrackTypes;
+import dev.voldechse.replayframework.format.track.type.TrackTypes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
