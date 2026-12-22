@@ -28,6 +28,7 @@ import dev.voldechse.replayframework.core.recording.RecordingRuntimeLifecycle;
 import dev.voldechse.replayframework.core.recording.recovery.RecordingMaintenance;
 import dev.voldechse.replayframework.core.recording.recovery.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManager;
+import dev.voldechse.replayframework.core.replay.removal.ReplayRemoval;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.adapter.AdapterLoader;
@@ -279,6 +280,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             serviceRegistered.set(true);
             runtimeState = state;
             maintenance.startPeriodic();
+            state.injector().getInstance(ReplayRemoval.class).startPeriodic(ReplayRuntimeModule.UPKEEP_INTERVAL);
             // In the background, for a remote store that is away answers late.
             state.injector().getInstance(Executor.class)
                     .execute(state.injector().getInstance(ReplayStores.class)::survey);
@@ -526,6 +528,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             }
             closeStep("recording maintenance",
                     () -> injector.getInstance(RecordingMaintenance.class).close(), logger);
+            closeStep("replay removal", () -> injector.getInstance(ReplayRemoval.class).close(), logger);
             closeStep("segment cache", () -> injector.getInstance(DiskSegmentCache.class).close(), logger);
             closeStep("events", () -> injector.getInstance(ReplayEventDispatcher.class).close(), logger);
             closeStep("paper adapter resources", adapterResourcesCloser::run, logger);

@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -381,9 +382,10 @@ public final class ViewerLifecycle {
 
     /**
      * A playback ended without this lifecycle closing it: the viewer left the
-     * server, the framework stopped, or playback failed. For the first two
-     * the framework calls this synchronously on the server thread, before
-     * Paper saves the player, so the player is restored right here.
+     * server, the framework stopped, playback failed, or somebody deleted the
+     * replay. For the first two the framework calls this synchronously on the
+     * server thread, before Paper saves the player, so the player is restored
+     * right here.
      */
     private void onPlaybackCompleted(ReplayEventPublisher.PlaybackCompleted completed) {
         Optional<ViewerSessionRegistry.ViewerSession> found = registry.find(completed.viewerId())
@@ -399,7 +401,12 @@ public final class ViewerLifecycle {
         if (completed.reason().deliveredSynchronously() && plugin.getServer().isPrimaryThread()) {
             restoreNow(entry, cause);
         } else {
-            onMain(() -> restoreEntry(entry, cause));
+            CompletionStage<Void> restored = onMain(() -> restoreEntry(entry, cause)).thenCompose(Function.identity());
+            if (completed.reason() == PlaybackEndReason.REPLAY_DELETED) {
+                // Nobody asked the viewer; without a word it would look like a mistake.
+                restored.thenRun(() -> entry.player().sendMessage(
+                        Component.translatable("replay-studio.playback.replay-deleted.message")));
+            }
         }
     }
 

@@ -248,6 +248,7 @@
         "BROWSERS_GONE",
         "IDLE",
         "RELAY_LOST",
+        "REPLAY_DELETED",
         "SHUTDOWN"
       ]
     },

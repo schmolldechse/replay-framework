@@ -333,8 +333,7 @@ final class RecordingCoordinatorTest {
                 RecordingScope.builder().build(),
                 Set.of(),
                 List.of(),
-                policy,
-                Set.of());
+                policy);
         CapturedPacket chat = new CapturedPacket(
                 new CapturePoint(10L, 1L, 0), TestEvents.OBSERVATION, new TrackTarget.Global(),
                 PacketDisposition.CONFIGURABLE, Optional.of("hello"), 1, PacketPayload.copyOf(new byte[] {1}));
@@ -445,8 +444,7 @@ final class RecordingCoordinatorTest {
                 request.scope(),
                 Set.of(),
                 List.of(),
-                request.capturePolicy(),
-                request.participants());
+                request.capturePolicy());
     }
 
     private static CapturedPacket packet(RecordingSessionId session) {

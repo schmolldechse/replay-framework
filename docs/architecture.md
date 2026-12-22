@@ -179,6 +179,22 @@ AVAILABLE, and repeats that in place until it works or the retry window ends.
 `RecordingMaintenance` looks for sealed recordings to continue, expired leases
 and old workspaces, on threads of its own.
 
+`ReplayRemoval` is the one way a replay is deleted. It marks the catalog row
+`DELETING`, drops what this server keeps of the replay, deletes the files from
+the store that holds them and then the row, and publishes `ReplayDeleted`. A
+deletion that was interrupted is finished by any server that reaches the
+store; the removal never starts one by itself.
+
+What a server keeps of replays besides the catalog and the stores is a
+`LocalReplayData`: open playbacks, inspections and browser sessions, cached
+segments, report files and recording workspaces. `LocalReplays` knows them all
+and applies one rule: they go with the replay. A replay deleted here is dropped
+at once; every 15 minutes a sweep finds those another server deleted, which are
+`DELETING` or unknown to the catalog for an hour. The only exception is a sealed
+workspace the catalog does not know: it is a complete recording that exists
+nowhere else, so it stays and is reported in the log. Whoever adds something
+that outlives a request and belongs to a replay adds it to that list.
+
 ## Threads
 
 The public API returns stages where something takes time, because integrations
@@ -287,10 +303,11 @@ the last view it published, which is replaced as a whole. Around it:
 a cache miss fetches to an inflight path, verifies the digest, then atomically
 promotes a cacheable result. Callers that want the same segment share its
 download. A segment is held for whoever uses it, so it cannot be evicted
-meanwhile. The disk is the cache's only source: when the cache is
-created it indexes `segments/` by modification time, removes leftovers and
-foreign files and evicts down to the budget; a hit refreshes the file's time, so
-the eviction order survives a restart.
+meanwhile. Each replay has a directory of its own, `segments/<replayId>/`, so
+its segments can be removed with it. The disk is the cache's only source: when
+the cache is created it indexes `segments/` by modification time, removes
+leftovers and foreign files and evicts down to the budget; a hit refreshes the
+file's time, so the eviction order survives a restart.
 
 ## Catalog and metadata
 

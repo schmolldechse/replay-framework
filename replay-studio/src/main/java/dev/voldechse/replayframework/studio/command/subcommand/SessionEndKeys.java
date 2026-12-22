@@ -15,6 +15,7 @@ final class SessionEndKeys {
             case BROWSERS_GONE -> "replay-studio.common.session-end-browser-disconnected.message";
             case IDLE -> "replay-studio.common.session-end-idle.message";
             case RELAY_LOST -> "replay-studio.common.session-end-relay-lost.message";
+            case REPLAY_DELETED -> "replay-studio.common.session-end-replay-deleted.message";
             case SHUTDOWN -> "replay-studio.common.session-end-server-shutdown.message";
         };
     }

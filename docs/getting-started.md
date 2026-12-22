@@ -323,7 +323,8 @@ can seek back. Only `close()` ends it.
 ### 6. React to the end of a playback
 
 A playback can also end without your plugin closing it: the viewer leaves the
-server, the framework is disabled, or playback fails. Every session reports
+server, the framework is disabled, somebody deletes the replay, or playback
+fails. Every session reports
 its end exactly once through `PlaybackCompleted`, with the reason:
 
 ```java
@@ -339,6 +340,7 @@ private void onReplayEvent(ReplayEventPublisher.ReplayEvent event) {
         case CLOSED -> null;              // our own leave(), already answered
         case VIEWER_DISCONNECTED -> null; // the viewer is gone
         case RUNTIME_SHUTDOWN -> "The server is stopping.";
+        case REPLAY_DELETED -> "This replay was deleted.";
         case FAILED -> "Playback failed: " + completed.failureCode().orElseThrow();
         default -> "Playback ended.";  // a later release may add reasons
     };

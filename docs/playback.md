@@ -153,7 +153,7 @@ the listener runs ([why a session ended](#why-a-session-ended)):
 
 | Reason | Thread | Restore |
 |---|---|---|
-| `CLOSED`, `FAILED` | any | schedule a task on the server thread; the player is online |
+| `CLOSED`, `REPLAY_DELETED`, `FAILED` | any | schedule a task on the server thread; the player is online |
 | `VIEWER_DISCONNECTED` | server thread, inside the quit event | restore synchronously, right in the listener: Paper saves the player after the quit event, so a scheduled task comes too late |
 | `RUNTIME_SHUTDOWN` | server thread, in the framework's `onDisable` | restore synchronously; no task runs after disabling |
 
@@ -588,6 +588,7 @@ whether to restore a viewer or to tell them something:
 | `CLOSED` | `CLOSED` | the integration, through `close()` | event executor |
 | `VIEWER_DISCONNECTED` | `CLOSED` | the framework, when the viewer leaves the server | server thread, synchronously |
 | `RUNTIME_SHUTDOWN` | `CLOSED` | the framework, when it is disabled | server thread, synchronously |
+| `REPLAY_DELETED` | `CLOSED` | the framework, when somebody deletes the replay; on another server of the catalog once that server notices | event executor |
 | `FAILED` | `FAILED` | a playback failure; `failureCode()` says which | event executor |
 
 Reaching the end of the recording is not a completion: the status changes to

@@ -283,10 +283,10 @@ browser:  the page reads the fragment; the viewer's server fetches <store>/<id>;
 
   | Publisher | Where the report goes | Use |
   |---|---|---|
-  | `FILE` (default) | `plugins/ReplayFramework/diagnostics-reports/….replayreport` | no network; the chat offers the key to copy and, with `viewerUrl`, a link to the viewer, which opens the file by drag and drop |
+  | `FILE` (default) | `plugins/ReplayFramework/diagnostics-reports/<replayId>/….replayreport` | no network; the chat offers the key to copy and, with `viewerUrl`, a link to the viewer, which opens the file by drag and drop |
   | `BYTEBIN` | a [bytebin](https://github.com/lucko/bytebin) store the operator runs | a link in chat that opens the viewer |
 
-  A failed upload falls back to a file.
+  A failed upload falls back to a file. Files are deleted with their replay.
 - **File format.** `"RFR1"`, version byte `1`, a 12-byte nonce, then
   AES-256-GCM over the gzipped JSON with magic and version authenticated.
   The key is 32 bytes, written as base64url.

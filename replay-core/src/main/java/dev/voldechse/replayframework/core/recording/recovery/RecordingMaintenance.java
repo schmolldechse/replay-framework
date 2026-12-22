@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording.recovery;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.async.Periodic;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.recording.publication.RecordingResumption;
 import dev.voldechse.replayframework.core.recording.publication.RecordingWorkspaces;
@@ -19,9 +20,10 @@ import java.util.function.Function;
  *
  * <p>The startup pass runs recovery before new recordings are accepted; the
  * periodic pass repeats it so a fast restart cannot miss an expired lease.
- * Workspace cleanup deletes published and deleted workspaces immediately,
- * failed workspaces after {@code keepFailedWork}, and orphan directories
- * after a grace period.</p>
+ * Workspace cleanup deletes published workspaces immediately and failed ones
+ * after {@code keepFailedWork}. The workspace of a deleted replay goes with
+ * everything else that is kept of it, see
+ * {@link dev.voldechse.replayframework.core.replay.removal.LocalReplays}.</p>
  */
 public final class RecordingMaintenance implements AutoCloseable {
     private static final System.Logger LOGGER =
@@ -35,10 +37,7 @@ public final class RecordingMaintenance implements AutoCloseable {
     private final Duration recoveryInterval;
     private final Duration cleanupInterval;
     private final Duration keepFailedWork;
-    private final Duration orphanGrace;
-    /** The threads of the periodic runs; empty before they start and after the end. */
-    private final List<Thread> periodic = new ArrayList<>();
-    private boolean closed;
+    private final Periodic periodic = new Periodic();
 
     /**
      * @param recovery fails recordings whose lease expired
@@ -49,7 +48,6 @@ public final class RecordingMaintenance implements AutoCloseable {
      * @param recoveryInterval how often expired leases are looked for
      * @param cleanupInterval how often workspaces are cleaned up
      * @param keepFailedWork how long the workspace of a failed recording is kept
-     * @param orphanGrace how long a workspace the catalog does not know is kept
      */
     public RecordingMaintenance(
             Function<Instant, RecordingRecoveryService.RecoveryReport> recovery,
@@ -59,8 +57,7 @@ public final class RecordingMaintenance implements AutoCloseable {
             Clock clock,
             Duration recoveryInterval,
             Duration cleanupInterval,
-            Duration keepFailedWork,
-            Duration orphanGrace) {
+            Duration keepFailedWork) {
         this.recovery = Objects.requireNonNull(recovery, "recovery");
         this.workspaces = Objects.requireNonNull(workspaces, "workspaces");
         this.resumption = Objects.requireNonNull(resumption, "resumption");
@@ -69,7 +66,6 @@ public final class RecordingMaintenance implements AutoCloseable {
         this.recoveryInterval = requirePositive(recoveryInterval, "recoveryInterval");
         this.cleanupInterval = requirePositive(cleanupInterval, "cleanupInterval");
         this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
-        this.orphanGrace = requirePositive(orphanGrace, "orphanGrace");
     }
 
     /**
@@ -83,7 +79,7 @@ public final class RecordingMaintenance implements AutoCloseable {
     }
 
     private RecordingRecoveryService.RecoveryReport resumeAndRecover() {
-        workspaces.list().forEach(this::resume);
+        workspaces.replays().forEach(this::resume);
         RecordingRecoveryService.RecoveryReport report = recovery.apply(clock.instant());
         logRecovery(report);
         return report;
@@ -102,43 +98,20 @@ public final class RecordingMaintenance implements AutoCloseable {
     }
 
     /** Repeats recovery and cleanup in the background until {@link #close()}. */
-    public synchronized void startPeriodic() {
-        if (closed || !periodic.isEmpty()) {
-            return;
-        }
-        periodic.add(repeat("recovery", recoveryInterval, this::resumeAndRecover));
-        periodic.add(repeat("workspace cleanup", cleanupInterval, () -> logCleanup(cleanUp())));
-    }
-
-    /** Runs work again and again with a pause before each run; a failed run does not end it. */
-    private static Thread repeat(String name, Duration pause, Runnable work) {
-        return Thread.ofVirtual().name("replay-recording-" + name.replace(' ', '-')).start(() -> {
-            try {
-                while (true) {
-                    Thread.sleep(pause);
-                    try {
-                        work.run();
-                    } catch (RuntimeException failure) {
-                        LOGGER.log(System.Logger.Level.WARNING, "periodic recording " + name + " failed", failure);
-                    }
-                }
-            } catch (InterruptedException closed) {
-                // Closed.
-            }
-        });
+    public void startPeriodic() {
+        periodic.every("recording recovery", recoveryInterval, recoveryInterval, this::resumeAndRecover);
+        periodic.every("workspace cleanup", cleanupInterval, cleanupInterval, () -> logCleanup(cleanUp()));
     }
 
     /** Ends the periodic runs. */
     @Override
-    public synchronized void close() {
-        closed = true;
-        periodic.forEach(Thread::interrupt);
-        periodic.clear();
+    public void close() {
+        periodic.close();
     }
 
     private CleanupReport cleanUp() {
         CleanupCounters counters = new CleanupCounters(clock.instant());
-        for (ReplayId id : workspaces.list()) {
+        for (ReplayId id : workspaces.replays()) {
             Optional<RecordingStatus> status;
             try {
                 status = statusLookup.apply(id);
@@ -153,14 +126,10 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private void cleanUp(ReplayId id, Optional<RecordingStatus> status, CleanupCounters counters) {
         if (status.isEmpty()) {
-            if (untouchedFor(id, orphanGrace, counters)) {
-                delete(id, counters, Kind.ORPHAN);
-            }
             return;
         }
         switch (status.get()) {
             case AVAILABLE -> delete(id, counters, Kind.AVAILABLE);
-            case DELETING -> delete(id, counters, Kind.FAILED);
             case FAILED -> {
                 if (untouchedFor(id, keepFailedWork, counters)) {
                     delete(id, counters, Kind.FAILED);
@@ -169,6 +138,9 @@ public final class RecordingMaintenance implements AutoCloseable {
                 }
             }
             case INITIALIZING, RECORDING, FINALIZING -> counters.keptActive++;
+            case DELETING -> {
+                // Goes with everything else that is kept of the replay.
+            }
         }
     }
 
@@ -180,7 +152,7 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private void delete(ReplayId id, CleanupCounters counters, Kind kind) {
         try {
-            workspaces.delete(id);
+            workspaces.drop(id);
             counters.deleted(kind, id);
         } catch (RuntimeException failure) {
             counters.deleteFailures++;
@@ -200,12 +172,11 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private static void logCleanup(CleanupReport report) {
         LOGGER.log(System.Logger.Level.INFO,
-                "Recording workspace cleanup: available={0}, failed={1}, orphans={2}, "
-                        + "active={3}, retained={4}, lookupFailures={5}, deleteFailures={6}, "
-                        + "deleted={7}",
+                "Recording workspace cleanup: available={0}, failed={1}, "
+                        + "active={2}, retained={3}, lookupFailures={4}, deleteFailures={5}, "
+                        + "deleted={6}",
                 report.deletedAvailable(),
                 report.deletedFailed(),
-                report.deletedOrphans(),
                 report.keptActive(),
                 report.retainedFailed(),
                 report.lookupFailures(),
@@ -223,8 +194,7 @@ public final class RecordingMaintenance implements AutoCloseable {
 
     private enum Kind {
         AVAILABLE,
-        FAILED,
-        ORPHAN
+        FAILED
     }
 
     private static final class CleanupCounters {
@@ -232,7 +202,6 @@ public final class RecordingMaintenance implements AutoCloseable {
         private final List<ReplayId> deleted = new ArrayList<>();
         private int deletedAvailable;
         private int deletedFailed;
-        private int deletedOrphans;
         private int keptActive;
         private int retainedFailed;
         private int lookupFailures;
@@ -246,7 +215,6 @@ public final class RecordingMaintenance implements AutoCloseable {
             switch (kind) {
                 case AVAILABLE -> deletedAvailable++;
                 case FAILED -> deletedFailed++;
-                case ORPHAN -> deletedOrphans++;
             }
             deleted.add(id);
         }
@@ -255,7 +223,6 @@ public final class RecordingMaintenance implements AutoCloseable {
             return new CleanupReport(
                     deletedAvailable,
                     deletedFailed,
-                    deletedOrphans,
                     keptActive,
                     retainedFailed,
                     lookupFailures,
@@ -268,14 +235,13 @@ public final class RecordingMaintenance implements AutoCloseable {
     public record CleanupReport(
             int deletedAvailable,
             int deletedFailed,
-            int deletedOrphans,
             int keptActive,
             int retainedFailed,
             int lookupFailures,
             int deleteFailures,
             List<ReplayId> deleted) {
         public CleanupReport {
-            if (deletedAvailable < 0 || deletedFailed < 0 || deletedOrphans < 0
+            if (deletedAvailable < 0 || deletedFailed < 0
                     || keptActive < 0 || retainedFailed < 0 || lookupFailures < 0
                     || deleteFailures < 0) {
                 throw new IllegalArgumentException("cleanup counters must not be negative");

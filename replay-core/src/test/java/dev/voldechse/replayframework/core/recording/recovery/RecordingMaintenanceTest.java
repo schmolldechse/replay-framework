@@ -33,32 +33,32 @@ class RecordingMaintenanceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
-    void startupPassDeletesAvailableExpiredFailedAndOldOrphanWorkspaces(
+    void startupPassDeletesAvailableAndExpiredFailedWorkspaces(
             @TempDir Path temporaryDirectory) throws IOException {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
         ReplayId availableId = ReplayId.random();
         ReplayId failedOldId = ReplayId.random();
         ReplayId failedFreshId = ReplayId.random();
         ReplayId activeId = ReplayId.random();
-        ReplayId orphanOldId = ReplayId.random();
-        ReplayId orphanFreshId = ReplayId.random();
+        ReplayId unknownId = ReplayId.random();
+        ReplayId deletingId = ReplayId.random();
         Path available = workspaces.create(availableId);
         Path failedOld = workspaces.create(failedOldId);
         Path failedFresh = workspaces.create(failedFreshId);
         Path active = workspaces.create(activeId);
-        Path orphanOld = workspaces.create(orphanOldId);
-        Path orphanFresh = workspaces.create(orphanFreshId);
+        Path unknown = workspaces.create(unknownId);
+        Path deleting = workspaces.create(deletingId);
 
         Map<ReplayId, RecordingStatus> statuses = new HashMap<>();
         statuses.put(availableId, RecordingStatus.AVAILABLE);
         statuses.put(failedOldId, RecordingStatus.FAILED);
         statuses.put(failedFreshId, RecordingStatus.FAILED);
         statuses.put(activeId, RecordingStatus.RECORDING);
+        statuses.put(deletingId, RecordingStatus.DELETING);
 
         set(workspaces, failedOldId, NOW.minus(Duration.ofDays(2)));
         set(workspaces, failedFreshId, NOW.minus(Duration.ofHours(1)));
-        set(workspaces, orphanOldId, NOW.minus(Duration.ofDays(2)));
-        set(workspaces, orphanFreshId, NOW.minus(Duration.ofMinutes(10)));
+        set(workspaces, unknownId, NOW.minus(Duration.ofDays(2)));
 
         RecordingMaintenance maintenance = maintenance(workspaces, statuses);
         try {
@@ -71,8 +71,9 @@ class RecordingMaintenanceTest {
         assertFalse(Files.exists(failedOld));
         assertTrue(Files.exists(failedFresh));
         assertTrue(Files.exists(active));
-        assertFalse(Files.exists(orphanOld));
-        assertTrue(Files.exists(orphanFresh));
+        // These two are up to what removes everything that is kept of a deleted replay.
+        assertTrue(Files.exists(unknown));
+        assertTrue(Files.exists(deleting));
     }
 
     @Test
@@ -90,8 +91,7 @@ class RecordingMaintenanceTest {
                 CLOCK,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
-                Duration.ofDays(1),
-                Duration.ofHours(1));
+                Duration.ofDays(1));
         try {
             maintenance.recoverNow();
         } finally {
@@ -115,8 +115,7 @@ class RecordingMaintenanceTest {
                 CLOCK,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
-                Duration.ofDays(1),
-                Duration.ofHours(1));
+                Duration.ofDays(1));
         try {
             assertThrows(IllegalStateException.class, maintenance::recoverNow);
         } finally {
@@ -144,8 +143,7 @@ class RecordingMaintenanceTest {
                 CLOCK,
                 Duration.ofMillis(50),
                 Duration.ofMinutes(1),
-                Duration.ofDays(1),
-                Duration.ofHours(1));
+                Duration.ofDays(1));
         try {
             maintenance.startPeriodic();
             assertTrue(recovered.await(5, TimeUnit.SECONDS));
@@ -177,8 +175,7 @@ class RecordingMaintenanceTest {
                 CLOCK,
                 Duration.ofMillis(50),
                 Duration.ofMinutes(1),
-                Duration.ofDays(1),
-                Duration.ofHours(1));
+                Duration.ofDays(1));
         try {
             maintenance.recoverNow();
             maintenance.startPeriodic();
@@ -199,8 +196,7 @@ class RecordingMaintenanceTest {
                 CLOCK,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
-                Duration.ofDays(1),
-                Duration.ofHours(1));
+                Duration.ofDays(1));
     }
 
     private static RecordingRecoveryService.RecoveryReport emptyReport() {

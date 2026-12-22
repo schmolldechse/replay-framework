@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -79,12 +80,28 @@ class ReportPublishingTest {
                 .publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT);
 
         Path file = published.file().orElseThrow();
-        assertEquals(directory.toAbsolutePath(), file.getParent());
+        assertEquals(directory.resolve(REPLAY.toString()).toAbsolutePath(), file.getParent());
         assertEquals(file.toString(), published.location());
         assertEquals(Optional.of(URI.create("https://viewer.example")), published.link());
         assertTrue(published.uploadFailure().isEmpty());
         assertArrayEquals(REPORT, envelope.open(Files.readAllBytes(file), published.key()));
         assertFalse(published.toString().contains(published.key()));
+    }
+
+    @Test
+    void theFilesOfADeletedReplayGoWithIt() throws Exception {
+        ReplayId other = new ReplayId(new UUID(0, 8));
+        ReportPublisher publisher = publisher(Optional.empty());
+        publisher.publish(PublishedReport.Kind.REPLAY, REPLAY, REPORT);
+        publisher.publish(PublishedReport.Kind.SESSION, REPLAY, REPORT);
+        Path kept = publisher.publish(PublishedReport.Kind.REPLAY, other, REPORT).file().orElseThrow();
+        assertEquals(List.of(REPLAY, other), publisher.replays());
+
+        publisher.drop(REPLAY);
+
+        assertEquals(List.of(other), publisher.replays());
+        assertFalse(Files.exists(directory.resolve(REPLAY.toString())));
+        assertTrue(Files.exists(kept));
     }
 
     @Test

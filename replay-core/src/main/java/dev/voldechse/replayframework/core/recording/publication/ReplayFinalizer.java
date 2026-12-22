@@ -77,7 +77,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
     private final RecordingLeaseManager leaseManager;
     private final Executor executor;
     private final Clock clock;
-    private final Consumer<Path> workspaceCleanup;
+    private final Consumer<ReplayId> workspaceCleanup;
     private final Duration retryWindow;
     private final Duration retryBase;
     /** The recordings that are being published here. */
@@ -98,7 +98,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             MarkerWriter markerWriter,
             Executor executor,
             Clock clock,
-            Consumer<Path> workspaceCleanup,
+            Consumer<ReplayId> workspaceCleanup,
             Duration retryWindow) {
         this(replayRepository, stores, artifactPublisher, indexWriter, adapter, leaseManager, markerWriter,
                 executor, clock, workspaceCleanup, retryWindow, RETRY_BASE);
@@ -114,7 +114,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
             MarkerWriter markerWriter,
             Executor executor,
             Clock clock,
-            Consumer<Path> workspaceCleanup,
+            Consumer<ReplayId> workspaceCleanup,
             Duration retryWindow,
             Duration retryBase) {
         this.markerWriter = Objects.requireNonNull(markerWriter, "markerWriter");
@@ -347,12 +347,11 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
                 () -> replayRepository.find(job.replayId)
                         .orElseThrow(() -> new ReplayNotFoundException(job.replayId)));
         requireSameAdapter(row, seal.recordedWith());
-        Path workspace = seal.artifacts().workspace();
         switch (row.status()) {
             case AVAILABLE -> {
                 // An earlier attempt got through although its answer did not.
                 job.markAvailable();
-                cleanupWorkspace(workspace);
+                cleanupWorkspace(job.replayId);
                 releaseLease(job);
                 return;
             }
@@ -392,7 +391,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         step(ReplayFailureCode.DATABASE_ERROR, "available transition",
                 () -> replayRepository.transition(available(job.replayId, seal, published.manifestSha256())));
         job.markAvailable();
-        cleanupWorkspace(workspace);
+        cleanupWorkspace(job.replayId);
         releaseLease(job);
     }
 
@@ -649,12 +648,12 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         }
     }
 
-    private void cleanupWorkspace(Path workspace) {
+    private void cleanupWorkspace(ReplayId replayId) {
         try {
-            workspaceCleanup.accept(workspace);
+            workspaceCleanup.accept(replayId);
         } catch (Throwable failure) {
             LOGGER.log(System.Logger.Level.WARNING,
-                    "could not delete recording workspace " + workspace, failure);
+                    "could not delete the workspace of recording " + replayId, failure);
         }
     }
 

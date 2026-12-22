@@ -27,6 +27,7 @@ import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
 import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
@@ -42,6 +43,8 @@ import dev.voldechse.replayframework.core.remote.LifetimePolicy;
 import dev.voldechse.replayframework.core.remote.RelaySessions;
 import dev.voldechse.replayframework.core.remote.WebSocketRelayConnector;
 import dev.voldechse.replayframework.core.replay.DefaultReplayService;
+import dev.voldechse.replayframework.core.replay.removal.LocalReplays;
+import dev.voldechse.replayframework.core.replay.removal.ReplayRemoval;
 import dev.voldechse.replayframework.core.report.BytebinReportStore;
 import dev.voldechse.replayframework.core.report.DefaultReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.report.ReplayReportBuilder;
@@ -63,6 +66,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
@@ -73,6 +77,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Main runtime composition root for storage, database, core and adapter ports. */
 public final class ReplayRuntimeModule extends AbstractModule implements AutoCloseable {
+    /** How often workspaces and what is kept of deleted replays are cleaned up. */
+    public static final Duration UPKEEP_INTERVAL = Duration.ofMinutes(15);
+
     private final ReplayRuntimeConfiguration configuration;
     private final ReplayAdapter adapter;
     private final ExecutorService runtimeExecutor;
@@ -226,9 +233,62 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 replayId -> replayRepository.find(replayId).map(ReplayRepository.ReplayRow::status),
                 clock,
                 leaseManager.leaseTtl().dividedBy(2),
-                Duration.ofMinutes(15),
-                configuration.recording().keepFailedWork(),
+                UPKEEP_INTERVAL,
+                configuration.recording().keepFailedWork());
+    }
+
+    /** Everything this server keeps of replays; whatever is added to it goes with a deleted replay. */
+    @Provides
+    @Singleton
+    LocalReplays provideLocalReplays(
+            PlaybackCoordinator playbacks,
+            DefaultPacketInspectionService inspections,
+            DiskSegmentCache segmentCache,
+            ReportPublisher reports,
+            RecordingWorkspaces workspaces,
+            ReplayRepository catalog,
+            Clock clock) {
+        return new LocalReplays(
+                // What reads files comes before the files.
+                List.of(playbacks, relaySessions, inspections, segmentCache, reports, workspaces),
+                replayId -> catalog.find(replayId).map(ReplayRepository.ReplayRow::status),
+                clock,
                 Duration.ofHours(1));
+    }
+
+    @Provides
+    @Singleton
+    ReplayRemoval provideReplayRemoval(
+            ReplayRepository catalog,
+            LocalReplays local,
+            ReplayEventDispatcher events,
+            Clock clock) {
+        return new ReplayRemoval(catalog, stores, local, events::publish, clock);
+    }
+
+    @Provides
+    @Singleton
+    DefaultPacketInspectionService providePacketInspection(ReplayArtifactReader reader, ReplayAdapter adapter) {
+        return new DefaultPacketInspectionService(
+                configuration.diagnostics().inspector().enabled(),
+                reader,
+                adapter,
+                configuration.playback().workDirectory().resolve("inspections"),
+                runtimeExecutor);
+    }
+
+    @Provides
+    @Singleton
+    ReportPublisher provideReportPublisher(Clock clock) {
+        ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
+        ReplayRuntimeConfiguration.ViewerSettings viewer = configuration.viewer();
+        Optional<ReportStore.Linked> store = settings.publisher() == ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN
+                ? Optional.of(new ReportStore.Linked(
+                        viewer.url().orElseThrow(),
+                        new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
+                : Optional.empty();
+        return new ReportPublisher(
+                plugin.getDataFolder().toPath().resolve("diagnostics-reports"), store, viewer.url(), clock);
     }
 
     @Provides
@@ -236,23 +296,10 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     DefaultReplayDiagnosticsService provideDiagnosticsService(
             ReplayArtifactReader reader,
             ReplayManifestCodec manifestCodec,
-            ReplayAdapter adapter,
+            DefaultPacketInspectionService inspection,
+            ReportPublisher publisher,
             Clock clock,
             ReplayDiagnostics incidents) {
-        ReplayRuntimeConfiguration.DiagnosticsSettings settings = configuration.diagnostics();
-        ReplayRuntimeConfiguration.ViewerSettings viewer = configuration.viewer();
-        Path dataDirectory = plugin.getDataFolder().toPath();
-        Optional<ReportStore.Linked> store = settings.publisher() == ReplayRuntimeConfiguration.ReportPublisherType.BYTEBIN
-                ? Optional.of(new ReportStore.Linked(
-                        viewer.url().orElseThrow(),
-                        new BytebinReportStore(settings.bytebinUrl().orElseThrow())))
-                : Optional.empty();
-        DefaultPacketInspectionService inspection = new DefaultPacketInspectionService(
-                settings.inspector().enabled(),
-                reader,
-                adapter,
-                configuration.playback().workDirectory().resolve("inspections"),
-                runtimeExecutor);
         diagnosticsService = new DefaultReplayDiagnosticsService(
                 new ReplayReportBuilder(
                         reader,
@@ -260,14 +307,12 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         configuration.playback().workDirectory().resolve("reports"),
                         "ReplayFramework " + plugin.getPluginMeta().getVersion()),
                 new SessionReportCodec(clock),
-                new ReportPublisher(
-                        dataDirectory.resolve("diagnostics-reports"),
-                        store,
-                        viewer.url(),
-                        clock),
+                publisher,
                 inspection,
                 new DefaultRemoteInspectionService(
-                        inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())),
+                        inspection,
+                        relaySessions,
+                        LifetimePolicy.withIdleTimeout(configuration.diagnostics().inspector().idleTimeout())),
                 incidents,
                 runtimeExecutor);
         return diagnosticsService;

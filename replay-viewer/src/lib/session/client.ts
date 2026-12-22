@@ -13,6 +13,7 @@ export type SessionEnd =
 	| "BROWSERS_GONE"
 	| "IDLE"
 	| "RELAY_LOST"
+	| "REPLAY_DELETED"
 	| "SHUTDOWN"
 	| "CLOSED"
 	| "UNKNOWN_SESSION"
@@ -28,6 +29,7 @@ const TEXTS: Record<SessionEnd, (noun: string) => string> = {
 	BROWSERS_GONE: (noun) => `The ${noun} ended after the last browser had left.`,
 	IDLE: (noun) => `The ${noun} ended because nothing was asked for a while.`,
 	RELAY_LOST: () => "The server lost its connection to the relay.",
+	REPLAY_DELETED: () => "The replay was deleted.",
 	SHUTDOWN: () => "The server is shutting down.",
 	CLOSED: () => "The connection was closed.",
 	UNKNOWN_SESSION: (noun) => `There is no such ${noun}. It has ended, or the link is incomplete.`,

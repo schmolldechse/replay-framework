@@ -62,8 +62,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 request.scope(),
                 request.scope().worlds(),
                 request.scope().regions(),
-                CapturePolicy.builder().build(),
-                request.participants());
+                CapturePolicy.builder().build());
     }
 
     @Provides
@@ -123,7 +122,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
                 new MetadataMarkerWriter(metadata),
                 executor,
                 clock,
-                workspaces::delete,
+                workspaces::drop,
                 publishRetryWindow);
         finalizer.reportTo(diagnostics);
         return finalizer;

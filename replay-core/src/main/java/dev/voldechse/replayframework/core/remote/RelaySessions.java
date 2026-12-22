@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSession;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.api.remote.RemoteSessionListener;
+import dev.voldechse.replayframework.core.replay.removal.LocalReplayData;
 import java.net.URI;
 import java.util.List;
 import java.util.Objects;
@@ -15,12 +16,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 /**
  * Opens sessions at the relay, whatever protocol they speak, and ends them
  * all when the server stops.
  */
-public final class RelaySessions implements AutoCloseable {
+public final class RelaySessions implements LocalReplayData, AutoCloseable {
 
     private static final long SHUTDOWN_SECONDS = 3;
 
@@ -107,6 +109,20 @@ public final class RelaySessions implements AutoCloseable {
                 protocol.close();
             }
         });
+    }
+
+    /** The replays browsers have a session for. */
+    @Override
+    public Set<ReplayId> replays() {
+        return sessions.stream().map(RelaySession::replayId).collect(Collectors.toSet());
+    }
+
+    /** Ends the sessions of a deleted replay, telling their browsers. */
+    @Override
+    public void drop(ReplayId replay) {
+        List.copyOf(sessions).stream()
+                .filter(session -> session.replayId().equals(replay))
+                .forEach(session -> session.end(RemoteSessionEnd.Reason.REPLAY_DELETED));
     }
 
     /** Ends every session, telling its browsers, and releases the relay. */

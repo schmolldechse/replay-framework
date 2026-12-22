@@ -111,6 +111,18 @@ class PacketInspectionTest {
     }
 
     @Test
+    void theInspectionsOfADeletedReplayClose() throws Exception {
+        DefaultPacketInspectionService service = service(true, adapter(777, describing()));
+        PacketInspection inspection = await(service.open(REPLAY));
+        assertEquals(Set.of(REPLAY), service.replays());
+
+        service.drop(REPLAY);
+
+        assertEquals(Set.of(), service.replays());
+        assertThrows(ExecutionException.class, () -> await(inspection.packet(new PacketRef(0, 2, 1))));
+    }
+
+    @Test
     void readsOnlyAFewSegmentsPerPage() throws Exception {
         try (PacketInspection inspection = await(service(true, adapter(777, describing())).open(REPLAY))) {
             PacketPage page = await(inspection.packets(

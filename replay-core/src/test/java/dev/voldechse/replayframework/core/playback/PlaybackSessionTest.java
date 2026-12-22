@@ -64,10 +64,12 @@ import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -163,6 +165,26 @@ class PlaybackSessionTest {
     }
 
     @Test
+    void deletingTheReplayEndsItsPlaybackAndLeavesNoSegments() throws Exception {
+        try (DiskSegmentCache cache = open(TrackTypes.BUILT_IN)) {
+            PlaybackSession session = join(service.open(request()));
+            session.play();
+            eventually(() -> !cache.replays().isEmpty());
+            assertEquals(Set.of(replayId), coordinator.replays());
+
+            coordinator.drop(ReplayId.random());
+            assertEquals(Set.of(replayId), coordinator.replays());
+            coordinator.drop(replayId);
+            cache.drop(replayId);
+
+            assertEquals(PlaybackEndReason.REPLAY_DELETED, join(session.completion()).reason());
+            assertEquals(PlaybackStatus.CLOSED, session.snapshot().status());
+            eventually(() -> viewer.closes == 1 && coordinator.replays().isEmpty());
+            eventually(() -> !Files.exists(directory.resolve("cache/segments").resolve(replayId.toString())));
+        }
+    }
+
+    @Test
     void aViewerThatCannotBePlacedEndsTheOpeningAndIsFreeAgain() throws Exception {
         try (DiskSegmentCache cache = open(TrackTypes.BUILT_IN)) {
             placement = CompletableFuture.failedFuture(new ViewerPlacementException("no room"));
@@ -177,6 +199,7 @@ class PlaybackSessionTest {
     }
 
     private final ReplayId replayId = ReplayId.random();
+    private final PlaybackCoordinator coordinator = new PlaybackCoordinator();
     private DefaultPlaybackService service;
     private CompletionStage<Void> placement = CompletableFuture.completedFuture(null);
 
@@ -213,7 +236,7 @@ class PlaybackSessionTest {
         service = new DefaultPlaybackService(
                 reader, adapter(), cache,
                 new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader(),
-                Thread::startVirtualThread, new PlaybackCoordinator(), events, new ReplayDiagnostics(),
+                Thread::startVirtualThread, coordinator, events, new ReplayDiagnostics(),
                 (player, candidates) -> placement);
         return cache;
     }

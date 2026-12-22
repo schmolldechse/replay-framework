@@ -27,6 +27,12 @@ public record RemoteSessionEnd(Reason reason, int connections) {
         IDLE,
         /** The connection to the relay broke. */
         RELAY_LOST,
+        /**
+         * The replay of the session was deleted.
+         *
+         * @since 1.0
+         */
+        REPLAY_DELETED,
         /** The server is shutting down. */
         SHUTDOWN
     }

@@ -27,11 +27,7 @@ final class ReplayEventDispatcherTest {
         });
         ReplayEventPublisher.Subscription observing = dispatcher.subscribe(TestPlugin.enabled(), received::add);
 
-        dispatcher.recordingStatusChanged(
-                RecordingSessionId.random(),
-                ReplayId.random(),
-                RecordingStatus.INITIALIZING,
-                RecordingStatus.RECORDING);
+        dispatcher.publish(new ReplayEventPublisher.ReplayDeleted(ReplayId.random(), Instant.now()));
 
         assertEquals(1, received.size());
         failing.close();

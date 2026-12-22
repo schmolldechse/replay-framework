@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow;
 import dev.voldechse.replayframework.core.recording.session.TestCatalog;
+import dev.voldechse.replayframework.core.replay.removal.TestRemoval;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
@@ -189,7 +190,7 @@ class DefaultReplayServiceDeleteTest {
     }
 
     private static DefaultReplayService service(TestCatalog catalog, ReplayStores stores) {
-        return new DefaultReplayService(catalog, stores, () -> ADAPTER,
+        return new DefaultReplayService(catalog, stores, TestRemoval.of(catalog, stores), () -> ADAPTER,
                 new MetadataDecoder(new MetadataRegistry(new MarkerRegistry())), Runnable::run);
     }
 

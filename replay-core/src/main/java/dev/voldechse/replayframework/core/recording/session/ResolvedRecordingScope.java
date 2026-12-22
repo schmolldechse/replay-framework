@@ -9,7 +9,6 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import net.kyori.adventure.key.Key;
 
 /**
@@ -25,19 +24,16 @@ public final class ResolvedRecordingScope {
     private final Set<Key> worlds;
     private final List<CuboidRegion> regions;
     private final CapturePolicy capturePolicy;
-    private final Set<UUID> participants;
 
     public ResolvedRecordingScope(
             RecordingScope requested,
             Set<Key> worlds,
             List<CuboidRegion> regions,
-            CapturePolicy capturePolicy,
-            Set<UUID> participants) {
+            CapturePolicy capturePolicy) {
         this.requested = Objects.requireNonNull(requested, "requested");
         this.worlds = Set.copyOf(Objects.requireNonNull(worlds, "worlds"));
         this.regions = List.copyOf(Objects.requireNonNull(regions, "regions"));
         this.capturePolicy = Objects.requireNonNull(capturePolicy, "capturePolicy");
-        this.participants = Set.copyOf(Objects.requireNonNull(participants, "participants"));
     }
 
     RecordingScope requested() {
@@ -56,19 +52,13 @@ public final class ResolvedRecordingScope {
         return capturePolicy;
     }
 
-    /** Participants are informational selection state, not a recipient filter. */
-    Set<UUID> participants() {
-        return participants;
-    }
-
     /** Returns the same resolved boundary with the request-specific policy applied. */
     ResolvedRecordingScope withCapturePolicy(CapturePolicy nextPolicy) {
         return new ResolvedRecordingScope(
                 requested,
                 worlds,
                 regions,
-                Objects.requireNonNull(nextPolicy, "nextPolicy"),
-                participants);
+                Objects.requireNonNull(nextPolicy, "nextPolicy"));
     }
 
     /**

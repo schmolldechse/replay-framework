@@ -226,5 +226,5 @@ export interface ErrorResponse {
  */
 export interface EndedNotice {
   type: "ended";
-  reason: "STOPPED" | "NO_BROWSER" | "BROWSERS_GONE" | "IDLE" | "RELAY_LOST" | "SHUTDOWN";
+  reason: "STOPPED" | "NO_BROWSER" | "BROWSERS_GONE" | "IDLE" | "RELAY_LOST" | "REPLAY_DELETED" | "SHUTDOWN";
 }

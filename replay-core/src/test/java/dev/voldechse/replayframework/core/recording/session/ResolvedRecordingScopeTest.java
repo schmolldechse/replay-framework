@@ -24,8 +24,7 @@ class ResolvedRecordingScopeTest {
                 RecordingScope.builder().build(),
                 Set.of(),
                 List.of(),
-                CapturePolicy.builder().build(),
-                Set.of());
+                CapturePolicy.builder().build());
 
         assertFalse(scope.accepts(packet(PacketDisposition.CONTROL)));
         assertFalse(scope.accepts(packet(PacketDisposition.UNSUPPORTED)));

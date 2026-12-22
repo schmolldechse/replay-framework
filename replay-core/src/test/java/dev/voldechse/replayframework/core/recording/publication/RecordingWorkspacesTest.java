@@ -26,29 +26,17 @@ class RecordingWorkspacesTest {
         Path workspace = workspaces.create(id);
 
         assertTrue(Files.isDirectory(workspace));
-        assertEquals(List.of(id), workspaces.list());
-        workspaces.delete(id);
+        assertEquals(List.of(id), workspaces.replays());
+        workspaces.drop(id);
         assertFalse(Files.exists(workspace));
-        assertEquals(List.of(), workspaces.list());
+        assertEquals(List.of(), workspaces.replays());
     }
 
     @Test
     void deleteOfAMissingWorkspaceIsANoOp(@TempDir Path temporaryDirectory) {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
 
-        workspaces.delete(ReplayId.random());
-    }
-
-    @Test
-    void rejectsTheStagingRootAndPathsOutsideIt(@TempDir Path temporaryDirectory) throws IOException {
-        RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
-        Path outside = Files.createDirectories(temporaryDirectory.resolve("outside"));
-        Path stagingRoot = Files.createDirectories(temporaryDirectory.resolve("recordings"));
-        Path nested = Files.createDirectories(stagingRoot.resolve("nested").resolve("deeper"));
-
-        assertThrows(SecurityException.class, () -> workspaces.delete(outside));
-        assertThrows(SecurityException.class, () -> workspaces.delete(stagingRoot));
-        assertThrows(SecurityException.class, () -> workspaces.delete(nested));
+        workspaces.drop(ReplayId.random());
     }
 
     @Test
@@ -60,7 +48,7 @@ class RecordingWorkspacesTest {
         Files.createDirectories(stagingRoot.resolve("not-a-replay"));
         Files.writeString(stagingRoot.resolve("also-not-a-replay"), "file");
 
-        assertEquals(List.of(id), workspaces.list());
+        assertEquals(List.of(id), workspaces.replays());
     }
 
     @Test
@@ -73,7 +61,7 @@ class RecordingWorkspacesTest {
 
         assertEquals(Optional.of(modified), workspaces.lastModified(id));
 
-        workspaces.delete(id);
+        workspaces.drop(id);
         assertEquals(Optional.empty(), workspaces.lastModified(id));
     }
 

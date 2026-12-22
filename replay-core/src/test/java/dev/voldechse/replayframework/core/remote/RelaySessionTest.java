@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -161,6 +162,23 @@ class RelaySessionTest {
         assertEquals(RemoteSessionEnd.Reason.SHUTDOWN, ended(open).reason());
         assertTrue(relay.closed);
         assertThrows(Exception.class, () -> start(PATIENT));
+    }
+
+    @Test
+    void theSessionsOfADeletedReplayEndAndTellTheirBrowsers() throws Exception {
+        RemoteSession session = start(PATIENT);
+        TestBrowser browser = browser(session);
+        browser.ask(ECHO);
+        assertEquals(Set.of(REPLAY), sessions.replays());
+
+        sessions.drop(ReplayId.random());
+        assertEquals(Set.of(REPLAY), sessions.replays());
+        sessions.drop(REPLAY);
+
+        assertEquals("REPLAY_DELETED", browser.read().get("reason").getAsString());
+        assertEquals(RemoteSessionEnd.Reason.REPLAY_DELETED, ended(session).reason());
+        assertEquals(Set.of(), sessions.replays());
+        assertTrue(protocol.closed);
     }
 
     @Test

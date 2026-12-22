@@ -44,7 +44,8 @@ public interface ReplayEventPublisher {
 
     /** Common immutable event contract. */
     sealed interface ReplayEvent
-            permits RecordingStatusChanged,
+            permits ReplayDeleted,
+                    RecordingStatusChanged,
                     PlaybackStatusChanged,
                     PlaybackSpeedChanged,
                     PlaybackSeeked,
@@ -61,6 +62,23 @@ public interface ReplayEventPublisher {
          * @return event timestamp
          */
         Instant occurredAt();
+    }
+
+    /**
+     * A replay is gone: its files, its catalog entry and its metadata. Raised
+     * once, on the server that finished the deletion, so that an integration
+     * can forget what it keeps about the replay.
+     *
+     * @param replayId replay identifier
+     * @param occurredAt event timestamp
+     * @since 1.0
+     */
+    record ReplayDeleted(ReplayId replayId, Instant occurredAt) implements ReplayEvent {
+        /** Validates the event. */
+        public ReplayDeleted {
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
     }
 
     /**

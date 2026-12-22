@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
+import dev.voldechse.replayframework.core.replay.removal.LocalReplayData;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
@@ -36,13 +37,15 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /**
  * Opens inspections of stored replays. Each keeps its own temporary directory
  * and a few decoded segments in memory, so only a limited number is open at a
  * time.
  */
-public final class DefaultPacketInspectionService implements PacketInspectionService, AutoCloseable {
+public final class DefaultPacketInspectionService
+        implements PacketInspectionService, LocalReplayData, AutoCloseable {
 
     /** Most inspections open at once. */
     public static final int MAX_OPEN = 4;
@@ -122,6 +125,20 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
         Files.createDirectories(workDirectory);
         Path directory = Files.createTempDirectory(workDirectory, "inspect-");
         return inspection(replay, directory, diagnostics(replay, directory));
+    }
+
+    /** The replays that are being inspected. */
+    @Override
+    public Set<ReplayId> replays() {
+        return open.stream().map(inspection -> inspection.overview().replayId()).collect(Collectors.toSet());
+    }
+
+    /** Closes the inspections of a deleted replay. */
+    @Override
+    public void drop(ReplayId replayId) {
+        List.copyOf(open).stream()
+                .filter(inspection -> inspection.overview().replayId().equals(replayId))
+                .forEach(DefaultPacketInspection::close);
     }
 
     /** Closes every open inspection. */

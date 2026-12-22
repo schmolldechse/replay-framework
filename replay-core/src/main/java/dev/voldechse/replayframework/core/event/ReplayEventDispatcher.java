@@ -5,27 +5,20 @@ import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.Playb
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSeeked;
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackSpeedChanged;
 import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.PlaybackStatusChanged;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingCompleted;
-import static dev.voldechse.replayframework.api.event.ReplayEventPublisher.RecordingStatusChanged;
 
 import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
-import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.core.ownership.Owned;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -42,8 +35,6 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
     private final CopyOnWriteArrayList<SubscriptionImpl> subscriptions =
             new CopyOnWriteArrayList<>();
     private final ConcurrentMap<PlaybackSessionId, Boolean> completedPlaybacks =
-            new ConcurrentHashMap<>();
-    private final ConcurrentMap<RecordingSessionId, Boolean> completedRecordings =
             new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -66,34 +57,6 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
             throw new IllegalStateException("replay event dispatcher is closed");
         }
         return subscription;
-    }
-
-    public void recordingStatusChanged(
-            RecordingSessionId sessionId,
-            ReplayId replayId,
-            RecordingStatus previous,
-            RecordingStatus current) {
-        publish(new RecordingStatusChanged(
-                sessionId, replayId, previous, current, Instant.now()));
-    }
-
-    public void recordingCompleted(
-            RecordingSessionId sessionId,
-            ReplayId replayId,
-            RecordingStatus finalStatus,
-            Optional<ReplayCompletionReason> completionReason,
-            Optional<ReplayFailureCode> failureCode) {
-        Objects.requireNonNull(sessionId, "sessionId");
-        if (completedRecordings.putIfAbsent(sessionId, Boolean.TRUE) != null) {
-            return;
-        }
-        publish(new RecordingCompleted(
-                sessionId,
-                replayId,
-                finalStatus,
-                completionReason,
-                failureCode,
-                Instant.now()));
     }
 
     public void playbackStatusChanged(

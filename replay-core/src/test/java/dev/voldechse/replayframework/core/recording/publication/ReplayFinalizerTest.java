@@ -121,7 +121,7 @@ final class ReplayFinalizerTest {
             assertTrue(fixture.storage.exists(
                     fixture.replayId,
                     ArtifactKey.of("diagnostics.json")));
-            assertTrue(fixture.cleanedWorkspaces.contains(fixture.workspace));
+            assertTrue(fixture.cleanedWorkspaces.contains(fixture.replayId));
             assertFalse(Files.exists(fixture.workspace));
         } finally {
             fixture.close();
@@ -690,7 +690,7 @@ final class ReplayFinalizerTest {
         private final LeaseFixture leaseRepository = new LeaseFixture();
         private final RecordingLeaseManager leaseManager;
         private final ReplayDiagnostics diagnostics = new ReplayDiagnostics();
-        private final List<Path> cleanedWorkspaces = new CopyOnWriteArrayList<>();
+        private final List<ReplayId> cleanedWorkspaces = new CopyOnWriteArrayList<>();
         private final RecordingCoordinator coordinator;
 
         private FinalizerFixture(Path temporaryDirectory) throws IOException {
@@ -729,8 +729,7 @@ final class ReplayFinalizerTest {
                             recordingRequest.scope(),
                             Set.of(),
                             List.of(),
-                            CapturePolicy.builder().build(),
-                            recordingRequest.participants()),
+                            CapturePolicy.builder().build()),
                     ignored -> workspace,
                     finalizer,
                     leaseManager,
@@ -778,9 +777,9 @@ final class ReplayFinalizerTest {
                     markerWriter,
                     Thread::startVirtualThread,
                     Clock.fixed(Instant.parse("2026-08-25T10:00:00Z"), ZoneOffset.UTC),
-                    path -> {
-                        cleanedWorkspaces.add(path);
-                        deleteRecursively(path);
+                    replay -> {
+                        cleanedWorkspaces.add(replay);
+                        deleteRecursively(workspace);
                     },
                     retryWindow,
                     Duration.ofMillis(1));

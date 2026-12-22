@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.storage.identity.StoreId;
@@ -114,11 +115,15 @@ public class TestCatalog implements ReplayRepository {
 
     @Override
     public synchronized ReplayPage<ReplayRow> page(ReplayQuery query) {
-        return new ReplayPage<>(row == null ? List.of() : List.of(row), Optional.empty());
+        boolean matches = row != null && query.status().filter(status -> status != row.status()).isEmpty();
+        return new ReplayPage<>(matches ? List.of(row) : List.of(), Optional.empty());
     }
 
     @Override
     public synchronized void delete(ReplayId replayId) {
+        if (find(replayId).isEmpty()) {
+            throw new ReplayNotFoundException(replayId);
+        }
         if (find(replayId).filter(known -> known.status() == RecordingStatus.DELETING).isEmpty()) {
             throw new ReplayStateException(replayId, RecordingStatus.DELETING);
         }

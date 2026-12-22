@@ -53,13 +53,20 @@ public interface ReplayService {
     CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit);
 
     /**
-     * Deletes a replay and its artifacts asynchronously. Available and failed replays can be
-     * deleted, and one whose deletion was started before and did not finish; for any other the
-     * stage fails with a status conflict. When the store that holds the artifacts cannot be
-     * reached or is not configured on this server, the stage fails and the replay stays as it is.
+     * Deletes a replay with its artifacts, its metadata and everything servers keep of it, such
+     * as cached segments and report files; playbacks of it end. Available and failed replays can
+     * be deleted; for one that is still recorded the stage fails with a status conflict. When the
+     * store that holds the artifacts cannot be reached or is not configured on this server, the
+     * stage fails and the replay stays as it is.
+     *
+     * <p>A deletion that began and could not finish makes the stage fail too. It is not undone:
+     * the replay can no longer be played, and a server that reaches the store finishes the
+     * deletion by itself. Calling this again tries it at once. The framework never deletes a
+     * replay nobody asked it to delete.</p>
      *
      * @param replayId replay identifier
-     * @return stage completed after deletion
+     * @return stage completed after deletion on this server; others that share the catalog drop
+     *     what they keep of the replay soon after
      */
     CompletionStage<Void> delete(ReplayId replayId);
 

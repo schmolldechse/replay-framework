@@ -366,7 +366,36 @@ in queries.
 Use `framework.replays()` for catalog lookup, paged query, summaries, and
 deletion. `delete(replayId)` transitions an available or failed replay through
 `DELETING`, removes its artifacts from the store that holds them, then removes
-the catalog entry. When that store cannot be reached or is not listed on this
-server, the call fails and the replay stays as it is. A replay left in `DELETING`
-by an interrupted deletion is deleted by calling it again. Treat the
-operation as asynchronous and do not offer deleted content for playback.
+the catalog entry with its metadata and history. When that store cannot be
+reached or is not listed on this server, the call fails and the replay stays as
+it is. Treat the operation as asynchronous and do not offer deleted content for
+playback.
+
+The framework never deletes a replay by itself; there is no expiry. What it does
+by itself is finish: a replay left in `DELETING` by an interrupted deletion is
+deleted as soon as a server reaches its store, and calling `delete` again tries
+it at once.
+
+Everything servers keep of the replay goes with it:
+
+| What | On the server that deletes | On others that share the catalog |
+|---|---|---|
+| playbacks | end with [`REPLAY_DELETED`](playback.md#why-a-session-ended) | the same, once they notice |
+| packet inspections, browser sessions | end | the same |
+| cached segments, report files | deleted | the same |
+| the workspace of a failed recording | deleted | deleted, unless it holds a complete recording |
+
+Other servers look every 15 minutes. They drop the data at once while the
+replay is `DELETING`, and otherwise when the catalog has not known it for an
+hour. Reports that were uploaded to a store are up to that store.
+
+`ReplayDeleted` tells integrations that a replay is gone. It is raised once, on
+the server that finished the deletion:
+
+```java
+framework.events().subscribe(plugin, event -> {
+    if (event instanceof ReplayEventPublisher.ReplayDeleted deleted) {
+        matches.forget(deleted.replayId());
+    }
+});
+```

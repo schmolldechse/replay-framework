@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.replay.removal.TestRemoval;
 import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +46,7 @@ class DefaultReplayServiceMetadataTest {
         DefaultReplayService service = new DefaultReplayService(
                 repository,
                 FakeStorage.only(new FakeStorage()),
+                TestRemoval.of(repository, FakeStorage.only(new FakeStorage())),
                 () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
                 new MetadataDecoder(registry),
                 Runnable::run);

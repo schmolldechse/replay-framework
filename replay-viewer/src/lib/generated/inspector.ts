@@ -12,7 +12,8 @@ export type InspectorRequest = OverviewRequest | PacketsRequest | PacketRequest;
  * What the server of a session sends.
  */
 export type InspectorResponse = OverviewResponse | PacketsResponse | PacketResponse | ErrorResponse | EndedNotice;
-export type EndReason = "STOPPED" | "NO_BROWSER" | "BROWSERS_GONE" | "IDLE" | "RELAY_LOST" | "SHUTDOWN";
+export type EndReason =
+  "STOPPED" | "NO_BROWSER" | "BROWSERS_GONE" | "IDLE" | "RELAY_LOST" | "REPLAY_DELETED" | "SHUTDOWN";
 
 export interface OverviewRequest {
   type: "overview";

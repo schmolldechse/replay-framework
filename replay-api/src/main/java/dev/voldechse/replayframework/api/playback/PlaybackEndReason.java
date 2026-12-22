@@ -19,6 +19,14 @@ public enum PlaybackEndReason {
      * delivered on the server thread before the framework finishes disabling.
      */
     RUNTIME_SHUTDOWN,
+    /**
+     * The replay was deleted while it was played. A deletion on another server
+     * that shares the catalog ends the session later, when this server learns
+     * of it.
+     *
+     * @since 1.0
+     */
+    REPLAY_DELETED,
     /** Playback failed; the completion event carries the failure code. */
     FAILED;
 

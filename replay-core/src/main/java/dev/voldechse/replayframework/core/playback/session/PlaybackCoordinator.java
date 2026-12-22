@@ -2,21 +2,27 @@ package dev.voldechse.replayframework.core.playback.session;
 
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.playback.ViewerBusyException;
+import dev.voldechse.replayframework.core.replay.removal.LocalReplayData;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 /** Coordinates in-memory playback ownership for one runtime instance. */
-public final class PlaybackCoordinator {
+public final class PlaybackCoordinator implements LocalReplayData {
 
     private final ConcurrentMap<PlaybackSessionId, PlaybackSession> bySessionId =
             new ConcurrentHashMap<>();
@@ -111,12 +117,12 @@ public final class PlaybackCoordinator {
      * are freed.
      */
     public CompletionStage<Void> closeAll() {
-        java.util.List<PlaybackSession> sessions;
+        List<PlaybackSession> sessions;
         synchronized (lifecycleLock) {
             closed.set(true);
-            sessions = java.util.List.copyOf(bySessionId.values());
+            sessions = List.copyOf(bySessionId.values());
         }
-        java.util.List<CompletionStage<?>> closes = new java.util.ArrayList<>();
+        List<CompletionStage<?>> closes = new ArrayList<>();
         for (PlaybackSession session : sessions) {
             try {
                 closes.add(closeNow(session, PlaybackEndReason.RUNTIME_SHUTDOWN)
@@ -134,6 +140,27 @@ public final class PlaybackCoordinator {
                 .map(CompletionStage::toCompletableFuture)
                 .toArray(CompletableFuture[]::new);
         return CompletableFuture.allOf(stages);
+    }
+
+    /** The replays that are being played. */
+    @Override
+    public Set<ReplayId> replays() {
+        return bySessionId.values().stream().map(PlaybackSession::replayId).collect(Collectors.toSet());
+    }
+
+    /** Ends the playbacks of a deleted replay; each frees what it held afterwards. */
+    @Override
+    public void drop(ReplayId replay) {
+        for (PlaybackSession session : List.copyOf(bySessionId.values())) {
+            if (!session.replayId().equals(replay)) {
+                continue;
+            }
+            if (session instanceof DefaultPlaybackSession owned) {
+                owned.close(PlaybackEndReason.REPLAY_DELETED);
+            } else {
+                session.close();
+            }
+        }
     }
 
     private static CompletionStage<?> closeNow(PlaybackSession session, PlaybackEndReason reason) {

@@ -87,9 +87,9 @@ areas they are in. An empty set follows every player in the recorded worlds.
 
 A non-empty set is not a filter on what is visible. Other players and entities
 near a participant are recorded with the scene, because a replay without them
-would be incomplete. In a region-only scope the fixed eyes decide the area, and
-participants serve application-level purposes such as highlighted players or
-catalog presentation.
+would be incomplete. In a region-only scope the fixed eyes decide the area and
+participants change nothing. The catalog does not store them: to find replays
+by player, keep the players in a [metadata key](metadata.md) of your own.
 
 ## Configure the observers
 
@@ -316,7 +316,8 @@ flowchart LR
   diagnostic description. It can be deleted and keeps its failure while it is
   `DELETING`.
 - `DELETING`: the catalog entry and artifact are being removed. When the store
-  fails meanwhile, the replay stays in this state and can be deleted again.
+  fails meanwhile, the replay stays in this state until a server that reaches
+  the store finishes the deletion ([catalog ownership](metadata.md#catalog-ownership)).
 
 Queue overflow, adapter failure, a lost lease, corruption, an incompatible
 adapter, an internal failure, an interrupted server, or a storage or database
@@ -476,8 +477,12 @@ published replay; playback reads the store.
 - A `FAILED` recording keeps its workspace for `recording.keepFailedWork`
   (default seven days) so an operator can inspect the sealed segments and
   checkpoints. The maintenance pass deletes it afterwards.
-- A workspace without a catalog row is an orphan. It is removed after one hour;
-  a workspace of a replay in `DELETING` is removed immediately.
+- The workspace of a deleted replay goes with everything else that is kept of
+  it. One the catalog does not know is removed after an hour, unless it is
+  sealed: then it is a complete recording that exists nowhere else, for example
+  because the server was started with another database. It stays, and the log
+  names its folder. Start the server with the right database to publish it, or
+  delete the folder.
 - Directories outside the configured staging root, symbolic links and the
   staging root itself are never deleted.
 

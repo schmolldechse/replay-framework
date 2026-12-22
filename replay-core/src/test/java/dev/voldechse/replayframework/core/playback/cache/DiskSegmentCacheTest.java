@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
@@ -70,6 +71,7 @@ class DiskSegmentCacheTest {
         Files.writeString(inflight.resolve("abc-123.download"), "half");
         Path segments = segmentsOf(directory);
         Files.writeString(segments.resolve("notes.txt"), "foreign");
+        Path outside = Files.writeString(segments.resolveSibling("0".repeat(64) + ".segment"), "of no replay");
         byte[] kept = bytes('k', 8);
         store(segments, kept, NOW);
 
@@ -79,6 +81,7 @@ class DiskSegmentCacheTest {
             assertEquals(0L, left.count());
         }
         assertFalse(Files.exists(segments.resolve("notes.txt")));
+        assertFalse(Files.exists(outside));
         assertTrue(Files.exists(segments.resolve(sha256(kept) + ".segment")));
     }
 
@@ -209,6 +212,75 @@ class DiskSegmentCacheTest {
         cache.close();
     }
 
+    @Test
+    void aDeletedReplayLeavesNothingAndOthersStay(@TempDir Path directory) throws IOException {
+        ReplayId other = ReplayId.parse("44444444-4444-4444-4444-444444444444");
+        byte[] first = bytes('a', 10);
+        byte[] second = bytes('b', 10);
+        store(segmentsOf(directory), first, NOW);
+        store(segmentsOf(directory), second, NOW);
+        Path kept = store(segmentsOf(directory, other), first, NOW);
+        DiskSegmentCache cache = cache(directory, 1024L);
+        assertEquals(Set.of(REPLAY_ID, other), cache.replays());
+
+        cache.drop(REPLAY_ID);
+
+        assertEquals(Set.of(other), cache.replays());
+        assertFalse(Files.exists(directory.resolve("cache/segments").resolve(REPLAY_ID.toString())));
+        assertTrue(Files.exists(kept));
+        cache.close();
+    }
+
+    @Test
+    void aSegmentOfADeletedReplayThatIsReadGoesWhenItIsReleased(@TempDir Path directory) throws IOException {
+        byte[] content = bytes('r', 10);
+        Path file = store(segmentsOf(directory), content, NOW);
+        DiskSegmentCache cache = cache(directory, 1024L);
+        CacheEntryLease reading = cache.ensureAvailable(replay(artifact(content)), ref(artifact(content)));
+
+        cache.drop(REPLAY_ID);
+
+        assertTrue(Files.exists(file));
+        reading.close();
+        assertFalse(Files.exists(file.getParent()));
+        cache.close();
+    }
+
+    @Test
+    void aSegmentFetchedAgainKeepsItsFileWhenTheEarlierReaderLeaves(@TempDir Path directory) throws IOException {
+        byte[] content = bytes('g', 10);
+        ArtifactFile artifact = artifact(content);
+        SlowStorage storage = new SlowStorage(content);
+        storage.proceed.release(2);
+        DiskSegmentCache cache = cache(directory, 1024L, storage);
+        CacheEntryLease earlier = cache.ensureAvailable(replay(artifact, storage), ref(artifact));
+        cache.drop(REPLAY_ID);
+        CacheEntryLease again = cache.ensureAvailable(replay(artifact, storage), ref(artifact));
+
+        earlier.close();
+
+        assertArrayEquals(content, Files.readAllBytes(again.path()));
+        again.close();
+        cache.close();
+    }
+
+    @Test
+    void theRoomOfADeletedReplayIsFreeAgain(@TempDir Path directory) throws IOException {
+        byte[] deleted = bytes('d', 10);
+        byte[] next = bytes('n', 10);
+        store(segmentsOf(directory), deleted, NOW);
+        SlowStorage storage = new SlowStorage(next);
+        storage.proceed.release();
+        DiskSegmentCache cache = cache(directory, 10L, storage);
+
+        cache.drop(REPLAY_ID);
+
+        try (CacheEntryLease lease = cache.ensureAvailable(replay(artifact(next), storage), ref(artifact(next)))) {
+            assertTrue(lease.cached());
+        }
+        cache.close();
+    }
+
     private static DiskSegmentCache cache(Path directory, long maxBytes) {
         return cache(directory, maxBytes, new NoStorage());
     }
@@ -224,7 +296,11 @@ class DiskSegmentCacheTest {
     }
 
     private static Path segmentsOf(Path directory) throws IOException {
-        return Files.createDirectories(directory.resolve("cache").resolve("segments"));
+        return segmentsOf(directory, REPLAY_ID);
+    }
+
+    private static Path segmentsOf(Path directory, ReplayId replay) throws IOException {
+        return Files.createDirectories(directory.resolve("cache").resolve("segments").resolve(replay.toString()));
     }
 
     private static Path store(Path segments, byte[] content, long modifiedMillis) throws IOException {

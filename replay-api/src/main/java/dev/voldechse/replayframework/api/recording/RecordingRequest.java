@@ -15,11 +15,11 @@ import java.util.UUID;
 /**
  * Immutable request used to start one recording session.
  *
- * <p>An empty participant set has the domain meaning that all players
- * captured by the resolved scope are selected participants. A non-empty set
- * selects the listed UUIDs while packet capture for the resolved scope may
- * still contain other players and entities. The recording is not bound to a
- * viewer or to the connection that started it.</p>
+ * <p>In a scope that follows players, the participants are the players it
+ * follows; an empty set follows all of them. Other players and entities near
+ * them are recorded too. In a scope of regions only, participants change
+ * nothing. The recording is not bound to a viewer or to the connection that
+ * started it.</p>
  */
 public final class RecordingRequest {
     private final String title;
@@ -111,9 +111,9 @@ public final class RecordingRequest {
     }
 
     /**
-     * Returns the UUIDs selected as participants for this recording.
+     * Returns the UUIDs of the players the recording follows.
      *
-     * @return immutable UUID set; empty means all captured players are selected
+     * @return immutable UUID set; empty means every player in the scope
      */
     public Set<UUID> participants() {
         return participants;

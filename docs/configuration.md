@@ -199,7 +199,10 @@ the server operator's chosen limits.
 A published recording's workspace is deleted as soon as the replay reaches
 `AVAILABLE`. A failed recording keeps its workspace for `keepFailedWork`
 (default seven days) for inspection; after that, the maintenance pass removes
-it. Workspaces without a catalog row are removed after one hour.
+it. The catalog entry of a failed recording stays until somebody deletes it.
+A workspace the catalog does not know is removed after one hour, unless it holds
+a complete recording that was never published; that one stays, and the log says
+where ([workspaces and recovery](recording.md#workspaces-and-recovery)).
 
 A sealed recording whose storage or database is unreachable is published
 again until it succeeds, for at most `publishRetryWindow` (default 24 hours)
@@ -254,7 +257,8 @@ the stores and server I/O capacity.
 `cacheMaxBytes` is the budget of the segment cache on the disk. The cache takes
 its contents from `cacheRoot` when the server starts: it removes download
 leftovers and files that are not segments, and evicts the least recently used
-segments until the budget holds. The folder belongs to one server; do not share
+segments until the budget holds. The segments of a deleted replay are removed
+with it. The folder belongs to one server; do not share
 it between servers or put other files in it.
 
 `maximumOutboundDelay` bounds how far a viewer's connection may fall behind
@@ -328,13 +332,14 @@ The section and every value in it are optional. It decides where
 
 | Value | Meaning |
 |---|---|
-| `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
+| `publisher` | `FILE` writes encrypted report files to `diagnostics-reports/<replayId>/` in the plugin directory; nothing leaves the server. `BYTEBIN` uploads them to a bytebin store. |
 | `bytebinUrl` | Address of the bytebin store as the Minecraft server reaches it; required for `BYTEBIN`, as is [`viewerUrl`](#viewer-and-relay), which the chat link opens. The viewer has its own setting for the address browsers use. |
 | `inspector.enabled` | Allows the [packet inspector](diagnostics.md#packet-inspector) to open replays. Off by default: packet contents include chat, inventories, UUIDs and skins. `/replay inspect` also needs the [relay](#viewer-and-relay). |
 | `inspector.idleTimeout` | How long connected browsers may ask for nothing before a session ends. |
 
 Addresses are `http` or `https`, without credentials, query or fragment.
-Report files are never deleted by the framework.
+Report files lie in one folder per replay and are deleted with the replay. Copy
+one elsewhere to keep it longer.
 
 ## Shutdown
 

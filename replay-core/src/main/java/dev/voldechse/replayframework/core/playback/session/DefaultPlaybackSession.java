@@ -144,7 +144,12 @@ final class DefaultPlaybackSession implements PlaybackSession {
 
     @Override
     public CompletionStage<PlaybackSnapshot> close() {
-        return timeline.close(PlaybackEndReason.CLOSED);
+        return close(PlaybackEndReason.CLOSED);
+    }
+
+    /** Closes the session after the commands given before, for a reason other than its caller's wish. */
+    CompletionStage<PlaybackSnapshot> close(PlaybackEndReason reason) {
+        return timeline.close(reason);
     }
 
     /**
