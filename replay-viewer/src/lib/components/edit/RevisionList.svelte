@@ -76,7 +76,7 @@
 					{/if}
 				{:else}
 					<p data-muted>
-						{history.next === undefined ? "The first revision." : "Reading older revisions to see what changed."}
+						{revision.revision === 0 ? "As it was recorded." : "Reading older revisions to see what changed."}
 					</p>
 				{/if}
 				{#if revision.unreadable.length}

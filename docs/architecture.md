@@ -329,9 +329,12 @@ Providers of other plugins are not loaded.
 
 Metadata values are registered at runtime through typed keys. The core owns
 conversion between typed API values and JSON; the repository owns the atomic
-database transaction. Every committed metadata change stores a complete,
-immutable snapshot in `metadata_revision`, enabling revision-aware audit and
-recovery workflows.
+database transaction. The replay row holds the current state. Every committed
+change adds an immutable row to `metadata_revision` with the state it replaced,
+so no state is stored twice, and the one the recording left stays readable as
+revision zero. What a running recording writes itself, its markers, changes the
+current state without a revision. A change is computed from the row while the
+transaction holds it, so markers and mutations cannot overwrite each other.
 
 ## Lifecycle ownership
 

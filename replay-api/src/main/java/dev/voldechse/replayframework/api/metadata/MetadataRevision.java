@@ -4,11 +4,13 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Immutable, complete snapshot of one committed metadata change.
+ * A state the metadata of a replay had, and what made it. Revision zero is the
+ * state the recording left; every later one was made by a mutation.
  *
- * @param revision positive committed revision number
- * @param timestamp commit timestamp
- * @param operation mutation operation
+ * @param revision revision number, from zero
+ * @param timestamp when the revision was made; for revision zero, when the
+ *                  replay was created
+ * @param operation what made the revision
  * @param snapshot complete metadata snapshot at this revision
  */
 public record MetadataRevision(
@@ -19,14 +21,17 @@ public record MetadataRevision(
 
     /** Validates revision numbering and snapshot consistency. */
     public MetadataRevision {
-        if (revision < 1) {
-            throw new IllegalArgumentException("revision must be positive");
+        if (revision < 0) {
+            throw new IllegalArgumentException("revision must not be negative");
         }
         Objects.requireNonNull(timestamp, "timestamp");
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(snapshot, "snapshot");
         if (snapshot.revision() != revision) {
             throw new IllegalArgumentException("snapshot revision must match revision");
+        }
+        if ((operation == MetadataRevisionOperation.RECORDED) != (revision == 0)) {
+            throw new IllegalArgumentException("exactly revision zero is RECORDED");
         }
     }
 }

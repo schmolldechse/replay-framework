@@ -246,8 +246,10 @@ blindly retry a stale overwrite, particularly for user-authored fields.
 
 ## Audit history
 
-Every successful change creates an immutable snapshot revision in PostgreSQL.
-Load the full ascending history when an audit or restore workflow needs it:
+Every successful change makes a new revision, and earlier ones stay readable.
+Revision 0 is the state the recording left: its title and description and what
+it wrote itself, such as its markers. Load the full ascending history when an
+audit or restore workflow needs it:
 
 ```java
 framework.metadata().history(replayId).thenAccept(history -> {
@@ -257,10 +259,12 @@ framework.metadata().history(replayId).thenAccept(history -> {
 });
 ```
 
-Each `MetadataRevision` records the positive revision number, timestamp,
-operation (`SET`, `REMOVE`, or `REPLACE`), and the complete metadata snapshot
-at that revision. History is a durable audit trail; framework events are not a
-replacement for it.
+Each `MetadataRevision` has its number, a timestamp, the operation that made it
+(`RECORDED` for revision 0, then `SET`, `REMOVE`, or `REPLACE`), and the
+complete metadata snapshot at that revision. The history is never empty and
+lives as long as the replay. It does not say who made a change; an integration
+that needs to know records that itself. History is a durable audit trail;
+framework events are not a replacement for it.
 
 ## Edit from a browser
 

@@ -3,10 +3,13 @@ package dev.voldechse.replayframework.database.postgresql;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.marker.Marker;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
@@ -14,10 +17,14 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.api.query.MetadataPredicate;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
+import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.recording.publication.MetadataMarkerWriter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -27,7 +34,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -138,7 +148,7 @@ class MetadataPersistenceTest {
         assertEquals(1L, updated.revision());
         assertEquals("castle", updated.value(arenaKey).orElseThrow());
         assertEquals(
-                List.of(MetadataRevisionOperation.SET),
+                List.of(MetadataRevisionOperation.RECORDED, MetadataRevisionOperation.SET),
                 metadataService.history(replayId).toCompletableFuture().join().stream()
                         .map(revision -> revision.operation())
                         .toList());
@@ -215,8 +225,95 @@ class MetadataPersistenceTest {
 
         assertTrue(removed.unknownKeys().isEmpty());
         assertEquals(Optional.of("castle"), removed.value(arenaKey));
-        assertTrue(metadataService.history(replayId).toCompletableFuture().join().get(1)
+        assertTrue(metadataService.history(replayId).toCompletableFuture().join().get(2)
                 .snapshot().unknownKeys().contains(Key.key("other:key")));
+    }
+
+    @Test
+    void theHistoryKeepsWhatWasRecordedAndComesInPages() {
+        ReplayMetadataKey<String> arenaKey = stringKey("example:arena");
+        metadataService.register(TestPlugin.enabled(), arenaKey);
+        Instant createdAt = Instant.parse("2026-12-22T12:00:00Z");
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Round 7", "as recorded", "paper-26_2", 774, 1, 1, createdAt, Document.empty()));
+        assertEquals(List.of("0 Round 7"), states(metadataRepository.history(replayId, OptionalLong.empty(), 10)));
+
+        metadataService.apply(MetadataMutation.builder(replayId).expectedRevision(0L).title("Final").build())
+                .toCompletableFuture().join();
+        metadataService.apply(MetadataMutation.builder(replayId).expectedRevision(1L).put(arenaKey, "castle").build())
+                .toCompletableFuture().join();
+        metadataService.apply(MetadataMutation.builder(replayId).expectedRevision(2L).title("Final 2026").build())
+                .toCompletableFuture().join();
+
+        var newest = metadataRepository.history(replayId, OptionalLong.empty(), 2);
+        assertEquals(List.of("3 Final 2026", "2 Final"), states(newest));
+        assertEquals(Optional.of(StringNode.of("castle")), newest.get(1).snapshot().values().node("example:arena"));
+        var rest = metadataRepository.history(replayId, OptionalLong.of(2L), 10);
+        assertEquals(List.of("1 Final", "0 Round 7"), states(rest));
+        assertEquals("as recorded", rest.getLast().snapshot().description());
+        assertEquals(createdAt, rest.getLast().timestamp());
+        assertEquals(MetadataRevisionOperation.RECORDED, rest.getLast().operation());
+        assertEquals(Document.empty(), rest.getFirst().snapshot().values());
+        assertEquals(List.of(), metadataRepository.history(replayId, OptionalLong.of(0L), 10));
+        assertThrows(ReplayNotFoundException.class,
+                () -> metadataRepository.history(ReplayId.random(), OptionalLong.empty(), 10));
+    }
+
+    private static List<String> states(List<MetadataRepository.MetadataRevisionRow> rows) {
+        return rows.stream().map(row -> row.revision() + " " + row.snapshot().title()).toList();
+    }
+
+    @Test
+    void whatTheRecordingWritesIsNoRevisionAndEndsWithIt() {
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Marked", "", "paper-26_2", 774, 1, 1, Instant.now(), Document.empty()));
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(metadataRepository);
+        List<Marker> markers = new ArrayList<>();
+        for (int second = 0; second < 50; second++) {
+            markers.add(new Marker(Duration.ofSeconds(second), Key.key("example:kill"), Document.empty(), Optional.empty()));
+            writer.write(replayId, List.copyOf(markers));
+        }
+
+        assertEquals(50, metadataService.get(replayId).toCompletableFuture().join()
+                .value(ReplayMarkers.KEY).orElseThrow().size());
+        assertEquals(1, metadataRepository.history(replayId, OptionalLong.empty(), 10).size());
+
+        replayRepository.transition(new ReplayRepository.ReplayTransition(
+                replayId, RecordingStatus.INITIALIZING, RecordingStatus.FAILED,
+                Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.of(new ReplayRepository.FailureDetails(
+                        ReplayFailureCode.STORAGE_ERROR, "disk full", Instant.now())),
+                Optional.empty()));
+        assertThrows(ReplayStateException.class, () -> writer.write(replayId, List.of(
+                new Marker(Duration.ofSeconds(99), Key.key("example:kill"), Document.empty(), Optional.empty()))));
+    }
+
+    @Test
+    void markersAndMutationsAtTheSameTimeLoseNothing() throws Exception {
+        replayId = ReplayId.random();
+        replayRepository.create(new ReplayRepository.ReplayCreate(
+                replayId, "Busy", "", "paper-26_2", 774, 1, 1, Instant.now(), Document.empty()));
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(metadataRepository);
+        FutureTask<Void> marking = new FutureTask<>(() -> {
+            for (int second = 0; second < 40; second++) {
+                writer.write(replayId, List.of(new Marker(
+                        Duration.ofSeconds(second), Key.key("example:kill"), Document.empty(), Optional.empty())));
+            }
+            return null;
+        });
+        Thread.startVirtualThread(marking);
+        for (long revision = 0; revision < 40; revision++) {
+            metadataService.apply(MetadataMutation.builder(replayId).expectedRevision(revision)
+                    .title("Title " + revision).build()).toCompletableFuture().join();
+        }
+        marking.get(30, TimeUnit.SECONDS);
+
+        var current = metadataService.get(replayId).toCompletableFuture().join();
+        assertEquals("Title 39", current.title());
+        assertEquals(40L, current.revision());
+        assertEquals(40, current.value(ReplayMarkers.KEY).orElseThrow().size());
     }
 
     @Test

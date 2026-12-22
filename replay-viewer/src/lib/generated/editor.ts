@@ -173,9 +173,15 @@ export interface HistoryPage {
   next?: number;
 }
 export interface HistoryRevision {
+  /**
+   * Zero is the state the recording left.
+   */
   revision: number;
   timestamp: string;
-  operation: "SET" | "REMOVE" | "REPLACE";
+  /**
+   * RECORDED exactly for revision zero.
+   */
+  operation: "RECORDED" | "SET" | "REMOVE" | "REPLACE";
   title: string;
   description: string;
   values: {

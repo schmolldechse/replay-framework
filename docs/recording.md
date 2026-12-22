@@ -275,10 +275,11 @@ session.mark();                 // a point without data
   4,096 characters as JSON.
 - Markers are written to the metadata while the recording runs, as the value
   `replay:markers` (`ReplayMarkers.KEY`). Markers set in quick succession share
-  one revision, and a failed write is repeated. A replay that fails, or whose
-  server crashes, keeps the markers that were written. The seal holds them too,
-  and publication writes them once more; writing the same markers again changes
-  nothing.
+  one write, and a failed one is repeated. They are part of what the recording
+  leaves, so they add nothing to the [history](metadata.md#audit-history); a
+  later change to them does. A replay that fails, or whose server crashes, keeps
+  the markers that were written. The seal holds them too, and publication writes
+  them once more; writing the same markers again changes nothing.
 - A marker of a kind nobody has registered, for instance because its plugin
   was removed, stays in the replay and appears in the editor as plain fields.
 

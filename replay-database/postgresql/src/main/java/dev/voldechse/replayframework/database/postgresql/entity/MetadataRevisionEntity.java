@@ -10,33 +10,33 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Immutable persistence row for one metadata mutation snapshot.
+ * Immutable persistence row for one metadata change, with the state it
+ * replaced.
  *
- * <p>Revision zero remains on {@code ReplayEntity}; rows represented here
- * start at revision one and are inserted, never updated, by the metadata
- * persistence workflow.</p>
+ * <p>The state a change left is on the row of the next one, or on
+ * {@code ReplayEntity} when it is the current one. Rows start at revision one
+ * and are inserted, never updated.</p>
  */
 @Entity
-@Table(
-        name = "metadata_revision",
-        uniqueConstraints = @UniqueConstraint(
-                name = "metadata_revision_unique_number",
-                columnNames = {"replay_id", "revision"}))
+@Table(name = "metadata_revision")
+@IdClass(MetadataRevisionEntity.Key.class)
 public class MetadataRevisionEntity {
 
-    @Id
-    @Column(name = "id", nullable = false)
-    private UUID id;
+    /** The replay and the number of the revision within it. */
+    public record Key(UUID replayId, long revision) {
+    }
 
+    @Id
     @Column(name = "replay_id", nullable = false)
     private UUID replayId;
 
+    @Id
     @Column(name = "revision", nullable = false)
     private long revision;
 
@@ -52,10 +52,10 @@ public class MetadataRevisionEntity {
             columnDefinition = "replay_metadata_revision_operation")
     private MetadataRevisionOperation operation;
 
-    /** Full snapshot containing title, description and custom values. */
+    /** The replaced title, description and custom values. */
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "snapshot", nullable = false, columnDefinition = "jsonb")
-    private Document snapshot;
+    @Column(name = "previous", nullable = false, columnDefinition = "jsonb")
+    private Document previous;
 
     protected MetadataRevisionEntity() {
         // Required by Hibernate; repositories create append-only rows explicitly.
@@ -64,14 +64,6 @@ public class MetadataRevisionEntity {
     /** Creates an empty append-only entity for the internal repository boundary. */
     public static MetadataRevisionEntity newInstance() {
         return new MetadataRevisionEntity();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
     }
 
     public UUID getReplayId() {
@@ -106,11 +98,11 @@ public class MetadataRevisionEntity {
         this.operation = operation;
     }
 
-    public Document getSnapshot() {
-        return snapshot;
+    public Document getPrevious() {
+        return previous;
     }
 
-    public void setSnapshot(Document snapshot) {
-        this.snapshot = snapshot;
+    public void setPrevious(Document previous) {
+        this.previous = previous;
     }
 }

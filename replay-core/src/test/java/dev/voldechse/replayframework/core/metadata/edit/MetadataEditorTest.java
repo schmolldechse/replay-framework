@@ -26,6 +26,7 @@ import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
+import dev.voldechse.replayframework.core.port.TestMetadata;
 import dev.voldechse.replayframework.core.remote.FakeRelay;
 import dev.voldechse.replayframework.core.remote.LifetimePolicy;
 import dev.voldechse.replayframework.core.remote.RelaySessions;
@@ -62,7 +63,10 @@ class MetadataEditorTest {
     private static final ReplayMetadataKey<Mode> MODE = key("example:mode", Mode.class);
 
     private final FakeRelay relay = new FakeRelay();
-    private final Repository repository = new Repository();
+    private final TestMetadata repository = new TestMetadata(REPLAY, "Final", Document.builder()
+            .put("example:arena", "castle")
+            .put("example:seed", 9_007_199_254_740_993L)
+            .build());
     private final MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
     private final DefaultReplayMetadataService metadata = new DefaultReplayMetadataService(repository, registry, Runnable::run);
     private final RelaySessions sessions =
@@ -75,11 +79,6 @@ class MetadataEditorTest {
         for (ReplayMetadataKey<?> key : List.of(ARENA, RANKED, SEED, MODE)) {
             metadata.register(TestPlugin.enabled(), key);
         }
-        Document values = Document.builder()
-                .put("example:arena", "castle")
-                .put("example:seed", 9_007_199_254_740_993L)
-                .build();
-        repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
     }
 
     @AfterEach
@@ -107,7 +106,7 @@ class MetadataEditorTest {
         String code = proposal.get("code").getAsString();
         assertTrue(code.matches("[A-HJ-KMNP-Z2-9]{8}"), code);
         assertEquals(1, notices);
-        assertEquals(0, repository.current.revision(), "a proposal writes nothing");
+        assertEquals(0, repository.current().revision(), "a proposal writes nothing");
 
         browser.send("{\"type\":\"await\",\"request\":3,\"code\":\"" + code + "\"}");
         MetadataProposal held = session.proposal(code.toLowerCase()).orElseThrow();
@@ -180,9 +179,8 @@ class MetadataEditorTest {
 
     @Test
     void unknownKeysCanBeSetPreservedAndRemovedThroughTheEditor() throws Exception {
-        Document values = Document.builder().put("gone:key", 1).build();
-        MetadataRepository.MetadataSnapshot readable = repository.current;
-        repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
+        Document readable = repository.current().values();
+        repository.values(Document.builder().put("gone:key", 1).build());
         try {
             MetadataEditorSession session = start();
             try {
@@ -219,7 +217,7 @@ class MetadataEditorTest {
                 session.close();
             }
         } finally {
-            repository.current = readable;
+            repository.values(readable);
         }
     }
 
@@ -257,7 +255,7 @@ class MetadataEditorTest {
         CompletionException failure = assertThrows(CompletionException.class, () -> join(session.apply(code)));
 
         assertInstanceOf(MetadataConflictException.class, failure.getCause());
-        assertEquals("Theirs", repository.current.title());
+        assertEquals("Theirs", repository.current().title());
         assertEquals("CONFLICT", browser.read().getAsJsonObject("resolution").get("outcome").getAsString());
     }
 
@@ -267,9 +265,10 @@ class MetadataEditorTest {
             Document values = Document.builder()
                     .put(revision == 60 ? "gone:key" : "example:arena", "a" + revision)
                     .build();
-            repository.revisions.add(new MetadataRepository.MetadataRevisionRow(
-                    revision, Instant.EPOCH, MetadataRevisionOperation.SET,
-                    new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", revision, values)));
+            repository.apply(new MetadataRepository.MetadataWrite(
+                    REPLAY, revision - 1, MetadataRevisionOperation.SET, Instant.EPOCH,
+                    state -> new MetadataRepository.MetadataSnapshot(
+                            REPLAY, "Final", "", state.revision() + 1, values)));
         }
         TestBrowser browser = browser(start());
 
@@ -282,15 +281,18 @@ class MetadataEditorTest {
         assertEquals(11, newest.get("next").getAsInt());
         JsonObject rest = browser.ask("{\"type\":\"history\",\"request\":2,\"before\":11}")
                 .getAsJsonObject("history");
-        assertEquals(10, rest.getAsJsonArray("revisions").size());
+        assertEquals(11, rest.getAsJsonArray("revisions").size());
         assertFalse(rest.has("next"));
+        JsonObject recorded = rest.getAsJsonArray("revisions").get(10).getAsJsonObject();
+        assertEquals(0, recorded.get("revision").getAsInt());
+        assertEquals("RECORDED", recorded.get("operation").getAsString());
+        assertEquals("\"castle\"", recorded.getAsJsonObject("values").get("example:arena").getAsString());
     }
 
     @Test
     void aReplayWithUnregisteredKeysOpensAndShowsThemAsRawJson() throws Exception {
-        Document values = Document.builder().put("gone:key", 1).build();
-        MetadataRepository.MetadataSnapshot readable = repository.current;
-        repository.current = new MetadataRepository.MetadataSnapshot(REPLAY, "Final", "", 0, values);
+        Document readable = repository.current().values();
+        repository.values(Document.builder().put("gone:key", 1).build());
         try {
             MetadataEditorSession session = start();
             try {
@@ -303,7 +305,7 @@ class MetadataEditorTest {
                 session.close();
             }
         } finally {
-            repository.current = readable;
+            repository.values(readable);
         }
     }
 
@@ -329,7 +331,7 @@ class MetadataEditorTest {
 
         assertTrue(session.proposal(code).isEmpty());
         assertThrows(CompletionException.class, () -> join(session.apply(code)));
-        assertEquals("Final", repository.current.title());
+        assertEquals("Final", repository.current().title());
     }
 
     @Test
@@ -395,27 +397,5 @@ class MetadataEditorTest {
                 QueryCapabilities.of(
                         QueryCapabilities.Operation.EQUALITY,
                         new QueryCapabilities.Operation[] {QueryCapabilities.Operation.EXISTENCE}));
-    }
-
-    private static final class Repository implements MetadataRepository {
-
-        private MetadataSnapshot current;
-        private final List<MetadataRevisionRow> revisions = new ArrayList<>();
-
-        @Override
-        public Optional<MetadataSnapshot> current(ReplayId replayId) {
-            return Optional.of(current);
-        }
-
-        @Override
-        public List<MetadataRevisionRow> history(ReplayId replayId) {
-            return List.copyOf(revisions);
-        }
-
-        @Override
-        public MetadataSnapshot apply(MetadataWrite command) {
-            current = command.nextSnapshot();
-            return current;
-        }
     }
 }

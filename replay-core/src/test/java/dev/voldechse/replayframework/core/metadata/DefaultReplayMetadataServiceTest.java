@@ -7,18 +7,17 @@ import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.StringNode;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
-import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
-import dev.voldechse.replayframework.core.port.MetadataRepository;
+import dev.voldechse.replayframework.core.port.TestMetadata;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -38,9 +37,7 @@ class DefaultReplayMetadataServiceTest {
     void decodesRegisteredJsonValuesIntoTypedMetadata() {
         ReplayId replayId = ReplayId.random();
         Document values = Document.builder().put("example:arena", "castle").build();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 0L, values));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", values);
         DefaultReplayMetadataService service = service(repository);
 
         ReplayMetadata metadata = service.get(replayId).toCompletableFuture().join();
@@ -52,9 +49,7 @@ class DefaultReplayMetadataServiceTest {
     @Test
     void appliesTypedMutationAsNextRevisionWithCompletePortSnapshot() {
         ReplayId replayId = ReplayId.random();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 0L, Document.empty()));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
         DefaultReplayMetadataService service = service(repository);
 
         ReplayMetadata result = service.apply(MetadataMutation.builder(replayId)
@@ -64,10 +59,8 @@ class DefaultReplayMetadataServiceTest {
 
         assertEquals(1L, result.revision());
         assertEquals("castle", result.value(ARENA_KEY).orElseThrow());
-        assertEquals(1L, repository.lastWrite.nextSnapshot().revision());
-        assertEquals(MetadataRevisionOperation.SET, repository.lastWrite.operation());
-        assertEquals(Optional.of(StringNode.of("castle")), repository.lastWrite.nextSnapshot().values()
-                .node("example:arena"));
+        assertEquals(1L, repository.current().revision());
+        assertEquals(Optional.of(StringNode.of("castle")), repository.current().values().node("example:arena"));
     }
 
     @Test
@@ -77,9 +70,7 @@ class DefaultReplayMetadataServiceTest {
                 .put("example:arena", "castle")
                 .put("other:key", "kept")
                 .build();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 0L, values));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", values);
         DefaultReplayMetadataService service = service(repository);
 
         ReplayMetadata read = service.get(replayId).toCompletableFuture().join();
@@ -98,7 +89,7 @@ class DefaultReplayMetadataServiceTest {
         assertEquals(Optional.of("\"kept\""),
                 written.unknown(Key.key("other:key")).map(value -> value.display()));
         assertEquals(Optional.of(StringNode.of("kept")),
-                repository.lastWrite.nextSnapshot().values().node("other:key"));
+                repository.current().values().node("other:key"));
     }
 
     @Test
@@ -108,9 +99,7 @@ class DefaultReplayMetadataServiceTest {
                 .put("example:arena", "castle")
                 .put("other:key", "kept")
                 .build();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 0L, values));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", values);
         DefaultReplayMetadataService service = service(repository);
 
         ReplayMetadata removed = service.apply(MetadataMutation.builder(replayId)
@@ -126,9 +115,7 @@ class DefaultReplayMetadataServiceTest {
     @Test
     void rejectsRawValuesForRegisteredKeys() {
         ReplayId replayId = ReplayId.random();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 0L, Document.empty()));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
         DefaultReplayMetadataService service = service(repository);
 
         CompletionException failure = assertThrows(CompletionException.class,
@@ -139,69 +126,84 @@ class DefaultReplayMetadataServiceTest {
 
         assertTrue(failure.getCause().getMessage().contains("registered"),
                 failure.getCause().getMessage());
-        assertEquals(0, repository.applyCount);
+        assertEquals(0L, repository.current().revision());
     }
 
     @Test
-    void rejectsStaleMutationBeforeRepositoryApply() {
+    void aStaleMutationChangesNothing() {
         ReplayId replayId = ReplayId.random();
-        InMemoryMetadataRepository repository = new InMemoryMetadataRepository(
-                new MetadataRepository.MetadataSnapshot(
-                        replayId, "Replay", "Description", 2L, Document.empty()));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
         DefaultReplayMetadataService service = service(repository);
+        join(service.apply(MetadataMutation.builder(replayId).expectedRevision(0L).title("First").build()));
 
-        CompletionException exception = assertThrows(
-                CompletionException.class,
-                () -> service.apply(MetadataMutation.builder(replayId)
-                        .expectedRevision(1L)
-                        .description("stale")
-                        .build())
-                        .toCompletableFuture()
-                        .join());
+        CompletionException exception = assertThrows(CompletionException.class, () -> join(service.apply(
+                MetadataMutation.builder(replayId).expectedRevision(0L).description("stale").build())));
 
-        assertInstanceOf(
-                MetadataConflictException.class,
-                exception.getCause());
-        assertEquals(0, repository.applyCount);
+        assertInstanceOf(MetadataConflictException.class, exception.getCause());
+        assertEquals(1L, repository.current().revision());
+        assertEquals("", repository.current().description());
     }
 
-    private static DefaultReplayMetadataService service(InMemoryMetadataRepository repository) {
+    @Test
+    void theHistoryBeginsWithWhatWasRecordedAndEndsWithTheCurrentState() {
+        ReplayId replayId = ReplayId.random();
+        TestMetadata repository =
+                new TestMetadata(replayId, "Round 7", Document.builder().put("example:arena", "castle").build());
+        DefaultReplayMetadataService service = service(repository);
+
+        assertEquals(List.of("0 RECORDED Round 7 castle"), history(service, replayId));
+
+        join(service.apply(MetadataMutation.builder(replayId).expectedRevision(0L).title("Final").build()));
+        join(service.apply(MetadataMutation.builder(replayId).expectedRevision(1L).remove(ARENA_KEY.key()).build()));
+
+        assertEquals(
+                List.of("0 RECORDED Round 7 castle", "1 SET Final castle", "2 REMOVE Final -"),
+                history(service, replayId));
+    }
+
+    @Test
+    void aMutationThatChangesNothingMakesNoRevision() {
+        ReplayId replayId = ReplayId.random();
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        DefaultReplayMetadataService service = service(repository);
+
+        ReplayMetadata same = join(service.apply(
+                MetadataMutation.builder(replayId).expectedRevision(0L).title("Replay").build()));
+
+        assertEquals(0L, same.revision());
+        assertEquals(1, history(service, replayId).size());
+    }
+
+    @Test
+    void whatTheRecordingWritesMeanwhileSurvivesAMutationReadBefore() {
+        ReplayId replayId = ReplayId.random();
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        DefaultReplayMetadataService service = service(repository);
+        ReplayMetadata read = join(service.get(replayId));
+        repository.record(replayId, values -> values.with("replay:other", StringNode.of("recorded")));
+
+        ReplayMetadata written = join(service.apply(
+                MetadataMutation.builder(replayId).expectedRevision(read.revision()).title("Named").build()));
+
+        assertEquals("Named", written.title());
+        assertEquals(Optional.of("\"recorded\""),
+                written.unknown(Key.key("replay:other")).map(value -> value.display()));
+    }
+
+    private static List<String> history(DefaultReplayMetadataService service, ReplayId replayId) {
+        return join(service.history(replayId)).stream()
+                .map(revision -> revision.revision() + " " + revision.operation() + " "
+                        + revision.snapshot().title() + " " + revision.snapshot().value(ARENA_KEY).orElse("-"))
+                .toList();
+    }
+
+    private static <T> T join(CompletionStage<T> stage) {
+        return stage.toCompletableFuture().join();
+    }
+
+    private static DefaultReplayMetadataService service(TestMetadata repository) {
         MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
         registry.register(TestPlugin.enabled(), ARENA_KEY);
         return new DefaultReplayMetadataService(repository, registry, Runnable::run);
-    }
-
-    private static final class InMemoryMetadataRepository implements MetadataRepository {
-        private MetadataSnapshot current;
-        private final List<MetadataRevisionRow> revisions = new ArrayList<>();
-        private MetadataWrite lastWrite;
-        private int applyCount;
-
-        private InMemoryMetadataRepository(MetadataSnapshot current) {
-            this.current = current;
-        }
-
-        @Override
-        public Optional<MetadataSnapshot> current(ReplayId replayId) {
-            return current.replayId().equals(replayId) ? Optional.of(current) : Optional.empty();
-        }
-
-        @Override
-        public List<MetadataRevisionRow> history(ReplayId replayId) {
-            return List.copyOf(revisions);
-        }
-
-        @Override
-        public MetadataSnapshot apply(MetadataWrite command) {
-            applyCount++;
-            lastWrite = command;
-            current = command.nextSnapshot();
-            revisions.add(new MetadataRevisionRow(
-                    command.nextSnapshot().revision(),
-                    command.committedAt(),
-                    command.operation(),
-                    command.nextSnapshot()));
-            return current;
-        }
     }
 }

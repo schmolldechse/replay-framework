@@ -126,11 +126,20 @@ describe("editor page", () => {
 		expect(title(controller.state.form!)).toBe("Late");
 	});
 
+	test("takes the state the recording left back into the form", async () => {
+		const { controller } = await opened(3);
+		await controller.loadHistory(true);
+		const recorded = controller.state.history.revisions.at(-1)!;
+		expect([recorded.revision, recorded.operation]).toEqual([0, "RECORDED"]);
+		controller.take(recorded);
+		expect(controller.state.form?.title).toBe("Round 7");
+	});
+
 	test("loads the history in pages", async () => {
 		const { controller } = await opened(70);
 		expect([controller.state.history.revisions.length, controller.state.history.next]).toEqual([50, 21]);
 		await controller.loadHistory();
-		expect([controller.state.history.revisions.length, controller.state.history.next]).toEqual([70, undefined]);
+		expect([controller.state.history.revisions.length, controller.state.history.next]).toEqual([71, undefined]);
 	});
 });
 

@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
+import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.core.recording.publication.MetadataMarkerWriter;
 import dev.voldechse.replayframework.core.recording.publication.RecordingResumption;
@@ -108,7 +109,7 @@ public final class RecordingRuntimeModule extends AbstractModule {
             ReplayIndexWriter indexWriter,
             ReplayAdapter replayAdapter,
             RecordingLeaseManager leaseManager,
-            dev.voldechse.replayframework.api.metadata.ReplayMetadataService metadata,
+            MetadataRepository metadata,
             Executor executor,
             Clock clock,
             ReplayDiagnostics diagnostics) {

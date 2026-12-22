@@ -353,9 +353,13 @@
       "additionalProperties": false,
       "required": ["revision", "timestamp", "operation", "title", "description", "values", "unreadable"],
       "properties": {
-        "revision": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 0, "description": "Zero is the state the recording left." },
         "timestamp": { "type": "string" },
-        "operation": { "type": "string", "enum": ["SET", "REMOVE", "REPLACE"] },
+        "operation": {
+          "type": "string",
+          "enum": ["RECORDED", "SET", "REMOVE", "REPLACE"],
+          "description": "RECORDED exactly for revision zero."
+        },
         "title": { "type": "string" },
         "description": { "type": "string" },
         "values": { "type": "object", "additionalProperties": { "type": "string" } },

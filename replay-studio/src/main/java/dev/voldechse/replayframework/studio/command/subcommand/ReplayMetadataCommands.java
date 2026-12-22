@@ -191,15 +191,12 @@ public final class ReplayMetadataCommands {
     }
 
     private static void sendHistory(CommandSender sender, List<MetadataRevision> revisions) {
-        if (revisions.isEmpty()) {
-            sender.sendMessage(Component.translatable("replay-studio.metadata.history-empty.message"));
-            return;
-        }
         for (MetadataRevision revision : revisions) {
             sender.sendMessage(Component.translatable("replay-studio.metadata.history-entry.message",
                     Argument.string("revision", String.valueOf(revision.revision())),
                     Argument.string("time", String.valueOf(revision.timestamp())),
                     Argument.string("operation", String.valueOf(revision.operation())),
+                    Argument.string("title", revision.snapshot().title()),
                     Argument.string("value", String.valueOf(revision.snapshot().values()))));
         }
     }

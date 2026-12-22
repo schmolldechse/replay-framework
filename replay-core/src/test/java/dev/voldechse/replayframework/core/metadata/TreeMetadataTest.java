@@ -16,10 +16,9 @@ import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
-import dev.voldechse.replayframework.core.port.MetadataRepository;
+import dev.voldechse.replayframework.core.port.TestMetadata;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,7 +125,7 @@ class TreeMetadataTest {
     @Test
     void storesAndReadsWholeTreesThroughTheService() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, Document.empty());
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
         DefaultReplayMetadataService service = service(repository);
         List<Highlight> highlights = List.of(new Clutch(ALEX, 3), new Ace(SAM, 2));
 
@@ -182,7 +181,7 @@ class TreeMetadataTest {
         Document values = Document.of("arena:legacy", json(new Gson().toJson(stats)));
         ReplayId replayId = ReplayId.random();
 
-        ReplayMetadata read = service(new Repository(replayId, values)).get(replayId).toCompletableFuture().join();
+        ReplayMetadata read = service(new TestMetadata(replayId, "Replay", values)).get(replayId).toCompletableFuture().join();
 
         assertEquals(stats, read.value(LEGACY).orElseThrow());
     }
@@ -197,7 +196,7 @@ class TreeMetadataTest {
         Document values = Document.of("arena:rounds", json(broken));
         ReplayId replayId = ReplayId.random();
 
-        ReplayMetadata metadata = service(new Repository(replayId, values))
+        ReplayMetadata metadata = service(new TestMetadata(replayId, "Replay", values))
                 .get(replayId).toCompletableFuture().join();
 
         assertTrue(metadata.value(ROUNDS).isEmpty());
@@ -235,45 +234,17 @@ class TreeMetadataTest {
 
     private static <T> Document store(ReplayMetadataKey<T> key, T value) {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, Document.empty());
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
         service(repository).apply(MetadataMutation.builder(replayId).expectedRevision(0L).put(key, value).build())
                 .toCompletableFuture().join();
-        return repository.current.values();
+        return repository.current().values();
     }
 
-    private static DefaultReplayMetadataService service(Repository repository) {
+    private static DefaultReplayMetadataService service(TestMetadata repository) {
         MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
         for (ReplayMetadataKey<?> key : List.of(SUMMARY, ROUNDS, KILLS_BY_PLAYER, BRACKET, HIGHLIGHTS, LEGACY)) {
             registry.register(TestPlugin.enabled(), key);
         }
         return new DefaultReplayMetadataService(repository, registry, Runnable::run);
-    }
-
-    private static final class Repository implements MetadataRepository {
-        private MetadataSnapshot current;
-        private final List<MetadataRevisionRow> revisions = new ArrayList<>();
-
-        private Repository(ReplayId replayId, Document values) {
-            this.current = new MetadataSnapshot(replayId, "Replay", "", 0L, values);
-        }
-
-        @Override
-        public Optional<MetadataSnapshot> current(ReplayId replayId) {
-            return Optional.of(current);
-        }
-
-        @Override
-        public List<MetadataRevisionRow> history(ReplayId replayId) {
-            return List.copyOf(revisions);
-        }
-
-        @Override
-        public MetadataSnapshot apply(MetadataWrite command) {
-            current = command.nextSnapshot();
-            revisions.add(new MetadataRevisionRow(
-                    command.nextSnapshot().revision(), command.committedAt(), command.operation(),
-                    command.nextSnapshot()));
-            return current;
-        }
     }
 }

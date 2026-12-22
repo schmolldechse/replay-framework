@@ -348,9 +348,9 @@ replay, and no change is written without a confirmation on the server.
   and what it made of it is what the proposal and the chat show, because
   codecs can be lenient. A replay with a key that this server has not
   registered cannot be opened, and the command names the keys.
-- **History.** Earlier revisions come in pages of 50 and can be taken into
-  the form. Values of keys that are no longer registered are marked as not
-  readable.
+- **History.** Earlier revisions come in pages of 50, down to revision 0, the
+  state the recording left, and can be taken into the form. Values of keys that
+  are no longer registered are marked as not readable.
 - **Sessions.** One replay per session, off by default
   ([`editor.enabled`](configuration.md#metadata-editor)), with the lifetimes
   of an inspection; four per server and one per sender.

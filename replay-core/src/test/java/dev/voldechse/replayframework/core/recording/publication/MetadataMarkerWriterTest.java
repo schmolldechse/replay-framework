@@ -6,16 +6,16 @@ import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
-import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.core.metadata.DefaultReplayMetadataService;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
-import dev.voldechse.replayframework.core.port.MetadataRepository;
-import java.io.IOException;
+import dev.voldechse.replayframework.core.port.TestMetadata;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -27,25 +27,22 @@ class MetadataMarkerWriterTest {
     }
 
     @Test
-    void writesAllMarkersAsOneRevisionInOrderOfTime() throws IOException {
+    void writesAllMarkersInOrderOfTimeAsPartOfWhatWasRecorded() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, false);
-        MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(repository);
 
         writer.write(replayId, List.of(marker(30), marker(10)));
 
-        assertEquals(1, repository.applied);
-        assertEquals(1L, repository.current.revision());
+        assertEquals(0L, repository.current().revision());
         assertEquals(List.of(Duration.ofSeconds(10), Duration.ofSeconds(30)), read(repository).stream().map(Marker::at).toList());
     }
 
     @Test
-    void writingTheSameMarkersAgainChangesNothing() throws IOException {
+    void writingTheSameMarkersAgainChangesNothing() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, false);
-        MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(repository);
 
         writer.write(replayId, List.of(marker(10), marker(10)));
         writer.write(replayId, List.of(marker(10), marker(10)));
@@ -54,11 +51,10 @@ class MetadataMarkerWriterTest {
     }
 
     @Test
-    void aMarkerReadBackFromStoredJsonIsNotAddedAgain() throws IOException {
+    void aMarkerReadBackFromStoredJsonIsNotAddedAgain() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, false);
-        MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(repository);
         Marker marker = new Marker(Duration.ofNanos(12_345_678_901L), KIND,
                 Document.builder().put("weapon", "bow").put("count", 3).put("distance", 1.5d).build(),
                 Optional.of("<red>"));
@@ -71,78 +67,46 @@ class MetadataMarkerWriterTest {
     }
 
     @Test
-    void doesNotWriteARevisionWithoutMarkers() throws IOException {
+    void writesNothingWithoutMarkers() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, false);
-        MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(repository);
 
         writer.write(replayId, List.of());
 
-        assertEquals(0, repository.applied);
+        assertEquals(Document.empty(), repository.current().values());
     }
 
     @Test
-    void readsAgainAndMergesWhenSomeoneElseWroteInTheMeantime() throws IOException {
+    void keepsTheMarkersSomeoneElseStoredMeanwhile() {
         ReplayId replayId = ReplayId.random();
-        Repository repository = new Repository(replayId, true);
-        MetadataMarkerWriter writer = new MetadataMarkerWriter(
-                new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run));
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.of(
+                ReplayMarkers.KEY.key().asString(), ReplayMarkers.KEY.codec().encode(List.of(marker(5)))));
 
-        writer.write(replayId, List.of(marker(30)));
+        new MetadataMarkerWriter(repository).write(replayId, List.of(marker(30)));
 
-        assertEquals(2L, repository.current.revision());
-        assertEquals(List.of(Duration.ofSeconds(5), Duration.ofSeconds(30)), read(repository).stream().map(Marker::at).toList());
+        assertEquals(List.of(Duration.ofSeconds(5), Duration.ofSeconds(30)),
+                read(repository).stream().map(Marker::at).toList());
     }
 
-    private static List<Marker> read(Repository repository) {
+    @Test
+    void aLongRecordingWithManyMarkersLeavesNoHistory() {
+        ReplayId replayId = ReplayId.random();
+        TestMetadata repository = new TestMetadata(replayId, "Replay", Document.empty());
+        MetadataMarkerWriter writer = new MetadataMarkerWriter(repository);
+        List<Marker> markers = new ArrayList<>();
+        for (int second = 0; second < 200; second++) {
+            markers.add(marker(second));
+            writer.write(replayId, List.copyOf(markers));
+        }
+
+        assertEquals(200, read(repository).size());
+        assertEquals(1, repository.history(replayId, OptionalLong.empty(), Integer.MAX_VALUE).size());
+    }
+
+    private static List<Marker> read(TestMetadata repository) {
         ReplayMetadata metadata = new DefaultReplayMetadataService(repository, new MetadataRegistry(new MarkerRegistry()), Runnable::run)
-                .get(repository.current.replayId()).toCompletableFuture().join();
+                .get(repository.current().replayId()).toCompletableFuture().join();
         return metadata.value(ReplayMarkers.KEY).orElseThrow();
-    }
-
-    /** Keeps one snapshot; optionally refuses the first write because another revision came first. */
-    private static final class Repository implements MetadataRepository {
-        private MetadataSnapshot current;
-        private boolean conflictOnce;
-        private int applied;
-
-        private Repository(ReplayId replayId, boolean conflictOnce) {
-            this.current = new MetadataSnapshot(replayId, "Replay", "", 0L, Document.empty());
-            this.conflictOnce = conflictOnce;
-        }
-
-        /** Replaces the values by what a database returns: parsed from JSON text. */
-        private void storeAsJson() {
-            var json = dev.voldechse.replayframework.api.document.format.json.JsonFormat.standard();
-            Document parsed = (Document) json.read(json.write(
-                    current.values(), dev.voldechse.replayframework.api.document.format.Style.COMPACT));
-            current = new MetadataSnapshot(current.replayId(), "Replay", "", current.revision(), parsed);
-        }
-
-        @Override
-        public Optional<MetadataSnapshot> current(ReplayId replayId) {
-            return Optional.of(current);
-        }
-
-        @Override
-        public List<MetadataRevisionRow> history(ReplayId replayId) {
-            return List.of();
-        }
-
-        @Override
-        public MetadataSnapshot apply(MetadataWrite command) {
-            if (conflictOnce) {
-                conflictOnce = false;
-                Document other = Document.of(ReplayMarkers.KEY.key().asString(),
-                        ReplayMarkers.KEY.codec().encode(List.of(marker(5))));
-                current = new MetadataSnapshot(current.replayId(), "Replay", "", current.revision() + 1, other);
-                throw new MetadataConflictException(
-                        command.replayId(), command.expectedRevision(), command.expectedRevision() + 1);
-            }
-            applied++;
-            current = command.nextSnapshot();
-            return current;
-        }
     }
 }

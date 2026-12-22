@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.metadata;
 
-import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -14,11 +13,11 @@ import dev.voldechse.replayframework.api.metadata.UnknownMetadataValue;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import net.kyori.adventure.key.Key;
@@ -94,21 +93,16 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     }
 
     private ReplayMetadata write(MetadataMutation mutation) {
-        ReplayMetadata observed = current(mutation.replayId());
-        if (observed.revision() != mutation.expectedRevision()) {
-            throw new MetadataConflictException(
-                    mutation.replayId(), mutation.expectedRevision(), observed.revision());
-        }
-        ReplayMetadata next = buildNextSnapshot(mutation, observed);
-        if (sameSnapshot(observed, next)) {
-            return observed;
-        }
         return decodeSnapshot(repository.apply(new MetadataRepository.MetadataWrite(
                 mutation.replayId(),
                 mutation.expectedRevision(),
-                toPortSnapshot(next),
                 operation(mutation),
-                Instant.now())));
+                Instant.now(),
+                stored -> {
+                    ReplayMetadata observed = decodeSnapshot(stored);
+                    ReplayMetadata next = buildNextSnapshot(mutation, observed);
+                    return sameSnapshot(observed, next) ? stored : toPortSnapshot(next);
+                })));
     }
 
     @Override
@@ -118,22 +112,10 @@ public final class DefaultReplayMetadataService implements ReplayMetadataService
     }
 
     private List<MetadataRevision> readHistory(ReplayId replayId) {
-        List<MetadataRepository.MetadataRevisionRow> rows = repository.history(replayId);
-        List<MetadataRevision> result = new ArrayList<>(rows.size());
-        long expectedRevision = 1L;
-        for (MetadataRepository.MetadataRevisionRow row : rows) {
-            if (row.revision() != expectedRevision) {
-                throw new IllegalStateException("metadata history has a revision gap for " + replayId);
-            }
-            ReplayMetadata snapshot = decodeSnapshot(row.snapshot());
-            if (snapshot.revision() != row.revision()) {
-                throw new IllegalStateException(
-                        "metadata history snapshot revision mismatch for " + replayId);
-            }
-            result.add(new MetadataRevision(row.revision(), row.timestamp(), row.operation(), snapshot));
-            expectedRevision++;
-        }
-        return List.copyOf(result);
+        return repository.history(replayId, OptionalLong.empty(), Integer.MAX_VALUE).reversed().stream()
+                .map(row -> new MetadataRevision(
+                        row.revision(), row.timestamp(), row.operation(), decodeSnapshot(row.snapshot())))
+                .toList();
     }
 
     private ReplayMetadata current(ReplayId replayId) {

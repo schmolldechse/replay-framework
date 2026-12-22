@@ -174,12 +174,12 @@ export function sampleEditor(revisions = 60) {
 		fields: structuredClone(FIELDS)
 	};
 	const history: HistoryRevision[] = [];
-	for (let revision = 1; revision <= revisions; revision++) {
+	for (let revision = 0; revision <= revisions; revision++) {
 		history.push({
 			revision,
 			timestamp: new Date(Date.UTC(2026, 10, 1, 12, revision)).toISOString(),
-			operation: "SET",
-			title: revision === revisions ? current.title : `Final, draft ${revision}`,
+			operation: revision === 0 ? "RECORDED" : "SET",
+			title: revision === revisions ? current.title : revision === 0 ? "Round 7" : `Final, draft ${revision}`,
 			description: current.description,
 			values: revision === revisions ? values(current) : { "example:category": '"scrim"' },
 			unreadable: revision === 1 ? ["old:referee"] : []

@@ -49,7 +49,9 @@ public interface ReplayMetadataService {
     CompletionStage<ReplayMetadata> apply(MetadataMutation mutation);
 
     /**
-     * Loads the complete immutable metadata revision history.
+     * Loads the complete immutable metadata revision history. It begins with
+     * revision zero, the state the recording left, and ends with the current
+     * one, so it is never empty.
      *
      * @param replayId replay identifier
      * @return revisions in ascending revision order

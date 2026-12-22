@@ -50,6 +50,8 @@ final class MetadataDesk {
 
     /** Revisions of one page of the history, unless they are large. */
     static final int HISTORY_PAGE = 50;
+    /** Revisions read from the catalog at once. */
+    private static final int HISTORY_STEP = 10;
     /** Characters of values after which a page of the history ends early. */
     private static final int HISTORY_CHARACTERS = 1024 * 1024;
     private static final int REMEMBERED_OUTCOMES = 16;
@@ -171,25 +173,26 @@ final class MetadataDesk {
         }
     }
 
-    /** Revisions below {@code before}, newest first. */
+    /** Revisions below {@code before}, newest first; the last page ends with revision zero. */
     History history(OptionalLong before) {
-        List<MetadataRepository.MetadataRevisionRow> rows = repository.history(replayId);
         List<Revision> page = new ArrayList<>();
         long characters = 0;
-        for (int index = rows.size() - 1; index >= 0; index--) {
-            MetadataRepository.MetadataRevisionRow row = rows.get(index);
-            if (before.isPresent() && row.revision() >= before.getAsLong()) {
-                continue;
+        OptionalLong next = before;
+        // Read in small steps: a page ends early when its revisions are large.
+        while (page.size() < HISTORY_PAGE && characters < HISTORY_CHARACTERS) {
+            List<MetadataRepository.MetadataRevisionRow> rows = repository.history(replayId, next, HISTORY_STEP);
+            for (MetadataRepository.MetadataRevisionRow row : rows) {
+                Revision revision = revision(row);
+                characters += revision.description().length()
+                        + revision.values().values().stream().mapToLong(String::length).sum();
+                page.add(revision);
             }
-            if (page.size() == HISTORY_PAGE || characters >= HISTORY_CHARACTERS) {
-                return new History(List.copyOf(page), OptionalLong.of(page.getLast().revision()));
+            if (rows.isEmpty() || rows.getLast().revision() == 0) {
+                return new History(List.copyOf(page), OptionalLong.empty());
             }
-            Revision revision = revision(row);
-            characters += revision.description().length()
-                    + revision.values().values().stream().mapToLong(String::length).sum();
-            page.add(revision);
+            next = OptionalLong.of(rows.getLast().revision());
         }
-        return new History(List.copyOf(page), OptionalLong.empty());
+        return new History(List.copyOf(page), next);
     }
 
     /** Checks a draft and holds it as the open proposal, in place of an earlier one. */
