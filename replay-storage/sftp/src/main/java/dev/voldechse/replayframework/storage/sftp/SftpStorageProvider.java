@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.storage.ReplayStorage;
+import dev.voldechse.replayframework.storage.provider.Secret;
 import dev.voldechse.replayframework.storage.provider.SettingCodecs;
 import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.nio.file.Path;
@@ -12,7 +13,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
-/** Opens paths on verified SFTP servers. Secrets stay in the environment. */
+/** Opens paths on verified SFTP servers. */
 public final class SftpStorageProvider implements StorageProvider {
 
     private static final Field<String> HOST = Codecs.STRING.field("host");
@@ -25,10 +26,10 @@ public final class SftpStorageProvider implements StorageProvider {
                     .withDefault(SftpStorageConfiguration.AuthenticationMethod.SSH_AGENT);
     private static final Field<Optional<Path>> PRIVATE_KEY_FILE =
             SettingCodecs.OPTIONAL_RELATIVE_PATH.field("privateKeyFile").withDefault(Optional.empty());
-    private static final Field<Optional<String>> PASSWORD_ENV =
-            SettingCodecs.ENVIRONMENT_NAME.field("passwordEnv").withDefault(Optional.empty());
-    private static final Field<Optional<String>> PASSPHRASE_ENV =
-            SettingCodecs.ENVIRONMENT_NAME.field("privateKeyPassphraseEnv").withDefault(Optional.empty());
+    private static final Field<Optional<Secret>> PASSWORD =
+            SettingCodecs.OPTIONAL_SECRET.field("password").withDefault(Optional.empty());
+    private static final Field<Optional<Secret>> PASSPHRASE =
+            SettingCodecs.OPTIONAL_SECRET.field("privateKeyPassphrase").withDefault(Optional.empty());
     private static final Field<Integer> POOL_SIZE = Codecs.INT.field("poolSize").withDefault(4);
     private static final Field<Duration> ACQUIRE_TIMEOUT =
             SettingCodecs.POSITIVE_DURATION.field("acquireTimeout").withDefault(Duration.ofSeconds(5));
@@ -46,7 +47,7 @@ public final class SftpStorageProvider implements StorageProvider {
 
     private static final Schema SETTINGS = Schema.builder().strict().fields(List.of(
             HOST, PORT, USERNAME, BASE_PATH, KNOWN_HOSTS_FILE, AUTHENTICATION, PRIVATE_KEY_FILE,
-            PASSWORD_ENV, PASSPHRASE_ENV, POOL_SIZE, ACQUIRE_TIMEOUT, CONNECT_TIMEOUT,
+            PASSWORD, PASSPHRASE, POOL_SIZE, ACQUIRE_TIMEOUT, CONNECT_TIMEOUT,
             OPERATION_TIMEOUT, CLOSE_TIMEOUT, MAX_ATTEMPTS, BASE_BACKOFF, MAX_BACKOFF)).build();
 
     @Override
@@ -80,25 +81,18 @@ public final class SftpStorageProvider implements StorageProvider {
                 .baseBackoff(settings.require(BASE_BACKOFF))
                 .maxBackoff(settings.require(MAX_BACKOFF));
         switch (settings.require(AUTHENTICATION)) {
-            case PASSWORD -> builder.password(secret(settings.require(PASSWORD_ENV)
-                    .orElseThrow(() -> new IllegalArgumentException("passwordEnv is required for PASSWORD"))));
+            case PASSWORD -> builder.password(settings.require(PASSWORD)
+                    .orElseThrow(() -> new IllegalArgumentException("password is required for PASSWORD"))
+                    .read(dataDirectory));
             case PRIVATE_KEY -> {
                 Path key = dataDirectory.resolve(settings.require(PRIVATE_KEY_FILE)
                         .orElseThrow(() -> new IllegalArgumentException(
                                 "privateKeyFile is required for PRIVATE_KEY"))).normalize();
-                builder.privateKey(key, settings.require(PASSPHRASE_ENV)
-                        .map(SftpStorageProvider::secret).orElse(null));
+                builder.privateKey(key, settings.require(PASSPHRASE)
+                        .map(passphrase -> passphrase.read(dataDirectory)).orElse(null));
             }
             case SSH_AGENT -> builder.sshAgent();
         }
         return builder.build();
-    }
-
-    private static SftpStorageConfiguration.SecretSource secret(String environmentName) {
-        String value = System.getenv(environmentName);
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("environment variable " + environmentName + " is missing");
-        }
-        return value::toCharArray;
     }
 }

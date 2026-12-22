@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.runtime.config;
 
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.storage.provider.Secret;
 import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.net.URI;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Immutable, validated configuration consumed by the Paper runtime modules. */
 public final class ReplayRuntimeConfiguration {
@@ -169,13 +171,10 @@ public final class ReplayRuntimeConfiguration {
      * @param url address of the viewer, as browsers reach it
      * @param relayUrl address of the relay as this server reaches it; empty
      *                 means the address of the viewer
-     * @param relayToken token of the relay; without it no browser session
-     *                   can be opened
+     * @param relayToken where the token of the relay is kept; without it no
+     *                   browser session can be opened
      */
-    public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<String> relayToken) {
-
-        /** Fewest characters of a relay token, as the relay requires. */
-        public static final int MIN_TOKEN_LENGTH = 16;
+    public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<Secret> relayToken) {
 
         /** No viewer. */
         public static final ViewerSettings NONE =
@@ -195,23 +194,12 @@ public final class ReplayRuntimeConfiguration {
                             + "without credentials, query or fragment");
                 }
             });
-            if (relayToken.isPresent() && relayToken.get().length() < MIN_TOKEN_LENGTH) {
-                throw new IllegalArgumentException(
-                        "relay.token needs at least " + MIN_TOKEN_LENGTH + " characters");
-            }
             if (relayUrl.isPresent() && relayToken.isEmpty()) {
                 throw new IllegalArgumentException("relay.url needs relay.token");
             }
             if (relayToken.isPresent() && url.isEmpty()) {
                 throw new IllegalArgumentException("relay.token needs viewerUrl");
             }
-        }
-
-        /** Leaves the token out. */
-        @Override
-        public String toString() {
-            return "ViewerSettings[url=" + url + ", relayUrl=" + relayUrl
-                    + ", relayToken=" + (relayToken.isPresent() ? "<set>" : "<unset>") + ']';
         }
     }
 
@@ -224,11 +212,15 @@ public final class ReplayRuntimeConfiguration {
         }
     }
 
-    /** PostgreSQL connection values, including the configured password. */
+    /** PostgreSQL connection values and where the password is kept. */
     public static final class PostgresSettings {
+        /** The parameters of the driver that carry one, such as {@code password} and {@code sslpassword}. */
+        private static final Pattern PASSWORD_PARAMETER =
+                Pattern.compile("[?&][^=&]*password=", Pattern.CASE_INSENSITIVE);
+
         private final String jdbcUrl;
         private final String username;
-        private final String password;
+        private final Secret password;
         private final int minimumIdle;
         private final int maximumPoolSize;
         private final Duration connectionTimeout;
@@ -241,7 +233,7 @@ public final class ReplayRuntimeConfiguration {
         public PostgresSettings(
                 String jdbcUrl,
                 String username,
-                String password,
+                Secret password,
                 int minimumIdle,
                 int maximumPoolSize,
                 Duration connectionTimeout,
@@ -254,8 +246,11 @@ public final class ReplayRuntimeConfiguration {
             if (!this.jdbcUrl.startsWith("jdbc:postgresql:")) {
                 throw new IllegalArgumentException("jdbcUrl must use the PostgreSQL JDBC scheme");
             }
+            if (PASSWORD_PARAMETER.matcher(this.jdbcUrl).find()) {
+                throw new IllegalArgumentException("jdbcUrl must not contain a password");
+            }
             this.username = requireNonBlank(username, "username");
-            this.password = requireNonBlank(password, "password");
+            this.password = Objects.requireNonNull(password, "password");
             if (minimumIdle < 0) {
                 throw new IllegalArgumentException("minimumIdle must not be negative");
             }
@@ -281,7 +276,7 @@ public final class ReplayRuntimeConfiguration {
             return username;
         }
 
-        public String password() {
+        public Secret password() {
             return password;
         }
 
@@ -321,8 +316,8 @@ public final class ReplayRuntimeConfiguration {
         public String toString() {
             return "PostgresSettings["
                     + "jdbcUrl=" + jdbcUrl
-                    + ", username=<configured>"
-                    + ", password=<redacted>"
+                    + ", username=" + username
+                    + ", password=" + password
                     + ", pool=" + maximumPoolSize
                     + ']';
         }
@@ -494,14 +489,6 @@ public final class ReplayRuntimeConfiguration {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
-    }
-
-    private static String requireOptionalName(String value, String name) {
-        Objects.requireNonNull(value, name);
-        if (!value.isEmpty() && !value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            throw new IllegalArgumentException(name + " must be a valid environment name");
         }
         return value;
     }

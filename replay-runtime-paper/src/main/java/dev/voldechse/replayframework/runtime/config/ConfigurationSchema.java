@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.document.migration.Migrations;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.storage.provider.Secret;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -13,10 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static dev.voldechse.replayframework.storage.provider.SettingCodecs.OPTIONAL_TEXT;
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.OPTIONAL_SECRET;
 import static dev.voldechse.replayframework.storage.provider.SettingCodecs.OPTIONAL_URI;
 import static dev.voldechse.replayframework.storage.provider.SettingCodecs.POSITIVE_DURATION;
 import static dev.voldechse.replayframework.storage.provider.SettingCodecs.RELATIVE_PATH;
+import static dev.voldechse.replayframework.storage.provider.SettingCodecs.SECRET;
 
 /**
  * The shape of {@code config.json}: one schema per section, the defaults of
@@ -41,7 +43,7 @@ final class ConfigurationSchema {
     static final class Postgres {
         static final Field<String> JDBC_URL = Codecs.STRING.field("jdbcUrl");
         static final Field<String> USERNAME = Codecs.STRING.field("username");
-        static final Field<String> PASSWORD = Codecs.STRING.field("password");
+        static final Field<Secret> PASSWORD = SECRET.field("password");
         static final Field<Integer> MINIMUM_IDLE = Codecs.INT.field("minimumIdle");
         static final Field<Integer> MAXIMUM_POOL_SIZE = Codecs.INT.field("maximumPoolSize");
         static final Field<Duration> CONNECTION_TIMEOUT = POSITIVE_DURATION.field("connectionTimeout");
@@ -58,7 +60,7 @@ final class ConfigurationSchema {
         static final Document EXAMPLE = Document.builder()
                 .put(JDBC_URL, "jdbc:postgresql://127.0.0.1:5432/replay")
                 .put(USERNAME, "replay")
-                .put(PASSWORD, "")
+                .put(PASSWORD, new Secret.InFile(Path.of("secrets", "postgresql-password")))
                 .put(MINIMUM_IDLE, 1)
                 .put(MAXIMUM_POOL_SIZE, 8)
                 .put(CONNECTION_TIMEOUT, Duration.ofSeconds(10))
@@ -230,7 +232,7 @@ final class ConfigurationSchema {
     /** {@code relay}; optional. */
     static final class Relay {
         static final Field<Optional<URI>> URL = OPTIONAL_URI.field("url").withDefault(Optional.empty());
-        static final Field<Optional<String>> TOKEN = OPTIONAL_TEXT.field("token").withDefault(Optional.empty());
+        static final Field<Optional<Secret>> TOKEN = OPTIONAL_SECRET.field("token").withDefault(Optional.empty());
 
         static final Schema SCHEMA = Schema.builder().strict().fields(List.of(URL, TOKEN)).build();
 

@@ -1,7 +1,10 @@
 package dev.voldechse.replayframework.storage.provider;
 
 import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.node.Node;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -18,10 +21,13 @@ public final class SettingCodecs {
     public static final Codec<Optional<String>> OPTIONAL_TEXT =
             Codecs.STRING.xmap(text -> text.isEmpty() ? Optional.empty() : Optional.of(text), value -> value.orElse(""));
 
-    /** The name of an environment variable, which may be left empty. */
-    public static final Codec<Optional<String>> ENVIRONMENT_NAME = OPTIONAL_TEXT.validate(
-            name -> name.isEmpty() || name.get().matches("[A-Za-z_][A-Za-z0-9_]*"),
-            "must be a valid environment name");
+    /** Where a secret is kept: {@code {"env": "NAME"}} or {@code {"file": "path"}}. */
+    public static final Codec<Secret> SECRET = Codec.of("secret", SettingCodecs::place, SettingCodecs::secret);
+
+    /** Where a secret is kept, or {@code {}} for none. */
+    public static final Codec<Optional<Secret>> OPTIONAL_SECRET = Codec.of("secret",
+            value -> value.map(SettingCodecs::place).orElse(Document.empty()),
+            node -> Document.empty().equals(node) ? Optional.empty() : Optional.of(secret(node)));
 
     /** An address that may be left empty. */
     public static final Codec<Optional<URI>> OPTIONAL_URI = Codecs.STRING.xmap(
@@ -37,6 +43,27 @@ public final class SettingCodecs {
             value -> value.map(Path::toString).orElse(""));
 
     private SettingCodecs() {
+    }
+
+    private static Document place(Secret secret) {
+        return switch (secret) {
+            case Secret.Environment variable -> Document.builder().put("env", variable.name()).build();
+            case Secret.InFile file -> Document.builder().put("file", file.portablePath()).build();
+        };
+    }
+
+    private static Secret secret(Node node) {
+        if (node instanceof Document place && place.entries().size() == 1) {
+            if (place.contains("env")) {
+                return place.require("env", Codecs.STRING.<Secret>xmap(Secret.Environment::new, Secret::toString));
+            }
+            if (place.contains("file")) {
+                return new Secret.InFile(place.require("file", RELATIVE_PATH));
+            }
+        }
+        // A secret written here by mistake is not repeated in the message.
+        throw DocumentException.invalid(
+                "must name where the secret is kept, {\"env\": \"NAME\"} or {\"file\": \"secrets/name\"}");
     }
 
     private static URI uri(String text) {

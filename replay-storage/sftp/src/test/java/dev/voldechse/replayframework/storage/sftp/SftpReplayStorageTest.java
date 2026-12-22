@@ -121,7 +121,7 @@ final class SftpReplayStorageTest extends ReplayStorageContract {
         String password = "not-for-logs";
         SftpStorageConfiguration configuration = configuredBuilder(
                 Path.of(requiredProperty("replay.sftp.test.known-hosts")))
-                .password(password::toCharArray)
+                .password(password)
                 .build();
 
         String diagnostic = configuration.toString();

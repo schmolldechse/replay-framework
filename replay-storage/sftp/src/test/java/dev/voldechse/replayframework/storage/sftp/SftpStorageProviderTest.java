@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 final class SftpStorageProviderTest {
@@ -65,16 +66,26 @@ final class SftpStorageProviderTest {
 
     @Test
     void namesWhatAnAuthenticationNeeds() {
-        assertEquals("passwordEnv is required for PASSWORD", assertThrows(IllegalArgumentException.class,
+        assertEquals("password is required for PASSWORD", assertThrows(IllegalArgumentException.class,
                 () -> SftpStorageProvider.configuration(
                         settings().put("authentication", "PASSWORD").build(), dataDirectory)).getMessage());
         assertEquals("privateKeyFile is required for PRIVATE_KEY", assertThrows(IllegalArgumentException.class,
                 () -> SftpStorageProvider.configuration(
                         settings().put("authentication", "PRIVATE_KEY").build(), dataDirectory)).getMessage());
-        assertEquals("environment variable REPLAY_TEST_ABSENT is missing", assertThrows(
-                IllegalArgumentException.class, () -> SftpStorageProvider.configuration(settings()
-                        .put("authentication", "PASSWORD").put("passwordEnv", "REPLAY_TEST_ABSENT").build(),
-                        dataDirectory)).getMessage());
+    }
+
+    @Test
+    void readsItsSecretsFromWhereTheSettingsSay() throws IOException {
+        Files.writeString(dataDirectory.resolve("ssh/passphrase"), "of the key\n");
+        Document passphrase = Document.builder().put("file", "ssh/passphrase").build();
+
+        assertEquals(Optional.of("of the key"), SftpStorageProvider.configuration(settings()
+                .put("authentication", "PRIVATE_KEY").put("privateKeyFile", "ssh/key")
+                .put("privateKeyPassphrase", passphrase).build(), dataDirectory).privateKeyPassphrase());
+        SftpStorageConfiguration configuration = SftpStorageProvider.configuration(settings()
+                .put("authentication", "PASSWORD").put("password", passphrase).build(), dataDirectory);
+        assertEquals(Optional.of("of the key"), configuration.password());
+        assertFalse(configuration.toString().contains("of the key"));
     }
 
     private static Document.Builder settings() {

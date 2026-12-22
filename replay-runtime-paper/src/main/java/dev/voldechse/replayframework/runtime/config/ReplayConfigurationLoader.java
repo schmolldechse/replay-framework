@@ -1,9 +1,11 @@
 package dev.voldechse.replayframework.runtime.config;
 
 import dev.voldechse.replayframework.api.document.DocumentException;
+import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.schema.Schema;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Diagnostics;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Editor;
@@ -17,6 +19,7 @@ import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Root;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Shutdown;
 import dev.voldechse.replayframework.runtime.config.ConfigurationSchema.Storage;
 import dev.voldechse.replayframework.runtime.storage.StorageProviders;
+import dev.voldechse.replayframework.storage.provider.Secret;
 import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -40,6 +44,8 @@ import java.util.stream.Collectors;
  */
 public final class ReplayConfigurationLoader {
     private static final String CONFIG_FILE = "config.json";
+    /** Fewest characters of a relay token, as the relay requires. */
+    private static final int MIN_TOKEN_LENGTH = 16;
 
     private final StorageProviders providers;
 
@@ -82,7 +88,7 @@ public final class ReplayConfigurationLoader {
         } catch (DocumentException failure) {
             throw new IllegalArgumentException(failure.getMessage(), failure);
         }
-        List<DocumentException> problems = validate(document);
+        List<DocumentException> problems = validate(document, root);
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException(describe(problems));
         }
@@ -93,9 +99,14 @@ public final class ReplayConfigurationLoader {
         }
     }
 
-    /** Every problem of the file: its schema, and each store against the schema of its provider. */
-    private List<DocumentException> validate(Document document) {
+    /**
+     * Every problem of the file: its schema, each store against the schema of
+     * its provider, and every secret that is not where the file says.
+     */
+    private List<DocumentException> validate(Document document, Path root) {
         List<DocumentException> problems = new ArrayList<>(Root.SCHEMA.validate(document));
+        problems.addAll(missingSecrets(Root.SCHEMA, document, root));
+        shortToken(section(document, "relay"), root).ifPresent(problems::add);
         Map<String, Document> stores;
         try {
             stores = Storage.STORES.readFrom(section(document, "storage")).orElse(Map.of());
@@ -103,18 +114,63 @@ public final class ReplayConfigurationLoader {
             stores = Map.of();
         }
         stores.forEach((name, store) -> {
-            for (DocumentException problem : validateStore(store)) {
+            for (DocumentException problem : validateStore(store, root)) {
                 problems.add(problem.within(name).within(Storage.STORES.name()).within("storage"));
             }
         });
         return problems;
     }
 
-    private List<DocumentException> validateStore(Document store) {
+    private List<DocumentException> validateStore(Document store, Path root) {
         try {
-            return provider(store).settings().validate(store.without(Storage.TYPE));
+            Schema settings = provider(store).settings();
+            Document values = store.without(Storage.TYPE);
+            List<DocumentException> problems = new ArrayList<>(settings.validate(values));
+            problems.addAll(missingSecrets(settings, values, root));
+            return problems;
         } catch (DocumentException untyped) {
             return List.of(untyped);
+        }
+    }
+
+    /** The secrets of a section and the sections in it that cannot be read. */
+    private static List<DocumentException> missingSecrets(Schema schema, Document document, Path root) {
+        List<DocumentException> problems = new ArrayList<>();
+        for (Field<?> field : schema.fields()) {
+            secret(field, document).ifPresent(secret -> {
+                try {
+                    secret.read(root);
+                } catch (IllegalArgumentException missing) {
+                    problems.add(DocumentException.invalid(missing.getMessage(), missing).within(field.name()));
+                }
+            });
+        }
+        schema.sections().forEach((key, inner) -> missingSecrets(inner, section(document, key), root)
+                .forEach(problem -> problems.add(problem.within(key))));
+        return problems;
+    }
+
+    /** The secret under a field; empty for every other field and for one the schema already reported. */
+    private static Optional<Secret> secret(Field<?> field, Document document) {
+        Object value;
+        try {
+            value = field.readFrom(document).orElse(null);
+        } catch (DocumentException alreadyReported) {
+            return Optional.empty();
+        }
+        Object set = value instanceof Optional<?> optional ? optional.orElse(null) : value;
+        return set instanceof Secret secret ? Optional.of(secret) : Optional.empty();
+    }
+
+    /** The relay refuses a token that could be guessed, so this server does not start with one. */
+    private static Optional<DocumentException> shortToken(Document relay, Path root) {
+        try {
+            return secret(Relay.TOKEN, relay)
+                    .filter(token -> token.read(root).length() < MIN_TOKEN_LENGTH)
+                    .map(token -> DocumentException.invalid("needs at least " + MIN_TOKEN_LENGTH + " characters")
+                            .within(Relay.TOKEN.name()).within("relay"));
+        } catch (IllegalArgumentException alreadyReported) {
+            return Optional.empty();
         }
     }
 

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -79,13 +80,13 @@ class ReplayConfigurationLoaderTest {
         return newLoader().load(dataDirectory);
     }
 
-    /** The default file as the loader wrote it before the document kit, password filled in. */
+    /** The default file without a version; its password is one every machine has. */
     private static final String FILE_BEFORE_VERSIONS = """
             {
               "postgresql": {
                 "jdbcUrl": "jdbc:postgresql://127.0.0.1:5432/replay",
                 "username": "replay",
-                "password": "secret",
+                "password": {"env": "PATH"},
                 "minimumIdle": 1,
                 "maximumPoolSize": 8,
                 "connectionTimeout": "PT10S",
@@ -147,7 +148,7 @@ class ReplayConfigurationLoaderTest {
               "viewerUrl": "",
               "relay": {
                 "url": "",
-                "token": ""
+                "token": {}
               },
               "editor": {
                 "enabled": false,
@@ -194,7 +195,8 @@ class ReplayConfigurationLoaderTest {
         assertEquals("_version", written.keySet().iterator().next());
         assertEquals(1, written.remove("_version").getAsInt());
         JsonObject before = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
-        before.getAsJsonObject("postgresql").addProperty("password", "");
+        before.getAsJsonObject("postgresql").add(
+                "password", JsonParser.parseString("{\"file\": \"secrets/postgresql-password\"}"));
         assertEquals(new GsonBuilder().create().toJson(before), new GsonBuilder().create().toJson(written));
     }
 
@@ -225,7 +227,8 @@ class ReplayConfigurationLoaderTest {
         root.getAsJsonObject("playback").addProperty("workDirectory", "../outside");
         root.getAsJsonObject("storage").getAsJsonObject("stores").add("remote", JsonParser.parseString("""
                 {"type": "sftp", "host": "storage.example.net", "username": "replay", "basePath": "/srv",
-                 "knownHostsFile": "known_hosts", "passwordEnv": "not a name"}"""));
+                 "knownHostsFile": "known_hosts", "password": {"env": "not a name"}}"""));
+        root.getAsJsonObject("relay").add("token", secretIn("relay-token"));
         root.addProperty("colour", "purple");
         Files.writeString(configFile, root.toString());
 
@@ -233,12 +236,13 @@ class ReplayConfigurationLoaderTest {
                 () -> newLoader().load(dataDirectory));
 
         assertEquals("""
-                config.json has 5 problems:
+                config.json has 6 problems:
                 - postgresql.maximumPoolSize: expected integer, got string
                 - recording.maxSegmentDuration: must be positive
                 - playback.workDirectory: must remain below the plugin data directory
                 - colour: unknown field
-                - storage.stores.remote.passwordEnv: must be a valid environment name""", failure.getMessage());
+                - relay.token: file secrets/relay-token does not exist in the plugin directory
+                - storage.stores.remote.password.env: must be a valid environment name""", failure.getMessage());
     }
 
     @Test
@@ -324,19 +328,22 @@ class ReplayConfigurationLoaderTest {
         inspector.addProperty("idleTimeout", "PT5M");
         reports.add("inspector", inspector);
         JsonObject relay = new JsonObject();
-        relay.addProperty("token", "short");
+        Path token = dataDirectory.resolve("secrets").resolve("relay-token");
+        Files.writeString(token, "short");
+        relay.add("token", secretIn("relay-token"));
         root.add("relay", relay);
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
-        assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+        assertEquals("relay.token: needs at least 16 characters", assertThrows(
+                IllegalArgumentException.class, () -> loader.load(dataDirectory)).getMessage());
 
-        relay.addProperty("token", "a-token-of-the-servers");
+        Files.writeString(token, "a-token-of-the-servers");
         relay.addProperty("url", "ws://viewer:8080");
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
         ReplayRuntimeConfiguration relayed = loader.load(dataDirectory);
         assertTrue(relayed.diagnostics().inspector().enabled());
         assertEquals(java.time.Duration.ofMinutes(5), relayed.diagnostics().inspector().idleTimeout());
         assertEquals(java.net.URI.create("ws://viewer:8080"), relayed.viewer().relayUrl().orElseThrow());
-        assertFalse(relayed.viewer().toString().contains("a-token-of-the-servers"));
+        assertEquals("a-token-of-the-servers", relayed.viewer().relayToken().orElseThrow().read(dataDirectory));
 
         reports.addProperty("publisher", "FILE");
         root.remove("viewerUrl");
@@ -367,6 +374,35 @@ class ReplayConfigurationLoaderTest {
         editor.addProperty("unknown", 1);
         Files.writeString(configFile, new GsonBuilder().create().toJson(root));
         assertThrows(IllegalArgumentException.class, () -> loader.load(dataDirectory));
+    }
+
+    @Test
+    void refusesASecretWrittenIntoTheFileWithoutRepeatingIt() {
+        String expected = "postgresql.password: must name where the secret is kept, "
+                + "{\"env\": \"NAME\"} or {\"file\": \"secrets/name\"}";
+        assertEquals(expected, problemOf(root -> root.getAsJsonObject("postgresql")
+                .addProperty("password", "in-plain-sight")));
+        String url = problemOf(root -> root.getAsJsonObject("postgresql")
+                .addProperty("jdbcUrl", "jdbc:postgresql://127.0.0.1/replay?ssl=true&sslpassword=in-plain-sight"));
+        assertEquals("postgresql: jdbcUrl must not contain a password", url);
+    }
+
+    private static JsonObject secretIn(String file) {
+        JsonObject secret = new JsonObject();
+        secret.addProperty("file", "secrets/" + file);
+        return secret;
+    }
+
+    private static String problemOf(Consumer<JsonObject> change) {
+        return assertThrows(IllegalArgumentException.class, () -> load(change)).getMessage();
+    }
+
+    private static ReplayRuntimeConfiguration load(Consumer<JsonObject> change) throws Exception {
+        Path dataDirectory = Files.createTempDirectory("replay-config-loader-change-");
+        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        change.accept(root);
+        Files.writeString(dataDirectory.resolve("config.json"), root.toString());
+        return newLoader().load(dataDirectory);
     }
 
     private static ReplayConfigurationLoader newLoader() {

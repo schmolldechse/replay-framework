@@ -158,27 +158,14 @@ final class SftpConnectionPool {
     private void authenticate(SSHClient client) throws IOException {
         switch (configuration.authenticationMethod()) {
             case PASSWORD -> {
-                char[] password = configuration.secretSource()
-                        .orElseThrow(() -> new IllegalStateException("password secret is missing"))
-                        .read();
-                Objects.requireNonNull(password, "password secret");
-                try {
-                    client.authPassword(configuration.username(), password);
-                } finally {
-                    java.util.Arrays.fill(password, '\0');
-                }
+                client.authPassword(configuration.username(), configuration.password().orElseThrow());
             }
             case PRIVATE_KEY -> {
                 KeyProvider keyProvider;
                 if (configuration.privateKeyPassphrase().isPresent()) {
-                    char[] passphrase = configuration.privateKeyPassphrase().orElseThrow().read();
-                    Objects.requireNonNull(passphrase, "private key passphrase");
-                    try {
-                        keyProvider = client.loadKeys(
-                                configuration.privateKeyFile().orElseThrow().toString(), passphrase);
-                    } finally {
-                        java.util.Arrays.fill(passphrase, '\0');
-                    }
+                    keyProvider = client.loadKeys(
+                            configuration.privateKeyFile().orElseThrow().toString(),
+                            configuration.privateKeyPassphrase().orElseThrow());
                 } else {
                     keyProvider = client.loadKeys(
                             configuration.privateKeyFile().orElseThrow().toString());

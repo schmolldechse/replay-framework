@@ -33,8 +33,9 @@ schema.
    only plays replays ([server sends](virtual-observer.md#server-sends)).
 4. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
-5. Stop the server, configure PostgreSQL and the desired [stores](configuration.md#stores), then
-   start it again.
+5. Stop the server and configure PostgreSQL and the desired [stores](configuration.md#stores).
+   The database password goes into `plugins/ReplayFramework/secrets/postgresql-password`,
+   not into `config.json` ([secrets](configuration.md#secrets)). Then start the server again.
 
 The generated configuration intentionally contains a store in a local
 directory but not production database credentials. See

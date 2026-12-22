@@ -28,6 +28,26 @@ Do not use absolute paths or paths that escape the plugin directory. The
 runtime rejects them, and it also rejects symbolic links for sensitive local
 and playback paths.
 
+## Secrets
+
+A password or token never stands in `config.json`. The file names where it is
+kept, so it can be shown, shared and backed up without giving anything away:
+
+| Value | Where the secret is |
+|---|---|
+| `{ "file": "secrets/postgresql-password" }` | in a file below `plugins/ReplayFramework/`. The line break at its end does not count. |
+| `{ "env": "REPLAY_DB_PASSWORD" }` | in an environment variable of the server |
+
+This holds for `postgresql.password`, `relay.token` and the `password` and
+`privateKeyPassphrase` of an SFTP store. S3 takes its credentials from the
+environment by itself ([Amazon S3](#amazon-s3-s3)). `{}` means that there is
+none, where a secret is optional.
+
+The server reads every secret when it starts. One that is missing or empty is
+listed with the other mistakes of the file. Let only the user of the server
+read the files, for example with `chmod 600`. A secret that Docker or
+Kubernetes mounts works as a file too; mount it below the plugin directory.
+
 ## PostgreSQL
 
 PostgreSQL is mandatory. Configure a dedicated database and credential under
@@ -38,7 +58,7 @@ PostgreSQL is mandatory. Configure a dedicated database and credential under
   "postgresql": {
     "jdbcUrl": "jdbc:postgresql://127.0.0.1:5432/replay",
     "username": "replay",
-    "password": "change-me",
+    "password": { "file": "secrets/postgresql-password" },
     "minimumIdle": 1,
     "maximumPoolSize": 8,
     "connectionTimeout": "PT10S",
@@ -63,9 +83,10 @@ repeated until the lease would have expired; only then the recording fails
 with `DATABASE_ERROR`. Keep `socketTimeout` below the lease term of 30 seconds.
 
 Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
-packaged migrations before Hibernate validates the schema. Protect
-`config.json` using normal server filesystem permissions; the database password
-is configured as a JSON string.
+packaged migrations before Hibernate validates the schema. The generated file
+expects the password in `secrets/postgresql-password`; create that file before
+the first start, or name another [place](#secrets). A `jdbcUrl` with a password
+in its parameters is refused.
 
 ## Stores
 
@@ -156,9 +177,9 @@ restrictive bucket policy scoped to the chosen prefix.
 `host`, `username`, `basePath` and `knownHostsFile` are required.
 `authentication` is `SSH_AGENT` (the default), `PRIVATE_KEY` or `PASSWORD`.
 Keep `knownHostsFile` populated and use a verified host key. `privateKeyFile`
-and `knownHostsFile` are relative to the plugin directory. `passwordEnv` and
-`privateKeyPassphraseEnv` name environment variables, so no SFTP secret is
-written into JSON. The further fields are `acquireTimeout`, `connectTimeout`,
+and `knownHostsFile` are relative to the plugin directory. `password`, for
+`PASSWORD`, and `privateKeyPassphrase`, for a key that has one, are
+[secrets](#secrets). The further fields are `acquireTimeout`, `connectTimeout`,
 `operationTimeout`, `closeTimeout`, `maxAttempts`, `baseBackoff` and
 `maxBackoff`.
 
@@ -285,7 +306,7 @@ you look for a cause and off again afterwards.
 "viewerUrl": "",
 "relay": {
   "url": "",
-  "token": ""
+  "token": {}
 }
 ```
 
@@ -295,7 +316,7 @@ Both are optional. They connect the server to a self-hosted
 | Value | Meaning |
 |---|---|
 | `viewerUrl` | Address of the viewer as browsers reach it, `http` or `https` without credentials, query or fragment. Links in chat open it, and report files are shown with it. |
-| `relay.token` | The `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters. With it and `viewerUrl`, the server can open sessions for browsers. Keep it secret. |
+| `relay.token` | The [secret](#secrets) that is also the `RELAY_TOKEN` of the viewer's [relay](diagnostics.md#relay), at least 16 characters, best generated at random. With it and `viewerUrl`, the server can open sessions for browsers. |
 | `relay.url` | Address of the viewer as the Minecraft server reaches it, if that differs from `viewerUrl`; `http`, `https`, `ws` or `wss`. |
 
 ## Metadata editor

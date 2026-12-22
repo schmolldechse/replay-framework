@@ -8,4 +8,10 @@ dependencies {
     testFixturesImplementation(project(":replay-api"))
     testFixturesImplementation(libs.junit.jupiter)
     testFixturesRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

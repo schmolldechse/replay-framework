@@ -100,15 +100,17 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         this.logger = Objects.requireNonNull(logger, "logger");
         this.stores = StorageProviders.open(configuration.storage(), plugin.getDataFolder().toPath());
         this.runtimeExecutor = newRuntimeExecutor();
-        this.relaySessions = new RelaySessions(relayAccess(configuration.viewer()), runtimeExecutor);
+        this.relaySessions = new RelaySessions(
+                relayAccess(configuration.viewer(), plugin.getDataFolder().toPath()), runtimeExecutor);
     }
 
     /** The relay, when a token is configured. */
-    private static Optional<RelaySessions.Access> relayAccess(ReplayRuntimeConfiguration.ViewerSettings viewer) {
+    private static Optional<RelaySessions.Access> relayAccess(
+            ReplayRuntimeConfiguration.ViewerSettings viewer, Path dataDirectory) {
         return viewer.relayToken().map(token -> {
             URI address = viewer.url().orElseThrow();
             return new RelaySessions.Access(
-                    new WebSocketRelayConnector(viewer.relayUrl().orElse(address), token), address);
+                    new WebSocketRelayConnector(viewer.relayUrl().orElse(address), token.read(dataDirectory)), address);
         });
     }
 
@@ -404,7 +406,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         return new PostgresModule.Configuration(
                 settings.jdbcUrl(),
                 settings.username(),
-                settings.password(),
+                settings.password().read(plugin.getDataFolder().toPath()),
                 settings.minimumIdle(),
                 settings.maximumPoolSize(),
                 settings.connectionTimeout(),
