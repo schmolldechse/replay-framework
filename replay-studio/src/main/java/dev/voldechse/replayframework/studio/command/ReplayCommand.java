@@ -125,7 +125,9 @@ public final class ReplayCommand implements AutoCloseable {
 
     /** Builds a fresh literal node for Paper's reloadable command registrar. */
     public LiteralCommandNode<CommandSourceStack> buildTree() {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT);
+        // Paper keeps the commands of a disabled plugin until the server reloads them.
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(ROOT)
+                .requires(source -> plugin.isEnabled());
         root.then(listCommand.build());
         root.then(infoCommand.build());
         root.then(recordingCommands.build());

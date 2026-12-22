@@ -4,6 +4,7 @@ import org.bukkit.entity.Player;
 import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.framework.FrameworkWatch;
 import dev.voldechse.replayframework.studio.resourcepack.ResourcePackSource;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import dev.voldechse.replayframework.studio.ui.StudioItemModels;
@@ -27,32 +28,25 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.GameMode;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
 
 /** Paper entry point for the Studio integration. */
 public final class ReplayStudioPlugin extends JavaPlugin {
 
-
     /** How long a client has to accept, download and load the resource pack. */
     private static final Duration PACK_TIMEOUT = Duration.ofSeconds(15);
-
-    private static final long FRAMEWORK_WAIT_TICKS = 20L * 30L;
 
     private final AtomicReference<ReplayCommand.Context> commandContext = new AtomicReference<>();
     private final AtomicReference<Optional<ReplayOpener>> openerReference =
             new AtomicReference<>(Optional.empty());
     private final AtomicReference<Optional<ReplayMenus>> menusReference =
             new AtomicReference<>(Optional.empty());
-    private final AtomicBoolean closing = new AtomicBoolean();
     private ReplayCommand replayCommand;
-    private BukkitTask initializationTask;
     private StudioResourcePackService resourcePackService;
     private ViewerLifecycle viewerEnvironment;
     private ViewerRecovery recovery;
@@ -62,7 +56,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private ReplayOpener replayOpener;
     private ReplayViewerListener viewerListener;
     private Screens screens;
-    private long frameworkWaitTicks;
     private StudioTranslations translations;
 
     @Override
@@ -81,23 +74,11 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         getLifecycleManager().registerEventHandler(
                 LifecycleEvents.COMMANDS,
                 event -> event.registrar().register(replayCommand.buildTree(), "replay"));
-        initializationTask = getServer().getScheduler().runTaskTimer(
-                this,
-                this::initializeServicesWhenAvailable,
-                1L,
-                1L);
+        new FrameworkWatch(this, this::startServices, this::disableWithFramework).start();
     }
 
     @Override
     public void onDisable() {
-        if (!closing.compareAndSet(false, true)) {
-            return;
-        }
-        BukkitTask task = initializationTask;
-        if (task != null) {
-            task.cancel();
-            initializationTask = null;
-        }
         commandContext.set(null);
         openerReference.set(Optional.empty());
         menusReference.set(Optional.empty());
@@ -152,22 +133,20 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             translations.close();
             translations = null;
         }
+        if (!getServer().isStopping()) {
+            // The clients still offer the commands they were sent.
+            getServer().getOnlinePlayers().forEach(Player::updateCommands);
+        }
     }
 
-    private void initializeServicesWhenAvailable() {
-        if (closing.get() || commandContext.get() != null) {
-            return;
-        }
-        ReplayFramework framework = getServer().getServicesManager().load(ReplayFramework.class);
-        if (framework == null) {
-            if (++frameworkWaitTicks >= FRAMEWORK_WAIT_TICKS) {
-                getLogger().severe("Replay Framework service was not published during enable");
-                getServer().getPluginManager().disablePlugin(this);
-            }
-            return;
-        }
-        frameworkWaitTicks = 0L;
+    /** Studio cannot do anything without the framework, not even keep its commands. */
+    private void disableWithFramework() {
+        getLogger().severe("Replay Framework is not running, so Replay Studio is disabled with it."
+                + " If the framework did not start, its own message says why.");
+        getServer().getPluginManager().disablePlugin(this);
+    }
 
+    private void startServices(ReplayFramework framework) {
         Optional<ViewerLifecycle> environment = Optional.empty();
         try {
             StudioItemModels models = StudioItemModels.create();
@@ -207,11 +186,6 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             getLogger().log(java.util.logging.Level.SEVERE, "Studio viewer commands remain unavailable", failure);
         }
         commandContext.set(new ReplayCommand.Context(framework, environment));
-        BukkitTask task = initializationTask;
-        if (task != null) {
-            task.cancel();
-            initializationTask = null;
-        }
         if (environment.isPresent()) {
             getLogger().info("Replay Studio services are ready");
         }

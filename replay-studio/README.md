@@ -21,12 +21,24 @@ and a viewer environment. The framework itself ships no user interface.
 | `menu` | the replay dialogs: list, search, details, delete |
 | `ui` | playback overlay, hotbar, control items, the menu of recorded players |
 | `viewer` | viewer worlds, the saved state of a viewer and its recovery |
+| `framework` | notices when the framework is ready and when it goes |
 | `resourcepack` | delivery of the resource pack |
 | `message`, `i18n` | colors and styles of messages, translations |
 | `diagnostics` | audit log of reports, inspections and edits |
 
 The resource pack is built by `replay-studio-resource-pack`; see its
 [README](../replay-studio-resource-pack/README.md).
+
+## When the framework does not run
+
+Replay Studio starts when the framework publishes its service. If the framework
+disables itself, because it does not fit the server or cannot reach its
+database, Replay Studio says so once and is disabled with it; the reason is in
+the framework's own message. `/replay` is then unknown.
+
+A viewer whose playback a crash ended is restored the next time they join a
+server on which both plugins run. Until then their saved state stays in
+`plugins/ReplayStudio/viewer-snapshots`.
 
 ## Commands
 
