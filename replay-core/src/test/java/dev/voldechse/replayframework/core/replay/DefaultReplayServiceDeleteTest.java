@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -93,13 +94,10 @@ class DefaultReplayServiceDeleteTest {
     }
 
     @Test
-    void theListSaysThatTheStoreIsMissingOnceEveryStoreAnswered() throws IOException {
+    void theListSaysThatTheStoreIsMissing() throws IOException {
         LocalReplayStorage elsewhere = published("elsewhere");
         TestCatalog catalog = catalog(RecordingStatus.AVAILABLE, elsewhere.identity());
         ReplayStores stores = FakeStorage.only(new LocalReplayStorage(directory.resolve("active")));
-
-        assertTrue(compatibility(catalog, stores).playable(), "nothing is known before a store was asked");
-        stores.survey();
 
         assertInstanceOf(ReplayCompatibility.StoreMissing.class, compatibility(catalog, stores));
     }
@@ -112,6 +110,18 @@ class DefaultReplayServiceDeleteTest {
         TestCatalog catalog = catalog(RecordingStatus.AVAILABLE, published("shared").identity());
 
         assertTrue(compatibility(catalog, here).playable());
+    }
+
+    @Test
+    void theListDoesNotCallAReplayPlayableWhoseStoreDoesNotAnswer() {
+        Unreliable storage = new Unreliable();
+        storage.unreachable = true;
+
+        ReplayCompatibility verdict = compatibility(
+                catalog(RecordingStatus.AVAILABLE, Optional.of(storage.id())), FakeStorage.only(storage));
+
+        assertFalse(verdict.playable());
+        assertEquals(new ReplayCompatibility.StoreUnreachable(storage.id().toString()), verdict);
     }
 
     @Test

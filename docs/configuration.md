@@ -102,6 +102,7 @@ and deleted in the store that holds it, whichever store is active by then.
 | Move a store, also to another kind of storage | Copy everything including `store.json` and change the settings of the store; its replays are found at the new place. Remove the old copy or take it out of the list: two stores with one identity are refused. |
 | Take a store out of the list | Its replays stay in the catalog. They are listed as not playable, and deleting one is refused and changes nothing. |
 | Start with an empty directory, for example because a disk is not mounted | The directory counts as another store. Nothing is deleted or reported as damaged. |
+| A store cannot be reached for a while | Its replays are listed as not playable now, and deleting one is refused and changes nothing. Both work again seconds after the store answers. Recordings that end meanwhile wait and are published later. |
 | Let several servers share one PostgreSQL database | Each server plays and deletes the replays in the stores it lists. Servers that list the same bucket or SFTP path share its replays. |
 
 Do not edit or delete `store.json`, and include it in backups. When a store is

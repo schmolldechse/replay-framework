@@ -33,6 +33,7 @@ public final class IncompatibleReplayException extends ReplayFailureException {
             case ReplayCompatibility.UnsupportedFormat ignored -> ReplayFailureCode.UNSUPPORTED_FORMAT;
             case ReplayCompatibility.UnknownRequiredFeatures ignored -> ReplayFailureCode.UNSUPPORTED_FORMAT;
             case ReplayCompatibility.StoreMissing ignored -> ReplayFailureCode.STORAGE_ERROR;
+            case ReplayCompatibility.StoreUnreachable ignored -> ReplayFailureCode.STORAGE_ERROR;
         };
     }
 

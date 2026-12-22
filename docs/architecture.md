@@ -294,7 +294,8 @@ fields, typed metadata JSON, revision history, and recording leases. The
 stores are the source of replay payload bytes. The catalog row of a replay names
 the store that holds it by the identity the store carries in its `store.json`.
 `ReplayStores` resolves that identity to one of the configured stores, and every
-reader, report and deletion goes through it; the active store only matters when
+reader, report and deletion goes through it and asks the store itself. Only a
+list may take an answer of the last seconds; the active store only matters when
 a sealed recording is placed, right before its first file is written.
 
 A storage module brings a `StorageProvider`: the type name, the schema of its

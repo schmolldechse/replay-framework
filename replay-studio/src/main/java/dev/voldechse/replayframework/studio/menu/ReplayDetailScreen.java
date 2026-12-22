@@ -80,11 +80,13 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
     /**
      * A replay whose deletion did not finish can be deleted again. One in a store this server
-     * does not have cannot be deleted from here.
+     * does not have or cannot reach now cannot be deleted from here.
      */
     private boolean deletable() {
         return switch (summary.status()) {
-            case AVAILABLE, FAILED, DELETING -> !(summary.compatibility() instanceof ReplayCompatibility.StoreMissing);
+            case AVAILABLE, FAILED, DELETING ->
+                    !(summary.compatibility() instanceof ReplayCompatibility.StoreMissing
+                            || summary.compatibility() instanceof ReplayCompatibility.StoreUnreachable);
             case INITIALIZING, RECORDING, FINALIZING -> false;
         };
     }

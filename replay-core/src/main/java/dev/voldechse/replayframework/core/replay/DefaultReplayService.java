@@ -23,9 +23,9 @@ import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
@@ -86,9 +86,9 @@ public final class DefaultReplayService implements ReplayService {
     @Override
     public CompletionStage<ReplayPage<ReplaySummary>> querySummaries(ReplayQuery query) {
         return page(query, rows -> {
-            Set<StoreId> missingStores = stores.missing(
+            Map<StoreId, ReplayStores.Whereabouts> located = stores.locate(
                     rows.stream().flatMap(row -> row.store().stream()).collect(Collectors.toSet()));
-            return rows.stream().map(row -> summary(row, missingStores)).toList();
+            return rows.stream().map(row -> summary(row, located)).toList();
         });
     }
 
@@ -178,7 +178,8 @@ public final class DefaultReplayService implements ReplayService {
                 row.metadata());
     }
 
-    private ReplaySummary summary(ReplayRepository.ReplayRow row, Set<StoreId> missingStores) {
+    private ReplaySummary summary(
+            ReplayRepository.ReplayRow row, Map<StoreId, ReplayStores.Whereabouts> located) {
         return new ReplaySummary(
                 row.replayId(),
                 row.title(),
@@ -188,6 +189,6 @@ public final class DefaultReplayService implements ReplayService {
                 Duration.ofNanos(row.durationNanos()),
                 row.createdAt(),
                 row.totalBytes(),
-                CompatibilityCheck.ofCatalog(row, missingStores, activeAdapter.get()));
+                CompatibilityCheck.ofCatalog(row, located, activeAdapter.get()));
     }
 }

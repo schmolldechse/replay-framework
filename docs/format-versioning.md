@@ -122,16 +122,18 @@ adapter. The result is the API type `ReplayCompatibility`:
 | `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
 | `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
 | `StoreMissing(storeId)` | the [store](configuration.md#stores) that holds the replay is not configured on this server | `STORAGE_ERROR` |
+| `StoreUnreachable(storeId)` | the store that holds the replay does not answer now | `STORAGE_ERROR` |
 
 - **Playback** runs the check when it opens a replay and fails with an
   `IncompatibleReplayException` that carries the result.
 - **Listings.** `ReplaySummary.compatibility()` gives the result for every
-  replay of a catalog query, judged from the catalog alone: store, format
-  version, adapter, protocol and payload version. A store counts as missing
-  once every store of the server has answered since the start; one that was
-  not in use then is asked again, for another server may use it by now. Features and the registry
-  fingerprint are only in the manifest and are checked when the replay is
-  opened.
+  replay of a catalog query without fetching its manifest: format version,
+  adapter, protocol and payload version come from the catalog, and the stores
+  are asked where the replays of the page are. An answer serves the lists of
+  the next ten seconds, but before a store counts as missing all are asked
+  anew. A list waits for them at most one second, and a store that keeps silent
+  counts as unreachable until it answers. Features and the registry fingerprint
+  are only in the manifest and are checked when the replay is opened.
 - **Artifacts.** A segment, index or checkpoint whose binary version cannot
   be read raises `UnsupportedReplayFormatException` (kind and version) when
   it is read; playback reports it as `UNSUPPORTED_FORMAT`. The same

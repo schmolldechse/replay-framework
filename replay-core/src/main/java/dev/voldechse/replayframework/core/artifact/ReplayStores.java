@@ -7,13 +7,20 @@ import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 
 /**
  * The stores configured on this server.
@@ -24,27 +31,30 @@ import java.util.Set;
  * so a directory that was emptied or a disk that is not mounted is never
  * mistaken for the store that was there before.</p>
  *
- * <p>Only an identity is a lasting answer. A store without one may get it from
- * another server at any time, so it is asked again before a replay is said to
- * lie elsewhere.</p>
- *
  * <p>Every method blocks and runs on a virtual thread.</p>
  */
 public final class ReplayStores {
     private static final System.Logger LOGGER = System.getLogger(ReplayStores.class.getName());
+    /** How long a list waits for stores that have to be asked; a silent server takes far longer to fail. */
+    private static final Duration LIST_PATIENCE = Duration.ofSeconds(1);
 
-    private final List<Store> stores;
-    private final Store active;
+    private final List<StoreContact> stores;
+    private final StoreContact active;
 
     /**
      * @param stores the stores by their configured name
      * @param active the name of the store that receives new recordings
      */
     public ReplayStores(Map<String, ReplayStorage> stores, String active) {
+        this(stores, active, System::nanoTime);
+    }
+
+    /** Creates the stores with a clock that decides how old an answer is. */
+    ReplayStores(Map<String, ReplayStorage> stores, String active, LongSupplier nanoTime) {
         this.stores = Objects.requireNonNull(stores, "stores").entrySet().stream()
-                .map(entry -> new Store(entry.getKey(), entry.getValue()))
+                .map(entry -> new StoreContact(entry.getKey(), entry.getValue(), nanoTime))
                 .toList();
-        this.active = this.stores.stream().filter(store -> store.name.equals(active)).findFirst()
+        this.active = this.stores.stream().filter(store -> store.name().equals(active)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("no store is named " + active));
     }
 
@@ -70,7 +80,7 @@ public final class ReplayStores {
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(identity, "identity");
         IOException unanswered = null;
-        for (Store store : likeliestFirst(identity)) {
+        for (StoreContact store : likeliestFirst(identity)) {
             Optional<StoreId> carried;
             try {
                 carried = store.ask();
@@ -80,12 +90,12 @@ public final class ReplayStores {
                 if (unanswered == null) {
                     unanswered = new IOException("not every store could be asked for replay " + replayId);
                 }
-                unanswered.addSuppressed(new IOException("store " + store.name + " did not answer", failure));
+                unanswered.addSuppressed(new IOException("store " + store.name() + " did not answer", failure));
                 continue;
             }
             if (carried.filter(identity::equals).isPresent()) {
                 requireUnique(store, identity);
-                return store.storage;
+                return store.storage();
             }
         }
         if (unanswered != null) {
@@ -95,46 +105,69 @@ public final class ReplayStores {
     }
 
     /**
-     * Those of the identities that no store of this server has, for judging a
-     * list. Asks only stores that were not in use yet, each once. As long as a
-     * store has not answered, nothing counts as missing: a remote store that is
-     * away neither slows the list down nor makes its replays disappear.
+     * Where the stores are that hold the replays of a list. An answer that is a
+     * few seconds old is good enough to say that a store is here. Before one is
+     * said to be missing, every store is asked now, for another server may have
+     * used it first a moment ago. The stores are asked all at once and waited
+     * for only briefly: one that is late is judged by what it said before, and
+     * its answer serves the next list.
+     *
+     * @param identities the stores the catalog names
+     * @return the whereabouts of each
      */
-    public Set<StoreId> missing(Set<StoreId> identities) {
-        Set<StoreId> missing = new HashSet<>(identities);
-        stores.forEach(store -> store.lastIdentity().ifPresent(missing::remove));
-        if (missing.isEmpty()) {
-            return Set.of();
+    public Map<StoreId, Whereabouts> locate(Set<StoreId> identities) {
+        long deadline = System.nanoTime() + LIST_PATIENCE.toNanos();
+        // A store that is away must not delay a list that has no replay in it.
+        await(stores.stream().filter(store -> identities.stream().anyMatch(store::carried))
+                .map(StoreContact::recent), deadline);
+        if (!identities.stream().allMatch(this::isHere)) {
+            await(stores.stream().map(StoreContact::current), deadline);
         }
-        for (Store store : stores) {
-            if (store.lastIdentity().isPresent()) {
-                continue;
-            }
-            if (store.answer.isEmpty()) {
-                return Set.of();
-            }
-            try {
-                store.ask().ifPresent(missing::remove);
-            } catch (IOException | RuntimeException unanswered) {
-                store.answer = Optional.empty();
-                return Set.of();
-            }
+        Map<StoreId, Whereabouts> found = new HashMap<>();
+        for (StoreId identity : identities) {
+            found.put(identity, isHere(identity) ? Whereabouts.HERE
+                    : stores.stream().allMatch(StoreContact::reachable) ? Whereabouts.MISSING
+                    : Whereabouts.UNREACHABLE);
         }
-        return Set.copyOf(missing);
+        return Map.copyOf(found);
     }
 
-    /** Asks every store once and reports those that cannot be used. */
+    private boolean isHere(StoreId identity) {
+        return stores.stream().anyMatch(store -> store.holds(identity));
+    }
+
+    private static void await(Stream<CompletableFuture<StoreContact.Answer>> answers, long deadline) {
+        try {
+            CompletableFuture.allOf(answers.toArray(CompletableFuture[]::new))
+                    .get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException late) {
+            // Judged by the answer before; the question stays out.
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException impossible) {
+            throw new IllegalStateException("a failure is an answer", impossible);
+        }
+    }
+
+    /** Asks every store after the start and reports what it said, however long that takes. */
     public void survey() {
-        for (Store store : stores) {
+        Map<StoreContact, CompletableFuture<StoreContact.Answer>> answers = new HashMap<>();
+        stores.forEach(store -> answers.put(store, store.recent()));
+        for (StoreContact store : stores) {
+            StoreContact.Answer answer = answers.get(store).join();
+            if (answer.failure().isPresent()) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "store " + store.name() + " cannot be used now", answer.failure().get());
+                continue;
+            }
+            LOGGER.log(System.Logger.Level.INFO, "Store {0}: {1}",
+                    store.name(), answer.identity().map(StoreId::toString).orElse("not used yet"));
             try {
-                Optional<StoreId> identity = store.ask();
-                if (identity.isPresent()) {
-                    requireUnique(store, identity.get());
+                if (answer.identity().isPresent()) {
+                    requireUnique(store, answer.identity().get());
                 }
-                LOGGER.log(System.Logger.Level.INFO, "Store {0}: {1}",
-                        store.name, identity.map(StoreId::toString).orElse("not used yet"));
-            } catch (IOException | RuntimeException failure) {
-                LOGGER.log(System.Logger.Level.WARNING, "store " + store.name + " cannot be used now", failure);
+            } catch (IOException copy) {
+                LOGGER.log(System.Logger.Level.WARNING, copy.getMessage());
             }
         }
     }
@@ -142,9 +175,9 @@ public final class ReplayStores {
     /** Ends the use of every store; one that fails does not keep the others open. */
     public void close() throws IOException {
         IOException failure = null;
-        for (Store store : stores) {
+        for (StoreContact store : stores) {
             try {
-                store.storage.close();
+                store.close();
             } catch (IOException | RuntimeException failed) {
                 if (failure == null) {
                     failure = new IOException("not every store could be closed");
@@ -158,57 +191,30 @@ public final class ReplayStores {
     }
 
     /** The store that had the identity when it was last asked comes first, so usually only one is asked. */
-    private List<Store> likeliestFirst(StoreId identity) {
-        List<Store> ordered = new ArrayList<>(stores.size());
-        stores.stream().filter(store -> store.lastCarried(identity)).forEach(ordered::add);
+    private List<StoreContact> likeliestFirst(StoreId identity) {
+        List<StoreContact> ordered = new ArrayList<>(stores.size());
+        stores.stream().filter(store -> store.carried(identity)).forEach(ordered::add);
         stores.stream().filter(store -> !ordered.contains(store)).forEach(ordered::add);
         return ordered;
     }
 
     /** With a copy of a store beside it, a deleted replay would survive in the other one. */
-    private void requireUnique(Store store, StoreId identity) throws IOException {
-        for (Store other : stores) {
-            if (other != store && other.lastCarried(identity)) {
-                throw new IOException("stores " + store.name + " and " + other.name
+    private void requireUnique(StoreContact store, StoreId identity) throws IOException {
+        for (StoreContact other : stores) {
+            if (other != store && other.carried(identity)) {
+                throw new IOException("stores " + store.name() + " and " + other.name()
                         + " both carry the identity " + identity + "; one is a copy of the other");
             }
         }
     }
 
-    private static final class Store {
-        private final String name;
-        private final ReplayStorage storage;
-        /** What the store answered last; empty as long as it never did. */
-        private volatile Optional<Answer> answer = Optional.empty();
-
-        private Store(String name, ReplayStorage storage) {
-            this.name = Objects.requireNonNull(name, "name");
-            this.storage = Objects.requireNonNull(storage, "storage");
-        }
-
-        private Optional<StoreId> ask() throws IOException {
-            return answered(storage.identity());
-        }
-
-        private StoreId establish() throws IOException {
-            return answered(Optional.of(storage.establishIdentity())).orElseThrow();
-        }
-
-        private Optional<StoreId> answered(Optional<StoreId> identity) {
-            answer = Optional.of(new Answer(identity));
-            return identity;
-        }
-
-        private Optional<StoreId> lastIdentity() {
-            return answer.flatMap(Answer::identity);
-        }
-
-        private boolean lastCarried(StoreId identity) {
-            return lastIdentity().filter(identity::equals).isPresent();
-        }
-    }
-
-    /** What a store said about itself; a store that was never used carries no identity. */
-    private record Answer(Optional<StoreId> identity) {
+    /** Where the store of a replay is, seen from this server. */
+    public enum Whereabouts {
+        /** One of the stores of this server, and it answers. */
+        HERE,
+        /** No store that answers has it, but not every store answers. */
+        UNREACHABLE,
+        /** Every store of this server answers, and none has it. */
+        MISSING
     }
 }

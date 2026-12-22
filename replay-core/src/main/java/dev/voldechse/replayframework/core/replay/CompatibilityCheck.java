@@ -2,13 +2,13 @@ package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
+import dev.voldechse.replayframework.core.artifact.ReplayStores;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.storage.identity.StoreId;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 
 /**
  * The one place that decides whether a replay can be played with the active
@@ -52,17 +52,24 @@ public final class CompatibilityCheck {
      * Checks a replay by its catalog row.
      *
      * @param replay the catalog row
-     * @param missingStores the stores this server does not have
+     * @param stores where the stores are that the listed replays lie in
      * @param adapter the active adapter
      * @return the result; the registry fingerprint is not checked
      */
     public static ReplayCompatibility ofCatalog(
-            ReplayRepository.ReplayRow replay, Set<StoreId> missingStores, AdapterDescriptor adapter) {
+            ReplayRepository.ReplayRow replay,
+            Map<StoreId, ReplayStores.Whereabouts> stores,
+            AdapterDescriptor adapter) {
         Objects.requireNonNull(replay, "replay");
-        Optional<StoreId> missing = replay.store().filter(missingStores::contains);
-        return missing.isPresent()
-                ? new ReplayCompatibility.StoreMissing(missing.get().toString())
-                : of(Identity.of(replay), adapter);
+        if (replay.store().isEmpty()) {
+            return of(Identity.of(replay), adapter);
+        }
+        String store = replay.store().get().toString();
+        return switch (stores.get(replay.store().get())) {
+            case HERE -> of(Identity.of(replay), adapter);
+            case UNREACHABLE -> new ReplayCompatibility.StoreUnreachable(store);
+            case MISSING -> new ReplayCompatibility.StoreMissing(store);
+        };
     }
 
     private static ReplayCompatibility of(Identity replay, AdapterDescriptor adapter) {

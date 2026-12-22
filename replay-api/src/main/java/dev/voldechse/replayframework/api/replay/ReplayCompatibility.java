@@ -11,7 +11,7 @@ import java.util.Collections;
  *
  * <p>A replay is playable when its format is supported, the active adapter is
  * the one it was recorded with and the store that holds its files is
- * configured on this server. Every other result names what is missing, so a replay browser can say why a replay cannot be played before
+ * configured on this server and answers. Every other result names what is missing, so a replay browser can say why a replay cannot be played before
  * a viewer tries. See {@code docs/format-versioning.md}.</p>
  */
 public sealed interface ReplayCompatibility {
@@ -124,6 +124,25 @@ public sealed interface ReplayCompatibility {
         @Override
         public String describe() {
             return "the replay lies in store " + storeId + ", which is not configured on this server";
+        }
+    }
+
+    /**
+     * The store that holds the replay's files does not answer now. The replay
+     * can be played and deleted again when it does.
+     *
+     * @param storeId the identity of the store, as its {@code store.json} names it
+     * @since 1.0
+     */
+    record StoreUnreachable(String storeId) implements ReplayCompatibility {
+        /** Validates the store identity. */
+        public StoreUnreachable {
+            Objects.requireNonNull(storeId, "storeId");
+        }
+
+        @Override
+        public String describe() {
+            return "the replay lies in store " + storeId + ", which cannot be reached now";
         }
     }
 }
