@@ -167,7 +167,9 @@ model, the reader and the writer of its artifact:
 | Package | Contents |
 | --- | --- |
 | `format` | versions (`ReplayFormatVersions`), features (`ReplayFeatures`), errors, `RawPacketFrame` |
-| `format.track` | `TrackType`, `TrackTypes`, `TrackSpec` with `GlobalTrack`, `TerrainTrack`, `WorldTrack`, `SubjectTrack` and `ContainerTrack`, `TrackKey`, `SubjectSpec`, `Presence`, `TrackSubject`, `TrackNames` |
+| `format.track` | what every track has: `TrackType`, `TrackSpec`, `TrackKey`, `TrackId` |
+| `format.track.type` | the types of this framework: `GlobalTrack`, `TerrainTrack`, `WorldTrack`, `SubjectTrack` and `ContainerTrack`, with `TrackTypes`, `TrackNames` and `WorldDimension` |
+| `format.track.subject` | whose state a `SubjectTrack` holds and when: `SubjectSpec`, `TrackSubject`, `Presence` |
 | `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
 | `format.checkpoint` | `ReplayCheckpoint`, `StatePart`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |

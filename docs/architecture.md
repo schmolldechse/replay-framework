@@ -58,6 +58,28 @@ in `paper-common` compares the production sources of the version modules after
 normalizing version names and packet IDs; only reviewed differences in a
 fingerprinted allowlist may remain.
 
+### Packages of the core
+
+`core.recording` and `core.playback` keep only their service, its lifecycle
+and its Guice module at the top. Everything else is in a package named after
+what it does, and these packages depend on each other in one direction only.
+The `package-info.java` of each says what belongs to it.
+
+| Package | Owns |
+|---|---|
+| `recording.session` | starting recordings, their sessions, leases and failures |
+| `recording.writer` | the queue and the single writer of a recording: checkpoints, budget, diagnostics |
+| `recording.track` | the files of each track and the barriers they share |
+| `recording.publication` | sealing a workspace and publishing it as a replay |
+| `recording.recovery` | what a stopped server left behind |
+| `playback.session` | assembling a playback, its session, events and registry |
+| `playback.timeline` | what the viewer sees and when, on one thread per playback |
+| `playback.track` | opening, buffering and reading the tracks of a replay |
+| `playback.state` | states of subjects and contents of containers at a position |
+| `playback.viewer` | placing the viewer and matching its world |
+| `playback.buffer`, `playback.cache` | decoded segments in memory, and segments on disk |
+| `playback.metrics` | the measurements of a session |
+
 ## Recording data flow
 
 ```mermaid
