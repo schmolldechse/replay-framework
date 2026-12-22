@@ -244,6 +244,12 @@ integration's decision; stop it from your own `PlayerQuitEvent` handler if
 so. Playback differs here: the framework closes a viewer's playback when they
 leave ([why a session ended](playback.md#why-a-session-ended)).
 
+The moment a recording ends is the end of the replay. The replay holds
+everything that was captured before that moment and lasts until then, even if
+nothing happened in the scene at the end. No checkpoint lies after the end: one
+that is still being taken when the recording ends is left out, and a seek to the
+end starts from the checkpoint before it.
+
 ## Mark points in time
 
 A marker is a point on the timeline of a replay, such as a kill, a round

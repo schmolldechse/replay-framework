@@ -1,14 +1,11 @@
 package dev.voldechse.replayframework.core.recording.session;
 
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
-import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -24,35 +21,18 @@ final class SceneWatches {
         this.adapter = Objects.requireNonNull(adapter, "adapter");
     }
 
-    /** Places the adapter's virtual observers, which deliver the recording's scene. */
-    void open(DefaultRecordingSession session, RecordingRequest request) {
+    /**
+     * Places the adapter's virtual observers, which deliver the recording's scene.
+     *
+     * @return the watch, which says what a checkpoint of the recording must cover
+     */
+    SceneObservation.Watch open(DefaultRecordingSession session, RecordingRequest request) {
         // Named before the watch opens, so no observed packet can arrive
         // at a session that does not know its observation yet.
         SceneObservation.Request observationRequest = observationRequest(session.id(), request);
         session.observation(observationRequest.observationId());
-        watches.put(session.id(), adapter.sceneObservation().watch(observationRequest));
-    }
-
-    /**
-     * What a checkpoint must cover. A checkpoint must hold what the stream
-     * after it refers to, which is everything the observers see at that
-     * moment; observers that follow players move, so it is asked each time.
-     * The watch is open before the first checkpoint, so it always exists.
-     */
-    Coverage checkpointCoverage(RecordingSessionId sessionId) {
-        return watch(sessionId).coverage();
-    }
-
-    /** The subjects whose state a recording keeps now; a checkpoint holds the state of exactly these. */
-    Set<TrackSubject> checkpointSubjects(RecordingSessionId sessionId) {
-        return watch(sessionId).subjects();
-    }
-
-    private SceneObservation.Watch watch(RecordingSessionId sessionId) {
-        SceneObservation.Watch watch = watches.get(sessionId);
-        if (watch == null) {
-            throw new IllegalStateException("recording has no watch: " + sessionId);
-        }
+        SceneObservation.Watch watch = adapter.sceneObservation().watch(observationRequest);
+        watches.put(session.id(), watch);
         return watch;
     }
 

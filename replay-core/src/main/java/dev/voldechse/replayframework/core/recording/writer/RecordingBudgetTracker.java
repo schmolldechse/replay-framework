@@ -72,7 +72,6 @@ final class RecordingBudgetTracker {
         return new BudgetSnapshot(
                 payloadBytes,
                 packetCount,
-                lastElapsedNanos,
                 openedSegmentCount,
                 stopRequested,
                 Optional.ofNullable(completionReason));
@@ -136,13 +135,11 @@ final class RecordingBudgetTracker {
     record BudgetSnapshot(
             long payloadBytes,
             long packetCount,
-            long lastElapsedNanos,
             long openedSegmentCount,
             boolean stopRequested,
             Optional<ReplayCompletionReason> completionReason) {
         BudgetSnapshot {
-            if (payloadBytes < 0L || packetCount < 0L || lastElapsedNanos < 0L
-                    || openedSegmentCount < 0L) {
+            if (payloadBytes < 0L || packetCount < 0L || openedSegmentCount < 0L) {
                 throw new IllegalArgumentException("budget snapshot counters must not be negative");
             }
             Objects.requireNonNull(completionReason, "completionReason");

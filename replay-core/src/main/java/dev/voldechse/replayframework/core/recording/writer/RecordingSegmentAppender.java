@@ -109,7 +109,7 @@ public final class RecordingSegmentAppender implements AutoCloseable {
                 Objects.requireNonNull(checkpointScheduler, "checkpointScheduler"),
                 tracks,
                 () -> this.recordingStartCaptureTimeNanos,
-                () -> queue.closing() || budgetTracker.stopRequested());
+                queue::end);
         this.budgetStop = Objects.requireNonNull(budgetStop, "budgetStop");
         this.failure = Objects.requireNonNull(failure, "failure");
         this.completion = Objects.requireNonNull(completion, "completion");
@@ -263,7 +263,6 @@ public final class RecordingSegmentAppender implements AutoCloseable {
             countCheckpointFrames(barriers.write(request, window));
         } catch (CheckpointBarrierWriter.Abandoned abandoned) {
             // The recording ends without this barrier; its packets stay in the queue.
-            barriers.abandon();
         } catch (IOException exception) {
             throw new StorageWriteException(exception);
         }
@@ -421,7 +420,7 @@ public final class RecordingSegmentAppender implements AutoCloseable {
         return new RecordingArtifacts(
                 workspace,
                 tracks.artifacts(),
-                snapshot.lastElapsedNanos(),
+                queue.end().orElseThrow() - recordingStartCaptureTimeNanos,
                 tracks.barrierTimeline(),
                 snapshot.payloadBytes(),
                 snapshot.packetCount(),
@@ -498,7 +497,7 @@ public final class RecordingSegmentAppender implements AutoCloseable {
      *
      * @param workspace the recording workspace; every track's files are below it
      * @param tracks the tracks in order of their IDs
-     * @param durationNanos replay duration
+     * @param durationNanos replay duration, from the first barrier to the end of the recording
      * @param barriers the shared checkpoint barrier timeline
      * @param payloadBytes recorded payload bytes
      * @param packetCount recorded packets

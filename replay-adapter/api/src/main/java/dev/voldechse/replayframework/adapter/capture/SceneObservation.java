@@ -62,7 +62,10 @@ public interface SceneObservation {
         }
     }
 
-    /** One recording's claim on its observers; closing is idempotent. */
+    /**
+     * One recording's claim on its observers; closing is idempotent. A closed
+     * watch still answers: a checkpoint can be under way when the recording ends.
+     */
     interface Watch extends AutoCloseable {
 
         /**

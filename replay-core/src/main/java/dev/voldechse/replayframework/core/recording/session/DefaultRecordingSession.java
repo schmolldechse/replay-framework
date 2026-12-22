@@ -57,7 +57,6 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     private final AtomicLong segmentCount = new AtomicLong();
     private final AtomicLong checkpointCount = new AtomicLong();
     private final AtomicLong recordingStartNanos = new AtomicLong();
-    private final AtomicLong sealedDurationNanos = new AtomicLong(-1L);
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
     private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
@@ -100,12 +99,9 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     @Override
     public Metrics metrics() {
         long start = recordingStartNanos.get();
-        long durationNanos = sealedDurationNanos.get();
-        if (durationNanos < 0L) {
-            durationNanos = start == 0L ? 0L : elapsedSince(start);
-        }
+        long end = queue.end().orElseGet(System::nanoTime);
         return new Metrics(
-                Duration.ofNanos(durationNanos),
+                Duration.ofNanos(start == 0L ? 0L : Math.max(0L, end - start)),
                 totalBytes.get(),
                 packetCount.get(),
                 segmentCount.get(),
@@ -124,10 +120,12 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
 
     private <T> MarkResult keep(MarkerKey<T> key, T value, String style) {
         Objects.requireNonNull(key, "key");
+        // Read before the status, so a marker that is kept lies before the end.
+        Duration at = metrics().duration();
         if (status.get() != RecordingStatus.RECORDING) {
             return MarkResult.NOT_RECORDING;
         }
-        Marker marker = Marker.of(metrics().duration(), key, value, style);
+        Marker marker = Marker.of(at, key, value, style);
         if (marker.data().toString().length() > ReplayMarkers.MAX_DATA_LENGTH) {
             return MarkResult.TOO_LARGE;
         }
@@ -311,7 +309,6 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
         if (!sealedArtifacts.compareAndSet(null, artifacts)) {
             throw new IllegalStateException("recording artifacts were already attached");
         }
-        sealedDurationNanos.set(artifacts.durationNanos());
         segmentCount.set(artifacts.segmentCount());
         checkpointCount.set(artifacts.checkpointCount());
     }
@@ -500,14 +497,6 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
             return created;
         }
         return stopFuture.get();
-    }
-
-    private static long elapsedSince(long startNanos) {
-        try {
-            return Math.max(0L, Math.subtractExact(System.nanoTime(), startNanos));
-        } catch (ArithmeticException overflow) {
-            return Long.MAX_VALUE;
-        }
     }
 
     private static String requireDescription(String description) {

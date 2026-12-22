@@ -129,7 +129,6 @@ final class RecordingBudgetAndRotationTest {
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 10, new byte[] {1}));
-        queue.closeForEnqueue();
         // The capture needs the server thread; a server that is shutting down never answers.
         java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
         CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
@@ -154,7 +153,12 @@ final class RecordingBudgetAndRotationTest {
                 start -> {
                 });
 
-        appender.runWriterLoop();
+        Thread writer = appender.startWriter();
+        while (captures.get() < 2) {
+            Thread.sleep(1L);
+        }
+        queue.closeForEnqueue();
+        assertTrue(writer.join(Duration.ofSeconds(10)), "the writer goes on");
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
 
         assertEquals(1L, artifacts.checkpointCount(), "only the initial barrier");
@@ -165,7 +169,6 @@ final class RecordingBudgetAndRotationTest {
     void persistsPeriodicCheckpointWithCoreOwnedOrdinal(@TempDir Path workspace) throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(10L, 10, new byte[] {1}));
-        queue.closeForEnqueue();
 
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofNanos(10),
@@ -191,7 +194,7 @@ final class RecordingBudgetAndRotationTest {
                 start -> {
                 });
 
-        appender.runWriterLoop();
+        CheckpointCaptures.runThenEnd(appender, queue);
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
 
         assertEquals(2L, artifacts.checkpointCount());
@@ -212,7 +215,6 @@ final class RecordingBudgetAndRotationTest {
         queue.enqueue(TestEvents.packet(10L, 10L, 0, 1, new byte[] {1}));
         queue.enqueue(TestEvents.packet(12L, 12L, 0, 1, new byte[] {2}));
         queue.enqueue(TestEvents.packet(18L, 18L, 0, 1, new byte[] {3}));
-        queue.closeForEnqueue();
 
         CheckpointScheduler scheduler = CheckpointCaptures.scheduler(
                 Duration.ofNanos(10),
@@ -238,7 +240,7 @@ final class RecordingBudgetAndRotationTest {
                 start -> {
                 });
 
-        appender.runWriterLoop();
+        CheckpointCaptures.runThenEnd(appender, queue);
         RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
         ReplayCheckpoint checkpoint = new ReplayCheckpointReader()
                 .read(artifacts.tracks().getFirst().checkpointFiles().get(1));

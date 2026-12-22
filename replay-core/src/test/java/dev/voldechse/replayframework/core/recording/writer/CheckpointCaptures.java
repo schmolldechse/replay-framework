@@ -60,6 +60,16 @@ public final class CheckpointCaptures {
         return encoder(first(), at(0L, 0L, List.of()));
     }
 
+    /** Runs a recording until everything in the queue is written, and ends it then. */
+    static void runThenEnd(RecordingSegmentAppender appender, SessionPacketQueue queue) throws InterruptedException {
+        Thread writer = appender.startWriter();
+        while (writer.isAlive() && (queue.queuedBytes() > 0L || writer.getState() != Thread.State.WAITING)) {
+            Thread.sleep(1L);
+        }
+        queue.closeForEnqueue();
+        writer.join();
+    }
+
     static CheckpointScheduler scheduler(Duration interval, CheckpointEncoder encoder) {
         return new CheckpointScheduler(
                 interval, encoder,

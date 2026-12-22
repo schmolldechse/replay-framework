@@ -63,7 +63,8 @@ public interface RecordingSession {
     Optional<String> failureDescription();
 
     /**
-     * Requests manual finalization. Repeated calls share the same lifecycle
+     * Ends the recording and requests its finalization. The replay lasts until
+     * the moment of the first call. Repeated calls share the same lifecycle
      * result and never start a second finalizer.
      *
      * @return stage completed with the terminal session view
@@ -118,7 +119,7 @@ public interface RecordingSession {
     /**
      * Immutable recording progress metrics.
      *
-     * @param duration elapsed recording duration
+     * @param duration elapsed recording duration, fixed once the recording ended
      * @param totalBytes total uncompressed captured bytes
      * @param packetCount captured packet count
      * @param segmentCount completed or active segment count

@@ -3,11 +3,13 @@ package dev.voldechse.replayframework.core.recording.writer;
 import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 /**
  * Bounded multi-producer/single-consumer queue for one recording session.
@@ -17,6 +19,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * cannot look like a successfully accepted packet. The queue never waits for
  * space; the session converts {@link QueueOverflowException} into its
  * terminal {@code QUEUE_OVERFLOW} failure.</p>
+ *
+ * <p>The recording ends at the moment its queue closes. Whatever ends it closes
+ * the queue, and nothing the queue accepted was captured later than that.</p>
  */
 public final class SessionPacketQueue {
 
@@ -42,12 +47,21 @@ public final class SessionPacketQueue {
     private final AtomicInteger producersInFlight = new AtomicInteger();
     private final AtomicReference<State> state = new AtomicReference<>(State.OPEN);
     private final Semaphore signal = new Semaphore(0);
+    private final LongSupplier nanoTime;
+    /** Guarded by this queue, as is leaving {@link State#OPEN}: whoever finds it empty is before the end. */
+    private OptionalLong end = OptionalLong.empty();
 
     public SessionPacketQueue(long maxBytes) {
+        this(maxBytes, System::nanoTime);
+    }
+
+    /** @param nanoTime the clock the capture points are taken from */
+    SessionPacketQueue(long maxBytes, LongSupplier nanoTime) {
         if (maxBytes <= 0L) {
             throw new IllegalArgumentException("maxBytes must be positive");
         }
         this.maxBytes = maxBytes;
+        this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
     }
 
     /**
@@ -96,12 +110,14 @@ public final class SessionPacketQueue {
      */
     Optional<CaptureEvent> awaitNext() throws InterruptedException {
         for (;;) {
+            // Asked before the entries: a producer still in flight may publish the last one.
+            boolean lastPublished = state.get() != State.OPEN && producersInFlight.get() == 0;
             Optional<CaptureEvent> next = pollNext();
             if (next.isPresent()) {
                 return next;
             }
 
-            if (state.get() != State.OPEN && producersInFlight.get() == 0) {
+            if (lastPublished) {
                 state.set(State.CLOSED);
                 return Optional.empty();
             }
@@ -124,9 +140,12 @@ public final class SessionPacketQueue {
         return Optional.of(entry.packet());
     }
 
-    /** Returns true once no new packet is admitted, whether or not the queue has drained. */
-    boolean closing() {
-        return state.get() != State.OPEN;
+    /**
+     * Returns when the recording ended, as a capture time: the moment the
+     * queue closed, whether or not it has drained. Empty while it is open.
+     */
+    public synchronized OptionalLong end() {
+        return end;
     }
 
     /** Returns true only after closing has been observed and the queue drained. */
@@ -135,8 +154,11 @@ public final class SessionPacketQueue {
     }
 
     /** Prevents new reservations while preserving all already published entries. */
-    public void closeForEnqueue() {
-        state.compareAndSet(State.OPEN, State.CLOSING);
+    public synchronized void closeForEnqueue() {
+        if (state.compareAndSet(State.OPEN, State.CLOSING)) {
+            // Read after the last packet was let in, so none is later than the end.
+            end = OptionalLong.of(nanoTime.getAsLong());
+        }
         signal.release();
     }
 

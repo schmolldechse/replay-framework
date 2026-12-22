@@ -159,17 +159,19 @@ create the catalog row, take the lease, verify the adapter and resolve the
 scope, register the session, move the catalog to RECORDING, activate the
 session, start its writer and wait for it. The writer's first act is the first
 checkpoint, which starts the recording and completes the start; whatever ends
-the session before that fails the start. `SceneWatches` keeps
-the virtual observers of each recording and the coverage its checkpoints
-read; `RecordingFailures` publishes failure events, releases the lease and
-moves the catalog row to FAILED. The writer, `RecordingSegmentAppender`, keeps
+the session before that fails the start. A recording ends when its
+`SessionPacketQueue` closes, whatever ended it: the queue keeps that moment, and
+the duration, the metrics, the markers and the barriers follow it. `SceneWatches`
+closes the virtual observers of each recording then; `RecordingFailures`
+publishes failure events, releases the lease and moves the catalog row to
+FAILED. The writer, `RecordingSegmentAppender`, keeps
 its tracks in a `TrackSet`, where a track created late gets empty checkpoints
 for the earlier barriers, and writes each checkpoint barrier through a
 `CheckpointBarrierWriter`, which checks the adapter's capture against its
-capture point before it reaches the tracks. `CheckpointBase` decides what of a
-large state a checkpoint stores itself. The manifest holds the
-`BarrierTimeline` all tracks share, while each track keeps only its own
-segment anchor per barrier. Before the first checkpoint the writer waits for
+capture point and the end of the recording before it reaches the tracks.
+`CheckpointBase` decides what of a large state a checkpoint stores itself. The
+manifest holds the `BarrierTimeline` all tracks share, while each track keeps
+only its own segment anchor per barrier. Before the first checkpoint the writer waits for
 the scene watch to observe its first tick, so the first barrier already
 contains the watch's subjects.
 

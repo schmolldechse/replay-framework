@@ -16,6 +16,8 @@ import dev.voldechse.replayframework.adapter.capture.Coverage;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.capture.TestEvents;
 import dev.voldechse.replayframework.adapter.capture.TrackTarget;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
+import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
@@ -28,6 +30,7 @@ import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
+import dev.voldechse.replayframework.api.recording.MarkResult;
 import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
@@ -35,6 +38,7 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
@@ -47,6 +51,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -71,6 +76,9 @@ final class RecordingCoordinatorTest {
             PlaybackBufferOptions.builder().build());
 
     private static final Path STAGING = createStagingRoot();
+
+    /** The time of {@link #packet}, counted from the first checkpoint. */
+    private static final Duration CHECKPOINT_INTERVAL = Duration.ofNanos(10L);
 
     private static Path createStagingRoot() {
         try {
@@ -297,6 +305,81 @@ final class RecordingCoordinatorTest {
     }
 
     @Test
+    void aLimitThatFallsOnACheckpointEndsTheRecordingCleanly() {
+        AtomicReference<ReplayCompletionReason> reason = new AtomicReference<>();
+        CompletableFuture<DefaultRecordingSession> sealed = new CompletableFuture<>();
+        Running running = running(
+                ReplayBudget.builder().maxSegmentBytes(64L).maxQueueBytes(1024L).maxDuration(CHECKPOINT_INTERVAL),
+                request -> CompletableFuture.completedFuture(CheckpointCaptures.first()),
+                (session, completionReason) -> {
+                    reason.set(completionReason);
+                    sealed.complete(session);
+                });
+        RecordingSession session = running.session();
+
+        running.router().accept(packet(session.id()));
+
+        assertSame(session, sealed.orTimeout(10, TimeUnit.SECONDS).join());
+        assertEquals(ReplayCompletionReason.DURATION_LIMIT, reason.get());
+        assertEquals(1L, session.metrics().checkpointCount(), "none begins after the end");
+        assertEquals(Optional.empty(), session.failureCode());
+    }
+
+    @Test
+    void aCheckpointThatIsStillRunningWhenTheRecordingStopsIsLeftOut() {
+        CompletableFuture<BarrierCheckpointRequest> asked = new CompletableFuture<>();
+        CompletableFuture<BarrierCheckpointResult> capture = new CompletableFuture<>();
+        AtomicInteger captures = new AtomicInteger();
+        Running running = running(
+                ReplayBudget.builder().maxSegmentBytes(64L).maxQueueBytes(1024L),
+                request -> {
+                    if (captures.getAndIncrement() == 0) {
+                        return CompletableFuture.completedFuture(CheckpointCaptures.first());
+                    }
+                    asked.complete(request);
+                    return capture;
+                },
+                (session, reason) -> { });
+        RecordingSession session = running.session();
+        running.router().accept(packet(session.id()));
+        BarrierCheckpointRequest request = asked.orTimeout(10, TimeUnit.SECONDS).join();
+
+        CompletionStage<RecordingSession> stopped = session.stop();
+        // The server thread opens the checkpoint only now, and asks what it has to hold.
+        try {
+            request.tasks().stream()
+                    .filter(CheckpointTask.Subjects.class::isInstance)
+                    .forEach(task -> ((CheckpointTask.Subjects) task).kept().get());
+            CapturePoint now = new CapturePoint(System.nanoTime(), 2L, 0);
+            capture.complete(new BarrierCheckpointResult(now, now, List.of()));
+        } catch (RuntimeException failure) {
+            capture.completeExceptionally(failure);
+        }
+
+        stopped.toCompletableFuture().orTimeout(10, TimeUnit.SECONDS).join();
+        assertEquals(Optional.empty(), session.failureCode());
+        assertEquals(1L, session.metrics().checkpointCount());
+        assertEquals(1L, session.metrics().packetCount());
+    }
+
+    @Test
+    void aMarkerSetRightBeforeTheStopLiesWithinTheRecording() {
+        CapturePoint now = new CapturePoint(System.nanoTime(), 1L, 0);
+        RecordingSession session = running(
+                ReplayBudget.builder().maxSegmentBytes(64L).maxQueueBytes(1024L),
+                request -> CompletableFuture.completedFuture(new BarrierCheckpointResult(now, now, List.of())),
+                (ended, reason) -> { }).session();
+
+        assertEquals(MarkResult.KEPT, session.mark());
+        session.stop().toCompletableFuture().orTimeout(10, TimeUnit.SECONDS).join();
+
+        Duration marked = ((DefaultRecordingSession) session).markers().getFirst().at();
+        Duration end = session.metrics().duration();
+        assertTrue(marked.isPositive() && marked.compareTo(end) <= 0, "marked at " + marked + ", ended at " + end);
+        assertEquals(MarkResult.NOT_RECORDING, session.mark());
+    }
+
+    @Test
     void recordingTransitionFailureRemovesTheDiagnosticsEntry() {
         TestRepository repository = new TestRepository();
         repository.beforeRecording = () -> {
@@ -339,6 +422,33 @@ final class RecordingCoordinatorTest {
                 PacketDisposition.CONFIGURABLE, Optional.of("hello"), 1, PacketPayload.copyOf(new byte[] {1}));
 
         assertFalse(scope.accepts(chat));
+    }
+
+    /** A recording past its first checkpoint, whose next one is due with the first packet. */
+    private record Running(CaptureRouter router, RecordingSession session) {
+    }
+
+    private static Running running(
+            ReplayBudget.Builder budget,
+            CheckpointEncoder encoder,
+            RecordingCoordinator.FinalizationHandler finalizationHandler) {
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        RecordingCoordinator coordinator = coordinator(
+                router, registry, new TestRepository(), request -> resolved(request), finalizationHandler, encoder);
+        coordinatorRef.set(coordinator);
+        RecordingRequest request = RecordingRequest.builder(DEFAULTS)
+                .title("test")
+                .scope(RecordingScope.builder().build())
+                .budget(budget.build())
+                .options(RecordingOptions.builder().checkpointInterval(CHECKPOINT_INTERVAL).build())
+                .build();
+        return new Running(router, coordinator.start(request)
+                .toCompletableFuture().orTimeout(10, TimeUnit.SECONDS).join());
     }
 
     private static RecordingCoordinator coordinator(

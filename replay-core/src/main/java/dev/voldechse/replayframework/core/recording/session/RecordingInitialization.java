@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.recording.session;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -177,14 +178,14 @@ final class RecordingInitialization {
             session.activate();
             // Opened only now: a session rejects packets until it is
             // active, and what an observer sends first must not be lost.
-            services.sceneWatches().open(session, request);
+            SceneObservation.Watch watch = services.sceneWatches().open(session, request);
             coordinator.publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
                     session.id(),
                     session.replayId(),
                     RecordingStatus.INITIALIZING,
                     RecordingStatus.RECORDING,
                     Instant.now()));
-            startWriter(session, begun);
+            startWriter(session, watch, begun);
             return null;
         });
     }
@@ -227,14 +228,15 @@ final class RecordingInitialization {
     }
 
     /** Attaches and starts the session's writer, with its checkpoint schedule. */
-    private void startWriter(DefaultRecordingSession session, CompletableFuture<Void> begun) {
+    private void startWriter(
+            DefaultRecordingSession session, SceneObservation.Watch watch, CompletableFuture<Void> begun) {
         ReplayAdapter adapter = services.adapter();
         Path workspace = Objects.requireNonNull(
                 services.workspaceFactory().apply(session.replayId()), "workspaceFactory returned null");
         CheckpointScheduler scheduler = new CheckpointScheduler(
                 request.options().checkpointInterval(),
                 adapter.checkpointEncoder(),
-                () -> checkpointRequest(session.id()));
+                () -> checkpointRequest(watch));
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace,
                 adapter.descriptor().adapterId(),
@@ -259,16 +261,21 @@ final class RecordingInitialization {
         session.startAppender();
     }
 
-    /** One task per track type that has state at a barrier; what each covers is known when the checkpoint opens. */
-    private BarrierCheckpointRequest checkpointRequest(RecordingSessionId sessionId) {
+    /**
+     * One task per track type that has state at a barrier. A checkpoint must
+     * hold what the stream after it refers to, which is everything the
+     * observers see at that moment. Observers that follow players move, so the
+     * coverage is asked for each checkpoint, and the subjects when it opens.
+     */
+    private BarrierCheckpointRequest checkpointRequest(SceneObservation.Watch watch) {
         return new BarrierCheckpointRequest(
-                services.sceneWatches().checkpointCoverage(sessionId),
+                watch.coverage(),
                 request.scope().chunkLoadingPolicy(),
                 List.of(
                         new CheckpointTask.Global(request.options().scoreboard()),
                         new CheckpointTask.Terrain(),
                         new CheckpointTask.Worlds(),
-                        new CheckpointTask.Subjects(() -> services.sceneWatches().checkpointSubjects(sessionId)),
+                        new CheckpointTask.Subjects(watch::subjects),
                         new CheckpointTask.Containers()));
     }
 

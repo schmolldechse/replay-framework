@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.recording.writer;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,15 +19,22 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * A checkpoint is taken over a window: the frames the recording captured
@@ -46,7 +54,6 @@ class CheckpointWindowTest {
         queue.enqueue(packet(14L, 3)); // after the opening point: in the window
         queue.enqueue(packet(16L, 4)); // in the window
         queue.enqueue(packet(30L, 5)); // after the closing point
-        queue.closeForEnqueue();
         BarrierCheckpointResult periodic = new BarrierCheckpointResult(
                 new CapturePoint(13L, 1L, 0),
                 new CapturePoint(20L, 7L, 0),
@@ -72,7 +79,6 @@ class CheckpointWindowTest {
         queue.enqueue(packet(40L, 1)); // before the window opened: not part of the recording
         queue.enqueue(packet(80L, 2)); // in the window: part of the checkpoint only
         queue.enqueue(packet(150L, 3)); // after the window: the stream starts here
-        queue.closeForEnqueue();
         BarrierCheckpointResult first = new BarrierCheckpointResult(
                 new CapturePoint(50L, 1L, 0),
                 new CapturePoint(100L, 5L, 0),
@@ -93,14 +99,72 @@ class CheckpointWindowTest {
     }
 
     @Test
+    void aCheckpointAfterTheLastFrameIsStillPartOfTheReplay(@TempDir Path workspace) throws Exception {
+        SessionPacketQueue queue = new SessionPacketQueue(1024, () -> 35L);
+        queue.enqueue(packet(12L, 1)); // due, and nothing happens in the scene after it
+
+        RecordingSegmentAppender.RecordingArtifacts artifacts = record(
+                workspace, queue, 0L, CheckpointCaptures.first(),
+                CheckpointCaptures.at(20L, 7L, List.of()), new AtomicLong());
+
+        assertEquals(35L, artifacts.durationNanos(), "it lasts until its end, not until its last frame");
+        assertEquals(BarrierTimeline.ofTimes(List.of(0L, 20L)), artifacts.barriers());
+        List<TrackSpec> tracks = artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::spec).toList();
+        assertDoesNotThrow(() -> ReplayManifest.of(
+                UUID.randomUUID().toString(), "test-adapter", 0, "fingerprint", 0,
+                artifacts.durationNanos(), artifacts.barriers(), tracks,
+                tracks.stream().map(track -> new ReplayManifest.ArtifactFile(
+                        ReplayManifest.ArtifactType.INDEX, track.directory() + "/index.bin", 1L, "0".repeat(64)))
+                        .toList()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"29, 2", "30, 2", "31, 1"})
+    void aCheckpointIsKeptIfItsWindowClosedBeforeTheEnd(long closing, long barriers, @TempDir Path workspace) {
+        assertEquals(barriers, endedDuringACheckpoint(workspace, CompletableFuture.completedFuture(
+                CheckpointCaptures.at(closing, 7L, List.of()))).checkpointCount());
+    }
+
+    /** The adapter cannot finish a checkpoint while the server shuts down; the recording is complete without it. */
+    @Test
+    void aCheckpointThatFailsAfterTheEndDoesNotFailTheRecording(@TempDir Path workspace) {
+        RecordingSegmentAppender.RecordingArtifacts artifacts = endedDuringACheckpoint(
+                workspace, CompletableFuture.failedFuture(new IllegalStateException("the snapshotter is closed")));
+
+        assertEquals(1L, artifacts.checkpointCount());
+        assertEquals(2L, artifacts.packetCount(), "what was captured before the end is written");
+    }
+
+    /** A recording that ends at 30, while the checkpoint requested at 12 is being taken; the next is due at 20. */
+    private static RecordingSegmentAppender.RecordingArtifacts endedDuringACheckpoint(
+            Path workspace, CompletableFuture<BarrierCheckpointResult> outcome) {
+        SessionPacketQueue queue = new SessionPacketQueue(1024, () -> 30L);
+        queue.enqueue(packet(12L, 1));
+        queue.enqueue(packet(25L, 2));
+        AtomicInteger captures = new AtomicInteger();
+        RecordingSegmentAppender appender = appender(workspace, queue, 0L, request -> {
+            if (captures.getAndIncrement() == 0) {
+                return CompletableFuture.completedFuture(CheckpointCaptures.first());
+            }
+            queue.closeForEnqueue();
+            return outcome;
+        }, new AtomicLong());
+        appender.runWriterLoop();
+        RecordingSegmentAppender.RecordingArtifacts artifacts = appender.finishForFinalization();
+        assertEquals(2, captures.get(), "none is requested after the end");
+        assertEquals(30L, artifacts.durationNanos());
+        return artifacts;
+    }
+
+    @Test
     void packetsWaitInTheQueueWhileACheckpointIsCapturedSoItsLimitStillHolds(@TempDir Path workspace)
             throws Exception {
         SessionPacketQueue queue = new SessionPacketQueue(1024);
         queue.enqueue(packet(12L, 1));
-        java.util.concurrent.CompletableFuture<BarrierCheckpointResult> pending = new java.util.concurrent.CompletableFuture<>();
-        java.util.concurrent.atomic.AtomicInteger captures = new java.util.concurrent.atomic.AtomicInteger();
+        CompletableFuture<BarrierCheckpointResult> pending = new CompletableFuture<>();
+        AtomicInteger captures = new AtomicInteger();
         CheckpointEncoder encoder = request -> captures.getAndIncrement() == 0
-                ? java.util.concurrent.CompletableFuture.completedFuture(CheckpointCaptures.first())
+                ? CompletableFuture.completedFuture(CheckpointCaptures.first())
                 : pending;
         RecordingSegmentAppender appender = new RecordingSegmentAppender(
                 workspace, "test-adapter", 0L, queue,
@@ -147,27 +211,35 @@ class CheckpointWindowTest {
             long recordingStart,
             BarrierCheckpointResult first,
             BarrierCheckpointResult periodic,
+            AtomicLong started) throws InterruptedException {
+        RecordingSegmentAppender appender = appender(workspace, queue, recordingStart, CheckpointCaptures.encoder(
+                first, periodic, CheckpointCaptures.at(1_000L, 99L, List.of())), started);
+        CheckpointCaptures.runThenEnd(appender, queue);
+        return appender.finishForFinalization();
+    }
+
+    private static RecordingSegmentAppender appender(
+            Path workspace,
+            SessionPacketQueue queue,
+            long recordingStart,
+            CheckpointEncoder encoder,
             AtomicLong started) {
-        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
-        RecordingSegmentAppender appender = new RecordingSegmentAppender(
+        return new RecordingSegmentAppender(
                 workspace,
                 "test-adapter",
                 recordingStart,
                 queue,
                 ReplayBudget.builder().maxSegmentBytes(1024).build(),
-                CheckpointCaptures.scheduler(Duration.ofNanos(10), CheckpointCaptures.encoder(first, periodic, CheckpointCaptures.at(1_000L, 99L, List.of()))),
+                CheckpointCaptures.scheduler(Duration.ofNanos(10), encoder),
                 reason -> {
                 },
-                (code, cause) -> failure.set(new AssertionError("unexpected writer failure: " + code, cause)),
+                (code, cause) -> {
+                    throw new AssertionError("unexpected writer failure: " + code, cause);
+                },
                 artifacts -> {
                 },
                 TestWorldDimensions.ANY,
                 started::set);
-        appender.runWriterLoop();
-        if (failure.get() != null) {
-            throw new AssertionError(failure.get());
-        }
-        return appender.finishForFinalization();
     }
 
     private static TrackWriter.TrackArtifacts overworld(RecordingSegmentAppender.RecordingArtifacts artifacts) {

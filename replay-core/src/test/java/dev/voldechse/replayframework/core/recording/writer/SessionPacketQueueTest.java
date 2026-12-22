@@ -9,9 +9,11 @@ import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
 import dev.voldechse.replayframework.adapter.capture.TestEvents;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -71,6 +73,52 @@ final class SessionPacketQueueTest {
         assertSame(second, queue.awaitNext().orElseThrow());
         assertTrue(queue.awaitNext().isEmpty());
         assertTrue(queue.closed());
+    }
+
+    @Test
+    void theEndIsWhenTheQueueClosedFirst() {
+        AtomicLong clock = new AtomicLong(100L);
+        SessionPacketQueue queue = new SessionPacketQueue(1024L, clock::get);
+        queue.enqueue(packet(new byte[] {1}));
+        assertEquals(OptionalLong.empty(), queue.end(), "it runs");
+
+        clock.set(250L);
+        queue.closeForEnqueue();
+        clock.set(900L);
+        queue.closeForEnqueue();
+
+        assertEquals(OptionalLong.of(250L), queue.end(), "known before the queue has drained, and final");
+    }
+
+    /** The producer that got in last publishes its packet while the writer already looks for the end. */
+    @Test
+    void aPacketLetInWhileTheQueueClosesIsNotLost() throws Exception {
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 20_000; round++) {
+                SessionPacketQueue queue = new SessionPacketQueue(1L << 30);
+                Future<Integer> written = threads.submit(() -> {
+                    int count = 0;
+                    while (queue.awaitNext().isPresent()) {
+                        count++;
+                    }
+                    return count;
+                });
+                Future<Integer> accepted = threads.submit(() -> {
+                    for (int count = 0; ; count++) {
+                        try {
+                            queue.enqueue(packet(new byte[] {1}));
+                        } catch (IllegalStateException closed) {
+                            return count;
+                        }
+                    }
+                });
+                for (int spin = 0; spin < round % 500; spin++) {
+                    Thread.onSpinWait();
+                }
+                queue.closeForEnqueue();
+                assertEquals(accepted.get(), written.get(), "round " + round);
+            }
+        }
     }
 
     @Test
