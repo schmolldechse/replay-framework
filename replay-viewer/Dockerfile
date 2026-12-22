@@ -4,7 +4,7 @@
 # servers with browsers. Both are built with Bun and run by Bun without a shell.
 #   docker build --target viewer -t replay-viewer .
 #   docker build --target relay  -t replay-relay .
-ARG BUN_VERSION=1.4
+ARG BUN_VERSION=1.5
 
 FROM oven/bun:${BUN_VERSION} AS build
 WORKDIR /app

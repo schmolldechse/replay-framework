@@ -20,11 +20,11 @@ describe("envelope", () => {
 
 	test("names what is wrong", async () => {
 		const wrong = key.startsWith("A") ? `B${key.slice(1)}` : `A${key.slice(1)}`;
-		expect(openEnvelope(sealed, wrong)).rejects.toThrow("does not open");
-		expect(openEnvelope(sealed, "short")).rejects.toThrow("43 characters");
+		await expect(openEnvelope(sealed, wrong)).rejects.toThrow("does not open");
+		await expect(openEnvelope(sealed, "short")).rejects.toThrow("43 characters");
 		const newer = sealed.slice();
 		newer[4] = 2;
-		expect(openEnvelope(newer, key)).rejects.toThrow("version 2");
-		expect(openEnvelope(new Uint8Array([1, 2, 3]), key)).rejects.toThrow("not a replay report");
+		await expect(openEnvelope(newer, key)).rejects.toThrow("version 2");
+		await expect(openEnvelope(new Uint8Array([1, 2, 3]), key)).rejects.toThrow("not a replay report");
 	});
 });

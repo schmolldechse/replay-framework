@@ -109,7 +109,7 @@ The viewer's variables are declared in `src/env.ts`.
 
 ## Develop
 
-Requires [Bun](https://bun.sh) 1.4 or later; Node is not used.
+Requires [Bun](https://bun.sh) 1.5 or later; Node is not used.
 
 ```
 bun install

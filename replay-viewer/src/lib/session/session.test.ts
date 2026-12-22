@@ -29,13 +29,13 @@ describe("secure channel", () => {
 
 	test("keeps the keys of one protocol from another", async () => {
 		const channel = await SecureChannel.create({ ...handshake, purpose: "edit" }, "server");
-		expect(channel.open(fromBase64(vectors.toServer.frame))).rejects.toThrow("does not open");
+		await expect(channel.open(fromBase64(vectors.toServer.frame))).rejects.toThrow("does not open");
 	});
 
 	test("refuses a repeated message", async () => {
 		const channel = await SecureChannel.create(handshake, "server");
 		await channel.open(fromBase64(vectors.toServer.frame));
-		expect(channel.open(fromBase64(vectors.toServer.frame))).rejects.toThrow("does not open");
+		await expect(channel.open(fromBase64(vectors.toServer.frame))).rejects.toThrow("does not open");
 	});
 });
 
@@ -77,25 +77,25 @@ describe("a session through the relay", () => {
 		const [first, page] = await Promise.all([client.overview(), client.packets({ track: 0 })]);
 		expect(first).toEqual(overview);
 		expect(page).toEqual({ packets: [] });
-		expect(client.packet({ track: 0, segment: 0, frame: 9 })).rejects.toThrow("there is no such packet");
+		await expect(client.packet({ track: 0, segment: 0, frame: 9 })).rejects.toThrow("there is no such packet");
 
 		host.close();
 		expect(await client.ended).toBe("SERVER_GONE");
-		expect(client.overview()).rejects.toBeInstanceOf(SessionError);
+		await expect(client.overview()).rejects.toBeInstanceOf(SessionError);
 	});
 
 	test("passes on why the server ended the session", async () => {
 		const host = await server(() => ({ type: "ended", reason: "IDLE" }));
 		const client = await connect();
 
-		expect(client.overview()).rejects.toThrow("nothing was asked");
+		await expect(client.overview()).rejects.toThrow("nothing was asked");
 		expect(await client.ended).toBe("IDLE");
 		host.close();
 	});
 
 	test("is not found with another key", async () => {
 		const host = await server(() => undefined);
-		expect(connect("B".repeat(43))).rejects.toThrow("no such inspection");
+		await expect(connect("B".repeat(43))).rejects.toThrow("no such inspection");
 		host.close();
 	});
 
@@ -103,7 +103,7 @@ describe("a session through the relay", () => {
 		const host = await server((request) => ({ type: "overview", request: request.request }) as InspectorResponse);
 		const client = await connect();
 
-		expect(client.overview()).rejects.toBeInstanceOf(SessionError);
+		await expect(client.overview()).rejects.toBeInstanceOf(SessionError);
 		expect(await client.ended).toBe("PROTOCOL");
 		host.close();
 	});
@@ -113,6 +113,6 @@ describe("a session through the relay", () => {
 		const client = await connect();
 		host.close();
 		expect(await client.ended).toBe("SERVER_GONE");
-		expect(connect()).rejects.toThrow("no such inspection");
+		await expect(connect()).rejects.toThrow("no such inspection");
 	});
 });

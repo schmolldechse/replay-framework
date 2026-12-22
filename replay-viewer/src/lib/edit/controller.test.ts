@@ -162,7 +162,7 @@ describe("an editor through the relay", () => {
 		const overview = await client.overview();
 		expect(overview.fields).toHaveLength(7);
 		expect((await client.history()).revisions).toHaveLength(50);
-		expect(client.propose({ revision: 1, title: "stale" })).rejects.toThrow("load it again");
+		await expect(client.propose({ revision: 1, title: "stale" })).rejects.toThrow("load it again");
 		const proposal = await client.propose({ revision: overview.revision, title: "Over the relay" });
 		const outcome = client.outcome(proposal.code);
 		// An answer that comes late must not hold up the ones asked after it.

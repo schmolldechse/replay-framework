@@ -131,7 +131,7 @@ for completeness only.
 | MockBukkit | 4.117.0 / 4.119.0 | MIT |
 | json-schema-validator | 1.5.9 | Apache-2.0 |
 | Netty | 4.2.15.Final | Apache-2.0 |
-| Bun | 1.4 | MIT |
+| Bun | 1.5 | MIT |
 | Vite | 8.4.2 | MIT |
 | Storybook | 11 | MIT |
 | Prettier | 3.10.2 | MIT |
