@@ -196,7 +196,7 @@ Mission Control.
 - `/replay debug` in Replay Studio shows the metrics of the viewer's
   own session; `/replay debug dump` writes them with the snapshot to
   `plugins/ReplayStudio/diagnostics/<session>.json` (permission
-  `replay.command.debug`), and `/replay debug report` publishes them as a
+  `replay.debug`), and `/replay debug report` publishes them as a
   [report](#report-links).
 - `/replay debug recording` shows what recording handled silently since the
   server started: repeated lease renewals, marker writes and publications, and
@@ -296,7 +296,7 @@ browser:  the page reads the fragment; the viewer's server fetches <store>/<id>;
 - **Audit.** Every published report is appended to
   `plugins/ReplayStudio/diagnostics/audit.log` with time, sender, kind,
   replay and location, never the key.
-- **Permission.** `replay.diagnostics.report`.
+- **Permission.** `replay.report`.
 
 ### Report content
 
@@ -354,7 +354,8 @@ replay, and no change is written without a confirmation on the server.
 - **Sessions.** One replay per session, off by default
   ([`editor.enabled`](configuration.md#metadata-editor)), with the lifetimes
   of an inspection; four per server and one per sender.
-- **Permission and audit.** `replay.command.metadata.write`. The audit log
+- **Permission and audit.** `replay.metadata.write` and, because the editor
+  shows every value, `replay.metadata.read`. The audit log
   records sender, replay, revision and the names of the changed fields, never
   their values.
 - **Protocol.** `replay-core/src/main/resources/schema/editor.schema.json`.
@@ -477,7 +478,7 @@ Studio offers it as:
   shown that it has the key.
 - **Limits.** Four inspections can be open per server, and a sender has one
   at a time.
-- **Permission.** `replay.diagnostics.inspect`.
+- **Permission.** `replay.inspect`.
 - **Audit.** `plugins/ReplayStudio/diagnostics/audit.log` gets a line when a
   session starts and when it ends, with sender, replay, reason, connections
   and the number of packets whose contents were sent. Never the link or key.

@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.playback.PlaybackMetrics;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import java.io.IOException;
@@ -48,7 +49,7 @@ public final class ReplayDebugCommand {
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("debug")
-                .requires(ReplayCommand.permission(ReplayCommand.DEBUG_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.DEBUG))
                 .executes(this::executeShow)
                 .then(Commands.literal("dump").executes(this::executeDump))
                 .then(Commands.literal("recording").executes(this::executeRecording))

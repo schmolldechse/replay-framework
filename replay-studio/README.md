@@ -44,15 +44,25 @@ server on which both plugins run. Until then their saved state stays in
 
 | Command | Permission |
 |---|---|
-| `/replay list`, `info` | `replay.command.list`, `replay.command.info` |
-| `/replay play`, `pause`, `resume`, `restart`, `seek`, `marker`, `forward`, `rewind`, `speed`, `leave` | `replay.command.play`, `replay.command.control` |
-| `/replay record start`, `stop` | `replay.command.record.start`, `replay.command.record.stop` |
-| `/replay delete` | `replay.command.delete` |
-| `/replay metadata get`, `history`, `set`, `remove` | `replay.command.metadata.read`, `replay.command.metadata.write` |
-| `/replay report`, `/replay debug` | `replay.diagnostics.report`, `replay.command.debug` |
-| `/replay inspect`, `/replay edit` | `replay.diagnostics.inspect`, `replay.command.metadata.write` |
+| `/replay list`, `info` | `replay.list` |
+| `/replay play`, `pause`, `resume`, `restart`, `seek`, `marker`, `forward`, `rewind`, `speed`, `leave` | `replay.play` |
+| `/replay record start`, `stop` | `replay.record.start`, `replay.record.stop` |
+| `/replay delete` | `replay.delete` |
+| `/replay metadata get`, `history` | `replay.metadata.read` |
+| `/replay metadata set`, `remove` | `replay.metadata.write` |
+| `/replay edit` | `replay.metadata.read` and `replay.metadata.write` |
+| `/replay report` | `replay.report` |
+| `/replay inspect` | `replay.inspect` |
+| `/replay debug` | `replay.debug` |
 
-Permissions are checked by the command requirements; a player without one is
+A permission names what somebody can do or see, not a command, and every way
+to it asks for the same one: `replay.play` includes the control items in the
+hotbar, and `/replay info` shows the metadata values only with
+`replay.metadata.read`. `replay.list.unavailable` adds the failed and unfinished
+replays to the list. The server knows all of them (`StudioPermission`), so
+permission plugins offer them; operators have them by default, and nobody else.
+
+A player without the permission of a command is
 shown Minecraft's own unknown command message. The replay list, the search and
 the details of a replay are dialogs. [Diagnostics](../docs/diagnostics.md)
 describes reports, inspections and edits.
@@ -123,9 +133,9 @@ style or white. Two markers on the same column draw one tick.
 
 - `playback.markers-in-overlay` in `config.yml` turns all ticks on (default)
   or off.
-- `/replay playback marker <number>` seeks to a marker. Numbers follow the
+- `/replay marker <number>` seeks to a marker. Numbers follow the
   order of time; the suggestions show the time and kind of each. It needs the
-  `replay.command.control` permission, like the other playback commands.
+  `replay.play` permission, like the other playback commands.
 
 ## Resource pack
 

@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.studio.menu;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
-import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.gui.ButtonStyle;
 import dev.voldechse.replayframework.studio.gui.Canvas;
 import dev.voldechse.replayframework.studio.gui.Controls;
@@ -54,9 +54,9 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
 
     @Override
     public State initialState(Player player) {
-        return new State(player.hasPermission(ReplayCommand.PLAY_PERMISSION),
-                player.hasPermission(ReplayCommand.DELETE_PERMISSION),
-                player.hasPermission(ReplayCommand.INSPECT_PERMISSION));
+        return new State(StudioPermission.PLAY.heldBy(player),
+                StudioPermission.DELETE.heldBy(player),
+                StudioPermission.INSPECT.heldBy(player));
     }
 
     @Override
@@ -166,10 +166,8 @@ final class ReplayDetailScreen implements Screen<ReplayDetailScreen.State> {
     @Override
     public void controls(State state, Controls controls, Navigation.Actions<State> actions) {
         if (state.play() && playable()) {
-            controls.button(key("replay-studio.gui.menu-play.button"), ButtonStyle.PRIMARY, "play", (click, entered) -> {
-                click.close();
-                menus.play(click.player(), summary.replayId());
-            });
+            controls.button(key("replay-studio.gui.menu-play.button"), ButtonStyle.PRIMARY, "play",
+                    (click, entered) -> menus.play(click, summary.replayId()));
         }
         if (state.delete() && deletable()) {
             controls.button(key("replay-studio.gui.menu-delete.button"), ButtonStyle.DANGER, "trash",

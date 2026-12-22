@@ -24,6 +24,7 @@ import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
@@ -57,7 +58,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
         return Commands.literal("record")
                 .then(buildStart())
                 .then(Commands.literal("stop")
-                        .requires(ReplayCommand.permission(ReplayCommand.RECORD_STOP_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.RECORD_STOP))
                         .then(Commands.argument("session", sessions)
                                 .executes(this::executeStop)));
     }
@@ -79,7 +80,7 @@ public final class ReplayRecordingCommands implements AutoCloseable {
 
     private LiteralArgumentBuilder<CommandSourceStack> buildStart() {
         LiteralArgumentBuilder<CommandSourceStack> start = Commands.literal("start")
-                .requires(ReplayCommand.permission(ReplayCommand.RECORD_START_PERMISSION));
+                .requires(ReplayCommand.permission(StudioPermission.RECORD_START));
         RequiredArgumentBuilder<CommandSourceStack, String> title =
                 Commands.argument("title", StringArgumentType.string());
         RequiredArgumentBuilder<CommandSourceStack, String> description =

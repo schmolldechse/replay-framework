@@ -4,8 +4,10 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.gui.Navigation;
 import dev.voldechse.replayframework.studio.gui.Screens;
 import dev.voldechse.replayframework.studio.message.StudioArguments;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
@@ -51,8 +53,13 @@ public final class ReplayMenus {
                 result -> screens.open(player, new ReplayListScreen(this)));
     }
 
-    /** Closes the menu and plays a replay, telling the player how it went. */
-    void play(Player player, ReplayId replayId) {
+    /** Closes the menu and plays a replay, telling the player how it went. Who may not play it stays in the menu. */
+    void play(Navigation click, ReplayId replayId) {
+        Player player = click.player();
+        if (!StudioPermission.PLAY.heldBy(player)) {
+            return;
+        }
+        click.close();
         ReplayCommand.complete(plugin, player, "replay-studio.playback.open-failed.error",
                 opener.apply(player, replayId),
                 session -> player.sendMessage(Component.translatable("replay-studio.playback.replay-opened.message",

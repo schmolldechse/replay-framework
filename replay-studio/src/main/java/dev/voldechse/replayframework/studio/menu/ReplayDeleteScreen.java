@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.studio.menu;
 
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
-import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.gui.ButtonStyle;
 import dev.voldechse.replayframework.studio.gui.Canvas;
 import dev.voldechse.replayframework.studio.gui.Controls;
@@ -36,7 +36,7 @@ final class ReplayDeleteScreen implements Screen<Boolean> {
 
     @Override
     public Boolean initialState(Player player) {
-        return player.hasPermission(ReplayCommand.DELETE_PERMISSION);
+        return StudioPermission.DELETE.heldBy(player);
     }
 
     @Override
@@ -71,7 +71,7 @@ final class ReplayDeleteScreen implements Screen<Boolean> {
     public void controls(Boolean state, Controls controls, Navigation.Actions<Boolean> actions) {
         if (state) {
             controls.button(key("replay-studio.gui.delete-confirm.button"), ButtonStyle.DANGER, (click, entered) -> {
-                if (!click.player().hasPermission(ReplayCommand.DELETE_PERMISSION)) {
+                if (!StudioPermission.DELETE.heldBy(click.player())) {
                     click.back();
                     return;
                 }

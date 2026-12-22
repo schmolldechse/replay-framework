@@ -11,6 +11,7 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.security.SecureRandom;
 import java.util.Map;
@@ -47,11 +48,11 @@ public final class ReplayDeleteCommand implements AutoCloseable {
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("delete")
-                .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.DELETE))
                 .then(Commands.argument("replay", replays)
                         .executes(this::executeRequest)
                         .then(Commands.literal("confirm")
-                                .requires(ReplayCommand.permission(ReplayCommand.DELETE_PERMISSION))
+                                .requires(ReplayCommand.permission(StudioPermission.DELETE))
                                 .then(Commands.argument("token", StringArgumentType.word())
                                         .executes(this::executeConfirm))));
     }

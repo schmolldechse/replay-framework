@@ -22,6 +22,7 @@ import dev.voldechse.replayframework.studio.command.subcommand.ReplayRecordingCo
 import dev.voldechse.replayframework.studio.command.subcommand.ReplayReportCommands;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import dev.voldechse.replayframework.studio.menu.ReplayMenus;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
@@ -50,20 +51,6 @@ import io.papermc.paper.command.brigadier.Commands;
  */
 public final class ReplayCommand implements AutoCloseable {
     public static final String ROOT = "replay";
-
-    public static final String LIST_PERMISSION = "replay.command.list";
-    public static final String LIST_UNAVAILABLE_PERMISSION = "replay.command.list.unavailable";
-    public static final String INFO_PERMISSION = "replay.command.info";
-    public static final String PLAY_PERMISSION = "replay.command.play";
-    public static final String RECORD_START_PERMISSION = "replay.command.record.start";
-    public static final String RECORD_STOP_PERMISSION = "replay.command.record.stop";
-    public static final String CONTROL_PERMISSION = "replay.command.control";
-    public static final String DEBUG_PERMISSION = "replay.command.debug";
-    public static final String REPORT_PERMISSION = "replay.diagnostics.report";
-    public static final String INSPECT_PERMISSION = "replay.diagnostics.inspect";
-    public static final String DELETE_PERMISSION = "replay.command.delete";
-    public static final String METADATA_READ_PERMISSION = "replay.command.metadata.read";
-    public static final String METADATA_WRITE_PERMISSION = "replay.command.metadata.write";
 
     /** Runtime values used by command handlers without exposing implementation services. */
     public record Context(
@@ -154,12 +141,12 @@ public final class ReplayCommand implements AutoCloseable {
         deleteCommand.close();
     }
 
-    /** Returns a permission predicate for Brigadier's server-side visibility gate. */
-    public static Predicate<CommandSourceStack> permission(String node) {
-        Objects.requireNonNull(node, "node");
+    /** Shows and runs a command only for senders that hold every permission it needs. */
+    public static Predicate<CommandSourceStack> permission(StudioPermission... needed) {
+        List<StudioPermission> permissions = List.of(needed);
         return source -> source != null
                 && source.getSender() != null
-                && source.getSender().hasPermission(node);
+                && permissions.stream().allMatch(permission -> permission.heldBy(source.getSender()));
     }
 
     /** Resolves the current runtime context or reports that bootstrap is pending. */

@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspec
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
@@ -60,7 +61,7 @@ public final class ReplayInspectCommands implements Listener, AutoCloseable {
     /** {@code /replay inspect}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("inspect")
-                .requires(ReplayCommand.permission(ReplayCommand.INSPECT_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.INSPECT))
                 .then(Commands.literal("stop").executes(this::stop))
                 .then(Commands.argument("replay", replays)
                         .executes(this::start));

@@ -12,6 +12,7 @@ import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.menu.ReplayMenus;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,7 +45,7 @@ public final class ReplayListCommand {
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("list")
-                .requires(ReplayCommand.permission(ReplayCommand.LIST_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.LIST))
                 .executes(this::execute);
     }
 

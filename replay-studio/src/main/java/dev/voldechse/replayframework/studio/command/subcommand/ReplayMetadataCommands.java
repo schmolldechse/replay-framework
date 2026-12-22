@@ -20,6 +20,7 @@ import dev.voldechse.replayframework.api.document.io.Documents;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,7 @@ public final class ReplayMetadataCommands {
 
     private LiteralArgumentBuilder<CommandSourceStack> buildGet() {
         return Commands.literal("get")
-                .requires(ReplayCommand.permission(ReplayCommand.METADATA_READ_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.METADATA_READ))
                 .then(Commands.argument("replay", replays)
                         .executes(this::executeGetAll)
                         .then(Commands.argument("key", keys)
@@ -68,7 +69,7 @@ public final class ReplayMetadataCommands {
 
     private LiteralArgumentBuilder<CommandSourceStack> buildHistory() {
         return Commands.literal("history")
-                .requires(ReplayCommand.permission(ReplayCommand.METADATA_READ_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.METADATA_READ))
                 .then(Commands.argument("replay", replays)
                         .executes(this::executeHistory));
     }
@@ -84,7 +85,7 @@ public final class ReplayMetadataCommands {
             key.executes(command -> executeMutation(command, false));
         }
         return Commands.literal(literal)
-                .requires(ReplayCommand.permission(ReplayCommand.METADATA_WRITE_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.METADATA_WRITE))
                 .then(Commands.argument("replay", replays)
                         .then(key));
     }

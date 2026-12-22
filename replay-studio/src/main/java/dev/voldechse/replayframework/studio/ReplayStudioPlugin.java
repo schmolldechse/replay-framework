@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.studio.gui.Screens;
 import dev.voldechse.replayframework.studio.gui.Theme;
 import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.menu.ReplayMenus;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.ui.ReplayViewerListener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
@@ -60,6 +61,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        StudioPermission.register(getServer().getPluginManager());
         translations = StudioTranslations.register();
         // Players left in playback state by a crash are restored first, even
         // before the framework is available.

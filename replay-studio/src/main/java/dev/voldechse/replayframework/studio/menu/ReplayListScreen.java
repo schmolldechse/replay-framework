@@ -4,7 +4,7 @@ import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
-import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.gui.Canvas;
 import dev.voldechse.replayframework.studio.gui.Navigation;
 import dev.voldechse.replayframework.studio.gui.Row;
@@ -162,8 +162,8 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
 
     @Override
     public State initialState(Player player) {
-        return State.initial(player.hasPermission(ReplayCommand.LIST_UNAVAILABLE_PERMISSION),
-                player.hasPermission(ReplayCommand.PLAY_PERMISSION));
+        return State.initial(StudioPermission.LIST_UNAVAILABLE.heldBy(player),
+                StudioPermission.PLAY.heldBy(player));
     }
 
     @Override
@@ -331,12 +331,7 @@ final class ReplayListScreen implements Screen<ReplayListScreen.State> {
         boolean playable = summary.status() == RecordingStatus.AVAILABLE && summary.compatibility().playable();
         String icon = summary.status() == RecordingStatus.FAILED ? "icon_bad" : playable ? "icon_ok" : "icon_old";
         Consumer<Navigation> details = click -> click.open(new ReplayDetailScreen(menus, summary, refresh));
-        Consumer<Navigation> play = click -> {
-            if (click.player().hasPermission(ReplayCommand.PLAY_PERMISSION)) {
-                click.close();
-                menus.play(click.player(), summary.replayId());
-            }
-        };
+        Consumer<Navigation> play = click -> menus.play(click, summary.replayId());
         boolean canPlay = playable && viewerCanPlay;
         Component sub = switch (summary.status()) {
             case FAILED -> key("replay-studio.gui.row-failed.message").color(BAD);

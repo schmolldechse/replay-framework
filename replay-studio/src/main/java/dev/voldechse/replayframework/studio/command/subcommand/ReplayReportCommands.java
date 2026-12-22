@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.api.diagnostics.PublishedReport;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -52,7 +53,7 @@ public final class ReplayReportCommands {
     /** {@code /replay report <replay>}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("report")
-                .requires(ReplayCommand.permission(ReplayCommand.REPORT_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.REPORT))
                 .then(Commands.argument("replay", replays)
                         .executes(this::publishReplay));
     }
@@ -60,7 +61,7 @@ public final class ReplayReportCommands {
     /** {@code report} below {@code /replay debug}: the sender's own playback session. */
     public LiteralArgumentBuilder<CommandSourceStack> buildSession() {
         return Commands.literal("report")
-                .requires(ReplayCommand.permission(ReplayCommand.REPORT_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.REPORT))
                 .executes(this::publishSession);
     }
 

@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.ui.PlaybackMarkers;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
@@ -54,41 +55,41 @@ public final class ReplayPlaybackCommands {
     public List<LiteralArgumentBuilder<CommandSourceStack>> buildNodes() {
         return List.of(
                 Commands.literal("play")
-                .requires(ReplayCommand.permission(ReplayCommand.PLAY_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.PLAY))
                 .then(Commands.argument("replay", replays)
                         .executes(this::executeOpen)),
                 Commands.literal("pause")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .executes(this::executePause),
                 Commands.literal("resume")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .executes(this::executeResume),
                 Commands.literal("restart")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .executes(this::executeRestart),
                 Commands.literal("seek")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .then(Commands.argument("time", DurationArgument.position())
                                 .executes(this::executeSeek)),
                 Commands.literal("marker")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .then(Commands.argument("number", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
                                 .suggests(this::suggestMarkers)
                                 .executes(this::executeMarker)),
                 Commands.literal("forward")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .then(Commands.argument("duration", DurationArgument.length())
                                 .executes(this::executeForward)),
                 Commands.literal("rewind")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .then(Commands.argument("duration", DurationArgument.length())
                                 .executes(this::executeRewind)),
                 Commands.literal("speed")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .then(Commands.argument("speed", new PlaybackSpeedArgument())
                                 .executes(this::executeSpeed)),
                 Commands.literal("leave")
-                        .requires(ReplayCommand.permission(ReplayCommand.CONTROL_PERMISSION))
+                        .requires(ReplayCommand.permission(StudioPermission.PLAY))
                         .executes(this::executeLeave));
     }
 

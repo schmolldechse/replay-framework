@@ -14,6 +14,7 @@ import dev.voldechse.replayframework.api.metadata.editor.MetadataFieldChange;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataProposal;
 import dev.voldechse.replayframework.api.remote.RemoteSessionEnd;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.SenderSessions;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import dev.voldechse.replayframework.studio.diagnostics.DiagnosticsAuditLog;
@@ -72,7 +73,8 @@ public final class ReplayEditCommands implements Listener, AutoCloseable {
     /** {@code /replay edit}. */
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("edit")
-                .requires(ReplayCommand.permission(ReplayCommand.METADATA_WRITE_PERMISSION))
+                // The editor shows every value it lets a browser change.
+                .requires(ReplayCommand.permission(StudioPermission.METADATA_READ, StudioPermission.METADATA_WRITE))
                 .then(Commands.literal("stop").executes(this::stop))
                 .then(withCode("apply", this::review))
                 .then(withCode("confirm", this::confirm))

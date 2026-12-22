@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
 import dev.voldechse.replayframework.studio.command.argument.ReplayIdArgument;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,7 +18,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Implements the public replay metadata information command. */
+/** Tells what a replay is; its metadata values only to who may read them. */
 public final class ReplayInfoCommand {
     private final JavaPlugin plugin;
     private final Supplier<ReplayCommand.Context> contextSupplier;
@@ -34,7 +35,7 @@ public final class ReplayInfoCommand {
 
     public LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("info")
-                .requires(ReplayCommand.permission(ReplayCommand.INFO_PERMISSION))
+                .requires(ReplayCommand.permission(StudioPermission.LIST))
                 .then(Commands.argument("replay", replays)
                         .executes(this::execute));
     }
@@ -70,7 +71,7 @@ public final class ReplayInfoCommand {
                 Argument.string("value", metadata.description())));
         sender.sendMessage(Component.translatable("replay-studio.info.metadata-revision.message",
                 Argument.string("value", String.valueOf(metadata.revision()))));
-        if (!metadata.values().isEmpty()) {
+        if (!metadata.values().isEmpty() && StudioPermission.METADATA_READ.heldBy(sender)) {
             sender.sendMessage(Component.translatable("replay-studio.info.metadata-values.message",
                     Argument.string("value", String.valueOf(metadata.values()))));
         }
