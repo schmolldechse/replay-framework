@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class ReplayDiagnosticsTest {
@@ -58,16 +60,21 @@ class ReplayDiagnosticsTest {
     }
 
     @Test
-    void countersAndStorageOperationRemainNonNegativeAndCloseOnce() {
+    void countsCacheUseAndMeasuresStorageOperations() throws IOException {
         ReplayDiagnostics diagnostics = new ReplayDiagnostics();
         diagnostics.packetCaptured(4L);
         diagnostics.cacheHit();
         diagnostics.cacheMiss();
-        ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(128L);
-        operation.complete();
-        operation.fail();
+        String stored = diagnostics.measureStorage(128L, () -> {
+            assertEquals(128L, diagnostics.snapshot().pendingUploadBytes());
+            return "stored";
+        });
+        assertThrows(IOException.class, () -> diagnostics.measureStorage(64L, () -> {
+            throw new IOException("storage is away");
+        }));
 
         ReplayDiagnosticsSnapshot snapshot = diagnostics.snapshot();
+        assertEquals("stored", stored);
 
         assertEquals(0L, snapshot.packetsPerSecond());
         assertEquals(1L, snapshot.cacheHits());

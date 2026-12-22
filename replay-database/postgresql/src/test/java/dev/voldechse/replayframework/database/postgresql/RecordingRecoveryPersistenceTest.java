@@ -30,8 +30,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,9 +75,7 @@ class RecordingRecoveryPersistenceTest {
                 Duration.ofMinutes(5),
                 Duration.ofMinutes(30),
                 Duration.ofSeconds(30),
-                Duration.ofSeconds(20),
-                2,
-                16);
+                Duration.ofSeconds(20));
         injector = Guice.createInjector(new PostgresModule(configuration));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
@@ -119,7 +115,7 @@ class RecordingRecoveryPersistenceTest {
                 ReplayStorageBackend.LOCAL,
                 "recovery/" + created,
                 NOW.minus(Duration.ofHours(2)),
-                Document.empty())).toCompletableFuture().join();
+                Document.empty()));
         replayRepository.transition(new ReplayRepository.ReplayTransition(
                 created,
                 RecordingStatus.INITIALIZING,
@@ -128,20 +124,19 @@ class RecordingRecoveryPersistenceTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty())).toCompletableFuture().join();
+                Optional.empty()));
         UUID runtimeInstanceId = UUID.randomUUID();
         leaseRepository.acquire(new LeaseRepository.LeaseAcquire(
                 created,
                 runtimeInstanceId,
                 NOW.minus(Duration.ofHours(2)),
                 NOW.minus(Duration.ofHours(1)),
-                NOW.minus(Duration.ofMinutes(30)))).toCompletableFuture().join();
+                NOW.minus(Duration.ofMinutes(30))));
 
         ReplayArtifactReader reader = new ReplayArtifactReader(
                 new MissingStorage(),
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                Runnable::run,
                 temporaryDirectory.resolve("reader-work"),
                 new ReplayDiagnostics());
         RecordingRecoveryService service = new RecordingRecoveryService(
@@ -149,24 +144,19 @@ class RecordingRecoveryPersistenceTest {
                 replayRepository,
                 reader,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                Runnable::run,
                 Duration.ofMinutes(30),
                 id -> false);
 
         RecordingRecoveryService.RecoveryReport report = service
-                .recoverExpired(NOW)
-                .toCompletableFuture()
-                .join();
+                .recoverExpired(NOW);
 
         assertEquals(1, report.expiredLeases());
         assertEquals(List.of(created), report.failed());
         ReplayRepository.ReplayRow row = replayRepository.find(created)
-                .toCompletableFuture()
-                .join()
                 .orElseThrow();
         assertEquals(RecordingStatus.FAILED, row.status());
         assertEquals(Optional.of(ReplayFailureCode.SERVER_CRASH), row.failureCode());
-        assertTrue(leaseRepository.findExpired(NOW).toCompletableFuture().join().isEmpty());
+        assertTrue(leaseRepository.findExpired(NOW).isEmpty());
     }
 
     @Test
@@ -175,24 +165,23 @@ class RecordingRecoveryPersistenceTest {
         Instant start = NOW.minus(Duration.ofHours(1));
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 created, "Digest replay", "", "paper-26_2", 774, 1, 1, ReplayStorageBackend.LOCAL,
-                "digest/" + created, start, Document.empty())).toCompletableFuture().join();
+                "digest/" + created, start, Document.empty()));
         replayRepository.transition(transition(
                 RecordingStatus.INITIALIZING, RecordingStatus.RECORDING,
-                Optional.of(start), Optional.empty(), Optional.empty())).toCompletableFuture().join();
+                Optional.of(start), Optional.empty(), Optional.empty()));
         replayRepository.transition(transition(
                 RecordingStatus.RECORDING, RecordingStatus.FINALIZING,
-                Optional.empty(), Optional.empty(), Optional.empty())).toCompletableFuture().join();
-        assertTrue(replayRepository.find(created).toCompletableFuture().join().orElseThrow()
+                Optional.empty(), Optional.empty(), Optional.empty()));
+        assertTrue(replayRepository.find(created).orElseThrow()
                 .manifestSha256().isEmpty());
 
         String digest = "ab".repeat(32);
         replayRepository.transition(transition(
                 RecordingStatus.FINALIZING, RecordingStatus.AVAILABLE,
                 Optional.empty(), Optional.of(ReplayCompletionReason.MANUAL),
-                Optional.of(new ReplayRepository.ReplayMetrics(1L, 2L, 3L, 4L, 5L, digest))))
-                .toCompletableFuture().join();
+                Optional.of(new ReplayRepository.ReplayMetrics(1L, 2L, 3L, 4L, 5L, digest))));
 
-        assertEquals(Optional.of(digest), replayRepository.find(created).toCompletableFuture().join()
+        assertEquals(Optional.of(digest), replayRepository.find(created)
                 .orElseThrow().manifestSha256());
     }
 
@@ -210,37 +199,36 @@ class RecordingRecoveryPersistenceTest {
 
     private static final class MissingStorage implements ReplayStorage {
         @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
-            return CompletableFuture.failedFuture(new IllegalStateException("missing replay"));
+        public StagingReplay stage(ReplayId replayId) {
+            throw new IllegalStateException("missing replay");
         }
 
         @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-            return CompletableFuture.failedFuture(new IllegalStateException("missing replay"));
+        public void put(StagingReplay staging, ArtifactKey key, Path source) {
+            throw new IllegalStateException("missing replay");
         }
 
         @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
-            return CompletableFuture.failedFuture(new IllegalStateException("missing replay"));
+        public void publish(StagingReplay staging) {
+            throw new IllegalStateException("missing replay");
         }
 
         @Override
-        public CompletionStage<Path> fetch(
+        public Path fetch(
                 ReplayId replayId,
                 ArtifactKey key,
                 Optional<ByteRange> range,
                 Path target) {
-            return CompletableFuture.failedFuture(new IllegalStateException("missing replay"));
+            throw new IllegalStateException("missing replay");
         }
 
         @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-            return CompletableFuture.completedFuture(false);
+        public boolean exists(ReplayId replayId, ArtifactKey key) {
+            return false;
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return CompletableFuture.completedFuture(null);
+        public void delete(ReplayId replayId) {
         }
     }
 }

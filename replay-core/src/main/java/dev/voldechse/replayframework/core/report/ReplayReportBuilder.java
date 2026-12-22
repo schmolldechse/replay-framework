@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.core.report;
 
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
-import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.analysis.ReplayAnalyzer;
 import dev.voldechse.replayframework.analysis.ReplayDirectory;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
@@ -13,7 +12,6 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,9 +19,6 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -31,6 +26,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * temporary directory, analyzes it there and deletes the copy. Files are
  * fetched one after another and only one report is built at a time, so a
  * report costs at most one replay of disk space and one analysis.
+ *
+ * <p>Building blocks and runs on a virtual thread.</p>
  */
 public final class ReplayReportBuilder {
 
@@ -41,7 +38,6 @@ public final class ReplayReportBuilder {
     private final ReplayManifestCodec manifests;
     private final Path workDirectory;
     private final String generator;
-    private final Executor executor;
     private final ReplayRepository replays;
     private final AtomicBoolean busy = new AtomicBoolean();
 
@@ -54,7 +50,6 @@ public final class ReplayReportBuilder {
      * @param manifests manifest codec
      * @param workDirectory private directory for the copies
      * @param generator name written into reports
-     * @param executor executor for file work and the analysis
      */
     public ReplayReportBuilder(
             ReplayArtifactReader reader,
@@ -62,15 +57,13 @@ public final class ReplayReportBuilder {
             ReplayStorage storage,
             ReplayManifestCodec manifests,
             Path workDirectory,
-            String generator,
-            Executor executor) {
+            String generator) {
         this.reader = Objects.requireNonNull(reader, "reader");
         this.replays = Objects.requireNonNull(replays, "replays");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.manifests = Objects.requireNonNull(manifests, "manifests");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory").toAbsolutePath().normalize();
         this.generator = Objects.requireNonNull(generator, "generator");
-        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
     /**
@@ -79,73 +72,39 @@ public final class ReplayReportBuilder {
      * @param replayId a published replay
      * @return {@code report.json}
      */
-    public CompletionStage<byte[]> build(ReplayId replayId) {
+    public byte[] build(ReplayId replayId) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         if (!busy.compareAndSet(false, true)) {
-            return CompletableFuture.failedFuture(
-                    new FeatureUnavailableException("another replay report is being built"));
+            throw new FeatureUnavailableException("another replay report is being built");
         }
-        CompletionStage<byte[]> report;
         try {
-            report = ReplayArtifactReader.catalogDigest(replays, replayId)
-                    .thenCompose(digest -> reader.openVerified(replayId, digest))
-                    .thenCompose(replay -> copyAndAnalyze(replayId, replay.manifest()));
-        } catch (RuntimeException failure) {
-            report = CompletableFuture.failedFuture(failure);
-        }
-        return FailureTranslator.translated(replayId, report).whenComplete((ignored, failure) -> busy.set(false));
-    }
-
-    private CompletionStage<byte[]> copyAndAnalyze(ReplayId replayId, ReplayManifest manifest) {
-        return CompletableFuture.supplyAsync(() -> prepare(manifest), executor).thenCompose(copy -> {
-            CompletionStage<Void> fetched = CompletableFuture.completedFuture(null);
-            for (ReplayManifest.ArtifactFile file : manifest.files()) {
-                fetched = fetched.thenComposeAsync(ignored -> fetch(replayId, file, copy), executor);
+            ReplayManifest manifest = reader
+                    .openVerified(replayId, ReplayArtifactReader.catalogDigest(replays, replayId))
+                    .manifest();
+            Files.createDirectories(workDirectory);
+            Path copy = Files.createTempDirectory(workDirectory, "report-");
+            try {
+                manifests.write(copy.resolve("manifest.json"), manifest);
+                for (ReplayManifest.ArtifactFile file : manifest.files()) {
+                    fetch(replayId, file, copy);
+                }
+                return new ReplayReportCodec().encode(new ReplayAnalyzer(generator, ReplayAnalyzer.DEFAULT_BUCKET)
+                        .analyze(ReplayDirectory.open(copy)));
+            } finally {
+                delete(copy);
             }
-            return fetched.thenApplyAsync(ignored -> analyze(copy), executor)
-                    .whenCompleteAsync((ignored, failure) -> delete(copy), executor);
-        });
+        } finally {
+            busy.set(false);
+        }
     }
 
     /** A file that storage does not have stays missing, and the report says so. */
-    private CompletionStage<Void> fetch(ReplayId replayId, ReplayManifest.ArtifactFile file, Path copy) {
+    private void fetch(ReplayId replayId, ReplayManifest.ArtifactFile file, Path copy) throws IOException {
         ArtifactKey key = ArtifactKey.of(file.path());
-        return storage.exists(replayId, key).thenCompose(exists -> {
-            if (!exists) {
-                return CompletableFuture.completedFuture(null);
-            }
+        if (storage.exists(replayId, key)) {
             Path target = copy.resolve(file.path());
-            createParent(target);
-            return storage.fetch(replayId, key, Optional.empty(), target).thenAccept(ignored -> {
-            });
-        });
-    }
-
-    private Path prepare(ReplayManifest manifest) {
-        try {
-            Files.createDirectories(workDirectory);
-            Path copy = Files.createTempDirectory(workDirectory, "report-");
-            manifests.write(copy.resolve("manifest.json"), manifest);
-            return copy;
-        } catch (IOException exception) {
-            throw new UncheckedIOException("the report workspace cannot be prepared", exception);
-        }
-    }
-
-    private byte[] analyze(Path copy) {
-        try {
-            return new ReplayReportCodec().encode(
-                    new ReplayAnalyzer(generator, ReplayAnalyzer.DEFAULT_BUCKET).analyze(ReplayDirectory.open(copy)));
-        } catch (IOException exception) {
-            throw new UncheckedIOException("the replay cannot be analyzed", exception);
-        }
-    }
-
-    private static void createParent(Path target) {
-        try {
             Files.createDirectories(target.getParent());
-        } catch (IOException exception) {
-            throw new UncheckedIOException(exception);
+            storage.fetch(replayId, key, Optional.empty(), target);
         }
     }
 

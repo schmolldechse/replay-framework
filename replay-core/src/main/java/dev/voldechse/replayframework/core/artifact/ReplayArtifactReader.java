@@ -17,23 +17,20 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
 
 /**
  * Reads only committed replay artifacts and verifies every downloaded member before exposing it.
  *
  * <p>There is intentionally no verified range-read method. Playback may choose ranges later, but
  * this boundary only returns complete files whose manifest size and digest have been checked.</p>
+ *
+ * <p>Reading blocks and runs on a virtual thread.</p>
  */
 public final class ReplayArtifactReader {
 
@@ -42,30 +39,26 @@ public final class ReplayArtifactReader {
     private final ReplayStorage storage;
     private final ReplayManifestCodec manifestCodec;
     private final ArtifactIntegrityVerifier integrityVerifier;
-    private final Executor executor;
     private final Path workDirectory;
     private final ReplayDiagnostics diagnostics;
 
     /**
      * Creates a reader with a private local download workspace.
      *
-     * @param storage asynchronous storage port
+     * @param storage storage port
      * @param manifestCodec manifest codec
      * @param integrityVerifier artifact verifier
-     * @param executor executor for local file work
      * @param workDirectory private local download workspace
      */
     public ReplayArtifactReader(
             ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
-            Executor executor,
             Path workDirectory) {
         this(
                 storage,
                 manifestCodec,
                 integrityVerifier,
-                executor,
                 workDirectory,
                 new ReplayDiagnostics());
     }
@@ -74,13 +67,11 @@ public final class ReplayArtifactReader {
             ReplayStorage storage,
             ReplayManifestCodec manifestCodec,
             ArtifactIntegrityVerifier integrityVerifier,
-            Executor executor,
             Path workDirectory,
             ReplayDiagnostics diagnostics) {
         this.storage = Objects.requireNonNull(storage, "storage");
         this.manifestCodec = Objects.requireNonNull(manifestCodec, "manifestCodec");
         this.integrityVerifier = Objects.requireNonNull(integrityVerifier, "integrityVerifier");
-        this.executor = Objects.requireNonNull(executor, "executor");
         this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory")
                 .toAbsolutePath()
                 .normalize();
@@ -92,22 +83,17 @@ public final class ReplayArtifactReader {
      *
      * @param repository the replay catalog
      * @param replayId replay identity
-     * @return the digest to pass to {@link #openVerified(ReplayId, String)}; fails when the replay
-     *     is unknown or not available
+     * @return the digest to pass to {@link #openVerified(ReplayId, String)}
+     * @throws IOException when the catalog knows no digest of the replay
      */
-    public static CompletionStage<String> catalogDigest(ReplayRepository repository, ReplayId replayId) {
-        Objects.requireNonNull(repository, "repository");
-        Objects.requireNonNull(replayId, "replayId");
-        return repository.find(replayId).thenApply(row -> {
-            ReplayRepository.ReplayRow replay = row.orElseThrow(
-                    () -> new ReplayNotFoundException(replayId));
-            if (replay.status() != RecordingStatus.AVAILABLE) {
-                throw new ReplayStateException(replayId, RecordingStatus.AVAILABLE);
-            }
-            return replay.manifestSha256().orElseThrow(() -> new CompletionException(
-                    new CorruptReplayArtifactException(
-                            "available replay has no manifest digest: " + replayId)));
-        });
+    public static String catalogDigest(ReplayRepository repository, ReplayId replayId) throws IOException {
+        ReplayRepository.ReplayRow replay = repository.find(Objects.requireNonNull(replayId, "replayId"))
+                .orElseThrow(() -> new ReplayNotFoundException(replayId));
+        if (replay.status() != RecordingStatus.AVAILABLE) {
+            throw new ReplayStateException(replayId, RecordingStatus.AVAILABLE);
+        }
+        return replay.manifestSha256().orElseThrow(() -> new CorruptReplayArtifactException(
+                "available replay has no manifest digest: " + replayId));
     }
 
     /**
@@ -116,8 +102,9 @@ public final class ReplayArtifactReader {
      * @param replayId replay identity
      * @return whether the commit marker exists
      */
-    public CompletionStage<Boolean> isPublished(ReplayId replayId) {
-        return measuredExists(Objects.requireNonNull(replayId, "replayId"), ArtifactKey.of(MANIFEST_PATH));
+    public boolean isPublished(ReplayId replayId) throws IOException {
+        Objects.requireNonNull(replayId, "replayId");
+        return stored(replayId, () -> storage.exists(replayId, ArtifactKey.of(MANIFEST_PATH)));
     }
 
     /**
@@ -128,27 +115,19 @@ public final class ReplayArtifactReader {
      *     when it published the replay; any other manifest is rejected as corrupt
      * @return verified manifest and its replay identity
      */
-    public CompletionStage<VerifiedReplay> openVerified(ReplayId replayId, String expectedManifestSha256) {
+    public VerifiedReplay openVerified(ReplayId replayId, String expectedManifestSha256) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(expectedManifestSha256, "expectedManifestSha256");
-        return CompletableFuture.supplyAsync(this::createManifestDownload, executor)
-                .thenCompose(manifestTarget -> measuredExists(replayId, ArtifactKey.of(MANIFEST_PATH))
-                        .thenCompose(exists -> {
-                            if (!exists) {
-                                deleteQuietly(manifestTarget);
-                                return CompletableFuture.failedFuture(
-                                        new CorruptReplayArtifactException(
-                                                "replay manifest is not published: " + replayId));
-                            }
-                            return measuredFetch(
-                                            replayId,
-                                            ArtifactKey.of(MANIFEST_PATH),
-                                            Optional.empty(),
-                                            manifestTarget)
-                                    .thenApplyAsync(fetched -> readVerifiedManifest(
-                                            replayId, fetched, expectedManifestSha256), executor)
-                                    .whenComplete((ignored, failure) -> deleteQuietly(manifestTarget));
-                        }));
+        if (!isPublished(replayId)) {
+            throw new CorruptReplayArtifactException("replay manifest is not published: " + replayId);
+        }
+        Path download = createWorkFile(".manifest-", ".json.part");
+        try {
+            Path fetched = fetch(replayId, ArtifactKey.of(MANIFEST_PATH), download);
+            return readVerifiedManifest(replayId, fetched, expectedManifestSha256);
+        } finally {
+            deleteQuietly(download);
+        }
     }
 
     /**
@@ -176,95 +155,46 @@ public final class ReplayArtifactReader {
      * @param target final local playback target
      * @return final target path after integrity verification and atomic replacement
      */
-    public CompletionStage<Path> fetchVerified(
-            VerifiedReplay replay,
-            ArtifactFile artifact,
-            Path target) {
+    public Path fetchVerified(VerifiedReplay replay, ArtifactFile artifact, Path target) throws IOException {
         Objects.requireNonNull(replay, "replay");
         Objects.requireNonNull(artifact, "artifact");
-        Objects.requireNonNull(target, "target");
         ArtifactFile expected = exactManifestMember(replay.manifest(), artifact);
-        Path normalizedTarget = target.toAbsolutePath().normalize();
-
-        return CompletableFuture.supplyAsync(
-                        () -> createArtifactDownload(normalizedTarget),
-                        executor)
-                .thenCompose(download -> measuredFetch(
-                                replay.replayId(),
-                                ArtifactKey.of(expected.path()),
-                                Optional.empty(),
-                                download)
-                        .thenCompose(fetched -> CompletableFuture.runAsync(
-                                () -> verifyDownloaded(download, fetched, expected),
-                                executor))
-                        .thenCompose(ignored -> CompletableFuture.runAsync(
-                                () -> moveAtomically(download, normalizedTarget),
-                                executor))
-                        .thenApply(ignored -> normalizedTarget)
-                        .whenComplete((ignored, failure) -> deleteQuietly(download)));
-    }
-
-    /** Types what the storage backend reports; a corrupt artifact stays what it is. */
-    private static <T> CompletionStage<T> stored(ReplayId replayId, CompletionStage<T> stage) {
-        return stage.exceptionallyCompose(failure -> {
-            Throwable cause = failure instanceof CompletionException && failure.getCause() != null
-                    ? failure.getCause()
-                    : failure;
-            return CompletableFuture.failedFuture(
-                    cause instanceof CorruptReplayArtifactException || cause instanceof ReplayException
-                            ? cause
-                            : ReplayStorageException.storage(
-                                    "the storage could not read replay " + replayId, cause));
-        });
-    }
-
-    private CompletionStage<Boolean> measuredExists(ReplayId replayId, ArtifactKey key) {
-        ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(0L);
-        final CompletionStage<Boolean> exists;
+        Path normalizedTarget = Objects.requireNonNull(target, "target").toAbsolutePath().normalize();
+        refuseSymbolicLink(normalizedTarget);
+        Path download = createWorkFile(".artifact-", ".download");
         try {
-            exists = Objects.requireNonNull(storage.exists(replayId, key), "storage.exists result");
-        } catch (Throwable failure) {
-            operation.fail();
-            return CompletableFuture.failedFuture(failure);
-        }
-        return stored(replayId, exists.whenComplete((ignored, failure) -> {
-            if (failure == null) {
-                operation.complete();
-            } else {
-                operation.fail();
+            Path fetched = fetch(replay.replayId(), ArtifactKey.of(expected.path()), download);
+            if (!download.equals(fetched.toAbsolutePath().normalize())) {
+                throw new IOException("storage returned an unexpected download path");
             }
-        }));
+            integrityVerifier.verify(download, expected);
+            moveAtomically(download, normalizedTarget);
+            return normalizedTarget;
+        } finally {
+            deleteQuietly(download);
+        }
     }
 
-    private CompletionStage<Path> measuredFetch(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<dev.voldechse.replayframework.storage.ByteRange> range,
-            Path target) {
-        ReplayDiagnostics.StorageOperation operation = diagnostics.beginStorageOperation(0L);
-        final CompletionStage<Path> fetch;
+    private Path fetch(ReplayId replayId, ArtifactKey key, Path target) throws IOException {
+        return stored(replayId, () -> storage.fetch(replayId, key, Optional.empty(), target));
+    }
+
+    /** Runs a storage operation and types its failure; a corrupt artifact stays what it is. */
+    private <T> T stored(ReplayId replayId, ReplayDiagnostics.StorageWork<T> work) throws IOException {
         try {
-            fetch = Objects.requireNonNull(
-                    storage.fetch(replayId, key, range, target), "storage.fetch result");
-        } catch (Throwable failure) {
-            operation.fail();
-            return CompletableFuture.failedFuture(failure);
+            return diagnostics.measureStorage(0L, work);
+        } catch (CorruptReplayArtifactException | ReplayException failure) {
+            throw failure;
+        } catch (IOException | RuntimeException failure) {
+            throw ReplayStorageException.storage("the storage could not read replay " + replayId, failure);
         }
-        return stored(replayId, fetch.whenComplete((ignored, failure) -> {
-            if (failure == null) {
-                operation.complete();
-            } else {
-                operation.fail();
-            }
-        }));
     }
 
-    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256) {
+    private VerifiedReplay readVerifiedManifest(ReplayId replayId, Path fetched, String expectedSha256)
+            throws IOException {
         Path normalized = fetched.toAbsolutePath().normalize();
-        if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)
-                || Files.isSymbolicLink(normalized)) {
-            throw new CompletionException(new CorruptReplayArtifactException(
-                    "fetched replay manifest is not a regular file"));
+        if (!Files.isRegularFile(normalized, LinkOption.NOFOLLOW_LINKS)) {
+            throw new CorruptReplayArtifactException("fetched replay manifest is not a regular file");
         }
         try {
             if (!expectedSha256.equals(integrityVerifier.sha256(normalized))) {
@@ -279,15 +209,15 @@ public final class ReplayArtifactReader {
             return new VerifiedReplay(replayId, manifest);
         } catch (UnsupportedReplayFormatException exception) {
             // Not damage: the caller reports what this framework is missing.
-            throw new CompletionException(exception);
+            throw exception;
         } catch (CorruptReplayArtifactException exception) {
-            throw new CompletionException(new CorruptReplayArtifactException(
+            throw new CorruptReplayArtifactException(
                     "replay " + replayId + " manifest " + normalized
-                            + " is invalid: " + exception.getMessage(), exception));
+                            + " is invalid: " + exception.getMessage(), exception);
         } catch (IOException exception) {
-            throw new CompletionException(new CorruptReplayArtifactException(
+            throw new CorruptReplayArtifactException(
                     "replay " + replayId + " manifest " + normalized
-                            + " is unavailable or corrupt", exception));
+                            + " is unavailable or corrupt", exception);
         }
     }
 
@@ -302,62 +232,20 @@ public final class ReplayArtifactReader {
         throw new IllegalArgumentException("artifact is not an exact member of the verified manifest");
     }
 
-    private void verifyDownloaded(Path expectedDownload, Path fetched, ArtifactFile expected) {
-        Path normalizedFetched = fetched.toAbsolutePath().normalize();
-        if (!expectedDownload.equals(normalizedFetched)) {
-            throw new ArtifactReadException("storage returned an unexpected download path");
-        }
-        try {
-            integrityVerifier.verify(expectedDownload, expected);
-        } catch (CorruptReplayArtifactException exception) {
-            throw new CompletionException(exception);
-        } catch (IOException exception) {
-            throw new CompletionException(exception);
+    private static void refuseSymbolicLink(Path target) throws IOException {
+        if (Files.isSymbolicLink(target)) {
+            throw new IOException("refusing to replace symbolic-link target: " + target);
         }
     }
 
-    private void moveAtomically(Path source, Path target) {
-        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(target)) {
-            throw new ArtifactReadException("refusing to replace symbolic-link target: " + target);
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        refuseSymbolicLink(target);
+        Path parent = target.getParent();
+        if (parent == null) {
+            throw new IOException("target must have a parent directory");
         }
-        try {
-            Path parent = target.getParent();
-            if (parent == null) {
-                throw new IOException("target must have a parent directory");
-            }
-            Files.createDirectories(parent);
-            Files.move(
-                    source,
-                    target,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException exception) {
-            throw new ArtifactReadException(
-                    "filesystem does not support atomic replay artifact replacement", exception);
-        } catch (IOException exception) {
-            throw new ArtifactReadException("could not commit downloaded replay artifact", exception);
-        }
-    }
-
-    private Path createManifestDownload() {
-        try {
-            Files.createDirectories(workDirectory);
-            return Files.createTempFile(workDirectory, ".manifest-", ".json.part");
-        } catch (IOException exception) {
-            throw new ArtifactReadException("could not create manifest download", exception);
-        }
-    }
-
-    private Path createArtifactDownload(Path target) {
-        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(target)) {
-            throw new ArtifactReadException("refusing to replace symbolic-link target: " + target);
-        }
-        try {
-            Files.createDirectories(workDirectory);
-            return Files.createTempFile(workDirectory, ".artifact-", ".download");
-        } catch (IOException exception) {
-            throw new ArtifactReadException("could not create artifact download", exception);
-        }
+        Files.createDirectories(parent);
+        Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static void deleteQuietly(Path path) {
@@ -378,21 +266,6 @@ public final class ReplayArtifactReader {
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new IllegalArgumentException("manifest does not belong to replayId");
             }
-        }
-    }
-
-    private static final class ArtifactReadException extends RuntimeException {
-
-        private ArtifactReadException(String message) {
-            super(message);
-        }
-
-        private ArtifactReadException(String message, IOException cause) {
-            super(message, cause);
-        }
-
-        private ArtifactReadException(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 }

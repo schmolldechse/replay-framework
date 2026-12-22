@@ -38,7 +38,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
@@ -65,7 +64,7 @@ class MetadataEditorTest {
     private final FakeRelay relay = new FakeRelay();
     private final Repository repository = new Repository();
     private final MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
-    private final DefaultReplayMetadataService metadata = new DefaultReplayMetadataService(repository, registry);
+    private final DefaultReplayMetadataService metadata = new DefaultReplayMetadataService(repository, registry, Runnable::run);
     private final RelaySessions sessions =
             new RelaySessions(Optional.of(new RelaySessions.Access(relay, VIEWER)), Runnable::run);
     private final DefaultMetadataEditorService editors = new DefaultMetadataEditorService(
@@ -404,19 +403,19 @@ class MetadataEditorTest {
         private final List<MetadataRevisionRow> revisions = new ArrayList<>();
 
         @Override
-        public CompletableFuture<Optional<MetadataSnapshot>> current(ReplayId replayId) {
-            return CompletableFuture.completedFuture(Optional.of(current));
+        public Optional<MetadataSnapshot> current(ReplayId replayId) {
+            return Optional.of(current);
         }
 
         @Override
-        public CompletableFuture<List<MetadataRevisionRow>> history(ReplayId replayId) {
-            return CompletableFuture.completedFuture(List.copyOf(revisions));
+        public List<MetadataRevisionRow> history(ReplayId replayId) {
+            return List.copyOf(revisions);
         }
 
         @Override
-        public CompletableFuture<MetadataSnapshot> apply(MetadataWrite command) {
+        public MetadataSnapshot apply(MetadataWrite command) {
             current = command.nextSnapshot();
-            return CompletableFuture.completedFuture(current);
+            return current;
         }
     }
 }

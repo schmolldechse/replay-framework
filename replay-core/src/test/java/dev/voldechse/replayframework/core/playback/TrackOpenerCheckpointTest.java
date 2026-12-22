@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -93,24 +92,25 @@ class TrackOpenerCheckpointTest {
         new ReplayIndexWriter().write(index, ReplayIndex.of(List.of(with, without, with), List.of()));
         new ReplayCheckpointWriter(firstFile, ADAPTER).write(first);
         new ReplayCheckpointWriter(thirdFile, ADAPTER).write(third);
-        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"));
         ReplayManifestCodec codec = new ReplayManifestCodec();
         ArtifactIntegrityVerifier verifier = new ArtifactIntegrityVerifier();
         TerrainTrack terrain = new TerrainTrack(new TrackId(1), "minecraft:overworld");
-        var published = new ReplayArtifactPublisher(storage, codec, verifier, Runnable::run, root.resolve("publisher"))
+        var published = new ReplayArtifactPublisher(storage, codec, verifier, root.resolve("publisher"))
                 .publish(new ReplayArtifactPublisher.PublishRequest(
                         REPLAY, ADAPTER, 777, "f".repeat(64), 1, 20L, BARRIERS,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
                                         new GlobalTrack(new TrackId(0)), global, List.of(), Map.of()),
                                 new ReplayArtifactPublisher.TrackFiles(
                                         terrain, index, List.of(), Map.of(0, firstFile, 2, thirdFile))),
-                        List.of()))
-                .toCompletableFuture().join();
+                        List.of()));
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, codec, verifier, Runnable::run, root.resolve("reader"));
+                storage, codec, verifier, root.resolve("reader"));
         TrackOpener opener = new TrackOpener(
                 reader,
-                (replay, segment) -> CompletableFuture.failedFuture(new AssertionError("the track has no segments")),
+                (replay, segment) -> {
+                    throw new AssertionError("the track has no segments");
+                },
                 new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader(), Runnable::run);
         return opener.open(
                 new ReplayArtifactReader.VerifiedReplay(REPLAY, published.manifest()), terrain,

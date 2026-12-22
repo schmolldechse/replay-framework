@@ -11,34 +11,23 @@ import dev.voldechse.replayframework.storage.sftp.SftpStorageModule;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.Executor;
 import software.amazon.awssdk.regions.Region;
 
 /** Installs exactly one configured replay storage backend. */
 public final class StorageSelectionModule extends AbstractModule {
     private final ReplayRuntimeConfiguration.StorageSettings settings;
-    private final Executor ioExecutor;
 
-    public StorageSelectionModule(
-            ReplayRuntimeConfiguration.StorageSettings settings,
-            Executor ioExecutor) {
+    public StorageSelectionModule(ReplayRuntimeConfiguration.StorageSettings settings) {
         this.settings = Objects.requireNonNull(settings, "settings");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
     }
 
     @Override
     protected void configure() {
         switch (settings.backend()) {
-            case LOCAL -> bindLocal();
-            case S3 -> install(new S3StorageModule(toS3Configuration(), ioExecutor));
-            case SFTP -> install(new SftpStorageModule(toSftpConfiguration(), ioExecutor));
+            case LOCAL -> bind(ReplayStorage.class).toInstance(new LocalReplayStorage(settings.localRoot()));
+            case S3 -> install(new S3StorageModule(toS3Configuration()));
+            case SFTP -> install(new SftpStorageModule(toSftpConfiguration()));
         }
-    }
-
-    private void bindLocal() {
-        LocalReplayStorage storage = new LocalReplayStorage(settings.localRoot(), ioExecutor);
-        bind(LocalReplayStorage.class).toInstance(storage);
-        bind(ReplayStorage.class).toInstance(storage);
     }
 
     private S3StorageConfiguration toS3Configuration() {

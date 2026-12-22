@@ -19,12 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -63,13 +58,11 @@ class RecordingMaintenanceTest {
         set(workspaces, orphanOldId, NOW.minus(Duration.ofDays(2)));
         set(workspaces, orphanFreshId, NOW.minus(Duration.ofMinutes(10)));
 
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
-        RecordingMaintenance maintenance = maintenance(workspaces, statuses, scheduler);
+        RecordingMaintenance maintenance = maintenance(workspaces, statuses);
         try {
-            maintenance.recoverNow().toCompletableFuture().join();
+            maintenance.recoverNow();
         } finally {
             maintenance.close();
-            scheduler.shutdownNow();
         }
 
         assertFalse(Files.exists(available));
@@ -85,24 +78,22 @@ class RecordingMaintenanceTest {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
         ReplayId id = ReplayId.random();
         Path workspace = workspaces.create(id);
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RecordingMaintenance maintenance = new RecordingMaintenance(
-                now -> CompletableFuture.completedFuture(emptyReport()),
+                now -> emptyReport(),
                 workspaces,
-                (replay, directory) -> CompletableFuture.completedFuture(false),
-                ignored -> CompletableFuture.failedFuture(new IllegalStateException("database")),
+                (replay, directory) -> false,
+                ignored -> {
+                    throw new IllegalStateException("database");
+                },
                 CLOCK,
-                scheduler,
-                Runnable::run,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
                 Duration.ofDays(1),
                 Duration.ofHours(1));
         try {
-            maintenance.recoverNow().toCompletableFuture().join();
+            maintenance.recoverNow();
         } finally {
             maintenance.close();
-            scheduler.shutdownNow();
         }
 
         assertTrue(Files.exists(workspace));
@@ -112,25 +103,22 @@ class RecordingMaintenanceTest {
     void recoveryFailureDoesNotRunCleanup(@TempDir Path temporaryDirectory) {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
         Path workspace = workspaces.create(ReplayId.random());
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         RecordingMaintenance maintenance = new RecordingMaintenance(
-                now -> CompletableFuture.failedFuture(new IllegalStateException("database")),
+                now -> {
+                    throw new IllegalStateException("database");
+                },
                 workspaces,
-                (replay, directory) -> CompletableFuture.completedFuture(false),
-                ignored -> CompletableFuture.completedFuture(Optional.empty()),
+                (replay, directory) -> false,
+                ignored -> Optional.empty(),
                 CLOCK,
-                scheduler,
-                Runnable::run,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
                 Duration.ofDays(1),
                 Duration.ofHours(1));
         try {
-            assertThrows(CompletionException.class,
-                    () -> maintenance.recoverNow().toCompletableFuture().join());
+            assertThrows(IllegalStateException.class, maintenance::recoverNow);
         } finally {
             maintenance.close();
-            scheduler.shutdownNow();
         }
 
         assertTrue(Files.exists(workspace));
@@ -139,22 +127,19 @@ class RecordingMaintenanceTest {
     @Test
     void periodicPassRunsRecovery(@TempDir Path temporaryDirectory) throws InterruptedException {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         AtomicInteger recoveries = new AtomicInteger();
         CountDownLatch recovered = new CountDownLatch(1);
-        Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery = now -> {
+        Function<Instant, RecordingRecoveryService.RecoveryReport> recovery = now -> {
             recoveries.incrementAndGet();
             recovered.countDown();
-            return CompletableFuture.completedFuture(emptyReport());
+            return emptyReport();
         };
         RecordingMaintenance maintenance = new RecordingMaintenance(
                 recovery,
                 workspaces,
-                (replay, directory) -> CompletableFuture.completedFuture(false),
-                ignored -> CompletableFuture.completedFuture(Optional.empty()),
+                (replay, directory) -> false,
+                ignored -> Optional.empty(),
                 CLOCK,
-                scheduler,
-                Runnable::run,
                 Duration.ofMillis(50),
                 Duration.ofMinutes(1),
                 Duration.ofDays(1),
@@ -165,7 +150,6 @@ class RecordingMaintenanceTest {
             assertTrue(recoveries.get() >= 1);
         } finally {
             maintenance.close();
-            scheduler.shutdownNow();
         }
     }
 
@@ -174,51 +158,43 @@ class RecordingMaintenanceTest {
             throws InterruptedException {
         RecordingWorkspaces workspaces = new RecordingWorkspaces(temporaryDirectory);
         workspaces.create(ReplayId.random());
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         AtomicInteger attempts = new AtomicInteger();
         CountDownLatch resumed = new CountDownLatch(1);
         RecordingResumption resumption = (replay, directory) -> {
             if (attempts.incrementAndGet() == 1) {
-                return CompletableFuture.failedFuture(
-                        new LeaseRepository.LeaseAlreadyHeldException(replay));
+                throw new LeaseRepository.LeaseAlreadyHeldException(replay);
             }
             resumed.countDown();
-            return CompletableFuture.completedFuture(true);
+            return true;
         };
         RecordingMaintenance maintenance = new RecordingMaintenance(
-                now -> CompletableFuture.completedFuture(emptyReport()),
+                now -> emptyReport(),
                 workspaces,
                 resumption,
-                ignored -> CompletableFuture.completedFuture(Optional.of(RecordingStatus.FINALIZING)),
+                ignored -> Optional.of(RecordingStatus.FINALIZING),
                 CLOCK,
-                scheduler,
-                Runnable::run,
                 Duration.ofMillis(50),
                 Duration.ofMinutes(1),
                 Duration.ofDays(1),
                 Duration.ofHours(1));
         try {
-            maintenance.recoverNow().toCompletableFuture().join();
+            maintenance.recoverNow();
             maintenance.startPeriodic();
             assertTrue(resumed.await(5, TimeUnit.SECONDS));
         } finally {
             maintenance.close();
-            scheduler.shutdownNow();
         }
     }
 
     private static RecordingMaintenance maintenance(
             RecordingWorkspaces workspaces,
-            Map<ReplayId, RecordingStatus> statuses,
-            ScheduledExecutorService scheduler) {
+            Map<ReplayId, RecordingStatus> statuses) {
         return new RecordingMaintenance(
-                now -> CompletableFuture.completedFuture(emptyReport()),
+                now -> emptyReport(),
                 workspaces,
-                (replay, directory) -> CompletableFuture.completedFuture(false),
-                id -> CompletableFuture.completedFuture(Optional.ofNullable(statuses.get(id))),
+                (replay, directory) -> false,
+                id -> Optional.ofNullable(statuses.get(id)),
                 CLOCK,
-                scheduler,
-                Runnable::run,
                 Duration.ofMinutes(1),
                 Duration.ofMinutes(1),
                 Duration.ofDays(1),

@@ -9,17 +9,15 @@ import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
@@ -164,18 +162,27 @@ public final class ReplayDiagnostics implements AutoCloseable {
     }
 
     /**
-     * Starts measuring one storage operation. The returned handle is safe to
-     * complete more than once; only its first terminal call is observed.
+     * Runs a storage operation and measures it.
+     *
+     * @param pendingBytes how many bytes it uploads
+     * @param work the operation
+     * @return its result
      */
-    public StorageOperation beginStorageOperation(long pendingBytes) {
+    public <T> T measureStorage(long pendingBytes, StorageWork<T> work) throws IOException {
         if (pendingBytes < 0L) {
             throw new IllegalArgumentException("pendingBytes must not be negative");
         }
         if (phase.get() != Phase.ACTIVE) {
-            return StorageOperation.NOOP;
+            return work.run();
         }
-        addSaturated(this.pendingUploadBytes, pendingBytes);
-        return new Operation(pendingBytes, System.nanoTime());
+        addSaturated(pendingUploadBytes, pendingBytes);
+        long started = System.nanoTime();
+        try {
+            return work.run();
+        } finally {
+            subtractSaturated(pendingUploadBytes, pendingBytes);
+            lastStorageLatency.set(Duration.ofNanos(Math.max(0L, System.nanoTime() - started)));
+        }
     }
 
     /** Stops accepting new session registrations while retaining the snapshot. */
@@ -183,7 +190,7 @@ public final class ReplayDiagnostics implements AutoCloseable {
         phase.compareAndSet(Phase.ACTIVE, Phase.QUIESCING);
     }
 
-    /** Stops all new observations; existing storage handles remain closable. */
+    /** Stops all new observations. */
     @Override
     public void close() {
         phase.set(Phase.CLOSED);
@@ -290,12 +297,6 @@ public final class ReplayDiagnostics implements AutoCloseable {
         return Math.min(Long.MAX_VALUE, (delta * 1_000_000_000L) / elapsed);
     }
 
-    private void finishStorageOperation(long bytes, long startedNanos) {
-        subtractSaturated(pendingUploadBytes, bytes);
-        long elapsed = Math.max(0L, System.nanoTime() - startedNanos);
-        lastStorageLatency.set(Duration.ofNanos(elapsed));
-    }
-
     private static long addSaturated(AtomicLong target, long amount) {
         while (true) {
             long current = target.get();
@@ -320,51 +321,10 @@ public final class ReplayDiagnostics implements AutoCloseable {
         }
     }
 
-    /** One-shot measurement handle for an asynchronous storage operation. */
-    public interface StorageOperation extends AutoCloseable {
-        StorageOperation NOOP = new StorageOperation() {
-            @Override public void complete() { }
-            @Override public void fail() { }
-        };
-
-        /** Marks the operation successful. */
-        void complete();
-
-        /** Marks the operation failed. */
-        void fail();
-
-        /** Treats close as a successful terminal measurement. */
-        @Override
-        default void close() {
-            complete();
-        }
-    }
-
-    private final class Operation implements StorageOperation {
-        private final long pendingBytes;
-        private final long startedNanos;
-        private final AtomicBoolean completed = new AtomicBoolean();
-
-        private Operation(long pendingBytes, long startedNanos) {
-            this.pendingBytes = pendingBytes;
-            this.startedNanos = startedNanos;
-        }
-
-        @Override
-        public void complete() {
-            finish();
-        }
-
-        @Override
-        public void fail() {
-            finish();
-        }
-
-        private void finish() {
-            if (completed.compareAndSet(false, true)) {
-                finishStorageOperation(pendingBytes, startedNanos);
-            }
-        }
+    /** A storage operation that blocks. */
+    @FunctionalInterface
+    public interface StorageWork<T> {
+        T run() throws IOException;
     }
 
     private record RecordingEntry(RecordingSession session, AtomicLong queuedBytes) {

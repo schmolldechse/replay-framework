@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.runtime.di;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.core.report.BytebinReportStore;
@@ -67,7 +66,6 @@ import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -76,7 +74,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     private final ReplayRuntimeConfiguration configuration;
     private final ReplayAdapter adapter;
     private final ExecutorService runtimeExecutor;
-    private final ScheduledExecutorService shutdownScheduler;
     private final Consumer<String> logger;
     private final JavaPlugin plugin;
     private final RelaySessions relaySessions;
@@ -92,7 +89,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.runtimeExecutor = newRuntimeExecutor();
-        this.shutdownScheduler = newShutdownScheduler();
         this.relaySessions = new RelaySessions(relayAccess(configuration.viewer()), runtimeExecutor);
     }
 
@@ -128,7 +124,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
-        install(new StorageSelectionModule(configuration.storage(), runtimeExecutor));
+        install(new StorageSelectionModule(configuration.storage()));
         install(new PostgresModule(toPostgresConfiguration()));
         install(new RecordingRuntimeModule(
                 adapter,
@@ -146,13 +142,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     @Singleton
     Clock provideClock() {
         return Clock.systemUTC();
-    }
-
-    @Provides
-    @Singleton
-    @Named("replay-shutdown-scheduler")
-    ScheduledExecutorService provideShutdownScheduler() {
-        return shutdownScheduler;
     }
 
     @Provides
@@ -184,7 +173,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 storage,
                 manifestCodec,
                 verifier,
-                runtimeExecutor,
                 configuration.playback().workDirectory(),
                 diagnostics);
     }
@@ -204,7 +192,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 storage,
                 manifestCodec,
                 verifier,
-                runtimeExecutor,
                 workDirectory,
                 diagnostics,
                 clock);
@@ -217,10 +204,9 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             ReplayRepository replayRepository,
             ReplayArtifactReader artifactReader,
             Clock clock,
-            Executor executor,
             RecordingWorkspaces workspaces) {
         return new RecordingRecoveryService(
-                leaseRepository, replayRepository, artifactReader, clock, executor,
+                leaseRepository, replayRepository, artifactReader, clock,
                 configuration.recording().publishRetryWindow(), workspaces::isSealed);
     }
 
@@ -232,18 +218,13 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             RecordingResumption resumption,
             ReplayRepository replayRepository,
             Clock clock,
-            @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
-            Executor executor,
             RecordingLeaseManager leaseManager) {
         return new RecordingMaintenance(
                 recovery::recoverExpired,
                 workspaces,
                 resumption,
-                replayId -> replayRepository.find(replayId)
-                        .thenApply(row -> row.map(ReplayRepository.ReplayRow::status)),
+                replayId -> replayRepository.find(replayId).map(ReplayRepository.ReplayRow::status),
                 clock,
-                scheduler,
-                executor,
                 leaseManager.leaseTtl().dividedBy(2),
                 Duration.ofMinutes(15),
                 configuration.recording().keepFailedWork(),
@@ -282,19 +263,18 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                         storage,
                         manifestCodec,
                         configuration.playback().workDirectory().resolve("reports"),
-                        "ReplayFramework " + plugin.getPluginMeta().getVersion(),
-                        runtimeExecutor),
+                        "ReplayFramework " + plugin.getPluginMeta().getVersion()),
                 new SessionReportCodec(clock),
                 new ReportPublisher(
                         dataDirectory.resolve("diagnostics-reports"),
                         store,
                         viewer.url(),
-                        runtimeExecutor,
                         clock),
                 inspection,
                 new DefaultRemoteInspectionService(
                         inspection, relaySessions, LifetimePolicy.withIdleTimeout(settings.inspector().idleTimeout())),
-                incidents);
+                incidents,
+                runtimeExecutor);
         return diagnosticsService;
     }
 
@@ -330,7 +310,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 configuration.playback().cacheRoot(),
                 configuration.playback().cacheMaxBytes(),
                 reader,
-                runtimeExecutor,
                 diagnostics);
     }
 
@@ -368,7 +347,6 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             service.close();
         }
         runtimeExecutor.shutdown();
-        shutdownScheduler.shutdown();
     }
 
     private PostgresModule.Configuration toPostgresConfiguration() {
@@ -384,23 +362,16 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 settings.idleTimeout(),
                 settings.maxLifetime(),
                 settings.socketTimeout(),
-                settings.statementTimeout(),
-                settings.databaseParallelism(),
-                settings.databaseQueueCapacity());
+                settings.statementTimeout());
     }
 
     /**
      * One virtual thread per task. The resources that need a bound bring their own (the database
-     * executor, the SFTP connection permits, the S3 client), so a slow backend cannot keep an
-     * unrelated continuation from running and no task is rejected while the runtime is open.
+     * pool, the SFTP connection permits, the S3 client), so a slow backend cannot keep unrelated
+     * work from running and no task is rejected while the runtime is open.
      */
     private static ExecutorService newRuntimeExecutor() {
         ThreadFactory factory = Thread.ofVirtual().name("replay-runtime-", 0).factory();
         return java.util.concurrent.Executors.newThreadPerTaskExecutor(factory);
-    }
-
-    private static ScheduledExecutorService newShutdownScheduler() {
-        ThreadFactory factory = Thread.ofPlatform().name("replay-shutdown-", 0).factory();
-        return java.util.concurrent.Executors.newSingleThreadScheduledExecutor(factory);
     }
 }

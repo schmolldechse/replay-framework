@@ -8,7 +8,6 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
-import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -23,6 +22,9 @@ import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.track.GlobalTrack;
+import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -33,23 +35,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Publishes one sealed recording and owns its terminal catalog transition.
+ * Publishes the recordings of this server: seals the workspace, uploads its
+ * artifacts, writes the markers and makes the replay available.
  *
- * <p>Publication reads only the {@link SealedRecording seal} in the workspace,
- * so the first attempt, every retry and the continuation after a restart are
- * the same path. A failing infrastructure call (storage, database) does not
- * fail the recording: the attempt is repeated with a growing delay until the
- * retry window ends. Only data that cannot be used ends in {@code FAILED}
- * at once.</p>
+ * <p>From its seal on a recording is complete and on disk. A publication that
+ * fails because the storage or the database is away is therefore repeated,
+ * with growing pauses, for as long as the retry window allows. When the server
+ * stops meanwhile, the seal stays and the next start {@link #resume resumes}
+ * the publication.</p>
+ *
+ * <p>Publishing blocks and runs on a virtual thread, one per recording.</p>
  */
 final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler, RecordingResumption {
     private static final System.Logger LOGGER =
@@ -70,10 +73,12 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
     private final Consumer<Path> workspaceCleanup;
     private final Duration retryWindow;
     private final Duration retryBase;
-    private final ConcurrentHashMap<ReplayId, Job> jobs = new ConcurrentHashMap<>();
+    /** The recordings that are being published here. */
+    private final Set<ReplayId> publishing = ConcurrentHashMap.newKeySet();
     /** Recordings whose markers are being stored right now or wait for their next attempt. */
-    private final java.util.Set<ReplayId> storingMarkers = ConcurrentHashMap.newKeySet();
-    private volatile boolean suspended;
+    private final Set<ReplayId> storingMarkers = ConcurrentHashMap.newKeySet();
+    /** Opens when no further attempt may begin; every pause waits for it. */
+    private final CountDownLatch suspension = new CountDownLatch(1);
     private volatile ReplayDiagnostics diagnostics = new ReplayDiagnostics();
 
     ReplayFinalizer(
@@ -116,31 +121,41 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         this.retryBase = Objects.requireNonNull(retryBase, "retryBase");
     }
 
-    /** Counts retries in the runtime's diagnostics; set once while the runtime is assembled. */
+    /** Reports incidents of publications to the runtime diagnostics. */
     void reportTo(ReplayDiagnostics diagnostics) {
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
     }
 
-    /**
-     * Stops further attempts. Jobs that are still publishing keep their
-     * catalog row and their workspace; the next start continues them.
-     */
+    /** Lets no further attempt begin; the sealed recordings are continued at the next start. */
     @Override
     public void suspend() {
-        suspended = true;
+        suspension.countDown();
+    }
+
+    private boolean suspended() {
+        return suspension.getCount() == 0L;
+    }
+
+    /** Waits before the next attempt; returns whether there may be one. */
+    private boolean pause(Duration duration) throws InterruptedIOException {
+        try {
+            return !suspension.await(duration.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("interrupted between two attempts");
+        }
     }
 
     /**
-     * Stores the markers of a running recording, so that they survive a crash
-     * of the server. Markers set while a write is under way are stored by the
-     * next one; publication writes the sealed markers once more.
+     * Stores the markers a running recording kept. One thread per recording
+     * stores them at a time; what is added meanwhile is stored after.
      */
     @Override
     public void markersChanged(DefaultRecordingSession session) {
-        if (!suspended && storingMarkers.add(session.replayId())) {
+        if (!suspended() && storingMarkers.add(session.replayId())) {
             try {
                 executor.execute(() -> storeMarkers(session));
-            } catch (Throwable rejected) {
+            } catch (RuntimeException rejected) {
                 storingMarkers.remove(session.replayId());
             }
         }
@@ -148,264 +163,333 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
 
     private void storeMarkers(DefaultRecordingSession session) {
         ReplayId replayId = session.replayId();
-        List<Marker> markers = session.markers();
-        CompletionStage<Void> write;
+        int stored = 0;
         try {
-            write = Objects.requireNonNull(markerWriter.write(replayId, markers), "marker write result");
-        } catch (Throwable failure) {
-            write = CompletableFuture.failedFuture(failure);
-        }
-        write.whenCompleteAsync((ignored, failure) -> {
-            if (failure == null) {
-                storingMarkers.remove(replayId);
-                if (session.markers().size() > markers.size()) {
-                    markersChanged(session);
+            // A sealed recording carries its markers to publication.
+            while (session.markers().size() > stored
+                    && (stored == 0 || session.status() == RecordingStatus.RECORDING)) {
+                List<Marker> markers = session.markers();
+                try {
+                    markerWriter.write(replayId, markers);
+                    stored = markers.size();
+                } catch (IOException | RuntimeException failure) {
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "could not store the markers of recording " + replayId + ", trying again", failure);
+                    diagnostics.recordingIncident(RecordingIncidents.Kind.MARKER_WRITE_RETRY, replayId, failure);
+                    if (!pause(retryBase) || session.status() != RecordingStatus.RECORDING) {
+                        return;
+                    }
                 }
-                return;
             }
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "could not store the markers of recording " + replayId + ", trying again",
-                    unwrap(failure));
-            diagnostics.recordingIncident(
-                    RecordingIncidents.Kind.MARKER_WRITE_RETRY, replayId, unwrap(failure));
-            CompletableFuture.delayedExecutor(retryBase.toMillis(), TimeUnit.MILLISECONDS, executor)
-                    .execute(() -> {
-                        storingMarkers.remove(replayId);
-                        // A sealed recording carries its markers to publication.
-                        if (session.status() == RecordingStatus.RECORDING) {
-                            markersChanged(session);
-                        }
-                    });
-        }, executor);
-    }
-
-    @Override
-    public CompletionStage<RecordingSession> finalize(
-            DefaultRecordingSession session,
-            ReplayCompletionReason reason) {
-        Objects.requireNonNull(session, "session");
-        Objects.requireNonNull(reason, "reason");
-        if (session.status() == RecordingStatus.AVAILABLE
-                || session.status() == RecordingStatus.FAILED) {
-            return CompletableFuture.completedFuture(session);
+        } catch (InterruptedIOException ended) {
+            // The runtime is closing.
+        } finally {
+            storingMarkers.remove(replayId);
+            if (stored > 0 && session.markers().size() > stored
+                    && session.status() == RecordingStatus.RECORDING) {
+                // One was added after the last look and before this thread let go.
+                markersChanged(session);
+            }
         }
-
-        CompletableFuture<RecordingSession> created = new CompletableFuture<>();
-        Job job = new Job(session.replayId(), Optional.of(session), created);
-        Job existing = jobs.putIfAbsent(session.replayId(), job);
-        if (existing != null) {
-            return existing.result;
-        }
-        try {
-            executor.execute(() -> seal(job, reason));
-        } catch (Throwable failure) {
-            jobs.remove(job.replayId, job);
-            terminal(job, ReplayFailureCode.INTERNAL_ERROR, "finalizer scheduling", failure);
-        }
-        return created;
     }
 
     /**
-     * Continues the publication of a recording whose server stopped after it
-     * sealed: the workspace has a seal and the catalog row is still active.
+     * Publishes a recording that has ended. Returns when it is available or
+     * failed; the session says which.
      *
-     * @return completes when the replay is published or failed; empty when
-     *     there is nothing to continue
+     * @throws FeatureUnavailableException when the server stops before that
      */
     @Override
-    public CompletionStage<Boolean> resume(ReplayId replayId, Path workspace) {
-        if (!SealedRecording.exists(workspace)) {
-            return CompletableFuture.completedFuture(false);
+    public void finalize(DefaultRecordingSession session, ReplayCompletionReason reason) throws IOException {
+        Objects.requireNonNull(reason, "reason");
+        if (session.status() == RecordingStatus.AVAILABLE || session.status() == RecordingStatus.FAILED) {
+            return;
         }
-        CompletableFuture<RecordingSession> result = new CompletableFuture<>();
-        Job job = new Job(replayId, Optional.empty(), result);
-        if (jobs.putIfAbsent(replayId, job) != null) {
-            return CompletableFuture.completedFuture(false);
+        Job job = new Job(session.replayId(), Optional.of(session));
+        if (!publishing.add(job.replayId)) {
+            throw new IllegalStateException("recording is already being published: " + job.replayId);
         }
-        final CompletionStage<Optional<ReplayRepository.ReplayRow>> rowStage;
         try {
-            rowStage = Objects.requireNonNull(replayRepository.find(replayId), "find result");
-        } catch (Throwable failure) {
-            jobs.remove(replayId, job);
-            return CompletableFuture.failedFuture(failure);
+            publish(job, seal(job, session, reason));
+        } catch (StepFailure failure) {
+            fail(job, failure);
+        } finally {
+            publishing.remove(job.replayId);
         }
-        return rowStage.thenCompose(row -> {
-            RecordingStatus status = row.map(ReplayRepository.ReplayRow::status).orElse(null);
-            if (status != RecordingStatus.RECORDING && status != RecordingStatus.FINALIZING) {
-                jobs.remove(replayId, job);
-                return CompletableFuture.completedFuture(false);
-            }
-            return leaseManager.acquire(replayId, (id, cause) ->
-                            LOGGER.log(System.Logger.Level.WARNING,
-                                    "lease of resumed publication " + id + " lost", cause))
-                    .handle((lease, failure) -> {
-                        if (failure != null) {
-                            jobs.remove(replayId, job);
-                            throw new CompletionException(failure);
-                        }
-                        try {
-                            executor.execute(() -> load(job, workspace, Optional.empty()));
-                        } catch (Throwable rejected) {
-                            jobs.remove(replayId, job);
-                            throw new CompletionException(rejected);
-                        }
-                        return true;
-                    });
-        });
     }
 
-    private void seal(Job job, ReplayCompletionReason reason) {
-        DefaultRecordingSession session = job.session.orElseThrow();
+    /** Continues the publication of a sealed workspace in the background. */
+    @Override
+    public boolean resume(ReplayId replayId, Path workspace) {
+        if (!SealedRecording.exists(workspace) || !publishing.add(replayId)) {
+            return false;
+        }
+        boolean started = false;
+        try {
+            RecordingStatus status =
+                    replayRepository.find(replayId).map(ReplayRepository.ReplayRow::status).orElse(null);
+            if (status != RecordingStatus.RECORDING && status != RecordingStatus.FINALIZING) {
+                return false;
+            }
+            leaseManager.acquire(replayId, (id, cause) ->
+                    LOGGER.log(System.Logger.Level.WARNING, "lease of resumed publication " + id + " lost", cause));
+            executor.execute(() -> continuePublication(new Job(replayId, Optional.empty()), workspace));
+            started = true;
+            return true;
+        } finally {
+            if (!started) {
+                publishing.remove(replayId);
+            }
+        }
+    }
+
+    private void continuePublication(Job job, Path workspace) {
+        try {
+            publish(job, readSeal(workspace));
+        } catch (StepFailure failure) {
+            try {
+                fail(job, failure);
+            } catch (RuntimeException unrecorded) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "could not record the failure of " + job.replayId, unrecorded);
+            }
+        } catch (IOException | RuntimeException ended) {
+            LOGGER.log(System.Logger.Level.DEBUG, "publication of " + job.replayId + " ended", ended);
+        } finally {
+            publishing.remove(job.replayId);
+        }
+    }
+
+    private SealedRecording.Seal seal(Job job, DefaultRecordingSession session, ReplayCompletionReason reason) {
         if (session.status() != RecordingStatus.FINALIZING) {
-            terminal(job, ReplayFailureCode.INTERNAL_ERROR, "finalizer session state",
+            throw StepFailure.last(ReplayFailureCode.INTERNAL_ERROR, "finalizer session state",
                     new IllegalStateException("finalizer requires FINALIZING, got " + session.status()));
-            return;
         }
-        Optional<RecordingSegmentAppender.RecordingArtifacts> sealed = session.sealedArtifacts();
-        if (sealed.isEmpty()) {
-            terminal(job, ReplayFailureCode.CORRUPT_DATA,
-                    "sealed recording artifacts", new IllegalStateException("artifacts are missing"));
-            return;
-        }
-        RecordingSegmentAppender.RecordingArtifacts artifacts = sealed.orElseThrow();
-        if (artifacts.completionReason().isPresent()
-                && artifacts.completionReason().orElseThrow() != reason) {
-            terminal(job, ReplayFailureCode.CORRUPT_DATA,
-                    "completion reason", new IllegalArgumentException(
-                            "sealed completion reason does not match finalizer reason"));
-            return;
+        RecordingSegmentAppender.RecordingArtifacts artifacts = session.sealedArtifacts()
+                .orElseThrow(() -> StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "sealed recording artifacts",
+                        new IllegalStateException("artifacts are missing")));
+        if (artifacts.completionReason().filter(sealed -> sealed != reason).isPresent()) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "completion reason",
+                    new IllegalArgumentException("sealed completion reason does not match finalizer reason"));
         }
         try {
             SealedRecording.write(
                     job.replayId, artifacts, reason, session.markers(), adapter.descriptor(),
                     indexWriter, manifestCodec);
-        } catch (Throwable failure) {
-            terminal(job, ReplayFailureCode.STORAGE_ERROR, "recording seal", failure);
-            return;
+        } catch (IOException | RuntimeException failure) {
+            throw StepFailure.last(ReplayFailureCode.STORAGE_ERROR, "recording seal", failure);
         }
-        load(job, artifacts.workspace(), Optional.of(reason));
+        SealedRecording.Seal seal = readSeal(artifacts.workspace());
+        if (seal.reason() != reason) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "recording seal",
+                    new IllegalStateException("seal reason differs"));
+        }
+        return seal;
     }
 
-    /** Reads the seal; from here on every publication runs the same chain. */
-    private void load(Job job, Path workspace, Optional<ReplayCompletionReason> expected) {
+    private SealedRecording.Seal readSeal(Path workspace) {
         try {
-            SealedRecording.Seal seal = SealedRecording.read(workspace, indexReader, manifestCodec);
-            if (expected.isPresent() && expected.get() != seal.reason()) {
-                throw new IllegalStateException("seal reason differs");
+            return SealedRecording.read(workspace, indexReader, manifestCodec);
+        } catch (IOException | RuntimeException failure) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "recording seal", failure);
+        }
+    }
+
+    /** Repeats the publication until it succeeds, cannot succeed or its time is up. */
+    private void publish(Job job, SealedRecording.Seal seal) throws IOException {
+        Instant deadline = clock.instant().plus(retryWindow);
+        for (int attempt = 1; ; attempt++) {
+            if (suspended()) {
+                throw abandoned(job);
             }
-            job.seal = seal;
-            job.deadline = clock.instant().plus(retryWindow);
-        } catch (Throwable failure) {
-            terminal(job, ReplayFailureCode.CORRUPT_DATA, "recording seal", failure);
-            return;
+            try {
+                attempt(job, seal);
+                return;
+            } catch (StepFailure failure) {
+                if (!failure.retryable || !clock.instant().isBefore(deadline)) {
+                    throw failure;
+                }
+                Duration delay = delayAfter(attempt);
+                diagnostics.recordingIncident(
+                        RecordingIncidents.Kind.PUBLICATION_RETRY, job.replayId, failure.getCause());
+                LOGGER.log(System.Logger.Level.WARNING,
+                        diagnostic(job, failure) + "; attempt " + attempt + " failed, retrying in "
+                                + delay.toMillis() + " ms", failure.getCause());
+                if (!pause(delay)) {
+                    throw abandoned(job);
+                }
+            }
         }
-        attempt(job);
     }
 
-    private void attempt(Job job) {
-        if (suspended) {
-            job.abandon();
-            return;
-        }
-        final CompletionStage<Optional<ReplayRepository.ReplayRow>> rowStage;
-        try {
-            rowStage = Objects.requireNonNull(
-                    replayRepository.find(job.replayId), "replay repository find result");
-        } catch (Throwable failure) {
-            fail(job, ReplayFailureCode.DATABASE_ERROR, "load replay row", failure);
-            return;
-        }
-        rowStage.whenCompleteAsync((row, failure) -> {
-            if (failure != null) {
-                fail(job, ReplayFailureCode.DATABASE_ERROR, "load replay row", unwrap(failure));
+    private Duration delayAfter(int attempt) {
+        Duration delay = retryBase.multipliedBy(1L << Math.min(attempt - 1, 10));
+        return delay.compareTo(RETRY_MAX) < 0 ? delay : RETRY_MAX;
+    }
+
+    /** Leaves the catalog row and the workspace as they are. */
+    private static FeatureUnavailableException abandoned(Job job) {
+        return new FeatureUnavailableException("publication of " + job.replayId + " is suspended");
+    }
+
+    private void attempt(Job job, SealedRecording.Seal seal) {
+        ReplayRepository.ReplayRow row = step(ReplayFailureCode.DATABASE_ERROR, "load replay row",
+                () -> replayRepository.find(job.replayId)
+                        .orElseThrow(() -> new ReplayNotFoundException(job.replayId)));
+        AdapterDescriptor descriptor = compatibleAdapter(row);
+        Path workspace = seal.artifacts().workspace();
+        switch (row.status()) {
+            case AVAILABLE -> {
+                // An earlier attempt got through although its answer did not.
+                job.markAvailable();
+                cleanupWorkspace(workspace);
+                releaseLease(job);
                 return;
             }
-            if (row == null || row.isEmpty()) {
-                fail(job, ReplayFailureCode.DATABASE_ERROR, "load replay row",
-                        new ReplayNotFoundException(job.replayId));
+            case FAILED, DELETING -> {
+                job.markFailed(ReplayFailureCode.DATABASE_ERROR,
+                        "recording is already terminal in the replay catalog");
+                releaseLease(job);
                 return;
             }
-            prepare(job, row.orElseThrow());
-        }, executor);
-    }
-
-    private void prepare(Job job, ReplayRepository.ReplayRow row) {
-        AdapterDescriptor descriptor;
-        try {
-            descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-        } catch (Throwable failure) {
-            terminal(job, ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter descriptor", failure);
-            return;
-        }
-        if (!descriptor.adapterId().equals(row.adapterId())
-                || descriptor.protocolVersion() != row.protocolVersion()
-                || descriptor.payloadVersion() != row.payloadVersion()) {
-            terminal(job, ReplayFailureCode.INCOMPATIBLE_ADAPTER,
-                    "adapter compatibility", new IllegalStateException("catalog adapter differs"));
-            return;
-        }
-        RecordingSegmentAppender.RecordingArtifacts artifacts = job.seal.artifacts();
-        if (row.status() == RecordingStatus.AVAILABLE) {
-            job.markAvailable();
-            cleanupWorkspace(artifacts.workspace());
-            complete(job);
-            return;
-        }
-        if (row.status() == RecordingStatus.FAILED || row.status() == RecordingStatus.DELETING) {
-            job.markFailed(ReplayFailureCode.DATABASE_ERROR,
-                    "recording is already terminal in the replay catalog");
-            cleanupLease(job);
-            complete(job);
-            return;
-        }
-        CompletionStage<Void> lifecycle = row.status() == RecordingStatus.RECORDING
-                ? transitionToFinalizing(job.replayId)
-                : CompletableFuture.completedFuture(null);
-        lifecycle.whenCompleteAsync((ignored, failure) -> {
-            if (failure != null) {
-                fail(job, ReplayFailureCode.DATABASE_ERROR,
-                        "recording finalizing transition", unwrap(failure));
-                return;
+            case RECORDING -> step(ReplayFailureCode.DATABASE_ERROR, "recording finalizing transition",
+                    () -> replayRepository.transition(transition(
+                            job.replayId, RecordingStatus.RECORDING, RecordingStatus.FINALIZING)));
+            default -> {
+                // Already FINALIZING, from an attempt before.
             }
-            validateAndPublish(job, descriptor);
-        }, executor);
+        }
+        List<ReplayArtifactPublisher.TrackFiles> tracks;
+        try {
+            tracks = validate(job.replayId, seal.artifacts());
+        } catch (RuntimeException failure) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "replay artifact validation", failure);
+        }
+        ReplayArtifactPublisher.PublishRequest request = request(job.replayId, seal.artifacts(), descriptor, tracks);
+        ReplayArtifactPublisher.PublishedReplay published = step(
+                ReplayFailureCode.STORAGE_ERROR, "replay artifact publish", () -> artifactPublisher.publish(request));
+        try {
+            validateManifest(published.manifest(), job.replayId, seal.artifacts(), descriptor);
+        } catch (RuntimeException failure) {
+            throw StepFailure.last(ReplayFailureCode.CORRUPT_DATA, "published replay manifest", failure);
+        }
+        step(ReplayFailureCode.DATABASE_ERROR, "marker write", () -> {
+            markerWriter.write(job.replayId, seal.markers());
+            return null;
+        });
+        step(ReplayFailureCode.DATABASE_ERROR, "available transition",
+                () -> replayRepository.transition(available(job.replayId, seal, published.manifestSha256())));
+        job.markAvailable();
+        cleanupWorkspace(workspace);
+        releaseLease(job);
     }
 
-    private CompletionStage<Void> transitionToFinalizing(ReplayId replayId) {
+    private AdapterDescriptor compatibleAdapter(ReplayRepository.ReplayRow row) {
         try {
-            return Objects.requireNonNull(
-                            replayRepository.transition(new ReplayRepository.ReplayTransition(
-                                    replayId,
-                                    RecordingStatus.RECORDING,
-                                    RecordingStatus.FINALIZING,
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty())),
-                            "recording finalizing transition result")
-                    .thenApply(ignored -> null);
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
+            AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
+            if (!descriptor.adapterId().equals(row.adapterId())
+                    || descriptor.protocolVersion() != row.protocolVersion()
+                    || descriptor.payloadVersion() != row.payloadVersion()) {
+                throw new IllegalStateException("catalog adapter differs");
+            }
+            return descriptor;
+        } catch (RuntimeException failure) {
+            throw StepFailure.last(ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter compatibility", failure);
         }
     }
 
-    private void validateAndPublish(Job job, AdapterDescriptor descriptor) {
-        CompletableFuture.supplyAsync(() -> validate(job), executor)
-                .whenCompleteAsync((prepared, failure) -> {
-                    if (failure != null) {
-                        terminal(job, ReplayFailureCode.CORRUPT_DATA,
-                                "replay artifact validation", unwrap(failure));
-                        return;
-                    }
-                    publish(job, descriptor, prepared);
-                }, executor);
+    private static ReplayArtifactPublisher.PublishRequest request(
+            ReplayId replayId,
+            RecordingSegmentAppender.RecordingArtifacts artifacts,
+            AdapterDescriptor descriptor,
+            List<ReplayArtifactPublisher.TrackFiles> tracks) {
+        return new ReplayArtifactPublisher.PublishRequest(
+                replayId,
+                descriptor.adapterId(),
+                descriptor.protocolVersion(),
+                descriptor.registryFingerprint(),
+                descriptor.payloadVersion(),
+                artifacts.durationNanos(),
+                artifacts.barriers(),
+                tracks,
+                artifacts.diagnosticsFile()
+                        .map(file -> new ReplayArtifactPublisher.FeatureFile(
+                                ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, file))
+                        .stream()
+                        .toList());
     }
 
-    private List<ReplayArtifactPublisher.TrackFiles> validate(Job job) {
-        RecordingSegmentAppender.RecordingArtifacts artifacts = job.seal.artifacts();
+    private ReplayRepository.ReplayTransition available(
+            ReplayId replayId, SealedRecording.Seal seal, String manifestSha256) {
+        RecordingSegmentAppender.RecordingArtifacts artifacts = seal.artifacts();
+        return new ReplayRepository.ReplayTransition(
+                replayId,
+                RecordingStatus.FINALIZING,
+                RecordingStatus.AVAILABLE,
+                Optional.empty(),
+                Optional.of(clock.instant()),
+                Optional.of(seal.reason()),
+                Optional.empty(),
+                Optional.of(new ReplayRepository.ReplayMetrics(
+                        artifacts.durationNanos(),
+                        artifacts.payloadBytes(),
+                        artifacts.packetCount(),
+                        artifacts.segmentCount(),
+                        artifacts.checkpointCount(),
+                        manifestSha256)));
+    }
+
+    private static ReplayRepository.ReplayTransition transition(
+            ReplayId replayId, RecordingStatus from, RecordingStatus to) {
+        return new ReplayRepository.ReplayTransition(
+                replayId, from, to,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    /**
+     * Ends a publication that cannot succeed.
+     *
+     * @throws RuntimeException when the catalog could not record the failure
+     */
+    private void fail(Job job, StepFailure failure) {
+        String description = diagnostic(job, failure);
+        LOGGER.log(System.Logger.Level.ERROR, description + ", code=" + failure.code, failure.getCause());
+        try {
+            recordFailure(job.replayId, failure.code, description);
+        } finally {
+            job.markFailed(failure.code, description);
+            releaseLease(job);
+        }
+    }
+
+    private void recordFailure(ReplayId replayId, ReplayFailureCode code, String description) {
+        RecordingStatus current = replayRepository.find(replayId)
+                .orElseThrow(() -> new ReplayNotFoundException(replayId))
+                .status();
+        if (current == RecordingStatus.AVAILABLE
+                || current == RecordingStatus.FAILED
+                || current == RecordingStatus.DELETING) {
+            return;
+        }
+        try {
+            replayRepository.transition(new ReplayRepository.ReplayTransition(
+                    replayId,
+                    current,
+                    RecordingStatus.FAILED,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new ReplayRepository.FailureDetails(code, description, clock.instant())),
+                    Optional.empty()));
+        } catch (ReplayStateException conflict) {
+            // Another path finished the row meanwhile.
+        }
+    }
+
+    private static List<ReplayArtifactPublisher.TrackFiles> validate(
+            ReplayId replayId, RecordingSegmentAppender.RecordingArtifacts artifacts) {
         if (artifacts.tracks().isEmpty()
-                || !(artifacts.tracks().getFirst().spec() instanceof dev.voldechse.replayframework.format.track.GlobalTrack)) {
+                || !(artifacts.tracks().getFirst().spec() instanceof GlobalTrack)) {
             throw new ArtifactValidationException("a recording starts with its global track");
         }
         Path workspace = artifacts.workspace().toAbsolutePath().normalize();
@@ -427,8 +511,8 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
             if (!trackDirectory.startsWith(workspace)) {
                 throw new ArtifactValidationException("track directory escapes workspace");
             }
-            validateCheckpointFiles(track.checkpointFiles(), index, job.replayId, trackDirectory);
-            validateArtifactList(track.segmentFiles(), "segments", "segment", job.replayId, trackDirectory);
+            validateCheckpointFiles(track.checkpointFiles(), index, replayId, trackDirectory);
+            validateArtifactList(track.segmentFiles(), "segments", "segment", replayId, trackDirectory);
             validateIndex(index, track.segmentFiles().size());
             segments += track.segmentFiles().size();
 
@@ -445,219 +529,17 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         return tracks;
     }
 
-    private void publish(
-            Job job,
-            AdapterDescriptor descriptor,
-            List<ReplayArtifactPublisher.TrackFiles> tracks) {
-        RecordingSegmentAppender.RecordingArtifacts artifacts = job.seal.artifacts();
-        ReplayArtifactPublisher.PublishRequest request;
-        try {
-            request = new ReplayArtifactPublisher.PublishRequest(
-                    job.replayId,
-                    descriptor.adapterId(),
-                    descriptor.protocolVersion(),
-                    descriptor.registryFingerprint(),
-                    descriptor.payloadVersion(),
-                    artifacts.durationNanos(),
-                    artifacts.barriers(),
-                    tracks,
-                    artifacts.diagnosticsFile()
-                            .map(file -> new ReplayArtifactPublisher.FeatureFile(
-                                    ReplayFeatures.DIAGNOSTICS, RecordingDiagnostics.PATH, file))
-                            .stream()
-                            .toList());
-        } catch (Throwable failure) {
-            terminal(job, ReplayFailureCode.CORRUPT_DATA, "publisher request", failure);
-            return;
-        }
-
-        final CompletionStage<ReplayArtifactPublisher.PublishedReplay> publishStage;
-        try {
-            publishStage = Objects.requireNonNull(
-                    artifactPublisher.publish(request), "artifact publisher result");
-        } catch (Throwable failure) {
-            fail(job, ReplayFailureCode.STORAGE_ERROR, "replay artifact publish", failure);
-            return;
-        }
-        publishStage.whenCompleteAsync((published, failure) -> {
-            if (failure != null) {
-                fail(job, ReplayFailureCode.STORAGE_ERROR, "replay artifact publish", unwrap(failure));
-                return;
-            }
-            try {
-                validateManifest(published.manifest(), job, descriptor);
-            } catch (Throwable validationFailure) {
-                terminal(job, ReplayFailureCode.CORRUPT_DATA,
-                        "published replay manifest", validationFailure);
-                return;
-            }
-            writeMarkers(job).whenCompleteAsync((ignored, markerFailure) -> {
-                if (markerFailure != null) {
-                    fail(job, ReplayFailureCode.DATABASE_ERROR, "marker write", unwrap(markerFailure));
-                    return;
-                }
-                persistAvailable(job, published.manifestSha256());
-            }, executor);
-        }, executor);
-    }
-
-    private CompletionStage<Void> writeMarkers(Job job) {
-        try {
-            return markerWriter.write(job.replayId, job.seal.markers());
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-    }
-
-    /** Stores the markers a session collected. */
-    @FunctionalInterface
-    interface MarkerWriter {
-        /**
-         * Stores the markers; writing the same markers again changes nothing.
-         *
-         * @param replayId the replay
-         * @param markers the markers of the recording, possibly empty
-         * @return completes when they are stored
-         */
-        CompletionStage<Void> write(ReplayId replayId, List<Marker> markers);
-    }
-
-    private void persistAvailable(Job job, String manifestSha256) {
-        RecordingSegmentAppender.RecordingArtifacts artifacts = job.seal.artifacts();
-        final CompletionStage<ReplayRepository.ReplayRow> transition;
-        try {
-            transition = Objects.requireNonNull(
-                    replayRepository.transition(new ReplayRepository.ReplayTransition(
-                            job.replayId,
-                            RecordingStatus.FINALIZING,
-                            RecordingStatus.AVAILABLE,
-                            Optional.empty(),
-                            Optional.of(clock.instant()),
-                            Optional.of(job.seal.reason()),
-                            Optional.empty(),
-                            Optional.of(new ReplayRepository.ReplayMetrics(
-                                    artifacts.durationNanos(),
-                                    artifacts.payloadBytes(),
-                                    artifacts.packetCount(),
-                                    artifacts.segmentCount(),
-                                    artifacts.checkpointCount(),
-                                    manifestSha256)))),
-                    "available transition result");
-        } catch (Throwable failure) {
-            fail(job, ReplayFailureCode.DATABASE_ERROR, "available transition", failure);
-            return;
-        }
-        transition.whenCompleteAsync((ignored, failure) -> {
-            if (failure != null) {
-                fail(job, ReplayFailureCode.DATABASE_ERROR, "available transition", unwrap(failure));
-                return;
-            }
-            job.markAvailable();
-            cleanupWorkspace(artifacts.workspace());
-            cleanupLease(job);
-            complete(job);
-        }, executor);
-    }
-
-    /**
-     * A failed attempt. Storage and database failures are repeated until the
-     * retry window ends; everything else cannot get better by waiting.
-     */
-    private void fail(Job job, ReplayFailureCode code, String stage, Throwable cause) {
-        if (!retryable(cause) || job.deadline == null || !clock.instant().isBefore(job.deadline)) {
-            terminal(job, code, stage, cause);
-            return;
-        }
-        long delay = Math.min(RETRY_MAX.toMillis(), retryBase.toMillis() << Math.min(job.attempts, 10));
-        job.attempts++;
-        diagnostics.recordingIncident(RecordingIncidents.Kind.PUBLICATION_RETRY, job.replayId, cause);
-        LOGGER.log(System.Logger.Level.WARNING,
-                diagnostic(job, stage, cause) + "; attempt " + job.attempts + " failed, retrying in "
-                        + delay + " ms", cause);
-        try {
-            CompletableFuture.delayedExecutor(delay, TimeUnit.MILLISECONDS, executor)
-                    .execute(() -> attempt(job));
-        } catch (Throwable rejected) {
-            // The executor is gone: the server is stopping. The seal stays and
-            // the next start continues the publication.
-            job.abandon();
-        }
-    }
-
-    private static boolean retryable(Throwable cause) {
-        return !(cause instanceof ReplayNotFoundException
-                || cause instanceof ReplayStateException
-                || cause instanceof IllegalStateException
-                || cause instanceof ArtifactValidationException);
-    }
-
-    private void terminal(Job job, ReplayFailureCode code, String stage, Throwable cause) {
-        String description = diagnostic(job, stage, cause);
-        LOGGER.log(System.Logger.Level.ERROR, description + ", code=" + code, cause);
-        transitionToFailed(job.replayId, code, description)
-                .whenCompleteAsync((ignored, transitionFailure) -> {
-                    job.markFailed(code, description);
-                    cleanupLease(job);
-                    jobs.remove(job.replayId, job);
-                    if (transitionFailure != null) {
-                        job.result.completeExceptionally(unwrap(transitionFailure));
-                    } else {
-                        job.result.complete(job.session.map(RecordingSession.class::cast).orElse(null));
-                    }
-                }, executor);
-    }
-
-    private CompletionStage<ReplayRepository.ReplayRow> transitionToFailed(
-            ReplayId replayId,
-            ReplayFailureCode code,
-            String description) {
-        final CompletionStage<Optional<ReplayRepository.ReplayRow>> find;
-        try {
-            find = Objects.requireNonNull(replayRepository.find(replayId), "replay repository find result");
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        return find.thenCompose(row -> {
-            if (row.isEmpty()) {
-                return CompletableFuture.failedFuture(new ReplayNotFoundException(replayId));
-            }
-            ReplayRepository.ReplayRow current = row.orElseThrow();
-            if (current.status() == RecordingStatus.AVAILABLE
-                    || current.status() == RecordingStatus.FAILED
-                    || current.status() == RecordingStatus.DELETING) {
-                return CompletableFuture.completedFuture(current);
-            }
-            try {
-                return replayRepository.transition(new ReplayRepository.ReplayTransition(
-                        replayId,
-                        current.status(),
-                        RecordingStatus.FAILED,
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.of(new ReplayRepository.FailureDetails(code, description, clock.instant())),
-                        Optional.empty()));
-            } catch (ReplayStateException conflict) {
-                return replayRepository.find(replayId).thenCompose(latest -> latest
-                        .map(CompletableFuture::completedFuture)
-                        .orElseGet(() -> CompletableFuture.failedFuture(conflict)));
-            } catch (Throwable failure) {
-                return CompletableFuture.failedFuture(failure);
-            }
-        });
-    }
-
-    private void validateManifest(
+    private static void validateManifest(
             ReplayManifest manifest,
-            Job job,
+            ReplayId replayId,
+            RecordingSegmentAppender.RecordingArtifacts artifacts,
             AdapterDescriptor descriptor) {
-        Objects.requireNonNull(manifest, "artifact publisher returned null manifest");
-        if (!job.replayId.toString().equals(manifest.replayId())
+        if (!replayId.toString().equals(manifest.replayId())
                 || !descriptor.adapterId().equals(manifest.adapterId())
                 || descriptor.protocolVersion() != manifest.protocolVersion()
                 || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())
                 || descriptor.payloadVersion() != manifest.payloadVersion()
-                || job.seal.artifacts().durationNanos() != manifest.durationNanos()) {
+                || artifacts.durationNanos() != manifest.durationNanos()) {
             throw new ArtifactValidationException("published manifest metadata does not match recording");
         }
     }
@@ -749,64 +631,78 @@ final class ReplayFinalizer implements RecordingCoordinator.FinalizationHandler,
         }
     }
 
-    private void cleanupLease(Job job) {
+    private void releaseLease(Job job) {
         try {
-            leaseManager.release(job.replayId).whenComplete((released, releaseFailure) -> {
-                // The catalog state is already committed; the release is best effort.
-            });
-        } catch (Throwable ignored) {
-            // Failure handling must not mask the original problem.
+            leaseManager.release(job.replayId);
+        } catch (RuntimeException ignored) {
+            // The catalog state is already committed; the lease runs out by itself.
         }
     }
 
-    private void complete(Job job) {
-        jobs.remove(job.replayId, job);
-        job.result.complete(job.session.map(RecordingSession.class::cast).orElse(null));
-    }
-
-    private static String diagnostic(Job job, String stage, Throwable cause) {
-        return "recording " + stage + " failed; replay=" + job.replayId
+    private static String diagnostic(Job job, StepFailure failure) {
+        return "recording " + failure.stage + " failed; replay=" + job.replayId
                 + job.session.map(session -> ", session=" + session.id()).orElse("")
-                + ", cause=" + cause.getClass().getSimpleName();
+                + ", cause=" + failure.getCause().getClass().getSimpleName();
     }
 
-    private static Throwable unwrap(Throwable failure) {
-        Throwable current = failure;
-        while (current instanceof CompletionException && current.getCause() != null) {
-            current = current.getCause();
+    private static <T> T step(ReplayFailureCode code, String stage, Step<T> work) {
+        try {
+            return work.run();
+        } catch (IOException | RuntimeException failure) {
+            throw new StepFailure(code, stage, failure, retryable(failure));
         }
-        return current;
     }
 
-    /** One publication: the recording's identity, its seal and its retry state. */
-    private static final class Job {
-        final ReplayId replayId;
-        final Optional<DefaultRecordingSession> session;
-        final CompletableFuture<RecordingSession> result;
-        volatile SealedRecording.Seal seal;
-        volatile Instant deadline;
-        volatile int attempts;
+    private static boolean retryable(Throwable cause) {
+        return !(cause instanceof ReplayNotFoundException
+                || cause instanceof ReplayStateException
+                || cause instanceof IllegalStateException);
+    }
 
-        Job(ReplayId replayId,
-                Optional<DefaultRecordingSession> session,
-                CompletableFuture<RecordingSession> result) {
-            this.replayId = replayId;
-            this.session = session;
-            this.result = result;
+    /** Stores the markers of a recording in its metadata; repeating it stores none twice. */
+    @FunctionalInterface
+    interface MarkerWriter {
+        void write(ReplayId replayId, List<Marker> markers) throws IOException;
+    }
+
+    @FunctionalInterface
+    private interface Step<T> {
+        T run() throws IOException;
+    }
+
+    /** A step of a publication that failed, with what the catalog and the log are told. */
+    private static final class StepFailure extends RuntimeException {
+        private final ReplayFailureCode code;
+        private final String stage;
+        private final boolean retryable;
+
+        private StepFailure(ReplayFailureCode code, String stage, Throwable cause, boolean retryable) {
+            super(stage, cause);
+            this.code = code;
+            this.stage = stage;
+            this.retryable = retryable;
         }
 
-        void markAvailable() {
+        /** A failure that no further attempt changes. */
+        private static StepFailure last(ReplayFailureCode code, String stage, Throwable cause) {
+            return new StepFailure(code, stage, cause, false);
+        }
+    }
+
+    /**
+     * One publication.
+     *
+     * @param replayId the replay
+     * @param session the session that recorded it; empty when a publication is resumed
+     */
+    private record Job(ReplayId replayId, Optional<DefaultRecordingSession> session) {
+
+        private void markAvailable() {
             session.ifPresent(DefaultRecordingSession::markAvailable);
         }
 
-        void markFailed(ReplayFailureCode code, String description) {
+        private void markFailed(ReplayFailureCode code, String description) {
             session.ifPresent(value -> value.markFinalizerFailed(code, description));
-        }
-
-        /** Leaves the catalog row and the workspace as they are. */
-        void abandon() {
-            result.completeExceptionally(
-                    new FeatureUnavailableException("publication of " + replayId + " is suspended"));
         }
     }
 

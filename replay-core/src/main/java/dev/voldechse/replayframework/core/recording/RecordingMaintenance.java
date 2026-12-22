@@ -10,13 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 /**
@@ -32,31 +25,36 @@ public final class RecordingMaintenance implements AutoCloseable {
     private static final System.Logger LOGGER =
             System.getLogger(RecordingMaintenance.class.getName());
 
-    private final Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery;
+    private final Function<Instant, RecordingRecoveryService.RecoveryReport> recovery;
     private final RecordingWorkspaces workspaces;
     private final RecordingResumption resumption;
-    private final Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup;
+    private final Function<ReplayId, Optional<RecordingStatus>> statusLookup;
     private final Clock clock;
-    private final ScheduledExecutorService scheduler;
-    private final Executor executor;
     private final Duration recoveryInterval;
     private final Duration cleanupInterval;
     private final Duration keepFailedWork;
     private final Duration orphanGrace;
-    private final AtomicBoolean started = new AtomicBoolean();
-    private final AtomicBoolean closed = new AtomicBoolean();
-    private final AtomicBoolean cleanupRunning = new AtomicBoolean();
-    private volatile ScheduledFuture<?> recoveryTask;
-    private volatile ScheduledFuture<?> cleanupTask;
+    /** The threads of the periodic runs; empty before they start and after the end. */
+    private final List<Thread> periodic = new ArrayList<>();
+    private boolean closed;
 
+    /**
+     * @param recovery fails recordings whose lease expired
+     * @param workspaces the recording workspaces of this server
+     * @param resumption continues sealed recordings
+     * @param statusLookup the catalog status of a replay; empty when the catalog does not know it
+     * @param clock dates workspaces
+     * @param recoveryInterval how often expired leases are looked for
+     * @param cleanupInterval how often workspaces are cleaned up
+     * @param keepFailedWork how long the workspace of a failed recording is kept
+     * @param orphanGrace how long a workspace the catalog does not know is kept
+     */
     public RecordingMaintenance(
-            Function<Instant, CompletionStage<RecordingRecoveryService.RecoveryReport>> recovery,
+            Function<Instant, RecordingRecoveryService.RecoveryReport> recovery,
             RecordingWorkspaces workspaces,
             RecordingResumption resumption,
-            Function<ReplayId, CompletionStage<Optional<RecordingStatus>>> statusLookup,
+            Function<ReplayId, Optional<RecordingStatus>> statusLookup,
             Clock clock,
-            ScheduledExecutorService scheduler,
-            Executor executor,
             Duration recoveryInterval,
             Duration cleanupInterval,
             Duration keepFailedWork,
@@ -66,233 +64,125 @@ public final class RecordingMaintenance implements AutoCloseable {
         this.resumption = Objects.requireNonNull(resumption, "resumption");
         this.statusLookup = Objects.requireNonNull(statusLookup, "statusLookup");
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
-        this.executor = Objects.requireNonNull(executor, "executor");
         this.recoveryInterval = requirePositive(recoveryInterval, "recoveryInterval");
         this.cleanupInterval = requirePositive(cleanupInterval, "cleanupInterval");
         this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
         this.orphanGrace = requirePositive(orphanGrace, "orphanGrace");
     }
 
-    /** Runs one startup pass: publication resumption, lease recovery, then workspace cleanup. */
-    public CompletionStage<RecordingRecoveryService.RecoveryReport> recoverNow() {
-        return resumeAndRecover().thenCompose(report -> cleanup().thenApply(cleanup -> {
-            logCleanup(cleanup);
-            return report;
-        }));
-    }
-
-    private CompletionStage<RecordingRecoveryService.RecoveryReport> resumeAndRecover() {
-        return resumePublications()
-                .thenCompose(ignored -> Objects.requireNonNull(
-                        recovery.apply(clock.instant()), "recovery result"))
-                .thenApply(report -> {
-                    logRecovery(report);
-                    return report;
-                });
-    }
-
     /**
-     * Continues the publication of every sealed recording that nobody is
-     * publishing. It runs before every recovery pass: after a fast restart the
-     * lease of the previous process is still held, and a later pass takes it
-     * over once it has expired.
+     * Continues sealed recordings, fails those whose lease expired and cleans
+     * the workspaces up, once. Blocks; the server start waits for it.
      */
-    private CompletionStage<Void> resumePublications() {
-        return CompletableFuture.supplyAsync(workspaces::list, executor).thenCompose(ids -> {
-            CompletionStage<Void> chain = CompletableFuture.completedFuture(null);
-            for (ReplayId id : ids) {
-                chain = chain.thenCompose(ignored -> {
-                    try {
-                        return resumption.resume(id, workspaces.path(id))
-                                .handle((started, failure) -> {
-                                    if (failure != null && isLeaseHeld(failure)) {
-                                        LOGGER.log(System.Logger.Level.DEBUG,
-                                                "lease of " + id + " is still held, trying again later");
-                                    } else if (failure != null) {
-                                        LOGGER.log(System.Logger.Level.WARNING,
-                                                "could not continue the publication of " + id, failure);
-                                    } else if (Boolean.TRUE.equals(started)) {
-                                        LOGGER.log(System.Logger.Level.INFO,
-                                                "Continuing the publication of recording " + id);
-                                    }
-                                    return (Void) null;
-                                });
-                    } catch (Throwable failure) {
-                        LOGGER.log(System.Logger.Level.WARNING,
-                                "could not continue the publication of " + id, failure);
-                        return CompletableFuture.<Void>completedFuture(null);
-                    }
-                });
+    public RecordingRecoveryService.RecoveryReport recoverNow() {
+        RecordingRecoveryService.RecoveryReport report = resumeAndRecover();
+        logCleanup(cleanUp());
+        return report;
+    }
+
+    private RecordingRecoveryService.RecoveryReport resumeAndRecover() {
+        workspaces.list().forEach(this::resume);
+        RecordingRecoveryService.RecoveryReport report = recovery.apply(clock.instant());
+        logRecovery(report);
+        return report;
+    }
+
+    private void resume(ReplayId id) {
+        try {
+            if (resumption.resume(id, workspaces.path(id))) {
+                LOGGER.log(System.Logger.Level.INFO, "Continuing the publication of recording " + id);
             }
-            return chain;
+        } catch (LeaseRepository.LeaseAlreadyHeldException held) {
+            LOGGER.log(System.Logger.Level.DEBUG, "lease of " + id + " is still held, trying again later");
+        } catch (RuntimeException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "could not continue the publication of " + id, failure);
+        }
+    }
+
+    /** Repeats recovery and cleanup in the background until {@link #close()}. */
+    public synchronized void startPeriodic() {
+        if (closed || !periodic.isEmpty()) {
+            return;
+        }
+        periodic.add(repeat("recovery", recoveryInterval, this::resumeAndRecover));
+        periodic.add(repeat("workspace cleanup", cleanupInterval, () -> logCleanup(cleanUp())));
+    }
+
+    /** Runs work again and again with a pause before each run; a failed run does not end it. */
+    private static Thread repeat(String name, Duration pause, Runnable work) {
+        return Thread.ofVirtual().name("replay-recording-" + name.replace(' ', '-')).start(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(pause);
+                    try {
+                        work.run();
+                    } catch (RuntimeException failure) {
+                        LOGGER.log(System.Logger.Level.WARNING, "periodic recording " + name + " failed", failure);
+                    }
+                }
+            } catch (InterruptedException closed) {
+                // Closed.
+            }
         });
     }
 
-    private static boolean isLeaseHeld(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof LeaseRepository.LeaseAlreadyHeldException) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Starts the periodic recovery and cleanup passes once. */
-    public void startPeriodic() {
-        if (closed.get() || !started.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            recoveryTask = scheduler.scheduleWithFixedDelay(
-                    this::runRecovery,
-                    recoveryInterval.toNanos(),
-                    recoveryInterval.toNanos(),
-                    TimeUnit.NANOSECONDS);
-            cleanupTask = scheduler.scheduleWithFixedDelay(
-                    this::runCleanup,
-                    cleanupInterval.toNanos(),
-                    cleanupInterval.toNanos(),
-                    TimeUnit.NANOSECONDS);
-        } catch (RuntimeException failure) {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "could not schedule recording maintenance", failure);
-        }
-    }
-
+    /** Ends the periodic runs. */
     @Override
-    public void close() {
-        if (!closed.compareAndSet(false, true)) {
-            return;
-        }
-        ScheduledFuture<?> recovery = recoveryTask;
-        if (recovery != null) {
-            recovery.cancel(false);
-        }
-        ScheduledFuture<?> cleanup = cleanupTask;
-        if (cleanup != null) {
-            cleanup.cancel(false);
-        }
+    public synchronized void close() {
+        closed = true;
+        periodic.forEach(Thread::interrupt);
+        periodic.clear();
     }
 
-    private void runRecovery() {
-        try {
-            resumeAndRecover().whenComplete((report, failure) -> {
-                if (failure != null) {
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "periodic recording recovery failed", failure);
-                }
-            });
-        } catch (Throwable failure) {
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "periodic recording recovery failed", failure);
+    private CleanupReport cleanUp() {
+        CleanupCounters counters = new CleanupCounters(clock.instant());
+        for (ReplayId id : workspaces.list()) {
+            Optional<RecordingStatus> status;
+            try {
+                status = statusLookup.apply(id);
+            } catch (RuntimeException unavailable) {
+                counters.lookupFailures++;
+                continue;
+            }
+            cleanUp(id, status, counters);
         }
+        return counters.report();
     }
 
-    private void runCleanup() {
-        if (!cleanupRunning.compareAndSet(false, true)) {
+    private void cleanUp(ReplayId id, Optional<RecordingStatus> status, CleanupCounters counters) {
+        if (status.isEmpty()) {
+            if (untouchedFor(id, orphanGrace, counters)) {
+                delete(id, counters, Kind.ORPHAN);
+            }
             return;
         }
-        try {
-            cleanup().whenComplete((report, failure) -> {
-                cleanupRunning.set(false);
-                if (failure != null) {
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "periodic recording workspace cleanup failed", failure);
+        switch (status.get()) {
+            case AVAILABLE -> delete(id, counters, Kind.AVAILABLE);
+            case DELETING -> delete(id, counters, Kind.FAILED);
+            case FAILED -> {
+                if (untouchedFor(id, keepFailedWork, counters)) {
+                    delete(id, counters, Kind.FAILED);
                 } else {
-                    logCleanup(report);
+                    counters.retainedFailed++;
                 }
-            });
-        } catch (Throwable failure) {
-            cleanupRunning.set(false);
-            LOGGER.log(System.Logger.Level.WARNING,
-                    "periodic recording workspace cleanup failed", failure);
+            }
+            case INITIALIZING, RECORDING, FINALIZING -> counters.keptActive++;
         }
     }
 
-    private CompletionStage<CleanupReport> cleanup() {
-        Instant now = clock.instant();
-        return CompletableFuture.supplyAsync(workspaces::list, executor)
-                .thenCompose(ids -> cleanupNext(ids, 0, new CleanupCounters(now)));
+    private boolean untouchedFor(ReplayId id, Duration duration, CleanupCounters counters) {
+        return workspaces.lastModified(id)
+                .filter(modified -> modified.isBefore(counters.now.minus(duration)))
+                .isPresent();
     }
 
-    private CompletionStage<CleanupReport> cleanupNext(
-            List<ReplayId> ids,
-            int index,
-            CleanupCounters counters) {
-        if (index >= ids.size()) {
-            return CompletableFuture.completedFuture(counters.report());
-        }
-        ReplayId id = ids.get(index);
-        final CompletionStage<Optional<RecordingStatus>> statusStage;
+    private void delete(ReplayId id, CleanupCounters counters, Kind kind) {
         try {
-            statusStage = Objects.requireNonNull(
-                    statusLookup.apply(id), "status lookup result");
-        } catch (Throwable failure) {
-            counters.lookupFailures++;
-            return cleanupNext(ids, index + 1, counters);
+            workspaces.delete(id);
+            counters.deleted(kind, id);
+        } catch (RuntimeException failure) {
+            counters.deleteFailures++;
         }
-        return statusStage
-                .handle((status, failure) -> new StatusLookup(status, failure))
-                .thenCompose(lookup -> decide(id, lookup, counters))
-                .thenCompose(ignored -> cleanupNext(ids, index + 1, counters));
-    }
-
-    private CompletionStage<Void> decide(
-            ReplayId id,
-            StatusLookup lookup,
-            CleanupCounters counters) {
-        if (lookup.failure() != null || lookup.status() == null) {
-            counters.lookupFailures++;
-            return CompletableFuture.completedFuture(null);
-        }
-        if (lookup.status().isEmpty()) {
-            return lastModified(id).thenCompose(modified -> {
-                if (modified.isPresent()
-                        && modified.get().isBefore(counters.now.minus(orphanGrace))) {
-                    return delete(id, counters, Kind.ORPHAN);
-                }
-                return CompletableFuture.completedFuture(null);
-            });
-        }
-        RecordingStatus status = lookup.status().get();
-        if (status == RecordingStatus.AVAILABLE) {
-            return delete(id, counters, Kind.AVAILABLE);
-        }
-        if (status == RecordingStatus.DELETING) {
-            return delete(id, counters, Kind.FAILED);
-        }
-        if (status == RecordingStatus.FAILED) {
-            return lastModified(id).thenCompose(modified -> {
-                if (modified.isPresent()
-                        && modified.get().isBefore(counters.now.minus(keepFailedWork))) {
-                    return delete(id, counters, Kind.FAILED);
-                }
-                counters.retainedFailed++;
-                return CompletableFuture.completedFuture(null);
-            });
-        }
-        counters.keptActive++;
-        return CompletableFuture.completedFuture(null);
-    }
-
-    private CompletionStage<Optional<Instant>> lastModified(ReplayId id) {
-        return CompletableFuture.supplyAsync(() -> workspaces.lastModified(id), executor);
-    }
-
-    private CompletionStage<Void> delete(
-            ReplayId id,
-            CleanupCounters counters,
-            Kind kind) {
-        return CompletableFuture.runAsync(() -> workspaces.delete(id), executor)
-                .handle((ignored, failure) -> {
-                    if (failure != null) {
-                        counters.deleteFailures++;
-                    } else {
-                        counters.deleted(kind, id);
-                    }
-                    return null;
-                });
     }
 
     private static void logRecovery(RecordingRecoveryService.RecoveryReport report) {
@@ -327,11 +217,6 @@ public final class RecordingMaintenance implements AutoCloseable {
             throw new IllegalArgumentException(name + " must be positive");
         }
         return value;
-    }
-
-    private record StatusLookup(
-            Optional<RecordingStatus> status,
-            Throwable failure) {
     }
 
     private enum Kind {

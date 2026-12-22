@@ -11,8 +11,6 @@ import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 /** A replay catalog that knows one available replay and its manifest digest. */
 public final class ReplayCatalogStub implements ReplayRepository {
@@ -41,33 +39,32 @@ public final class ReplayCatalogStub implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
-        return CompletableFuture.completedFuture(
-                row != null && row.replayId().equals(replayId) ? Optional.of(row) : Optional.empty());
+    public Optional<ReplayRow> find(ReplayId replayId) {
+        return row != null && row.replayId().equals(replayId) ? Optional.of(row) : Optional.empty();
     }
 
     @Override
-    public CompletionStage<ReplayRow> create(ReplayCreate command) {
+    public ReplayRow create(ReplayCreate command) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
+    public ReplayPage<ReplayRow> page(ReplayQuery query) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+    public List<String> metadataValues(Key key, int limit) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<ReplayRow> transition(ReplayTransition command) {
+    public ReplayRow transition(ReplayTransition command) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
+    public void delete(ReplayId replayId) {
         throw new UnsupportedOperationException();
     }
 }

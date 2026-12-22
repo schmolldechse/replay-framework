@@ -12,10 +12,12 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import java.io.IOException;
 import java.time.Instant;
 import java.nio.file.Path;
 import java.util.Map;
@@ -37,11 +39,12 @@ import java.util.function.Function;
  *
  * <p>A start runs as a {@link RecordingInitialization}; the scene watches
  * are kept by {@link SceneWatches} and what follows a failure outside the
- * session by {@link RecordingFailures}. All external work is invoked through
- * injected asynchronous ports. The coordinator never waits on a database,
- * Paper world or checkpoint future and only registers a sink while it is
- * still in INITIALIZING, where it rejects packets until the catalog
- * transition to RECORDING succeeds.</p>
+ * session by {@link RecordingFailures}. A session is registered while it is
+ * still INITIALIZING, where it rejects packets until the catalog transition
+ * to RECORDING succeeds.</p>
+ *
+ * <p>What may be called from the server thread or a connection returns at
+ * once; the methods that say so block and run on virtual threads.</p>
  */
 public final class RecordingCoordinator {
     private static final System.Logger LOGGER =
@@ -54,6 +57,7 @@ public final class RecordingCoordinator {
     private final SceneWatches sceneWatches;
     private final RecordingFailures failures;
     private final RecordingInitialization.Services initializationServices;
+    private final Executor executor;
     private final Map<RecordingSessionId, DefaultRecordingSession> sessions =
             new ConcurrentHashMap<>();
     private final Object lifecycleLock = new Object();
@@ -68,12 +72,12 @@ public final class RecordingCoordinator {
             RecordingTarget recordingTarget,
             FinalizationHandler finalizationHandler,
             RecordingLeaseManager leaseManager,
-            Executor initializationExecutor,
+            Executor executor,
             Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
             ReplayDiagnostics diagnostics,
             WorldDimensions worldDimensions) {
         this(adapter, captureRouter, replayRepository, scopeResolver, recordingTarget,
-                finalizationHandler, leaseManager, initializationExecutor, eventSink, diagnostics,
+                finalizationHandler, leaseManager, executor, eventSink, diagnostics,
                 ServerProbe.NONE, worldDimensions);
     }
 
@@ -85,7 +89,7 @@ public final class RecordingCoordinator {
             RecordingTarget recordingTarget,
             FinalizationHandler finalizationHandler,
             RecordingLeaseManager leaseManager,
-            Executor initializationExecutor,
+            Executor executor,
             Consumer<ReplayEventPublisher.ReplayEvent> eventSink,
             ReplayDiagnostics diagnostics,
             ServerProbe serverProbe,
@@ -94,16 +98,16 @@ public final class RecordingCoordinator {
         this.finalizationHandler = Objects.requireNonNull(finalizationHandler, "finalizationHandler");
         this.eventSink = Objects.requireNonNull(eventSink, "eventSink");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+        this.executor = Objects.requireNonNull(executor, "executor");
         this.sceneWatches = new SceneWatches(adapter);
         this.failures = new RecordingFailures(
-                replayRepository, leaseManager, initializationExecutor, this::publishEvent);
+                replayRepository, leaseManager, executor, this::publishEvent);
         this.initializationServices = new RecordingInitialization.Services(
                 adapter,
                 replayRepository,
                 scopeResolver,
                 recordingTarget,
                 leaseManager,
-                initializationExecutor,
                 failures,
                 sceneWatches,
                 serverProbe,
@@ -119,9 +123,8 @@ public final class RecordingCoordinator {
                         new FeatureUnavailableException("recording is shut down"));
             }
         }
-        return new RecordingInitialization(
-                this, initializationServices, request, RecordingSessionId.random(), ReplayId.random())
-                .start();
+        return Background.supply(executor, new RecordingInitialization(
+                this, initializationServices, request, RecordingSessionId.random(), ReplayId.random())::run);
     }
 
     Optional<DefaultRecordingSession> active(RecordingSessionId id) {
@@ -188,69 +191,63 @@ public final class RecordingCoordinator {
     }
 
     /**
-     * Stops admission and requests clean server-shutdown finalization for all
-     * sessions that have reached the recording pipeline.
+     * Ends every recording because the server stops.
+     *
+     * @return completes when each of them is published or failed; fails when a
+     *         publication failed, after the others are finished nevertheless
      */
-    CompletionStage<Void> shutdownForServer() {
-        List<DefaultRecordingSession> activeSessions;
-        synchronized (lifecycleLock) {
-            closed.set(true);
-            activeSessions = List.copyOf(sessions.values());
-        }
-        List<CompletionStage<Void>> stages = new ArrayList<>();
-        for (DefaultRecordingSession session : activeSessions) {
-            RecordingStatus status = session.status();
-            if (status == RecordingStatus.RECORDING) {
-                stages.add(session.requestBudgetStop(ReplayCompletionReason.SERVER_SHUTDOWN)
-                        .thenApply(ignored -> null));
-            } else if (status == RecordingStatus.FINALIZING) {
-                stages.add(session.finalizationStage().thenApply(ignored -> null));
-            } else if (status == RecordingStatus.INITIALIZING) {
-                if (session.markShutdownFailed()) {
-                    retire(session);
-                    stages.add(failures.persistStage(
-                            session.replayId(),
-                            ReplayFailureCode.SERVER_CRASH,
-                            "recording initialization interrupted by server shutdown"));
+    CompletionStage<Void> stopForServer() {
+        List<CompletionStage<RecordingSession>> finishing = new ArrayList<>();
+        for (DefaultRecordingSession session : closeAndList()) {
+            switch (session.status()) {
+                case RECORDING ->
+                        finishing.add(session.requestBudgetStop(ReplayCompletionReason.SERVER_SHUTDOWN));
+                case FINALIZING -> finishing.add(session.finalizationStage());
+                case INITIALIZING -> {
+                    if (session.markShutdownFailed()) {
+                        retire(session);
+                        failures.settleLater(session.replayId(), ReplayFailureCode.SERVER_CRASH,
+                                "recording initialization interrupted by server shutdown");
+                    }
+                }
+                default -> {
+                    // Already finished.
                 }
             }
         }
-        return allOf(stages);
+        return CompletableFuture.allOf(finishing.stream()
+                .map(CompletionStage::toCompletableFuture)
+                .toArray(CompletableFuture[]::new));
     }
 
-    /** Fails every non-terminal recording still owned by this coordinator. */
-    CompletionStage<Void> failOutstandingForShutdownTimeout() {
-        List<DefaultRecordingSession> activeSessions;
-        synchronized (lifecycleLock) {
-            closed.set(true);
-            activeSessions = List.copyOf(sessions.values());
-        }
+    /**
+     * Fails what is still recording when the time for the shutdown is up.
+     * Blocks.
+     */
+    void failOutstandingForShutdownTimeout() {
+        List<DefaultRecordingSession> outstanding = closeAndList();
         // A sealed recording that is still publishing is not lost: its seal and its
         // catalog row stay, and the next start continues the publication.
         finalizationHandler.suspend();
-        List<CompletionStage<Void>> stages = new ArrayList<>();
-        for (DefaultRecordingSession session : activeSessions) {
-            RecordingStatus expected = session.status();
-            if (expected == RecordingStatus.AVAILABLE
-                    || expected == RecordingStatus.FAILED
-                    || expected == RecordingStatus.DELETING
-                    || expected == RecordingStatus.FINALIZING) {
-                continue;
-            }
-            if (!session.markShutdownFailed()) {
+        for (DefaultRecordingSession session : outstanding) {
+            RecordingStatus status = session.status();
+            if (status == RecordingStatus.FINALIZING || !session.markShutdownFailed()) {
                 continue;
             }
             retire(session);
-            failures.releaseLease(session.replayId());
             session.completeFinalization(null,
                     new RecordingFailedException(session.replayId(), ReplayFailureCode.SERVER_CRASH,
                             "finalization exceeded the shutdown timeout", null));
-            stages.add(failures.persistStage(
-                    session.replayId(),
-                    ReplayFailureCode.SERVER_CRASH,
-                    "recording finalization exceeded shutdown timeout"));
+            failures.settle(session.replayId(), ReplayFailureCode.SERVER_CRASH,
+                    "recording finalization exceeded shutdown timeout");
         }
-        return allOf(stages);
+    }
+
+    private List<DefaultRecordingSession> closeAndList() {
+        synchronized (lifecycleLock) {
+            closed.set(true);
+            return List.copyOf(sessions.values());
+        }
     }
 
     /** Removes a session sink idempotently from the central route. */
@@ -259,58 +256,51 @@ public final class RecordingCoordinator {
         sceneWatches.close(sessionId);
     }
 
-    CompletionStage<RecordingSession> requestFinalization(
-            DefaultRecordingSession session,
-            ReplayCompletionReason reason) {
-        RecordingStatus previousStatus = session.status();
+    /** Like {@link #finalizeRecording}, for callers that must not block. */
+    void finalizeLater(DefaultRecordingSession session, ReplayCompletionReason reason) {
         try {
-            CompletionStage<RecordingSession> delegated = Objects.requireNonNull(
-                    finalizationHandler.finalize(session, reason),
-                    "finalizationHandler result");
-            CompletableFuture<RecordingSession> result = new CompletableFuture<>();
-            delegated.whenComplete((completed, failure) -> {
-                if (failure != null) {
-                    finishFinalization(session);
-                    result.completeExceptionally(failure);
-                    session.completeFinalization(null, failure);
-                    return;
-                }
-                RecordingSession finalSession = completed == null ? session : completed;
-                RecordingStatus finalStatus = session.status();
-                finishFinalization(session);
-                if (previousStatus != finalStatus) {
-                    publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
-                            session.id(),
-                            session.replayId(),
-                            previousStatus,
-                            finalStatus,
-                            Instant.now()));
-                }
-                if (finalStatus == RecordingStatus.AVAILABLE) {
-                    publishEvent(new ReplayEventPublisher.RecordingCompleted(
-                            session.id(),
-                            session.replayId(),
-                            finalStatus,
-                            Optional.of(reason),
-                            Optional.empty(),
-                            Instant.now()));
-                }
-                result.complete(finalSession);
-                session.completeFinalization(finalSession, null);
-            });
-            return result;
-        } catch (Throwable failure) {
+            executor.execute(() -> finalizeRecording(session, reason));
+        } catch (RuntimeException rejected) {
             finishFinalization(session);
-            session.completeFinalization(null, failure);
-            return CompletableFuture.failedFuture(failure);
+            session.completeFinalization(null, rejected);
         }
     }
 
     /**
-     * Removes a terminal session or refreshes one that is still finalizing.
-     * The terminal status is set before this runs, so a late update cannot
-     * recreate the diagnostics entry.
+     * Publishes a recording that has ended and tells everybody who waits for
+     * it. Blocks until it is available or failed.
      */
+    void finalizeRecording(DefaultRecordingSession session, ReplayCompletionReason reason) {
+        RecordingStatus previousStatus = session.status();
+        try {
+            finalizationHandler.finalize(session, reason);
+        } catch (Throwable failure) {
+            finishFinalization(session);
+            session.completeFinalization(null, failure);
+            return;
+        }
+        RecordingStatus finalStatus = session.status();
+        finishFinalization(session);
+        if (previousStatus != finalStatus) {
+            publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
+                    session.id(),
+                    session.replayId(),
+                    previousStatus,
+                    finalStatus,
+                    Instant.now()));
+        }
+        if (finalStatus == RecordingStatus.AVAILABLE) {
+            publishEvent(new ReplayEventPublisher.RecordingCompleted(
+                    session.id(),
+                    session.replayId(),
+                    finalStatus,
+                    Optional.of(reason),
+                    Optional.empty(),
+                    Instant.now()));
+        }
+        session.completeFinalization(session, null);
+    }
+
     private void finishFinalization(DefaultRecordingSession session) {
         if (isTerminal(session.status())) {
             retire(session);
@@ -364,6 +354,7 @@ public final class RecordingCoordinator {
         session.releaseFinalizedState();
     }
 
+    /** Publishes a recording whose writer is done. Blocks; called on the writer's thread. */
     void onAppenderSealed(
             DefaultRecordingSession session,
             RecordingSegmentAppender.RecordingArtifacts artifacts) {
@@ -376,12 +367,13 @@ public final class RecordingCoordinator {
             ReplayCompletionReason reason = session.requestedCompletionReason()
                     .or(() -> artifacts.completionReason())
                     .orElse(ReplayCompletionReason.MANUAL);
-            requestFinalization(session, reason);
+            finalizeRecording(session, reason);
         } catch (Throwable failure) {
             onAppenderFailure(session, ReplayFailureCode.CORRUPT_DATA, failure);
         }
     }
 
+    /** Fails a recording whose writer failed. Blocks; called on the writer's thread. */
     void onAppenderFailure(
             DefaultRecordingSession session,
             ReplayFailureCode code,
@@ -395,9 +387,8 @@ public final class RecordingCoordinator {
         LOGGER.log(System.Logger.Level.ERROR, description + ", code=" + code, cause);
         failures.publishFailure(session, expected, code);
         retire(session);
-        failures.releaseLease(session.replayId());
+        failures.settle(session.replayId(), code, description);
         session.completeFinalization(null, cause);
-        failures.persistLater(session.replayId(), code, description);
     }
 
     private void failSession(
@@ -413,18 +404,7 @@ public final class RecordingCoordinator {
         LOGGER.log(System.Logger.Level.ERROR, description + ", code=" + code, cause);
         failures.publishFailure(session, expectedStatus, code);
         retire(session);
-        failures.releaseLease(session.replayId());
-        failures.persistLater(session.replayId(), code, description);
-    }
-
-    private static CompletionStage<Void> allOf(List<? extends CompletionStage<Void>> stages) {
-        if (stages.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        CompletableFuture<?>[] futures = stages.stream()
-                .map(CompletionStage::toCompletableFuture)
-                .toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(futures);
+        failures.settleLater(session.replayId(), code, description);
     }
 
     void onLeaseLost(ReplayId replayId, Throwable cause) {
@@ -476,7 +456,7 @@ public final class RecordingCoordinator {
     /** Runtime port that resolves Paper worlds/chunks into a core snapshot. */
     @FunctionalInterface
     interface ScopeResolver {
-        CompletionStage<ResolvedRecordingScope> resolve(RecordingRequest request);
+        ResolvedRecordingScope resolve(RecordingRequest request);
     }
 
     /** Opaque storage selection supplied by runtime composition. */
@@ -494,9 +474,7 @@ public final class RecordingCoordinator {
     /** Finalization boundary; the coordinator delegates to it exactly once. */
     @FunctionalInterface
     interface FinalizationHandler {
-        CompletionStage<RecordingSession> finalize(
-                DefaultRecordingSession session,
-                ReplayCompletionReason reason);
+        void finalize(DefaultRecordingSession session, ReplayCompletionReason reason) throws IOException;
 
         /** A running recording kept a new marker, which is to be stored now. */
         default void markersChanged(DefaultRecordingSession session) {

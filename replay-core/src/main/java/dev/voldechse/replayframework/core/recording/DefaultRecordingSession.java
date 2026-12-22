@@ -195,7 +195,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         requestedCompletionReason.compareAndSet(null, ReplayCompletionReason.MANUAL);
         coordinator.sessionUpdated(this);
         if (appender.get() == null) {
-            delegateFinalization(ReplayCompletionReason.MANUAL);
+            coordinator.finalizeLater(this, ReplayCompletionReason.MANUAL);
         }
         return created;
     }
@@ -298,7 +298,7 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
         coordinator.unregister(id);
         coordinator.sessionUpdated(this);
         if (appender.get() == null) {
-            delegateFinalization(reason);
+            coordinator.finalizeLater(this, reason);
         }
         return future;
     }
@@ -498,15 +498,6 @@ final class DefaultRecordingSession implements RecordingSession, CaptureSink {
             return created;
         }
         return stopFuture.get();
-    }
-
-    private void delegateFinalization(ReplayCompletionReason reason) {
-        try {
-            coordinator.requestFinalization(this, reason)
-                    .whenComplete((result, failure) -> completeFinalization(result, failure));
-        } catch (Throwable failure) {
-            completeFinalization(null, failure);
-        }
     }
 
     private static long elapsedSince(long startNanos) {

@@ -13,29 +13,28 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
-import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 /**
- * The start of one recording, in steps that each wait for the asynchronous
- * port before them: create the catalog row, take the lease, verify the
- * adapter and resolve the scope, encode the initial checkpoint, register the
- * session, move the catalog to RECORDING, activate the session and start
- * its writer. A failed step fails the start and the catalog row.
+ * The start of one recording, one step after the other: create the catalog
+ * row, take the lease, verify the adapter and resolve the scope, register the
+ * session, move the catalog to RECORDING, activate the session, start its
+ * writer and wait for the first checkpoint, which is where the recording
+ * begins. A step that fails fails the start and the catalog row.
  *
- * <p>No step blocks; each one continues on the initialization executor.</p>
+ * <p>It blocks and runs on a virtual thread.</p>
  */
 final class RecordingInitialization {
     private final RecordingCoordinator coordinator;
@@ -43,7 +42,6 @@ final class RecordingInitialization {
     private final RecordingRequest request;
     private final RecordingSessionId sessionId;
     private final ReplayId replayId;
-    private final CompletableFuture<DefaultRecordingSession> result = new CompletableFuture<>();
 
     RecordingInitialization(
             RecordingCoordinator coordinator,
@@ -58,33 +56,52 @@ final class RecordingInitialization {
         this.replayId = Objects.requireNonNull(replayId, "replayId");
     }
 
-    /** Starts the steps; the stage completes with the active session. */
-    CompletionStage<DefaultRecordingSession> start() {
-        final ReplayRepository.ReplayCreate create;
+    /**
+     * Starts the recording.
+     *
+     * @return the session, once its first checkpoint is written
+     */
+    DefaultRecordingSession run() throws IOException {
+        ReplayRepository.ReplayCreate row = replayCreate();
         try {
-            create = replayCreate();
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
+            services.replayRepository().create(row);
+        } catch (RuntimeException failure) {
+            throw new StepFailure(ReplayFailureCode.DATABASE_ERROR, "replay creation", failure).publicForm(replayId);
         }
-        Executor executor = services.executor();
+        DefaultRecordingSession session = null;
+        CompletableFuture<Void> begun = new CompletableFuture<>();
         try {
-            executor.execute(() -> {
-                try {
-                    services.replayRepository().create(create).whenCompleteAsync((ignored, failure) -> {
-                        if (failure != null) {
-                            failStart(ReplayFailureCode.DATABASE_ERROR, "replay creation", unwrap(failure));
-                            return;
-                        }
-                        acquireLease();
-                    }, executor);
-                } catch (Throwable failure) {
-                    failStart(ReplayFailureCode.DATABASE_ERROR, "replay creation", failure);
-                }
-            });
-        } catch (Throwable failure) {
-            failStart(ReplayFailureCode.INTERNAL_ERROR, "replay creation", failure);
+            ResolvedRecordingScope scope = prepare();
+            session = register(scope);
+            // Whatever ends the session before its first checkpoint ends the start.
+            session.completion().thenAccept(ended -> begun.completeExceptionally(
+                    neverBegun(ended.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR), null)));
+            step(ReplayFailureCode.DATABASE_ERROR, "recording transition", this::moveToRecording);
+            activate(session, begun);
+        } catch (StepFailure failure) {
+            String description = RecordingFailures.describe(
+                    replayId, session == null ? null : sessionId, failure.stage, failure.getCause());
+            if (session != null) {
+                session.markFailed(failure.code, description);
+                coordinator.retire(session);
+            }
+            services.failures().settle(replayId, failure.code, description);
+            throw failure.publicForm(replayId);
         }
-        return result;
+        // From here on the writer owns the session, also its failure.
+        try {
+            Background.await(begun);
+            return session;
+        } catch (RecordingFailedException failure) {
+            // Whoever hears of the failure finds it in the catalog.
+            services.failures().settle(replayId, failure.code(), RecordingFailures.describe(
+                    replayId, sessionId, "first checkpoint", failure.getCause() == null ? failure : failure.getCause()));
+            throw failure;
+        }
+    }
+
+    private RecordingFailedException neverBegun(ReplayFailureCode code, Throwable cause) {
+        return new RecordingFailedException(replayId, code, "first checkpoint", cause);
     }
 
     private ReplayRepository.ReplayCreate replayCreate() {
@@ -106,149 +123,55 @@ final class RecordingInitialization {
                 Document.empty());
     }
 
-    private void acquireLease() {
-        if (coordinator.isClosed()) {
-            fail(ReplayFailureCode.SERVER_CRASH,
-                    "server shutdown", new FeatureUnavailableException("recording is shutting down"));
-            return;
-        }
-        final CompletionStage<LeaseRepository.LeaseRow> leaseStage;
-        try {
-            leaseStage = Objects.requireNonNull(
-                    services.leaseManager().acquire(replayId, coordinator::onLeaseLost),
-                    "lease manager acquire result");
-        } catch (Throwable failure) {
-            fail(ReplayFailureCode.DATABASE_ERROR, "recording lease", failure);
-            return;
-        }
-        leaseStage.whenCompleteAsync((ignored, leaseFailure) -> {
-            if (leaseFailure != null) {
-                fail(ReplayFailureCode.DATABASE_ERROR, "recording lease", unwrap(leaseFailure));
-                return;
-            }
-            resolveScope();
-        }, services.executor());
-    }
-
-    private void resolveScope() {
-        if (coordinator.isAdapterFailed()) {
-            fail(ReplayFailureCode.ADAPTER_ERROR,
-                    "adapter capture failure", new IllegalStateException("adapter is failed"));
-            return;
-        }
-        try {
+    private ResolvedRecordingScope prepare() {
+        requireRunning();
+        step(ReplayFailureCode.DATABASE_ERROR, "recording lease",
+                () -> services.leaseManager().acquire(replayId, coordinator::onLeaseLost));
+        requireRunning();
+        step(ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter verification", () -> {
             services.adapter().verifyDescriptorAndRegistry();
-        } catch (Throwable failure) {
-            fail(ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter verification", failure);
-            return;
-        }
-
-        final CompletionStage<ResolvedRecordingScope> scopeStage;
-        try {
-            scopeStage = Objects.requireNonNull(
-                    services.scopeResolver().resolve(request),
-                    "scopeResolver result");
-        } catch (Throwable failure) {
-            fail(ReplayFailureCode.INTERNAL_ERROR, "scope resolution", failure);
-            return;
-        }
-
-        scopeStage.whenCompleteAsync((resolvedScope, scopeFailure) -> {
-            if (scopeFailure != null) {
-                fail(ReplayFailureCode.INTERNAL_ERROR, "scope resolution", unwrap(scopeFailure));
-                return;
-            }
-            if (resolvedScope == null) {
-                fail(ReplayFailureCode.INTERNAL_ERROR,
-                        "scope resolution", new IllegalStateException("scope resolver returned null"));
-                return;
-            }
-            register(resolvedScope.withCapturePolicy(request.capturePolicy()));
-        }, services.executor());
+            return null;
+        });
+        return step(ReplayFailureCode.INTERNAL_ERROR, "scope resolution",
+                () -> services.scopeResolver().resolve(request).withCapturePolicy(request.capturePolicy()));
     }
 
-    private void register(ResolvedRecordingScope resolvedScope) {
-        if (coordinator.isClosed()) {
-            fail(ReplayFailureCode.SERVER_CRASH,
-                    "server shutdown", new FeatureUnavailableException("recording is shutting down"));
-            return;
-        }
-        if (coordinator.isAdapterFailed()) {
-            fail(ReplayFailureCode.ADAPTER_ERROR,
-                    "adapter capture failure", new IllegalStateException("adapter is failed"));
-            return;
-        }
-        long queueBytes = request.budget().maxQueueBytes()
-                .orElse(request.budget().maxSegmentBytes());
-        final DefaultRecordingSession session;
-        try {
-            session = new DefaultRecordingSession(
+    private DefaultRecordingSession register(ResolvedRecordingScope scope) {
+        requireRunning();
+        return step(ReplayFailureCode.INTERNAL_ERROR, "capture sink registration", () -> {
+            DefaultRecordingSession session = new DefaultRecordingSession(
                     sessionId,
                     replayId,
                     request,
-                    resolvedScope,
-                    new SessionPacketQueue(queueBytes),
+                    scope,
+                    new SessionPacketQueue(
+                            request.budget().maxQueueBytes().orElse(request.budget().maxSegmentBytes())),
                     coordinator);
-            coordinator.register(session);
-        } catch (Throwable failure) {
-            coordinator.forget(sessionId);
-            fail(ReplayFailureCode.INTERNAL_ERROR, "capture sink registration", failure);
-            return;
-        }
-        transitionToRecording(session);
-    }
-
-    private void transitionToRecording(DefaultRecordingSession session) {
-        RecordingFailures failures = services.failures();
-        final CompletionStage<ReplayRepository.ReplayRow> transitionStage;
-        try {
-            transitionStage = Objects.requireNonNull(
-                    services.replayRepository().transition(new ReplayRepository.ReplayTransition(
-                            replayId,
-                            RecordingStatus.INITIALIZING,
-                            RecordingStatus.RECORDING,
-                            Optional.of(Instant.now()),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty())),
-                    "recording transition result");
-        } catch (Throwable failure) {
-            session.markFailed(ReplayFailureCode.DATABASE_ERROR,
-                    RecordingFailures.describe(replayId, sessionId, "recording transition", failure));
-            coordinator.forget(sessionId);
-            failures.initializationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
-                    "recording transition", failure);
-            failStart(ReplayFailureCode.DATABASE_ERROR, "recording transition", failure);
-            return;
-        }
-
-        transitionStage.whenCompleteAsync((ignored, transitionFailure) -> {
-            if (transitionFailure != null) {
-                session.markFailed(ReplayFailureCode.DATABASE_ERROR,
-                        RecordingFailures.describe(replayId, sessionId, "recording transition", transitionFailure));
+            try {
+                coordinator.register(session);
+            } catch (RuntimeException failure) {
                 coordinator.forget(sessionId);
-                failures.activationFailed(replayId, ReplayFailureCode.DATABASE_ERROR,
-                        "recording transition", unwrap(transitionFailure));
-                failStart(ReplayFailureCode.DATABASE_ERROR, "recording transition", unwrap(transitionFailure));
-                return;
+                throw failure;
             }
-            activate(session);
-        }, services.executor());
+            return session;
+        });
     }
 
-    private void activate(DefaultRecordingSession session) {
-        try {
-            if (coordinator.isClosed()) {
-                session.markShutdownFailed();
-                coordinator.retire(session);
-                services.failures().persistStage(
-                        replayId,
-                        ReplayFailureCode.SERVER_CRASH,
-                        "recording activation interrupted by server shutdown");
-                result.completeExceptionally(new FeatureUnavailableException("recording is shutting down"));
-                return;
-            }
+    private ReplayRepository.ReplayRow moveToRecording() {
+        return services.replayRepository().transition(new ReplayRepository.ReplayTransition(
+                replayId,
+                RecordingStatus.INITIALIZING,
+                RecordingStatus.RECORDING,
+                Optional.of(Instant.now()),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty()));
+    }
+
+    private void activate(DefaultRecordingSession session, CompletableFuture<Void> begun) {
+        requireRunning();
+        step(ReplayFailureCode.INTERNAL_ERROR, "session activation", () -> {
             session.activate();
             // Opened only now: a session rejects packets until it is
             // active, and what an observer sends first must not be lost.
@@ -259,15 +182,27 @@ final class RecordingInitialization {
                     RecordingStatus.INITIALIZING,
                     RecordingStatus.RECORDING,
                     Instant.now()));
-            startWriter(session);
-        } catch (Throwable activationFailure) {
-            services.sceneWatches().close(sessionId);
-            session.markFailed(ReplayFailureCode.INTERNAL_ERROR,
-                    RecordingFailures.describe(replayId, sessionId, "session activation", activationFailure));
-            coordinator.retire(session);
-            services.failures().activationFailed(replayId, ReplayFailureCode.INTERNAL_ERROR,
-                    "session activation", activationFailure);
-            failStart(ReplayFailureCode.INTERNAL_ERROR, "session activation", activationFailure);
+            startWriter(session, begun);
+            return null;
+        });
+    }
+
+    private void requireRunning() {
+        if (coordinator.isClosed()) {
+            throw new StepFailure(ReplayFailureCode.SERVER_CRASH, "server shutdown",
+                    new FeatureUnavailableException("recording is shutting down"));
+        }
+        if (coordinator.isAdapterFailed()) {
+            throw new StepFailure(ReplayFailureCode.ADAPTER_ERROR, "adapter capture failure",
+                    new IllegalStateException("adapter is failed"));
+        }
+    }
+
+    private static <T> T step(ReplayFailureCode code, String stage, Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (RuntimeException | LinkageError failure) {
+            throw new StepFailure(code, stage, failure);
         }
     }
 
@@ -290,7 +225,7 @@ final class RecordingInitialization {
     }
 
     /** Attaches and starts the session's writer, with its checkpoint schedule. */
-    private void startWriter(DefaultRecordingSession session) {
+    private void startWriter(DefaultRecordingSession session, CompletableFuture<Void> begun) {
         ReplayAdapter adapter = services.adapter();
         Path workspace = Objects.requireNonNull(
                 services.recordingTarget().stagingDirectoryFactory().apply(session.replayId()),
@@ -308,15 +243,15 @@ final class RecordingInitialization {
                 scheduler,
                 session::requestBudgetStop,
                 (code, cause) -> {
-                    coordinator.onAppenderFailure(session, code, cause);
                     // A recording that fails before its first checkpoint never started.
-                    failStart(code, "first checkpoint", cause);
+                    begun.completeExceptionally(neverBegun(code, cause));
+                    coordinator.onAppenderFailure(session, code, cause);
                 },
                 artifacts -> coordinator.onAppenderSealed(session, artifacts),
                 services.worldDimensions(),
                 recordingStartNanos -> {
                     session.start(recordingStartNanos);
-                    result.complete(session);
+                    begun.complete(null);
                 },
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
@@ -336,29 +271,6 @@ final class RecordingInitialization {
                         new CheckpointTask.Containers()));
     }
 
-    /** Fails the start before a session is registered. */
-    private void fail(ReplayFailureCode code, String stage, Throwable cause) {
-        services.failures().initializationFailed(replayId, code, stage, cause);
-        failStart(code, stage, cause);
-    }
-
-    /**
-     * Completes the start stage with the public form of a failure. A wrong
-     * request stays an argument error, and an unavailable feature stays one.
-     */
-    private void failStart(ReplayFailureCode code, String stage, Throwable cause) {
-        boolean asItIs = cause instanceof IllegalArgumentException || cause instanceof FeatureUnavailableException;
-        result.completeExceptionally(asItIs ? cause : new RecordingFailedException(replayId, code, stage, cause));
-    }
-
-    private static Throwable unwrap(Throwable failure) {
-        Throwable current = failure;
-        while (current instanceof CompletionException && current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current;
-    }
-
     private static String requireStorageKey(String storageKey) {
         Objects.requireNonNull(storageKey, "storageKey");
         if (storageKey.isBlank()) {
@@ -367,18 +279,34 @@ final class RecordingInitialization {
         return storageKey;
     }
 
-    /**
-     * What every start uses.
-     *
-     * @param executor runs each step after the port before it completed
-     */
+    /** A step that failed, with the code and the name the catalog and the caller are told. */
+    private static final class StepFailure extends RuntimeException {
+        private final ReplayFailureCode code;
+        private final String stage;
+
+        private StepFailure(ReplayFailureCode code, String stage, Throwable cause) {
+            super(stage, cause);
+            this.code = code;
+            this.stage = stage;
+        }
+
+        /** What the caller of the start gets; a mistake of the caller and a shutdown stay as they are. */
+        private RuntimeException publicForm(ReplayId replayId) {
+            return switch (getCause()) {
+                case IllegalArgumentException mistake -> mistake;
+                case FeatureUnavailableException unavailable -> unavailable;
+                case Throwable cause -> new RecordingFailedException(replayId, code, stage, cause);
+            };
+        }
+    }
+
+    /** What every start uses. */
     record Services(
             ReplayAdapter adapter,
             ReplayRepository replayRepository,
             RecordingCoordinator.ScopeResolver scopeResolver,
             RecordingCoordinator.RecordingTarget recordingTarget,
             RecordingLeaseManager leaseManager,
-            Executor executor,
             RecordingFailures failures,
             SceneWatches sceneWatches,
             ServerProbe serverProbe,
@@ -391,7 +319,6 @@ final class RecordingInitialization {
             Objects.requireNonNull(scopeResolver, "scopeResolver");
             Objects.requireNonNull(recordingTarget, "recordingTarget");
             Objects.requireNonNull(leaseManager, "leaseManager");
-            Objects.requireNonNull(executor, "executor");
             Objects.requireNonNull(failures, "failures");
             Objects.requireNonNull(sceneWatches, "sceneWatches");
         }

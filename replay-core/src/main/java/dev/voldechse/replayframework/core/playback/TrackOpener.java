@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.playback;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.playback.buffer.PlaybackBuffer;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
@@ -92,13 +93,40 @@ final class TrackOpener {
 
     /** Fetches and checks a track's index, segments and checkpoints without opening anything. */
     CompletionStage<PreparedTrack> prepare(ReplayArtifactReader.VerifiedReplay verified, TrackSpec track) {
-        ReplayManifest manifest = verified.manifest();
-        return fetchAndReadIndex(verified, track).thenApply(index -> new PreparedTrack(
-                verified,
-                track,
-                index,
-                buildSegmentRefs(manifest, track, index),
-                buildCheckpointFiles(manifest, track, index)));
+        return Background.supply(ioExecutor, () -> {
+            ReplayManifest manifest = verified.manifest();
+            ReplayManifest.ArtifactFile artifact = manifest.files(track).stream()
+                    .filter(file -> file.type() == ReplayManifest.ArtifactType.INDEX)
+                    .findFirst()
+                    .orElseThrow(() -> new CorruptReplayArtifactException("track has no index artifact"));
+            ReplayIndex index = read(verified, artifact, indexReader::read);
+            return new PreparedTrack(
+                    verified,
+                    track,
+                    index,
+                    buildSegmentRefs(manifest, track, index),
+                    buildCheckpointFiles(manifest, track, index));
+        });
+    }
+
+    /** Reads an artifact through a temporary file. */
+    private <T> T read(
+            ReplayArtifactReader.VerifiedReplay verified,
+            ReplayManifest.ArtifactFile artifact,
+            Decoder<T> decoder) throws IOException {
+        // In the reader's work directory, not the system temp: the reader moves the
+        // verified download onto this file atomically, which fails across filesystems.
+        Path target = artifactReader.createWorkFile("replay-track-", ".bin");
+        try {
+            return decoder.decode(artifactReader.fetchVerified(verified, artifact, target));
+        } finally {
+            deleteQuietly(target);
+        }
+    }
+
+    @FunctionalInterface
+    private interface Decoder<T> {
+        T decode(Path file) throws IOException;
     }
 
     /**
@@ -153,26 +181,6 @@ final class TrackOpener {
                 shared);
         MergedTrackData.TrackData data = new BufferedTrack(prepared, buffer);
         return new OpenedTrack(prepared.track(), prepared.index(), buffer, data);
-    }
-
-    private CompletionStage<ReplayIndex> fetchAndReadIndex(
-            ReplayArtifactReader.VerifiedReplay verified,
-            TrackSpec track) {
-        ReplayManifest.ArtifactFile indexArtifact = verified.manifest().files(track).stream()
-                .filter(file -> file.type() == ReplayManifest.ArtifactType.INDEX)
-                .findFirst()
-                .orElseThrow(() -> new CompletionException(
-                        new CorruptReplayArtifactException("track has no index artifact")));
-
-        return CompletableFuture.supplyAsync(
-                        () -> createTemporaryFile("replay-index-", ".bin"),
-                        ioExecutor)
-                .thenCompose(target -> artifactReader.fetchVerified(
-                                verified,
-                                indexArtifact,
-                                target)
-                        .thenApplyAsync(this::readIndex, ioExecutor)
-                        .whenComplete((ignored, failure) -> deleteQuietly(target)));
     }
 
     /** The frames of an opened track, read through its buffer, and its checkpoints, each read once. */
@@ -264,33 +272,13 @@ final class TrackOpener {
         if (artifact == null) {
             return CompletableFuture.completedFuture(ReplayCheckpoint.empty(ordinal));
         }
-        return CompletableFuture.supplyAsync(
-                        () -> createTemporaryFile("replay-checkpoint-", ".bin"),
-                        ioExecutor)
-                .thenCompose(target -> artifactReader.fetchVerified(track.verified(), artifact, target)
-                        .thenApplyAsync(fetched -> readCheckpoint(fetched, ordinal), ioExecutor)
-                        .whenComplete((ignored, failure) -> deleteQuietly(target)));
-    }
-
-    private ReplayIndex readIndex(Path source) {
-        try {
-            ReplayIndex index = indexReader.read(source);
-            return index;
-        } catch (IOException exception) {
-            throw new CompletionException(exception);
-        }
-    }
-
-    private ReplayCheckpoint readCheckpoint(Path source, int ordinal) {
-        try {
-            ReplayCheckpoint checkpoint = checkpointReader.read(source);
+        return Background.supply(ioExecutor, () -> {
+            ReplayCheckpoint checkpoint = read(track.verified(), artifact, checkpointReader::read);
             if (checkpoint.ordinal() != ordinal) {
-                throw corrupt("checkpoint does not belong to barrier " + ordinal);
+                throw new CorruptReplayArtifactException("checkpoint does not belong to barrier " + ordinal);
             }
             return checkpoint;
-        } catch (IOException exception) {
-            throw new CompletionException(exception);
-        }
+        });
     }
 
     /**
@@ -301,7 +289,7 @@ final class TrackOpener {
     static List<SegmentCache.SegmentRef> buildSegmentRefs(
             ReplayManifest manifest,
             TrackSpec track,
-            ReplayIndex index) {
+            ReplayIndex index) throws CorruptReplayArtifactException {
         if (manifest.barriers().size() != index.points().size()) {
             throw corrupt("index and manifest disagree on the number of barriers");
         }
@@ -338,7 +326,7 @@ final class TrackOpener {
     private static Map<Integer, ReplayManifest.ArtifactFile> buildCheckpointFiles(
             ReplayManifest manifest,
             TrackSpec track,
-            ReplayIndex index) {
+            ReplayIndex index) throws CorruptReplayArtifactException {
         Map<Integer, ReplayManifest.ArtifactFile> result = new HashMap<>();
         for (ReplayManifest.ArtifactFile artifact : manifest.files(track)) {
             if (artifact.type() != ReplayManifest.ArtifactType.CHECKPOINT) {
@@ -365,7 +353,8 @@ final class TrackOpener {
         return Map.copyOf(result);
     }
 
-    private static int parseOrdinal(String path, Pattern pattern, String type) {
+    private static int parseOrdinal(String path, Pattern pattern, String type)
+            throws CorruptReplayArtifactException {
         Matcher matcher = pattern.matcher(path);
         if (!matcher.matches()) {
             throw corrupt("invalid " + type + " artifact path: " + path);
@@ -377,18 +366,8 @@ final class TrackOpener {
         }
     }
 
-    private static CompletionException corrupt(String message) {
-        return new CompletionException(new CorruptReplayArtifactException(message));
-    }
-
-    // In the reader's work directory, not the system temp: the reader moves the
-    // verified download onto this file atomically, which fails across filesystems.
-    private Path createTemporaryFile(String prefix, String suffix) {
-        try {
-            return artifactReader.createWorkFile(prefix, suffix);
-        } catch (IOException exception) {
-            throw new CompletionException(exception);
-        }
+    private static CorruptReplayArtifactException corrupt(String message) {
+        return new CorruptReplayArtifactException(message);
     }
 
     private static void deleteQuietly(Path path) {

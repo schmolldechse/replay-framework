@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.core.inspect;
 
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
-import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
@@ -11,6 +10,7 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionSer
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -23,7 +23,6 @@ import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackNames;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -109,21 +108,26 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
             return CompletableFuture.failedFuture(new FeatureUnavailableException(
                     MAX_OPEN + " inspections are open already"));
         }
-        CompletionStage<PacketInspection> opening;
-        try {
-            opening = ReplayArtifactReader.catalogDigest(replays, replayId)
-                    .thenCompose(digest -> reader.openVerified(replayId, digest))
-                    .thenCompose(replay -> CompletableFuture.supplyAsync(this::createDirectory, executor)
-                            .thenCompose(directory -> diagnostics(replay, directory)
-                                    .thenApply(diagnostics -> inspection(replay, directory, diagnostics))));
-        } catch (RuntimeException failure) {
-            opening = CompletableFuture.failedFuture(failure);
-        }
-        return FailureTranslator.translated(replayId, opening).whenComplete((inspection, failure) -> {
-            if (failure != null) {
-                openCount.decrementAndGet();
+        return Background.supply(executor, replayId, () -> {
+            boolean opened = false;
+            try {
+                PacketInspection inspection = openNow(replayId);
+                opened = true;
+                return inspection;
+            } finally {
+                if (!opened) {
+                    openCount.decrementAndGet();
+                }
             }
         });
+    }
+
+    private PacketInspection openNow(ReplayId replayId) throws IOException {
+        ReplayArtifactReader.VerifiedReplay replay =
+                reader.openVerified(replayId, ReplayArtifactReader.catalogDigest(replays, replayId));
+        Files.createDirectories(workDirectory);
+        Path directory = Files.createTempDirectory(workDirectory, "inspect-");
+        return inspection(replay, directory, diagnostics(replay, directory));
     }
 
     /** Closes every open inspection. */
@@ -208,36 +212,22 @@ public final class DefaultPacketInspectionService implements PacketInspectionSer
     }
 
     /** The recording diagnostics name the packets; without them the inspection works too. */
-    private CompletionStage<Optional<RecordingDiagnostics>> diagnostics(
+    private Optional<RecordingDiagnostics> diagnostics(
             ReplayArtifactReader.VerifiedReplay replay, Path directory) {
         Optional<ReplayManifest.ArtifactFile> file = replay.manifest()
                 .featureFiles(ReplayFeatures.DIAGNOSTICS).stream()
                 .filter(candidate -> candidate.path().equals(RecordingDiagnostics.PATH))
                 .findFirst();
         if (file.isEmpty()) {
-            return CompletableFuture.completedFuture(Optional.empty());
+            return Optional.empty();
         }
-        return reader.fetchVerified(replay, file.get(), directory.resolve("diagnostics.json"))
-                .thenApplyAsync(path -> {
-                    try {
-                        return Optional.of(new RecordingDiagnosticsCodec().read(path));
-                    } catch (IOException exception) {
-                        throw new UncheckedIOException(exception);
-                    }
-                }, executor)
-                .exceptionally(failure -> {
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "inspecting without recording diagnostics: " + replay.replayId(), failure);
-                    return Optional.empty();
-                });
-    }
-
-    private Path createDirectory() {
         try {
-            Files.createDirectories(workDirectory);
-            return Files.createTempDirectory(workDirectory, "inspect-");
-        } catch (IOException exception) {
-            throw new UncheckedIOException("the inspection workspace cannot be prepared", exception);
+            return Optional.of(new RecordingDiagnosticsCodec().read(
+                    reader.fetchVerified(replay, file.get(), directory.resolve("diagnostics.json"))));
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "inspecting without recording diagnostics: " + replay.replayId(), failure);
+            return Optional.empty();
         }
     }
 

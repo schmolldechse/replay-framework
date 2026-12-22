@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.playback.buffer;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.playback.cache.CacheEntryLease;
 import dev.voldechse.replayframework.core.playback.cache.MemoryBudget;
 import dev.voldechse.replayframework.core.playback.cache.MemoryPacketBuffer;
@@ -369,37 +370,18 @@ public final class PlaybackBuffer implements AutoCloseable {
             long requestGeneration,
             CompletableFuture<Void> result) {
         LoadTiming timing = new LoadTiming(System.nanoTime());
-        CompletionStage<CacheEntryLease> leaseStage;
-        try {
-            leaseStage = segmentCache.ensureAvailable(replay, segment);
-        } catch (RuntimeException exception) {
-            finishSegmentLoad(segment, result, exception);
-            return;
-        }
-        CompletionStage<ReplaySegmentReader.DecodedSegment> decodedStage = leaseStage.thenCompose(lease -> {
-            timing.cached(lease.fetched());
-            CompletionStage<ReplaySegmentReader.DecodedSegment> decoded;
-            try {
-                decoded = CompletableFuture.supplyAsync(
-                        () -> timing.decode(() -> readSegment(lease, segment)),
-                        ioExecutor);
-            } catch (RuntimeException exception) {
-                lease.close();
-                return CompletableFuture.failedFuture(exception);
+        Background.supply(ioExecutor, () -> {
+            ReplaySegmentReader.DecodedSegment decoded;
+            try (CacheEntryLease lease = segmentCache.ensureAvailable(replay, segment)) {
+                timing.cached(lease.fetched());
+                decoded = timing.decode(() -> readSegment(lease, segment));
             }
-            return decoded.whenComplete((ignored, failure) -> lease.close());
-        });
-        decodedStage.thenApplyAsync(
-                        decoded -> {
-                            long insertStart = System.nanoTime();
-                            ReplaySegmentReader.DecodedSegment published =
-                                    publishDecoded(segment, requestGeneration, decoded);
-                            observer.segmentLoaded(timing.finish(
-                                    track.id().value(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
-                            return published;
-                        },
-                        ioExecutor)
-                .whenComplete((ignored, failure) -> finishSegmentLoad(segment, result, failure));
+            long insertStart = System.nanoTime();
+            ReplaySegmentReader.DecodedSegment published = publishDecoded(segment, requestGeneration, decoded);
+            observer.segmentLoaded(timing.finish(
+                    track.id().value(), segment, decoded.frames().size(), System.nanoTime() - insertStart));
+            return published;
+        }).whenComplete((ignored, failure) -> finishSegmentLoad(segment, result, failure));
     }
 
     private ReplaySegmentReader.DecodedSegment readSegment(

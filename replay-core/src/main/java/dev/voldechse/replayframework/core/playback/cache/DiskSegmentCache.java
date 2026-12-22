@@ -2,10 +2,12 @@ package dev.voldechse.replayframework.core.playback.cache;
 
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -20,11 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /** Shared, integrity-checked disk cache for complete immutable replay segments. */
@@ -38,7 +37,6 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
     private final Path inflightRoot;
     private final long maxBytes;
     private final ReplayArtifactReader artifactReader;
-    private final Executor ioExecutor;
     private final ArtifactIntegrityVerifier integrityVerifier = new ArtifactIntegrityVerifier();
     private final ReplayDiagnostics diagnostics;
     private final Object lock = new Object();
@@ -54,21 +52,18 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
      * @param cacheRoot cache root owned by this instance
      * @param maxBytes maximum persistent cache bytes
      * @param artifactReader verified replay artifact reader
-     * @param ioExecutor executor for file and digest work
      */
     public DiskSegmentCache(
             Path cacheRoot,
             long maxBytes,
-            ReplayArtifactReader artifactReader,
-            Executor ioExecutor) {
-        this(cacheRoot, maxBytes, artifactReader, ioExecutor, new ReplayDiagnostics());
+            ReplayArtifactReader artifactReader) {
+        this(cacheRoot, maxBytes, artifactReader, new ReplayDiagnostics());
     }
 
     public DiskSegmentCache(
             Path cacheRoot,
             long maxBytes,
             ReplayArtifactReader artifactReader,
-            Executor ioExecutor,
             ReplayDiagnostics diagnostics) {
         this.cacheRoot = Objects.requireNonNull(cacheRoot, "cacheRoot")
                 .toAbsolutePath()
@@ -78,7 +73,6 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         }
         this.maxBytes = maxBytes;
         this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.segmentsRoot = this.cacheRoot.resolve("segments").normalize();
         this.inflightRoot = this.cacheRoot.resolve("inflight").normalize();
@@ -128,7 +122,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
                 for (Stored segment : stored) {
                     entries.put(segment.digest(), new CacheEntry(
                             segment.digest(), segment.path(), segment.sizeBytes(), true));
-                    currentBytes = addExact(currentBytes, segment.sizeBytes());
+                    currentBytes = Math.addExact(currentBytes, segment.sizeBytes());
                 }
                 evictForLocked(0L);
             }
@@ -140,24 +134,26 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
     private record Stored(String digest, Path path, long sizeBytes, long modifiedMillis) {
     }
 
-    /** Ensures one verified segment is available and returns a lease for it. */
+    /**
+     * Ensures one verified segment is available and returns a lease for it.
+     * Callers that ask for a segment while it is downloaded share that download.
+     */
     @Override
-    public CompletionStage<CacheEntryLease> ensureAvailable(
+    public CacheEntryLease ensureAvailable(
             ReplayArtifactReader.VerifiedReplay replay,
-            SegmentRef segment) {
-        try {
-            SegmentCache.requireManifestMember(replay, segment);
-            ensureOpen();
-        } catch (RuntimeException exception) {
-            return CompletableFuture.failedFuture(exception);
+            SegmentRef segment) throws IOException {
+        SegmentCache.requireManifestMember(replay, segment);
+        while (true) {
+            CacheEntryLease lease = findValidPersistentHit(replay, segment);
+            if (lease == null) {
+                diagnostics.cacheMiss();
+                lease = fetchOrJoin(replay, segment);
+            }
+            if (lease != null) {
+                return lease;
+            }
+            // What another caller downloaded was given up before this one could hold it.
         }
-
-        return CompletableFuture.supplyAsync(
-                        () -> findValidPersistentHit(replay, segment),
-                        ioExecutor)
-                .thenCompose(hit -> hit != null
-                        ? CompletableFuture.completedFuture(hit)
-                        : joinOrStartFetch(replay, segment));
     }
 
     /** Prevents new operations while allowing active leases to finish. */
@@ -172,9 +168,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         String digest = segment.artifact().sha256();
         CacheEntry entry;
         synchronized (lock) {
-            if (closed.get()) {
-                throw new IllegalStateException("replay segment cache is closed");
-            }
+            requireOpen();
             entry = entries.get(digest);
             if (entry == null) {
                 return null;
@@ -206,7 +200,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
             entry.leases--;
             if (entries.get(entry.sha256) == entry) {
                 entries.remove(entry.sha256);
-                currentBytes = subtractExact(currentBytes, entry.sizeBytes);
+                currentBytes = Math.subtractExact(currentBytes, entry.sizeBytes);
             }
             if (entry.leases == 0) {
                 deleteIfSafe(entry.path, segmentsRoot);
@@ -223,99 +217,97 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         }
     }
 
-    private CompletionStage<CacheEntryLease> joinOrStartFetch(
+    private CacheEntryLease fetchOrJoin(
             ReplayArtifactReader.VerifiedReplay replay,
-            SegmentRef segment) {
+            SegmentRef segment) throws IOException {
         String digest = segment.artifact().sha256();
-        diagnostics.cacheMiss();
-        CompletableFuture<CacheEntry> future = inFlight.computeIfAbsent(
-                digest,
-                ignored -> startFetch(replay, segment, digest));
-        return future.thenApplyAsync(this::lease, ioExecutor);
-    }
-
-    private CompletableFuture<CacheEntry> startFetch(
-            ReplayArtifactReader.VerifiedReplay replay,
-            SegmentRef segment,
-            String digest) {
-        AtomicReference<Path> temporaryPath = new AtomicReference<>();
-        CompletableFuture<CacheEntry> future = CompletableFuture
-                .supplyAsync(() -> createTemporaryPath(digest), ioExecutor)
-                .thenCompose(path -> {
-                    temporaryPath.set(path);
-                    return artifactReader.fetchVerified(
-                                    replay,
-                                    segment.artifact(),
-                                    path)
-                            .thenApplyAsync(
-                                    fetched -> registerFetched(
-                                            digest,
-                                            segment.artifact(),
-                                            path,
-                                            fetched),
-                                    ioExecutor);
-                });
-        future.whenCompleteAsync((entry, failure) -> {
-            Path path = temporaryPath.get();
-            if (failure != null || entry == null || (entry != null && entry.persistent)) {
-                if (path != null) {
-                    deleteIfSafe(path, inflightRoot);
-                }
-            }
-            inFlight.remove(digest, future);
-        }, ioExecutor);
-        return future;
-    }
-
-    private CacheEntry registerFetched(
-            String digest,
-            ReplayManifest.ArtifactFile artifact,
-            Path temporaryPath,
-            Path fetchedPath) {
-        Path normalizedFetched = fetchedPath.toAbsolutePath().normalize();
-        Path normalizedTemporary = temporaryPath.toAbsolutePath().normalize();
-        if (!normalizedFetched.equals(normalizedTemporary)) {
-            deleteIfSafe(normalizedTemporary, inflightRoot);
-            throw new CacheReadException("artifact reader returned an unexpected cache path");
+        CompletableFuture<CacheEntry> own = new CompletableFuture<>();
+        CompletableFuture<CacheEntry> running = inFlight.putIfAbsent(digest, own);
+        if (running != null) {
+            return join(running);
         }
         try {
-            integrityVerifier.verify(normalizedFetched, artifact);
-        } catch (IOException exception) {
-            deleteIfSafe(normalizedFetched, inflightRoot);
-            throw new CacheReadException("fetched segment failed cache verification", exception);
+            CacheEntry entry = fetch(replay, segment.artifact());
+            own.complete(entry);
+            return entry.lease(() -> release(entry), true);
+        } catch (Throwable failure) {
+            own.completeExceptionally(Thread.currentThread().isInterrupted()
+                    ? new InterruptedIOException("the download was given up")
+                    : failure);
+            throw failure;
+        } finally {
+            inFlight.remove(digest, own);
         }
+    }
 
-        synchronized (lock) {
-            if (closed.get()) {
-                deleteIfSafe(normalizedFetched, inflightRoot);
-                throw new CacheReadException("replay segment cache is closed");
+    private CacheEntryLease join(CompletableFuture<CacheEntry> running) throws IOException {
+        CacheEntry entry;
+        try {
+            entry = Background.await(running);
+        } catch (InterruptedIOException interrupted) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw interrupted;
             }
+            // Only the caller that was downloading has given up.
+            return null;
+        }
+        synchronized (lock) {
+            requireOpen();
+            boolean present = entry.persistent ? entries.get(entry.sha256) == entry : entry.leases > 0;
+            if (!present) {
+                return null;
+            }
+            entry.leases++;
+            return entry.lease(() -> release(entry), true);
+        }
+    }
+
+    /** Downloads a segment; the entry is held for the caller. */
+    private CacheEntry fetch(
+            ReplayArtifactReader.VerifiedReplay replay,
+            ReplayManifest.ArtifactFile artifact) throws IOException {
+        Path download = Files.createTempFile(inflightRoot, artifact.sha256() + "-", ".download")
+                .toAbsolutePath()
+                .normalize();
+        boolean kept = false;
+        try {
+            artifactReader.fetchVerified(replay, artifact, download);
+            CacheEntry entry = register(artifact, download);
+            kept = !entry.persistent;
+            return entry;
+        } finally {
+            if (!kept) {
+                deleteIfSafe(download, inflightRoot);
+            }
+        }
+    }
+
+    /** Takes a verified download into the cache; one that does not fit stays where it is until it is released. */
+    private CacheEntry register(ReplayManifest.ArtifactFile artifact, Path download) throws IOException {
+        String digest = artifact.sha256();
+        long sizeBytes = artifact.sizeBytes();
+        synchronized (lock) {
+            requireOpen();
             CacheEntry existing = entries.get(digest);
-            if (existing != null && existing.path.equals(persistentPath(digest))) {
-                deleteIfSafe(normalizedFetched, inflightRoot);
+            if (existing != null) {
+                existing.leases++;
                 return existing;
             }
-
-            long sizeBytes = artifact.sizeBytes();
-            if (sizeBytes > maxBytes) {
-                return new CacheEntry(digest, normalizedFetched, sizeBytes, false);
-            }
-
             evictForLocked(sizeBytes);
-            if (!canFitLocked(sizeBytes)) {
-                return new CacheEntry(digest, normalizedFetched, sizeBytes, false);
+            CacheEntry created;
+            if (canFitLocked(sizeBytes)) {
+                Path destination = persistentPath(digest);
+                if (Files.isSymbolicLink(destination)) {
+                    throw new IOException("refusing to replace symbolic cache entry");
+                }
+                moveAtomically(download, destination);
+                created = new CacheEntry(digest, destination, sizeBytes, true);
+                entries.put(digest, created);
+                currentBytes = Math.addExact(currentBytes, sizeBytes);
+            } else {
+                created = new CacheEntry(digest, download, sizeBytes, false);
             }
-
-            Path destination = persistentPath(digest);
-            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
-                    && Files.isSymbolicLink(destination)) {
-                deleteIfSafe(normalizedFetched, inflightRoot);
-                throw new CacheReadException("refusing to replace symbolic cache entry");
-            }
-            moveAtomically(normalizedFetched, destination);
-            CacheEntry created = new CacheEntry(digest, destination, sizeBytes, true);
-            entries.put(digest, created);
-            currentBytes = addExact(currentBytes, sizeBytes);
+            created.leases++;
             return created;
         }
     }
@@ -332,42 +324,19 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
     }
 
     private void evictForLocked(long requiredBytes) {
-        while (!canFitLocked(requiredBytes)) {
-            Iterator<java.util.Map.Entry<String, CacheEntry>> iterator = entries.entrySet().iterator();
-            CacheEntry victim = null;
-            String victimDigest = null;
-            while (iterator.hasNext()) {
-                java.util.Map.Entry<String, CacheEntry> candidate = iterator.next();
-                if (candidate.getValue().leases == 0) {
-                    victim = candidate.getValue();
-                    victimDigest = candidate.getKey();
-                    iterator.remove();
-                    break;
-                }
-            }
-            if (victim == null) {
-                return;
-            }
-            currentBytes = subtractExact(currentBytes, victim.sizeBytes);
-            deleteIfSafe(victim.path, segmentsRoot);
-            if (victimDigest == null) {
-                return;
+        Iterator<CacheEntry> oldestFirst = entries.values().iterator();
+        while (requiredBytes <= maxBytes && !canFitLocked(requiredBytes) && oldestFirst.hasNext()) {
+            CacheEntry entry = oldestFirst.next();
+            if (entry.leases == 0) {
+                oldestFirst.remove();
+                currentBytes = Math.subtractExact(currentBytes, entry.sizeBytes);
+                deleteIfSafe(entry.path, segmentsRoot);
             }
         }
     }
 
     private boolean canFitLocked(long requiredBytes) {
         return requiredBytes <= maxBytes - currentBytes;
-    }
-
-    private CacheEntryLease lease(CacheEntry entry) {
-        synchronized (lock) {
-            if (closed.get()) {
-                throw new IllegalStateException("replay segment cache is closed");
-            }
-            entry.leases++;
-            return entry.lease(() -> release(entry), true);
-        }
     }
 
     private Path persistentPath(String digest) {
@@ -381,35 +350,15 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         return path;
     }
 
-    private Path createTemporaryPath(String digest) {
+    private static void moveAtomically(Path source, Path destination) throws IOException {
         try {
-            return Files.createTempFile(inflightRoot, digest + "-", ".download")
-                    .toAbsolutePath()
-                    .normalize();
-        } catch (IOException exception) {
-            throw new UncheckedIOException("could not create replay cache download", exception);
-        }
-    }
-
-    private void moveAtomically(Path source, Path destination) {
-        try {
-            Files.move(
-                    source,
-                    destination,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException exception) {
-            try {
-                Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException fallback) {
-                throw new CacheReadException("could not publish replay cache entry", fallback);
-            }
-        } catch (IOException exception) {
-            throw new CacheReadException("could not publish replay cache entry", exception);
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
-    private void ensureOpen() {
+    private void requireOpen() {
         if (closed.get()) {
             throw new IllegalStateException("replay segment cache is closed");
         }
@@ -439,23 +388,7 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
         }
     }
 
-    private static long addExact(long left, long right) {
-        try {
-            return Math.addExact(left, right);
-        } catch (ArithmeticException exception) {
-            throw new CacheReadException("replay cache byte counter overflow", exception);
-        }
-    }
-
-    private static long subtractExact(long left, long right) {
-        try {
-            return Math.subtractExact(left, right);
-        } catch (ArithmeticException exception) {
-            throw new CacheReadException("replay cache byte counter underflow", exception);
-        }
-    }
-
-    private static class CacheEntry {
+    private static final class CacheEntry {
         private final String sha256;
         private final Path path;
         private final long sizeBytes;
@@ -477,16 +410,6 @@ public final class DiskSegmentCache implements SegmentCache, AutoCloseable {
                     persistent,
                     fetched,
                     release);
-        }
-    }
-
-    private static final class CacheReadException extends RuntimeException {
-        private CacheReadException(String message) {
-            super(message);
-        }
-
-        private CacheReadException(String message, Throwable cause) {
-            super(message, cause);
         }
     }
 }

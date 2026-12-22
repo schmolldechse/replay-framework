@@ -45,8 +45,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,61 +71,24 @@ class PlaybackBufferCacheTest {
     private static final Executor DIRECT_EXECUTOR = Runnable::run;
 
     @Test
-    void concurrentSameDigestRequestsShareOneFetch(@TempDir Path temporaryDirectory)
-            throws IOException {
-        byte[] segmentBytes = "shared-segment".getBytes();
-        ArtifactFile artifact = segmentArtifact(segmentBytes, 0);
-        ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
-        CountingStorage storage = new CountingStorage();
-        storage.artifacts.put(artifact.path(), segmentBytes);
-        storage.fetchGate = new CompletableFuture<>();
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
-        DiskSegmentCache cache = new DiskSegmentCache(
-                temporaryDirectory.resolve("cache"),
-                1024L,
-                reader,
-                DIRECT_EXECUTOR);
-        SegmentCache.SegmentRef segment = new SegmentCache.SegmentRef(
-                0,
-                artifact,
-                0L,
-                1L);
-
-        CompletionStage<CacheEntryLease> first = cache.ensureAvailable(replay, segment);
-        CompletionStage<CacheEntryLease> second = cache.ensureAvailable(replay, segment);
-
-        assertEquals(1, storage.fetchCount.get());
-        storage.fetchGate.complete(null);
-        CacheEntryLease firstLease = first.toCompletableFuture().join();
-        CacheEntryLease secondLease = second.toCompletableFuture().join();
-        assertEquals(firstLease.path(), secondLease.path());
-        firstLease.close();
-        secondLease.close();
-        cache.close();
-    }
-
-    @Test
     void corruptHitIsRefetched(@TempDir Path temporaryDirectory) throws IOException {
         byte[] segmentBytes = "valid-segment".getBytes();
         ArtifactFile artifact = segmentArtifact(segmentBytes, 0);
         ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(artifact.path(), segmentBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         Path segmentsRoot = temporaryDirectory.resolve("cache").resolve("segments");
         Files.createDirectories(segmentsRoot);
         Files.writeString(segmentsRoot.resolve(artifact.sha256() + ".segment"), "corrupt");
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
 
         CacheEntryLease lease = cache.ensureAvailable(
                         replay,
-                        new SegmentCache.SegmentRef(0, artifact, 0L, 1L))
-                .toCompletableFuture()
-                .join();
+                        new SegmentCache.SegmentRef(0, artifact, 0L, 1L));
 
         assertEquals(1, storage.fetchCount.get());
         assertArrayEquals(segmentBytes, Files.readAllBytes(lease.path()));
@@ -146,23 +107,18 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 firstBytes.length,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
 
         CacheEntryLease firstLease = cache.ensureAvailable(
                         firstReplay,
-                        new SegmentCache.SegmentRef(0, firstArtifact, 0L, 1L))
-                .toCompletableFuture()
-                .join();
+                        new SegmentCache.SegmentRef(0, firstArtifact, 0L, 1L));
         CacheEntryLease secondLease = cache.ensureAvailable(
                         secondReplay,
-                        new SegmentCache.SegmentRef(1, secondArtifact, 1L, 2L))
-                .toCompletableFuture()
-                .join();
+                        new SegmentCache.SegmentRef(1, secondArtifact, 1L, 2L));
 
         assertTrue(Files.exists(firstLease.path()));
         assertFalse(secondLease.cached());
@@ -179,18 +135,15 @@ class PlaybackBufferCacheTest {
         ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(artifact.path(), segmentBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 segmentBytes.length - 1L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
 
         CacheEntryLease lease = cache.ensureAvailable(
                         replay,
-                        new SegmentCache.SegmentRef(0, artifact, 0L, 1L))
-                .toCompletableFuture()
-                .join();
+                        new SegmentCache.SegmentRef(0, artifact, 0L, 1L));
         Path ephemeralPath = lease.path();
 
         assertFalse(lease.cached());
@@ -308,12 +261,11 @@ class PlaybackBufferCacheTest {
         ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(artifact.path(), segmentBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBufferOptions options = PlaybackBufferOptions.builder()
                 .preloadAhead(Duration.ofSeconds(2L))
                 .minimumResumeBuffer(Duration.ofMillis(1L))
@@ -384,12 +336,11 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(
@@ -448,12 +399,11 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(
@@ -521,12 +471,11 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(
@@ -579,12 +528,11 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(
@@ -633,12 +581,11 @@ class PlaybackBufferCacheTest {
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(firstArtifact.path(), firstBytes);
         storage.artifacts.put(secondArtifact.path(), secondBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(
@@ -675,12 +622,11 @@ class PlaybackBufferCacheTest {
         ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(artifact.path(), invalidSegment);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(new SegmentCache.SegmentRef(0, artifact, 0L, 1L)),
@@ -715,12 +661,11 @@ class PlaybackBufferCacheTest {
         ReplayArtifactReader.VerifiedReplay replay = verifiedReplay(artifact);
         CountingStorage storage = new CountingStorage();
         storage.artifacts.put(artifact.path(), segmentBytes);
-        ReplayArtifactReader reader = reader(storage, temporaryDirectory, DIRECT_EXECUTOR);
+        ReplayArtifactReader reader = reader(storage, temporaryDirectory);
         DiskSegmentCache cache = new DiskSegmentCache(
                 temporaryDirectory.resolve("cache"),
                 1024L * 1024L,
-                reader,
-                DIRECT_EXECUTOR);
+                reader);
         PlaybackBuffer buffer = new PlaybackBuffer(
                 replay,
                 List.of(new SegmentCache.SegmentRef(0, artifact, 10L, 30L)),
@@ -790,13 +735,11 @@ class PlaybackBufferCacheTest {
 
     private static ReplayArtifactReader reader(
             CountingStorage storage,
-            Path temporaryDirectory,
-            Executor executor) {
+            Path temporaryDirectory) {
         return new ReplayArtifactReader(
                 storage,
                 new dev.voldechse.replayframework.format.manifest.ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                executor,
                 temporaryDirectory.resolve("reader-work"));
     }
 
@@ -833,57 +776,44 @@ class PlaybackBufferCacheTest {
 
         private final Map<String, byte[]> artifacts = new ConcurrentHashMap<>();
         private final AtomicInteger fetchCount = new AtomicInteger();
-        private volatile CompletableFuture<Void> fetchGate;
 
         @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        public StagingReplay stage(ReplayId replayId) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        public void put(StagingReplay staging, ArtifactKey key, Path source) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        public void publish(StagingReplay staging) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Path> fetch(
+        public Path fetch(
                 ReplayId replayId,
                 ArtifactKey key,
                 Optional<ByteRange> range,
-                Path target) {
+                Path target) throws IOException {
             fetchCount.incrementAndGet();
             byte[] bytes = artifacts.get(key.value());
             if (bytes == null || range.isPresent()) {
-                return CompletableFuture.failedFuture(new NoSuchFileException(key.value()));
+                throw new NoSuchFileException(key.value());
             }
-            CompletableFuture<Void> gate = fetchGate;
-            CompletionStage<Void> ready = gate == null
-                    ? CompletableFuture.completedFuture(null)
-                    : gate;
-            return ready.thenApply(ignored -> {
-                try {
-                    Files.createDirectories(target.toAbsolutePath().normalize().getParent());
-                    Files.write(target, bytes);
-                    return target;
-                } catch (IOException exception) {
-                    throw new RuntimeException(exception);
-                }
-            });
+            Files.createDirectories(target.toAbsolutePath().normalize().getParent());
+            return Files.write(target, bytes);
         }
 
         @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-            return CompletableFuture.completedFuture(artifacts.containsKey(key.value()));
+        public boolean exists(ReplayId replayId, ArtifactKey key) {
+            return artifacts.containsKey(key.value());
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return CompletableFuture.completedFuture(null);
+        public void delete(ReplayId replayId) {
         }
     }
 

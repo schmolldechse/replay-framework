@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.analysis.ReplayReport;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -37,7 +38,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,11 +53,11 @@ class ReplayReportBuilderTest {
 
     @Test
     void analyzesACopyFromStorageAndRemovesIt() throws Exception {
-        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"));
         publish(storage);
         ReplayReportBuilder builder = builder(storage);
 
-        ReplayReport report = new ReplayReportCodec().decode(builder.build(REPLAY).toCompletableFuture().get());
+        ReplayReport report = new ReplayReportCodec().decode(builder.build(REPLAY));
 
         assertEquals(REPLAY.value().toString(), report.replay().replayId());
         assertEquals(1L, report.tracks().getFirst().frames());
@@ -69,13 +69,13 @@ class ReplayReportBuilderTest {
 
     @Test
     void failsForAnUnknownReplayAndStaysUsable() throws Exception {
-        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        LocalReplayStorage storage = new LocalReplayStorage(root.resolve("storage"));
         ReplayReportBuilder unknown = builder(storage, ReplayCatalogStub.empty());
 
-        assertThrows(ExecutionException.class, () -> unknown.build(REPLAY).toCompletableFuture().get());
+        assertThrows(ReplayNotFoundException.class, () -> unknown.build(REPLAY));
 
         publish(storage);
-        assertTrue(builder(storage).build(REPLAY).toCompletableFuture().get().length > 0);
+        assertTrue(builder(storage).build(REPLAY).length > 0);
     }
 
     private ReplayReportBuilder builder(LocalReplayStorage storage) {
@@ -85,8 +85,8 @@ class ReplayReportBuilderTest {
     private ReplayReportBuilder builder(LocalReplayStorage storage, ReplayRepository replays) {
         ReplayManifestCodec manifests = new ReplayManifestCodec();
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, manifests, new ArtifactIntegrityVerifier(), Runnable::run, root.resolve("downloads"));
-        return new ReplayReportBuilder(reader, replays, storage, manifests, root.resolve("reports"), "test", Runnable::run);
+                storage, manifests, new ArtifactIntegrityVerifier(), root.resolve("downloads"));
+        return new ReplayReportBuilder(reader, replays, storage, manifests, root.resolve("reports"), "test");
     }
 
     private String manifestSha256() {
@@ -121,11 +121,11 @@ class ReplayReportBuilderTest {
                 REPLAY.value().toString(), ADAPTER, 777, "f".repeat(64), 1, 1L,
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
 
-        StagingReplay staging = storage.stage(REPLAY).toCompletableFuture().get();
+        StagingReplay staging = storage.stage(REPLAY);
         for (String path : List.of(segment, checkpoint, index, "manifest.json")) {
-            storage.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+            storage.put(staging, ArtifactKey.of(path), source.resolve(path));
         }
-        storage.publish(staging).toCompletableFuture().get();
+        storage.publish(staging);
     }
 
     private static ReplayManifest.ArtifactFile file(Path source, ReplayManifest.ArtifactType type, String path)

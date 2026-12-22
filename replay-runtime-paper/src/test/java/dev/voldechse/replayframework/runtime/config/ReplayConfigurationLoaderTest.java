@@ -66,9 +66,7 @@ class ReplayConfigurationLoaderTest {
                 "idleTimeout": "PT5M",
                 "maxLifetime": "PT30M",
                 "socketTimeout": "PT30S",
-                "statementTimeout": "PT20S",
-                "databaseParallelism": 4,
-                "databaseQueueCapacity": 256
+                "statementTimeout": "PT20S"
               },
               "storage": {
                 "backend": "LOCAL",
@@ -172,7 +170,6 @@ class ReplayConfigurationLoaderTest {
                 configuration.storage().localRoot());
         assertEquals(Duration.ofSeconds(1), configuration.playback().maximumOutboundDelay());
         assertEquals(Duration.ofMillis(250), configuration.playback().diagnostics().slowLoadThreshold());
-        assertEquals(256, configuration.postgresql().databaseQueueCapacity());
         assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
         assertEquals(FILE_BEFORE_VERSIONS, Files.readString(configFile));
     }

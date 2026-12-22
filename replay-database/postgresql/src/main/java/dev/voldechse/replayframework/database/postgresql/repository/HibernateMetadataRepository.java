@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.CompletionStage;
 import org.hibernate.LockMode;
 import org.hibernate.query.Query;
 
@@ -29,16 +28,16 @@ public final class HibernateMetadataRepository implements MetadataRepository {
     }
 
     @Override
-    public CompletionStage<Optional<MetadataSnapshot>> current(ReplayId replayId) {
+    public Optional<MetadataSnapshot> current(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return sessionFactory.executeAsync(session -> Optional.ofNullable(
+        return sessionFactory.inTransaction(session -> Optional.ofNullable(
                 session.find(ReplayEntity.class, replayId.value())).map(entity -> toCurrent(entity, replayId)));
     }
 
     @Override
-    public CompletionStage<List<MetadataRevisionRow>> history(ReplayId replayId) {
+    public List<MetadataRevisionRow> history(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             if (session.find(ReplayEntity.class, replayId.value()) == null) {
                 throw new ReplayNotFoundException(replayId);
             }
@@ -51,9 +50,9 @@ public final class HibernateMetadataRepository implements MetadataRepository {
     }
 
     @Override
-    public CompletionStage<MetadataSnapshot> apply(MetadataWrite command) {
+    public MetadataSnapshot apply(MetadataWrite command) {
         Objects.requireNonNull(command, "command");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             ReplayEntity replay = session.find(
                     ReplayEntity.class,
                     command.replayId().value(),

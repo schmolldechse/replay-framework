@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.database.postgresql;
 
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import com.google.inject.Inject;
-import com.google.inject.name.Named;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.voldechse.replayframework.api.document.DocumentException;
 import dev.voldechse.replayframework.api.document.format.Style;
@@ -13,12 +12,9 @@ import dev.voldechse.replayframework.database.postgresql.entity.RecordingLeaseEn
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
 import jakarta.persistence.PersistenceException;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
 import org.flywaydb.core.Flyway;
 import org.hibernate.Session;
@@ -37,14 +33,15 @@ import org.hibernate.type.format.FormatMapper;
 /**
  * Owns the Flyway-before-Hibernate bootstrap and the per-operation Session boundary.
  *
- * <p>The class is internal. Repository callers must use executeAsync so database work never
- * runs on the Paper thread.</p>
+ * <p>The class is internal. A transaction blocks its caller, which must be a virtual thread and
+ * never the server thread. How many run at once is decided by the connection pool alone.</p>
  */
 public final class HibernateSessionFactory implements AutoCloseable {
     private static final long CLOSE_TIMEOUT_SECONDS = 30L;
 
     private final HikariDataSource dataSource;
-    private final ExecutorService databaseExecutor;
+    /** Every transaction holds the read lock, so closing can wait for the running ones. */
+    private final ReentrantReadWriteLock transactions = new ReentrantReadWriteLock();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final SessionFactory sessionFactory;
 
@@ -52,10 +49,8 @@ public final class HibernateSessionFactory implements AutoCloseable {
     @Inject
     public HibernateSessionFactory(
             PostgresModule.Configuration configuration,
-            HikariDataSource dataSource,
-            @Named(PostgresModule.DATABASE_EXECUTOR) ExecutorService databaseExecutor) {
+            HikariDataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
-        this.databaseExecutor = Objects.requireNonNull(databaseExecutor, "databaseExecutor");
         Objects.requireNonNull(configuration, "configuration");
 
         try {
@@ -67,7 +62,6 @@ public final class HibernateSessionFactory implements AutoCloseable {
                     .migrate();
             this.sessionFactory = buildSessionFactory(dataSource);
         } catch (RuntimeException exception) {
-            databaseExecutor.shutdownNow();
             dataSource.close();
             throw exception;
         }
@@ -82,13 +76,16 @@ public final class HibernateSessionFactory implements AutoCloseable {
      */
     public <T> T inTransaction(Function<Session, T> work) {
         Objects.requireNonNull(work, "work");
-        if (closed.get()) {
-            throw new IllegalStateException("HibernateSessionFactory is closed");
-        }
+        transactions.readLock().lock();
         try {
+            if (closed.get()) {
+                throw new IllegalStateException("HibernateSessionFactory is closed");
+            }
             return commit(work);
         } catch (PersistenceException failure) {
             throw ReplayStorageException.database("the replay catalog database operation failed", failure);
+        } finally {
+            transactions.readLock().unlock();
         }
     }
 
@@ -109,38 +106,22 @@ public final class HibernateSessionFactory implements AutoCloseable {
         }
     }
 
-    /** Dispatches a transaction to the dedicated bounded database executor. */
-    public <T> CompletionStage<T> executeAsync(Function<Session, T> work) {
-        Objects.requireNonNull(work, "work");
-        if (closed.get()) {
-            return CompletableFuture.failedFuture(
-                    new IllegalStateException("HibernateSessionFactory is closed"));
-        }
-        try {
-            return CompletableFuture.supplyAsync(() -> inTransaction(work), databaseExecutor);
-        } catch (RejectedExecutionException exception) {
-            return CompletableFuture.failedFuture(exception);
-        }
-    }
-
     /** Returns whether the internal resource owner has been closed. */
     public boolean isClosed() {
         return closed.get();
     }
 
-    /** Closes executor, Hibernate and Hikari resources in dependency order. */
+    /** Waits for the running transactions, then closes Hibernate and the connection pool. */
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        databaseExecutor.shutdown();
         try {
-            if (!databaseExecutor.awaitTermination(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                databaseExecutor.shutdownNow();
+            if (transactions.writeLock().tryLock(CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                transactions.writeLock().unlock();
             }
         } catch (InterruptedException exception) {
-            databaseExecutor.shutdownNow();
             Thread.currentThread().interrupt();
         } finally {
             sessionFactory.close();

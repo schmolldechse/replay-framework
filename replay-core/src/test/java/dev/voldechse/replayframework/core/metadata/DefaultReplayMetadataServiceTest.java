@@ -15,11 +15,9 @@ import dev.voldechse.replayframework.core.port.MetadataRepository;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -170,7 +168,7 @@ class DefaultReplayMetadataServiceTest {
     private static DefaultReplayMetadataService service(InMemoryMetadataRepository repository) {
         MetadataRegistry registry = new MetadataRegistry(new MarkerRegistry());
         registry.register(TestPlugin.enabled(), ARENA_KEY);
-        return new DefaultReplayMetadataService(repository, registry);
+        return new DefaultReplayMetadataService(repository, registry, Runnable::run);
     }
 
     private static final class InMemoryMetadataRepository implements MetadataRepository {
@@ -184,18 +182,17 @@ class DefaultReplayMetadataServiceTest {
         }
 
         @Override
-        public CompletableFuture<Optional<MetadataSnapshot>> current(ReplayId replayId) {
-            return CompletableFuture.completedFuture(
-                    current.replayId().equals(replayId) ? Optional.of(current) : Optional.empty());
+        public Optional<MetadataSnapshot> current(ReplayId replayId) {
+            return current.replayId().equals(replayId) ? Optional.of(current) : Optional.empty();
         }
 
         @Override
-        public CompletableFuture<List<MetadataRevisionRow>> history(ReplayId replayId) {
-            return CompletableFuture.completedFuture(List.copyOf(revisions));
+        public List<MetadataRevisionRow> history(ReplayId replayId) {
+            return List.copyOf(revisions);
         }
 
         @Override
-        public CompletableFuture<MetadataSnapshot> apply(MetadataWrite command) {
+        public MetadataSnapshot apply(MetadataWrite command) {
             applyCount++;
             lastWrite = command;
             current = command.nextSnapshot();
@@ -204,7 +201,7 @@ class DefaultReplayMetadataServiceTest {
                     command.committedAt(),
                     command.operation(),
                     command.nextSnapshot()));
-            return CompletableFuture.completedFuture(current);
+            return current;
         }
     }
 }

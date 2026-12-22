@@ -5,14 +5,14 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.marker.Marker;
 import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.metadata.MetadataMutation;
+import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
-import dev.voldechse.replayframework.core.port.MetadataRepository;
+import dev.voldechse.replayframework.core.async.Background;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
+import java.util.Set;
 
 /** Writes the markers of a recording as one metadata revision; writing them again changes nothing. */
 final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
@@ -25,41 +25,31 @@ final class MetadataMarkerWriter implements ReplayFinalizer.MarkerWriter {
     }
 
     @Override
-    public CompletionStage<Void> write(ReplayId replayId, List<Marker> markers) {
+    public void write(ReplayId replayId, List<Marker> markers) throws IOException {
         if (markers.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
+            return;
         }
-        return attempt(replayId, markers, ATTEMPTS);
+        for (int attempt = 1; ; attempt++) {
+            ReplayMetadata current = Background.await(metadata.get(replayId));
+            try {
+                Background.await(metadata.apply(MetadataMutation.builder(replayId)
+                        .expectedRevision(current.revision())
+                        .put(ReplayMarkers.KEY, ReplayMarkers.normalize(merged(current, markers)))
+                        .build()));
+                return;
+            } catch (MetadataConflictException changedMeanwhile) {
+                if (attempt == ATTEMPTS) {
+                    throw changedMeanwhile;
+                }
+            }
+        }
     }
 
-    private CompletionStage<Void> attempt(ReplayId replayId, List<Marker> markers, int remaining) {
-        return metadata.get(replayId)
-                .thenCompose(current -> {
-                    List<Marker> merged = new ArrayList<>(current.value(ReplayMarkers.KEY).orElse(List.of()));
-                    // A marker that is already stored was written by an earlier attempt.
-                    java.util.Set<Marker> stored = java.util.Set.copyOf(merged);
-                    for (Marker marker : markers) {
-                        if (!stored.contains(marker)) {
-                            merged.add(marker);
-                        }
-                    }
-                    return metadata.apply(MetadataMutation.builder(replayId)
-                            .expectedRevision(current.revision())
-                            .put(ReplayMarkers.KEY, ReplayMarkers.normalize(merged))
-                            .build());
-                })
-                .<Void>thenApply(ignored -> null)
-                .handle((ignored, failure) -> {
-                    if (failure == null) {
-                        return CompletableFuture.<Void>completedFuture(null);
-                    }
-                    Throwable cause = failure instanceof CompletionException && failure.getCause() != null
-                            ? failure.getCause() : failure;
-                    if (cause instanceof MetadataConflictException && remaining > 1) {
-                        return attempt(replayId, markers, remaining - 1).toCompletableFuture();
-                    }
-                    return CompletableFuture.<Void>failedFuture(cause);
-                })
-                .thenCompose(stage -> stage);
+    /** Adds what is not stored yet: a marker that is was written by an earlier attempt. */
+    private static List<Marker> merged(ReplayMetadata current, List<Marker> markers) {
+        List<Marker> merged = new ArrayList<>(current.value(ReplayMarkers.KEY).orElse(List.of()));
+        Set<Marker> stored = Set.copyOf(merged);
+        markers.stream().filter(marker -> !stored.contains(marker)).forEach(merged::add);
+        return merged;
     }
 }

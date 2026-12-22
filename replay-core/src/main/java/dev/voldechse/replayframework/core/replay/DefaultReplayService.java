@@ -13,16 +13,18 @@ import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.replay.ReplayService;
 import dev.voldechse.replayframework.api.replay.ReplaySummary;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.storage.ReplayStorage;
+import java.io.IOException;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Public replay-catalog facade backed by the internal repository and storage ports. */
@@ -31,14 +33,16 @@ public final class DefaultReplayService implements ReplayService {
     private final ReplayStorage storage;
     private final Supplier<AdapterDescriptor> activeAdapter;
     private final MetadataDecoder metadataDecoder;
+    private final Executor executor;
 
     @Inject
     public DefaultReplayService(
             ReplayRepository repository,
             ReplayStorage storage,
             ReplayAdapter adapter,
-            MetadataDecoder metadataDecoder) {
-        this(repository, storage, Objects.requireNonNull(adapter, "adapter")::descriptor, metadataDecoder);
+            MetadataDecoder metadataDecoder,
+            Executor executor) {
+        this(repository, storage, Objects.requireNonNull(adapter, "adapter")::descriptor, metadataDecoder, executor);
     }
 
     /**
@@ -48,38 +52,45 @@ public final class DefaultReplayService implements ReplayService {
      * @param storage artifact storage
      * @param activeAdapter descriptor of the adapter that plays replays on this server
      * @param metadataDecoder shared metadata decoder
+     * @param executor runs the work on the catalog and the storage
      */
     public DefaultReplayService(
             ReplayRepository repository,
             ReplayStorage storage,
             Supplier<AdapterDescriptor> activeAdapter,
-            MetadataDecoder metadataDecoder) {
+            MetadataDecoder metadataDecoder,
+            Executor executor) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.activeAdapter = Objects.requireNonNull(activeAdapter, "activeAdapter");
         this.metadataDecoder = Objects.requireNonNull(metadataDecoder, "metadataDecoder");
+        this.executor = Objects.requireNonNull(executor, "executor");
     }
 
     @Override
     public CompletionStage<Optional<ReplayMetadata>> find(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.find(replayId).thenApply(row -> row.map(this::metadata));
+        return Background.supply(executor, () -> repository.find(replayId).map(this::metadata));
     }
 
     @Override
     public CompletionStage<ReplayPage<ReplayMetadata>> query(ReplayQuery query) {
-        Objects.requireNonNull(query, "query");
-        return repository.page(query).thenApply(page -> new ReplayPage<>(
-                page.items().stream().map(this::metadata).toList(),
-                page.nextCursor(), page.totalCount()));
+        return page(query, this::metadata);
     }
 
     @Override
     public CompletionStage<ReplayPage<ReplaySummary>> querySummaries(ReplayQuery query) {
+        return page(query, this::summary);
+    }
+
+    private <T> CompletionStage<ReplayPage<T>> page(
+            ReplayQuery query, Function<ReplayRepository.ReplayRow, T> view) {
         Objects.requireNonNull(query, "query");
-        return repository.page(query).thenApply(page -> new ReplayPage<>(
-                page.items().stream().map(this::summary).toList(),
-                page.nextCursor(), page.totalCount()));
+        return Background.supply(executor, () -> {
+            ReplayPage<ReplayRepository.ReplayRow> page = repository.page(query);
+            return new ReplayPage<>(
+                    page.items().stream().map(view).toList(), page.nextCursor(), page.totalCount());
+        });
     }
 
     @Override
@@ -88,33 +99,40 @@ public final class DefaultReplayService implements ReplayService {
         if (limit <= 0) {
             throw new IllegalArgumentException("limit must be positive");
         }
-        return repository.metadataValues(key.key(), limit);
+        return Background.supply(executor, () -> repository.metadataValues(key.key(), limit));
     }
 
     @Override
     public CompletionStage<Void> delete(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return repository.find(replayId).thenCompose(found -> {
-            ReplayRepository.ReplayRow row = found.orElseThrow(
-                    () -> new ReplayNotFoundException(replayId));
-            // A replay still being recorded or already being deleted is refused by the transition.
-            RecordingStatus expected = row.status() == RecordingStatus.FAILED
-                    ? RecordingStatus.FAILED
-                    : RecordingStatus.AVAILABLE;
-            return repository.transition(new ReplayRepository.ReplayTransition(
-                            replayId,
-                            expected,
-                            RecordingStatus.DELETING,
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty()))
-                    .thenCompose(ignored -> storage.delete(replayId).exceptionallyCompose(failure ->
-                            CompletableFuture.failedFuture(ReplayStorageException.storage(
-                                    "the storage could not delete replay " + replayId, failure))))
-                    .thenCompose(ignored -> repository.delete(replayId));
+        return Background.supply(executor, () -> {
+            deleteNow(replayId);
+            return null;
         });
+    }
+
+    private void deleteNow(ReplayId replayId) {
+        ReplayRepository.ReplayRow row = repository.find(replayId)
+                .orElseThrow(() -> new ReplayNotFoundException(replayId));
+        // A replay still being recorded or already being deleted is refused by the transition.
+        RecordingStatus expected = row.status() == RecordingStatus.FAILED
+                ? RecordingStatus.FAILED
+                : RecordingStatus.AVAILABLE;
+        repository.transition(new ReplayRepository.ReplayTransition(
+                replayId,
+                expected,
+                RecordingStatus.DELETING,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty()));
+        try {
+            storage.delete(replayId);
+        } catch (IOException | RuntimeException failure) {
+            throw ReplayStorageException.storage("the storage could not delete replay " + replayId, failure);
+        }
+        repository.delete(replayId);
     }
 
     private ReplayMetadata metadata(ReplayRepository.ReplayRow row) {

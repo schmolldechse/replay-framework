@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.concurrent.CompletionStage;
 import org.hibernate.LockMode;
 import org.hibernate.query.NativeQuery;
 import org.hibernate.query.Query;
@@ -41,9 +40,9 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<ReplayRow> create(ReplayCreate command) {
+    public ReplayRow create(ReplayCreate command) {
         Objects.requireNonNull(command, "command");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             ReplayEntity entity = ReplayEntity.newInstance();
             entity.setId(command.replayId().value());
             entity.setTitle(command.title());
@@ -75,23 +74,18 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
+    public Optional<ReplayRow> find(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return sessionFactory.executeAsync(session -> Optional.ofNullable(
+        return sessionFactory.inTransaction(session -> Optional.ofNullable(
                 session.find(ReplayEntity.class, replayId.value())).map(HibernateReplayRepository::toRow));
     }
 
     @Override
-    public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
+    public ReplayPage<ReplayRow> page(ReplayQuery query) {
         Objects.requireNonNull(query, "query");
-        PostgresReplayQueryCompiler.CompiledQuery compiled;
-        try {
-            compiled = queryCompiler.compile(query);
-        } catch (RuntimeException exception) {
-            return java.util.concurrent.CompletableFuture.failedFuture(exception);
-        }
+        PostgresReplayQueryCompiler.CompiledQuery compiled = queryCompiler.compile(query);
 
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             String sql = "select r.id from replay r where 1 = 1"
                     + compiled.whereClause()
                     + " order by "
@@ -132,9 +126,9 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<List<String>> metadataValues(Key key, int limit) {
+    public List<String> metadataValues(Key key, int limit) {
         Objects.requireNonNull(key, "key");
-        return sessionFactory.executeAsync(session -> session.createNativeQuery(
+        return sessionFactory.inTransaction(session -> session.createNativeQuery(
                         "select distinct jsonb_extract_path_text(r.metadata, :key) as entry from replay r"
                                 + " where r.status = cast('AVAILABLE' as replay_status)"
                                 + " and jsonb_typeof(jsonb_extract_path(r.metadata, :key)) = 'string'"
@@ -146,9 +140,9 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<ReplayRow> transition(ReplayTransition command) {
+    public ReplayRow transition(ReplayTransition command) {
         Objects.requireNonNull(command, "command");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             ReplayEntity entity = session.find(
                     ReplayEntity.class,
                     command.replayId().value(),
@@ -194,9 +188,9 @@ public final class HibernateReplayRepository implements ReplayRepository {
     }
 
     @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
+    public void delete(ReplayId replayId) {
         Objects.requireNonNull(replayId, "replayId");
-        return sessionFactory.executeAsync(session -> {
+        sessionFactory.inTransaction(session -> {
             ReplayEntity entity = session.find(
                     ReplayEntity.class,
                     replayId.value(),
@@ -209,7 +203,7 @@ public final class HibernateReplayRepository implements ReplayRepository {
             }
             session.remove(entity);
             session.flush();
-            return (Void) null;
+            return null;
         });
     }
 

@@ -1,12 +1,10 @@
 package dev.voldechse.replayframework.runtime.di;
 
-import com.google.gson.GsonBuilder;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
@@ -21,11 +19,10 @@ final class StorageSelectionModuleTest {
         Injector injector = Guice.createInjector(new StorageSelectionModule(
                 new ReplayConfigurationLoader()
                         .load(dataDirectory)
-                        .storage(),
-                Runnable::run));
+                        .storage()));
         ReplayStorage storage = injector.getInstance(ReplayStorage.class);
 
         assertInstanceOf(LocalReplayStorage.class, storage);
-        assertSame(storage, injector.getInstance(LocalReplayStorage.class));
+        assertSame(storage, injector.getInstance(ReplayStorage.class));
     }
 }

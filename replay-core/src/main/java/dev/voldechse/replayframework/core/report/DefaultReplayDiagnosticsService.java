@@ -8,9 +8,11 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspectionSer
 import dev.voldechse.replayframework.api.diagnostics.inspect.remote.RemoteInspectionService;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.inspect.DefaultPacketInspectionService;
 import java.util.Objects;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 
 /** Public diagnostics facade over reports, their publisher and packet inspection. */
 public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsService, AutoCloseable {
@@ -21,6 +23,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
     private final DefaultPacketInspectionService inspection;
     private final RemoteInspectionService remote;
     private final ReplayDiagnostics incidents;
+    private final Executor executor;
 
     /**
      * Creates the service.
@@ -32,6 +35,7 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
      * @param remote opens inspections for browsers; its sessions are ended by
      *               whoever owns them, before this service is closed
      * @param incidents counts the retries and packet errors of recording
+     * @param executor builds and publishes the reports
      */
     public DefaultReplayDiagnosticsService(
             ReplayReportBuilder replays,
@@ -39,7 +43,9 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
             ReportPublisher publisher,
             DefaultPacketInspectionService inspection,
             RemoteInspectionService remote,
-            ReplayDiagnostics incidents) {
+            ReplayDiagnostics incidents,
+            Executor executor) {
+        this.executor = Objects.requireNonNull(executor, "executor");
         this.incidents = Objects.requireNonNull(incidents, "incidents");
         this.replays = Objects.requireNonNull(replays, "replays");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
@@ -50,7 +56,8 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
 
     @Override
     public CompletionStage<byte[]> replayReport(ReplayId replayId) {
-        return replays.build(replayId);
+        Objects.requireNonNull(replayId, "replayId");
+        return Background.supply(executor, replayId, () -> replays.build(replayId));
     }
 
     @Override
@@ -60,14 +67,17 @@ public final class DefaultReplayDiagnosticsService implements ReplayDiagnosticsS
 
     @Override
     public CompletionStage<PublishedReport> publishReplayReport(ReplayId replayId) {
-        return replays.build(replayId)
-                .thenCompose(report -> publisher.publish(PublishedReport.Kind.REPLAY, replayId, report));
+        Objects.requireNonNull(replayId, "replayId");
+        return Background.supply(executor, replayId, () ->
+                publisher.publish(PublishedReport.Kind.REPLAY, replayId, replays.build(replayId)));
     }
 
     @Override
     public CompletionStage<PublishedReport> publishSessionReport(PlaybackSession session) {
         byte[] report = sessions.encode(session);
-        return publisher.publish(PublishedReport.Kind.SESSION, session.replayId(), report);
+        ReplayId replayId = session.replayId();
+        return Background.supply(executor, replayId, () ->
+                publisher.publish(PublishedReport.Kind.SESSION, replayId, report));
     }
 
     @Override

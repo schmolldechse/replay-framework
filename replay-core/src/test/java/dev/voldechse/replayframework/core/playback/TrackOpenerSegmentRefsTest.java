@@ -1,7 +1,6 @@
 package dev.voldechse.replayframework.core.playback;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
@@ -14,7 +13,6 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.GlobalTrack;
 import dev.voldechse.replayframework.format.track.TrackId;
 import java.util.List;
-import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 
 final class TrackOpenerSegmentRefsTest {
@@ -22,7 +20,7 @@ final class TrackOpenerSegmentRefsTest {
     private static final SeekPoint START = new SeekPoint(0, 0L, true);
 
     @Test
-    void segmentWindowsComeFromTheIndexNotFromItsBarriers() {
+    void segmentWindowsComeFromTheIndexNotFromItsBarriers() throws CorruptReplayArtifactException {
         ReplayManifest manifest = manifest(100L, 2, BarrierTimeline.ofTimes(List.of(0L, 30L, 40L)));
         ReplayIndex index = ReplayIndex.of(
                 List.of(START, new SeekPoint(0, 20L, false), new SeekPoint(1, 0L, false)),
@@ -39,7 +37,7 @@ final class TrackOpenerSegmentRefsTest {
     }
 
     @Test
-    void aTrackWithoutSegmentsHasNoRefs() {
+    void aTrackWithoutSegmentsHasNoRefs() throws CorruptReplayArtifactException {
         assertEquals(List.of(), TrackOpener.buildSegmentRefs(
                 manifest(100L, 0), new GlobalTrack(new TrackId(0)), ReplayIndex.of(List.of(START), List.of())));
     }
@@ -71,8 +69,7 @@ final class TrackOpenerSegmentRefsTest {
     }
 
     private static void assertCorrupt(org.junit.jupiter.api.function.Executable action) {
-        CompletionException failure = assertThrows(CompletionException.class, action);
-        assertInstanceOf(CorruptReplayArtifactException.class, failure.getCause());
+        assertThrows(CorruptReplayArtifactException.class, action);
     }
 
     private static ReplayManifest manifest(long durationNanos, int segmentCount) {

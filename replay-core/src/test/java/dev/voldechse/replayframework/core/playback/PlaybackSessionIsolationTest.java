@@ -47,6 +47,7 @@ import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.playback.buffer.PrefetchPlanner;
@@ -72,12 +73,16 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -123,37 +128,35 @@ final class PlaybackSessionIsolationTest {
                 .build();
 
         CompletionStage<PlaybackSession> firstOpen = service.open(request);
-        assertEquals(1, repository.findCalls.get());
+        repository.asked.acquireUninterruptibly();
 
-        assertThrows(
-                java.util.concurrent.CompletionException.class,
-                () -> service.open(request).toCompletableFuture().join());
+        assertInstanceOf(ViewerBusyException.class, failureOf(service.open(request)));
         assertEquals(1, repository.findCalls.get());
         assertEquals(0, storage.existsCalls.get());
 
         repository.result.complete(Optional.empty());
-        java.util.concurrent.CompletionException missing = assertThrows(
-                java.util.concurrent.CompletionException.class,
-                () -> firstOpen.toCompletableFuture().join());
-        org.junit.jupiter.api.Assertions.assertInstanceOf(
-                dev.voldechse.replayframework.api.replay.ReplayNotFoundException.class, missing.getCause());
+        assertInstanceOf(ReplayNotFoundException.class, failureOf(firstOpen));
 
-        assertThrows(
-                java.util.concurrent.CompletionException.class,
-                () -> service.open(request).toCompletableFuture().join());
+        assertInstanceOf(ReplayNotFoundException.class, failureOf(service.open(request)));
         assertEquals(2, repository.findCalls.get());
+    }
+
+    private static Throwable failureOf(CompletionStage<?> stage) {
+        return assertThrows(
+                CompletionException.class,
+                () -> stage.toCompletableFuture().orTimeout(10L, TimeUnit.SECONDS).join()).getCause();
     }
 
     @Test
     void aReplayOfAnotherProtocolFailsTheOpenAsIncompatible(@TempDir Path temporaryDirectory) throws Exception {
         ReplayId replayId = ReplayId.random();
-        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
+        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"));
         ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5, java.util.Set.of());
 
         IncompatibleReplayException incompatible =
                 openIncompatible(temporaryDirectory, storage, replayId, manifest);
 
-        org.junit.jupiter.api.Assertions.assertInstanceOf(
+        assertInstanceOf(
                 ReplayCompatibility.AdapterMissing.class, incompatible.compatibility());
     }
 
@@ -161,7 +164,7 @@ final class PlaybackSessionIsolationTest {
     void aReplayWithAnUnknownRequiredFeatureFailsTheOpenAsIncompatible(@TempDir Path temporaryDirectory)
             throws Exception {
         ReplayId replayId = ReplayId.random();
-        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"), Runnable::run);
+        LocalReplayStorage storage = new LocalReplayStorage(temporaryDirectory.resolve("storage"));
         ReplayManifest manifest = publishForeign(temporaryDirectory, storage, replayId, 5, java.util.Set.of("voice"));
 
         IncompatibleReplayException incompatible =
@@ -616,7 +619,7 @@ final class PlaybackSessionIsolationTest {
                 java.util.concurrent.CompletionException.class,
                 () -> service(repository, storage, temporaryDirectory).open(request).toCompletableFuture().join());
 
-        return org.junit.jupiter.api.Assertions.assertInstanceOf(
+        return assertInstanceOf(
                 IncompatibleReplayException.class, failure.getCause());
     }
 
@@ -649,11 +652,11 @@ final class PlaybackSessionIsolationTest {
                 PacketRegistry.of(List.of()).fingerprint(), 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
-        StagingReplay staging = storage.stage(replayId).toCompletableFuture().get();
+        StagingReplay staging = storage.stage(replayId);
         for (String path : List.of(checkpoint, segment, index, "manifest.json")) {
-            storage.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+            storage.put(staging, ArtifactKey.of(path), source.resolve(path));
         }
-        storage.publish(staging).toCompletableFuture().get();
+        storage.publish(staging);
         return manifest;
     }
 
@@ -711,10 +714,10 @@ final class PlaybackSessionIsolationTest {
                 storage,
                 new ReplayManifestCodec(),
                 new ArtifactIntegrityVerifier(),
-                Runnable::run,
                 temporaryDirectory.resolve("artifact-work"));
-        SegmentCache segmentCache = (replay, segment) ->
-                CompletableFuture.failedFuture(new AssertionError("segment cache must not be used"));
+        SegmentCache segmentCache = (replay, segment) -> {
+            throw new AssertionError("segment cache must not be used");
+        };
         PlaybackEventDispatcher dispatcher = new PlaybackEventDispatcher(
                 Runnable::run,
                 ignored -> {
@@ -727,7 +730,7 @@ final class PlaybackSessionIsolationTest {
                 new dev.voldechse.replayframework.format.index.ReplayIndexReader(),
                 new dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader(),
                 new dev.voldechse.replayframework.format.segment.ReplaySegmentReader(),
-                Runnable::run,
+                Thread::startVirtualThread,
                 Runnable::run,
                 new PlaybackCoordinator(),
                 dispatcher,
@@ -752,42 +755,40 @@ final class PlaybackSessionIsolationTest {
 
     private static final class BlockingRepository implements ReplayRepository {
         private final AtomicInteger findCalls = new AtomicInteger();
+        private final Semaphore asked = new Semaphore(0);
         private final CompletableFuture<Optional<ReplayRow>> result = new CompletableFuture<>();
 
         @Override
-        public CompletionStage<ReplayRow> create(ReplayCreate command) {
-            return unsupported();
+        public ReplayRow create(ReplayCreate command) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
+        public Optional<ReplayRow> find(ReplayId replayId) {
             findCalls.incrementAndGet();
-            return result;
+            asked.release();
+            return result.join();
         }
 
         @Override
-        public CompletionStage<java.util.List<String>> metadataValues(
+        public java.util.List<String> metadataValues(
                 net.kyori.adventure.key.Key key, int limit) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
-            return unsupported();
+        public ReplayPage<ReplayRow> page(ReplayQuery query) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<ReplayRow> transition(ReplayTransition command) {
-            return unsupported();
+        public ReplayRow transition(ReplayTransition command) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return unsupported();
-        }
-
-        private static <T> CompletionStage<T> unsupported() {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        public void delete(ReplayId replayId) {
+            throw new UnsupportedOperationException();
         }
     }
 
@@ -795,42 +796,38 @@ final class PlaybackSessionIsolationTest {
         private final AtomicInteger existsCalls = new AtomicInteger();
 
         @Override
-        public CompletionStage<StagingReplay> stage(ReplayId replayId) {
-            return unsupported();
+        public StagingReplay stage(ReplayId replayId) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-            return unsupported();
+        public void put(StagingReplay staging, ArtifactKey key, Path source) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> publish(StagingReplay staging) {
-            return unsupported();
+        public void publish(StagingReplay staging) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Path> fetch(
+        public Path fetch(
                 ReplayId replayId,
                 ArtifactKey key,
                 Optional<ByteRange> range,
                 Path target) {
-            return unsupported();
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
+        public boolean exists(ReplayId replayId, ArtifactKey key) {
             existsCalls.incrementAndGet();
-            return unsupported();
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return unsupported();
-        }
-
-        private static <T> CompletionStage<T> unsupported() {
-            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        public void delete(ReplayId replayId) {
+            throw new UnsupportedOperationException();
         }
     }
 

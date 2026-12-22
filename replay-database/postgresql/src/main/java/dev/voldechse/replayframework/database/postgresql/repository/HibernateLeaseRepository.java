@@ -5,7 +5,6 @@ import com.google.inject.Inject;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
 import dev.voldechse.replayframework.database.postgresql.entity.RecordingLeaseEntity;
 import dev.voldechse.replayframework.database.postgresql.entity.ReplayEntity;
@@ -13,7 +12,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletionStage;
 import org.hibernate.LockMode;
 import org.hibernate.query.Query;
 
@@ -28,9 +26,9 @@ public final class HibernateLeaseRepository implements LeaseRepository {
     }
 
     @Override
-    public CompletionStage<LeaseRow> acquire(LeaseAcquire command) {
+    public LeaseRow acquire(LeaseAcquire command) {
         Objects.requireNonNull(command, "command");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             ReplayEntity replay = session.find(
                     ReplayEntity.class,
                     command.replayId().value(),
@@ -67,9 +65,9 @@ public final class HibernateLeaseRepository implements LeaseRepository {
     }
 
     @Override
-    public CompletionStage<Boolean> renew(LeaseRenew command) {
+    public boolean renew(LeaseRenew command) {
         Objects.requireNonNull(command, "command");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             RecordingLeaseEntity lease = session.find(
                     RecordingLeaseEntity.class,
                     command.replayId().value(),
@@ -87,10 +85,10 @@ public final class HibernateLeaseRepository implements LeaseRepository {
     }
 
     @Override
-    public CompletionStage<Boolean> release(ReplayId replayId, UUID runtimeInstanceId) {
+    public boolean release(ReplayId replayId, UUID runtimeInstanceId) {
         Objects.requireNonNull(replayId, "replayId");
         Objects.requireNonNull(runtimeInstanceId, "runtimeInstanceId");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             RecordingLeaseEntity lease = session.find(
                     RecordingLeaseEntity.class,
                     replayId.value(),
@@ -105,9 +103,9 @@ public final class HibernateLeaseRepository implements LeaseRepository {
     }
 
     @Override
-    public CompletionStage<List<LeaseRow>> findExpired(Instant now) {
+    public List<LeaseRow> findExpired(Instant now) {
         Objects.requireNonNull(now, "now");
-        return sessionFactory.executeAsync(session -> {
+        return sessionFactory.inTransaction(session -> {
             Query<RecordingLeaseEntity> query = session.createQuery(
                     "from RecordingLeaseEntity l where l.expiresAt <= :now order by l.expiresAt asc",
                     RecordingLeaseEntity.class);

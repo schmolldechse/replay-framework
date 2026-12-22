@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -28,14 +29,13 @@ import dev.voldechse.replayframework.adapter.TestEvents;
 import dev.voldechse.replayframework.adapter.TrackTarget;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
-import dev.voldechse.replayframework.api.query.ReplayPage;
-import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.CapturePolicy;
 import dev.voldechse.replayframework.api.recording.RecordingRequest;
 import dev.voldechse.replayframework.api.recording.RecordingScope;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.recording.RecordingFailedException;
 import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -46,12 +46,15 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -80,9 +83,8 @@ final class RecordingCoordinatorTest {
     @Test
     void startActivatesOnlyAfterRecordingTransition() {
         TestRepository repository = new TestRepository();
-        CompletableFuture<dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow>
-                pendingTransition = new CompletableFuture<>();
-        repository.transitionResult = pendingTransition;
+        CompletableFuture<Void> pendingTransition = new CompletableFuture<>();
+        repository.beforeRecording = pendingTransition::join;
         AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
         PacketRegistry registry = registry();
         CaptureRouter router = new CaptureRouter(
@@ -95,12 +97,13 @@ final class RecordingCoordinatorTest {
                 repository,
                 recordingRequest -> {
                     repository.events.add("scope");
-                    return CompletableFuture.completedFuture(resolved(request(1024L)));
+                    return resolved(request(1024L));
                 },
-                (session, reason) -> CompletableFuture.completedFuture(session));
+                (session, reason) -> { });
         coordinatorRef.set(coordinator);
 
         CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
+        repository.transitionAsked.acquireUninterruptibly();
         assertFalse(start.toCompletableFuture().isDone());
         router.accept(packet(RecordingSessionId.random()));
 
@@ -155,8 +158,8 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
-                (session, reason) -> CompletableFuture.completedFuture(session),
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> { },
                 encoder,
                 new ReplayDiagnostics(),
                 observation);
@@ -182,20 +185,55 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
-                (session, reason) -> CompletableFuture.completedFuture(session),
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> { },
                 request -> CompletableFuture.failedFuture(new IllegalStateException("checkpoint")));
         coordinatorRef.set(coordinator);
 
-        java.util.concurrent.CompletionException failure = assertThrows(
-                java.util.concurrent.CompletionException.class,
+        CompletionException failure = assertThrows(
+                CompletionException.class,
                 () -> coordinator.start(request(1024L)).toCompletableFuture().join());
         assertEquals(
                 ReplayFailureCode.ADAPTER_ERROR,
                 ((dev.voldechse.replayframework.api.failure.ReplayFailureException) failure.getCause()).code());
 
+        assertEquals(RecordingStatus.FAILED, repository.row().status());
+        assertEquals(ReplayFailureCode.ADAPTER_ERROR, repository.row().failureCode().orElseThrow());
         router.accept(packet(RecordingSessionId.random()));
         assertTrue(coordinator.active(RecordingSessionId.random()).isEmpty());
+    }
+
+    @Test
+    void aRecordingThatFailsWhileItWaitsForItsFirstCheckpointFailsTheStart() {
+        TestRepository repository = new TestRepository();
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        Semaphore checkpointAsked = new Semaphore(0);
+        RecordingCoordinator coordinator = coordinator(
+                router,
+                registry,
+                repository,
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> { },
+                request -> {
+                    checkpointAsked.release();
+                    return new CompletableFuture<>();
+                });
+        coordinatorRef.set(coordinator);
+        CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
+        checkpointAsked.acquireUninterruptibly();
+
+        coordinator.onAdapterFailure(new IllegalStateException("the hook is gone"));
+
+        CompletionException failure = assertThrows(
+                CompletionException.class,
+                () -> start.toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join());
+        assertEquals(ReplayFailureCode.ADAPTER_ERROR,
+                assertInstanceOf(RecordingFailedException.class, failure.getCause()).code());
     }
 
     @Test
@@ -211,8 +249,8 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
-                (session, reason) -> CompletableFuture.completedFuture(session));
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> { });
         coordinatorRef.set(coordinator);
 
         RecordingSession small = coordinator.start(request(1L)).toCompletableFuture().join();
@@ -241,11 +279,8 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
-                (session, reason) -> {
-                    finalizations.incrementAndGet();
-                    return CompletableFuture.completedFuture(session);
-                });
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> finalizations.incrementAndGet());
         coordinatorRef.set(coordinator);
 
         RecordingSession session = coordinator.start(request(1024L)).toCompletableFuture().join();
@@ -262,8 +297,9 @@ final class RecordingCoordinatorTest {
     @Test
     void recordingTransitionFailureRemovesTheDiagnosticsEntry() {
         TestRepository repository = new TestRepository();
-        repository.transitionResult = CompletableFuture.failedFuture(
-                new IllegalStateException("transition"));
+        repository.beforeRecording = () -> {
+            throw new IllegalStateException("transition");
+        };
         PacketRegistry registry = registry();
         AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
         CaptureRouter router = new CaptureRouter(
@@ -275,8 +311,8 @@ final class RecordingCoordinatorTest {
                 router,
                 registry,
                 repository,
-                recordingRequest -> CompletableFuture.completedFuture(resolved(request(1024L))),
-                (session, reason) -> CompletableFuture.completedFuture(session),
+                recordingRequest -> resolved(request(1024L)),
+                (session, reason) -> { },
                 diagnostics);
         coordinatorRef.set(coordinator);
 
@@ -368,7 +404,7 @@ final class RecordingCoordinatorTest {
                         RecordingCoordinatorTest::staging),
                 finalizationHandler,
                 TestLeases.manager(),
-                Runnable::run,
+                Thread::startVirtualThread,
                 event -> {
                 },
                 diagnostics,
@@ -494,50 +530,27 @@ final class RecordingCoordinatorTest {
         };
     }
 
-    private static final class TestRepository implements dev.voldechse.replayframework.core.port.ReplayRepository {
-        private final List<String> events = new ArrayList<>();
-        private ReplayId replayId;
-        private CompletableFuture<dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow>
-                transitionResult = CompletableFuture.completedFuture(null);
-        private final AtomicReference<ReplayFailureCode> failureCode = new AtomicReference<>();
+    /** A catalog that writes its use down and lets a test hold the start of a recording. */
+    private static final class TestRepository extends TestCatalog {
+        private final List<String> events = Collections.synchronizedList(new ArrayList<>());
+        private final Semaphore transitionAsked = new Semaphore(0);
+        private Runnable beforeRecording = () -> {
+        };
 
         @Override
-        public CompletionStage<ReplayRow> create(ReplayCreate command) {
-            replayId = command.replayId();
+        public ReplayRow create(ReplayCreate command) {
             events.add("create");
-            return CompletableFuture.completedFuture(null);
+            return super.create(command);
         }
 
         @Override
-        public CompletionStage<Optional<ReplayRow>> find(ReplayId replayId) {
-            return CompletableFuture.completedFuture(Optional.empty());
-        }
-
-        @Override
-        public CompletionStage<java.util.List<String>> metadataValues(
-                net.kyori.adventure.key.Key key, int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query) {
-            return CompletableFuture.completedFuture(new ReplayPage<>(List.of(), Optional.empty()));
-        }
-
-        @Override
-        public CompletionStage<ReplayRow> transition(ReplayTransition command) {
-            if (command.nextStatus() == RecordingStatus.FAILED) {
-                failureCode.set(command.failure().orElseThrow().code());
+        public ReplayRow transition(ReplayTransition command) {
+            if (command.nextStatus() == RecordingStatus.RECORDING) {
+                events.add("transition");
+                transitionAsked.release();
+                beforeRecording.run();
             }
-            events.add(command.nextStatus() == RecordingStatus.RECORDING
-                    ? "transition"
-                    : "failure");
-            return transitionResult;
-        }
-
-        @Override
-        public CompletionStage<Void> delete(ReplayId replayId) {
-            return CompletableFuture.completedFuture(null);
+            return super.transition(command);
         }
     }
 }

@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executor;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -25,7 +24,7 @@ class S3ReplayStorageTest extends ReplayStorageContract {
     private S3ReplayStorage backend;
 
     @Override
-    protected ReplayStorage createStorage(Path root, Executor executor) {
+    protected ReplayStorage createStorage(Path root) {
         String endpoint = requiredProperty("replay.s3.test.endpoint");
         String bucket = requiredProperty("replay.s3.test.bucket");
         String region = requiredProperty("replay.s3.test.region");
@@ -50,7 +49,7 @@ class S3ReplayStorageTest extends ReplayStorageContract {
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(accessKey, secretKey)))
                 .build();
-        backend = new S3ReplayStorage(client, configuration, executor, root);
+        backend = new S3ReplayStorage(client, configuration, root);
         backends.add(backend);
         return backend;
     }

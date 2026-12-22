@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.core.recording;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
-import com.google.inject.name.Named;
 import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
@@ -23,11 +22,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadFactory;
 
-/** Internal Guice composition for the asynchronous recording pipeline. */
+/** Internal Guice composition for the recording pipeline. */
 public final class RecordingRuntimeModule extends AbstractModule {
     private final ReplayAdapter adapter;
     private final ReplayStorageBackend storageBackend;
@@ -57,13 +53,12 @@ public final class RecordingRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     RecordingCoordinator.ScopeResolver provideScopeResolver() {
-        return request -> java.util.concurrent.CompletableFuture.completedFuture(
-                new ResolvedRecordingScope(
-                        request.scope(),
-                        request.scope().worlds(),
-                        request.scope().regions(),
-                        CapturePolicy.builder().build(),
-                        request.participants()));
+        return request -> new ResolvedRecordingScope(
+                request.scope(),
+                request.scope().worlds(),
+                request.scope().regions(),
+                CapturePolicy.builder().build(),
+                request.participants());
     }
 
     @Provides
@@ -101,22 +96,12 @@ public final class RecordingRuntimeModule extends AbstractModule {
     RecordingLeaseManager provideLeaseManager(
             LeaseRepository repository,
             Clock clock,
-            @Named("replay-recording-scheduler") ScheduledExecutorService scheduler,
-            Executor callbackExecutor,
             ReplayDiagnostics diagnostics) {
         RecordingLeaseManager manager =
-                new RecordingLeaseManager(repository, clock, scheduler, callbackExecutor);
+                new RecordingLeaseManager(repository, clock);
         manager.observeRetries((replayId, cause) -> diagnostics.recordingIncident(
                 RecordingIncidents.Kind.LEASE_RENEWAL_RETRY, replayId, cause));
         return manager;
-    }
-
-    @Provides
-    @Singleton
-    @Named("replay-recording-scheduler")
-    ScheduledExecutorService provideRecordingScheduler() {
-        ThreadFactory factory = Thread.ofPlatform().name("replay-recording-heartbeat-", 0).factory();
-        return Executors.newScheduledThreadPool(1, factory);
     }
 
     @Provides

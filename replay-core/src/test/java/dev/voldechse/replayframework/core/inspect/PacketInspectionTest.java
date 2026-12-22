@@ -84,7 +84,7 @@ class PacketInspectionTest {
 
     @BeforeEach
     void publish() throws Exception {
-        storage = new LocalReplayStorage(root.resolve("storage"), Runnable::run);
+        storage = new LocalReplayStorage(root.resolve("storage"));
         publish(storage);
     }
 
@@ -208,7 +208,7 @@ class PacketInspectionTest {
 
     private DefaultPacketInspectionService service(boolean enabled, ReplayAdapter adapter) {
         ReplayArtifactReader reader = new ReplayArtifactReader(
-                storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(), Runnable::run,
+                storage, new ReplayManifestCodec(), new ArtifactIntegrityVerifier(),
                 root.resolve("downloads"));
         ReplayRepository replays = ReplayCatalogStub.available(REPLAY, manifestSha256());
         return new DefaultPacketInspectionService(
@@ -309,11 +309,11 @@ class PacketInspectionTest {
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
         paths.add("manifest.json");
 
-        StagingReplay staging = target.stage(REPLAY).toCompletableFuture().get();
+        StagingReplay staging = target.stage(REPLAY);
         for (String path : paths) {
-            target.put(staging, ArtifactKey.of(path), source.resolve(path)).toCompletableFuture().get();
+            target.put(staging, ArtifactKey.of(path), source.resolve(path));
         }
-        target.publish(staging).toCompletableFuture().get();
+        target.publish(staging);
     }
 
     private static ReplayManifest.ArtifactFile file(Path source, ReplayManifest.ArtifactType type, String path)

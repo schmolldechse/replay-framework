@@ -14,6 +14,7 @@ import net.schmizz.sshj.userauth.method.AbstractAuthMethod;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -24,145 +25,134 @@ import java.time.Duration;
 import java.net.UnixDomainSocketAddress;
 import java.security.PublicKey;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Bounded SSHJ connection/session resource manager for the SFTP backend. */
 final class SftpConnectionPool {
 
     private final SftpStorageConfiguration configuration;
-    private final Executor ioExecutor;
-    private final ScheduledExecutorService retryScheduler;
     private final Semaphore permits;
-    private final Set<ConnectionLease> leases = ConcurrentHashMap.newKeySet();
-    private final Object lifecycleMonitor = new Object();
-    private final CompletableFuture<Void> closeFuture = new CompletableFuture<>();
-    private final AtomicBoolean closeTimeoutScheduled = new AtomicBoolean();
-    private PoolState state = PoolState.OPEN;
+    /** The open connections; also the monitor of the state. */
+    private final Set<ConnectionLease> leases = new HashSet<>();
+    private boolean closing;
 
-    SftpConnectionPool(
-            SftpStorageConfiguration configuration,
-            Executor ioExecutor) {
-        this(
-                configuration,
-                ioExecutor,
-                Executors.newSingleThreadScheduledExecutor(
-                        Thread.ofVirtual().name("replay-sftp-retry-", 0).factory()));
-    }
-
-    SftpConnectionPool(
-            SftpStorageConfiguration configuration,
-            Executor ioExecutor,
-            ScheduledExecutorService retryScheduler) {
+    SftpConnectionPool(SftpStorageConfiguration configuration) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
-        this.retryScheduler = Objects.requireNonNull(retryScheduler, "retryScheduler");
         this.permits = new Semaphore(configuration.poolSize(), true);
     }
 
-    CompletionStage<ConnectionLease> acquire() {
-        synchronized (lifecycleMonitor) {
-            if (state != PoolState.OPEN) {
-                return failedStage(new IllegalStateException("SFTP connection pool is closed"));
+    /**
+     * Runs an operation on a connection of its own. A connection that broke is
+     * tried again, as often and with the pauses the configuration allows.
+     */
+    <T> T execute(SftpOperation<T> operation) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                ConnectionLease lease = acquire();
+                try {
+                    return operation.apply(lease);
+                } finally {
+                    release(lease);
+                }
+            } catch (IOException failure) {
+                if (!isRetryable(failure) || attempt >= configuration.maxAttempts()) {
+                    throw failure;
+                }
+                pause(backoffMillis(attempt), failure);
             }
         }
-        return CompletableFuture.supplyAsync(this::openLease, ioExecutor);
     }
 
-    <T> CompletionStage<T> execute(SftpOperation<T> operation) {
-        Objects.requireNonNull(operation, "operation");
-        CompletableFuture<T> result = new CompletableFuture<>();
-        runAttempt(operation, result, 1);
-        return result;
+    private static void pause(long millis, IOException failure) throws IOException {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
+        }
     }
 
-    void release(ConnectionLease lease) {
-        if (!lease.released.compareAndSet(false, true)) {
-            return;
+    private void release(ConnectionLease lease) {
+        lease.closeResources();
+        synchronized (leases) {
+            leases.remove(lease);
+            leases.notifyAll();
         }
-        try {
-            lease.sftp.close();
-        } catch (IOException ignored) {
-            // A failed close cannot make a released lease usable again.
-        }
-        try {
-            lease.client.close();
-        } catch (IOException ignored) {
-            // The connection is discarded regardless of close diagnostics.
-        }
-        leases.remove(lease);
         permits.release();
-        finishCloseIfReady();
     }
 
-    CompletionStage<Void> close() {
-        synchronized (lifecycleMonitor) {
-            if (state == PoolState.OPEN) {
-                state = PoolState.CLOSING;
+    /**
+     * Refuses new operations and waits for the running ones.
+     *
+     * @throws IOException when they do not end within the configured time
+     */
+    void close() throws IOException {
+        long deadline = System.nanoTime() + configuration.closeTimeout().toNanos();
+        synchronized (leases) {
+            closing = true;
+            while (!leases.isEmpty()) {
+                long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                if (remaining <= 0L) {
+                    throw new IOException("SFTP connections are still in use after the close timeout");
+                }
+                try {
+                    leases.wait(remaining);
+                } catch (InterruptedException interrupted) {
+                    throw interrupted("closing the SFTP connections");
+                }
             }
         }
-        finishCloseIfReady();
-        scheduleCloseTimeout();
-        return closeFuture;
     }
 
-    private ConnectionLease openLease() {
-        boolean acquired = false;
-        SSHClient client = new SSHClient();
+    private ConnectionLease acquire() throws IOException {
+        requireOpen();
         try {
-            acquired = permits.tryAcquire(
-                    configuration.acquireTimeout().toNanos(), TimeUnit.NANOSECONDS);
-            if (!acquired) {
+            if (!permits.tryAcquire(configuration.acquireTimeout().toNanos(), TimeUnit.NANOSECONDS)) {
                 throw new IOException("SFTP connection pool acquire timed out");
             }
-            int connectTimeout = timeoutMillis(configuration.connectTimeout());
-            client.setConnectTimeout(connectTimeout);
+        } catch (InterruptedException interrupted) {
+            throw interrupted("acquiring an SFTP connection");
+        }
+        SSHClient client = new SSHClient();
+        try {
+            client.setConnectTimeout(timeoutMillis(configuration.connectTimeout()));
             client.setTimeout(timeoutMillis(configuration.operationTimeout()));
             client.loadKnownHosts(configuration.knownHostsFile().toFile());
             client.connect(configuration.host(), configuration.port());
             authenticate(client);
-            SFTPClient sftp = client.newSFTPClient();
-            ConnectionLease lease = new ConnectionLease(client, sftp);
-            synchronized (lifecycleMonitor) {
-                if (state != PoolState.OPEN) {
-                    lease.closeResources();
-                    permits.release();
-                    acquired = false;
-                    throw new IllegalStateException("SFTP connection pool is closing");
-                }
+            ConnectionLease lease = new ConnectionLease(client, client.newSFTPClient());
+            synchronized (leases) {
+                requireOpen();
                 leases.add(lease);
             }
             return lease;
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new CompletionException(new IOException(
-                    "interrupted while acquiring an SFTP connection", exception));
-        } catch (Throwable failure) {
-            if (acquired) {
-                permits.release();
-            }
+        } catch (IOException | RuntimeException failure) {
+            permits.release();
             try {
                 client.close();
             } catch (IOException closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
-            if (failure instanceof RuntimeException runtimeException) {
-                throw runtimeException;
-            }
-            throw new CompletionException(failure);
+            throw failure;
         }
+    }
+
+    private void requireOpen() {
+        synchronized (leases) {
+            if (closing) {
+                throw new IllegalStateException("SFTP connection pool is closed");
+            }
+        }
+    }
+
+    private static InterruptedIOException interrupted(String what) {
+        Thread.currentThread().interrupt();
+        return new InterruptedIOException("interrupted while " + what);
     }
 
     private void authenticate(SSHClient client) throws IOException {
@@ -383,91 +373,6 @@ final class SftpConnectionPool {
         }
     }
 
-    private <T> void runAttempt(
-            SftpOperation<T> operation,
-            CompletableFuture<T> result,
-            int attempt) {
-        acquire().whenComplete((lease, acquireFailure) -> {
-            if (acquireFailure != null) {
-                retryOrFail(operation, result, attempt, unwrap(acquireFailure));
-                return;
-            }
-            CompletableFuture.supplyAsync(() -> {
-                try {
-                    return operation.apply(lease);
-                } catch (Exception exception) {
-                    throw new CompletionException(exception);
-                } finally {
-                    release(lease);
-                }
-            }, ioExecutor).whenComplete((value, failure) -> {
-                if (failure == null) {
-                    result.complete(value);
-                } else {
-                    retryOrFail(operation, result, attempt, unwrap(failure));
-                }
-            });
-        });
-    }
-
-    private <T> void retryOrFail(
-            SftpOperation<T> operation,
-            CompletableFuture<T> result,
-            int attempt,
-            Throwable failure) {
-        if (!isRetryable(failure) || attempt >= configuration.maxAttempts()) {
-            result.completeExceptionally(failure);
-            return;
-        }
-        long delay = backoffMillis(attempt);
-        try {
-            retryScheduler.schedule(
-                    () -> runAttempt(operation, result, attempt + 1),
-                    delay,
-                    TimeUnit.MILLISECONDS);
-        } catch (RuntimeException schedulingFailure) {
-            result.completeExceptionally(schedulingFailure);
-        }
-    }
-
-    private void finishCloseIfReady() {
-        boolean complete;
-        synchronized (lifecycleMonitor) {
-            complete = state == PoolState.CLOSING && leases.isEmpty();
-            if (complete) {
-                state = PoolState.CLOSED;
-            }
-        }
-        if (complete) {
-            retryScheduler.shutdownNow();
-            closeFuture.complete(null);
-        }
-    }
-
-    private void scheduleCloseTimeout() {
-        if (closeFuture.isDone() || !closeTimeoutScheduled.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            retryScheduler.schedule(() -> {
-                boolean timedOut;
-                synchronized (lifecycleMonitor) {
-                    timedOut = state == PoolState.CLOSING && !leases.isEmpty();
-                    if (timedOut) {
-                        state = PoolState.CLOSED;
-                    }
-                }
-                if (timedOut) {
-                    retryScheduler.shutdownNow();
-                    closeFuture.completeExceptionally(new TimeoutException(
-                            "SFTP connection pool close timed out"));
-                }
-            }, configuration.closeTimeout().toMillis(), TimeUnit.MILLISECONDS);
-        } catch (RuntimeException schedulingFailure) {
-            closeFuture.completeExceptionally(schedulingFailure);
-        }
-    }
-
     private long backoffMillis(int attempt) {
         long base = Math.max(1L, configuration.baseBackoff().toMillis());
         long maximum = Math.max(base, configuration.maxBackoff().toMillis());
@@ -486,37 +391,14 @@ final class SftpConnectionPool {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, duration.toMillis()));
     }
 
-    private static Throwable unwrap(Throwable failure) {
-        Throwable current = failure;
-        while ((current instanceof CompletionException
-                || current instanceof java.util.concurrent.ExecutionException)
-                && current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current;
-    }
-
-    private static <T> CompletionStage<T> failedStage(Throwable failure) {
-        CompletableFuture<T> result = new CompletableFuture<>();
-        result.completeExceptionally(failure);
-        return result;
-    }
-
     @FunctionalInterface
     interface SftpOperation<T> {
-        T apply(ConnectionLease lease) throws Exception;
-    }
-
-    private enum PoolState {
-        OPEN,
-        CLOSING,
-        CLOSED
+        T apply(ConnectionLease lease) throws IOException;
     }
 
     static final class ConnectionLease {
         private final SSHClient client;
         private final SFTPClient sftp;
-        private final AtomicBoolean released = new AtomicBoolean();
 
         private ConnectionLease(SSHClient client, SFTPClient sftp) {
             this.client = client;
@@ -531,12 +413,12 @@ final class SftpConnectionPool {
             try {
                 sftp.close();
             } catch (IOException ignored) {
-                // The lease was never published to the pool.
+                // The connection is given up either way.
             }
             try {
                 client.close();
             } catch (IOException ignored) {
-                // The lease was never published to the pool.
+                // The connection is given up either way.
             }
         }
     }

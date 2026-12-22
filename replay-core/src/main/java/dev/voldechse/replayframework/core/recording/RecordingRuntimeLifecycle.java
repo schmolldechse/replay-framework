@@ -1,22 +1,20 @@
 package dev.voldechse.replayframework.core.recording;
 
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
+import java.io.IOException;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 /** Owns installation and removal of the single adapter capture route. */
-public final class RecordingRuntimeLifecycle implements AutoCloseable {
+public final class RecordingRuntimeLifecycle {
     private final ReplayAdapter adapter;
     private final CaptureRouter captureRouter;
     private final RecordingCoordinator coordinator;
     private final AtomicBoolean started = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final AtomicReference<CompletableFuture<Void>> serverShutdown =
-            new AtomicReference<>();
 
     public RecordingRuntimeLifecycle(
             ReplayAdapter adapter,
@@ -45,56 +43,30 @@ public final class RecordingRuntimeLifecycle implements AutoCloseable {
         }
     }
 
-    /** Starts clean server-shutdown finalization exactly once. */
-    public CompletionStage<Void> shutdownForServer() {
-        CompletableFuture<Void> existing = serverShutdown.get();
-        if (existing != null) {
-            return existing;
-        }
-        CompletableFuture<Void> created = new CompletableFuture<>();
-        if (!serverShutdown.compareAndSet(null, created)) {
-            return serverShutdown.get();
-        }
+    /**
+     * Ends every recording because the server stops. Nothing is captured any
+     * more when this waits for the recordings to be published. Blocks.
+     *
+     * @throws IOException when a publication failed
+     */
+    public void shutdownForServer() throws IOException {
         closed.set(true);
-        CompletionStage<Void> shutdownStage;
-        try {
-            shutdownStage = coordinator.shutdownForServer();
-        } catch (Throwable failure) {
-            shutdownStage = CompletableFuture.failedFuture(failure);
-        }
+        CompletionStage<Void> finished = coordinator.stopForServer();
         uninstallCaptureRoute();
-        shutdownStage.whenComplete((ignored, failure) -> {
-            if (failure != null) {
-                created.completeExceptionally(failure);
-            } else {
-                created.complete(null);
-            }
-        });
-        return created;
+        Background.await(finished);
     }
 
-    /** Fails remaining recordings after the runtime shutdown budget expires. */
-    public CompletionStage<Void> failOutstandingForShutdownTimeout() {
+    /** Fails what is still recording when the time for the shutdown is up. Blocks. */
+    public void failOutstandingForShutdownTimeout() {
         closed.set(true);
-        try {
-            return coordinator.failOutstandingForShutdownTimeout();
-        } catch (Throwable failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-    }
-
-    @Override
-    public void close() {
-        shutdownForServer();
+        coordinator.failOutstandingForShutdownTimeout();
     }
 
     private void uninstallCaptureRoute() {
-        if (!started.get()) {
-            captureRouter.close();
-            return;
-        }
         try {
-            adapter.captureBridge().uninstall();
+            if (started.compareAndSet(true, false)) {
+                adapter.captureBridge().uninstall();
+            }
         } finally {
             captureRouter.close();
         }

@@ -156,9 +156,7 @@ public final class ReplayConfigurationLoader {
                 postgres.require(Postgres.IDLE_TIMEOUT),
                 postgres.require(Postgres.MAX_LIFETIME),
                 postgres.require(Postgres.SOCKET_TIMEOUT),
-                postgres.require(Postgres.STATEMENT_TIMEOUT),
-                postgres.require(Postgres.DATABASE_PARALLELISM),
-                postgres.require(Postgres.DATABASE_QUEUE_CAPACITY)));
+                postgres.require(Postgres.STATEMENT_TIMEOUT)));
     }
 
     private static ReplayRuntimeConfiguration.StorageSettings readStorage(Document storage, Path root) {

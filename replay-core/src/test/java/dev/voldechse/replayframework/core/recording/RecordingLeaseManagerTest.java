@@ -9,14 +9,11 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +27,6 @@ final class RecordingLeaseManagerTest {
     private static final Duration HEARTBEAT = Duration.ofMillis(100);
     private static final Instant START = Instant.parse("2026-08-25T10:00:00Z");
 
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final MutableClock clock = new MutableClock();
     private RecordingLeaseManager manager;
 
@@ -39,7 +35,6 @@ final class RecordingLeaseManagerTest {
         if (manager != null) {
             manager.close();
         }
-        scheduler.shutdownNow();
     }
 
     @Test
@@ -48,9 +43,10 @@ final class RecordingLeaseManagerTest {
         List<Throwable> lost = new CopyOnWriteArrayList<>();
         acquire(call -> {
             calls.incrementAndGet();
-            return call <= 3
-                    ? CompletableFuture.failedFuture(new IllegalStateException("database is away"))
-                    : CompletableFuture.completedFuture(true);
+            if (call <= 3) {
+                throw new IllegalStateException("database is away");
+            }
+            return true;
         }, lost);
 
         await(() -> calls.get() >= 6);
@@ -64,7 +60,10 @@ final class RecordingLeaseManagerTest {
         List<Throwable> lost = new CopyOnWriteArrayList<>();
         acquire(call -> {
             calls.incrementAndGet();
-            return call == 1 ? new CompletableFuture<>() : CompletableFuture.completedFuture(true);
+            if (call == 1) {
+                LockSupport.park();
+            }
+            return true;
         }, lost);
 
         await(() -> calls.get() >= 3);
@@ -77,7 +76,7 @@ final class RecordingLeaseManagerTest {
         List<Throwable> lost = new CopyOnWriteArrayList<>();
         acquire(call -> {
             clock.advance(TTL.plusSeconds(1));
-            return CompletableFuture.failedFuture(new IllegalStateException("database is away"));
+            throw new IllegalStateException("database is away");
         }, lost);
 
         await(() -> !lost.isEmpty());
@@ -89,41 +88,41 @@ final class RecordingLeaseManagerTest {
     @Test
     void aRenewalTheDatabaseRefusesLosesTheLeaseAtOnce() throws Exception {
         List<Throwable> lost = new CopyOnWriteArrayList<>();
-        acquire(call -> CompletableFuture.completedFuture(false), lost);
+        acquire(call -> false, lost);
 
         await(() -> !lost.isEmpty());
 
         assertTrue(lost.getFirst() instanceof LeaseRepository.LeaseNotActiveException);
     }
 
-    private void acquire(IntFunction<CompletionStage<Boolean>> renewal, List<Throwable> lost) {
+    private void acquire(IntPredicate renewal, List<Throwable> lost) {
         AtomicInteger renewals = new AtomicInteger();
         LeaseRepository repository = new LeaseRepository() {
             @Override
-            public CompletionStage<LeaseRow> acquire(LeaseAcquire command) {
-                return CompletableFuture.completedFuture(new LeaseRow(
+            public LeaseRow acquire(LeaseAcquire command) {
+                return new LeaseRow(
                         command.replayId(), command.runtimeInstanceId(), command.acquiredAt(),
-                        command.heartbeatAt(), command.expiresAt(), 0L));
+                        command.heartbeatAt(), command.expiresAt(), 0L);
             }
 
             @Override
-            public CompletionStage<Boolean> renew(LeaseRenew command) {
-                return renewal.apply(renewals.incrementAndGet());
+            public boolean renew(LeaseRenew command) {
+                return renewal.test(renewals.incrementAndGet());
             }
 
             @Override
-            public CompletionStage<Boolean> release(ReplayId replayId, UUID runtimeInstanceId) {
-                return CompletableFuture.completedFuture(true);
+            public boolean release(ReplayId replayId, UUID runtimeInstanceId) {
+                return true;
             }
 
             @Override
-            public CompletionStage<List<LeaseRow>> findExpired(Instant now) {
-                return CompletableFuture.completedFuture(List.of());
+            public List<LeaseRow> findExpired(Instant now) {
+                return List.of();
             }
         };
         manager = new RecordingLeaseManager(
-                repository, clock, TTL, HEARTBEAT, scheduler, Runnable::run, UUID.randomUUID());
-        manager.acquire(ReplayId.random(), (id, cause) -> lost.add(cause)).toCompletableFuture().join();
+                repository, clock, TTL, HEARTBEAT, UUID.randomUUID());
+        manager.acquire(ReplayId.random(), (id, cause) -> lost.add(cause));
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {

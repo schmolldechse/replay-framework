@@ -3,7 +3,6 @@ package dev.voldechse.replayframework.core.metadata;
 import dev.voldechse.replayframework.core.TestPlugin;
 import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import com.google.gson.Gson;
-import dev.voldechse.replayframework.api.document.Codec;
 import dev.voldechse.replayframework.api.document.codec.UnionCodec;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.node.Node;
@@ -27,7 +26,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
 
@@ -248,7 +246,7 @@ class TreeMetadataTest {
         for (ReplayMetadataKey<?> key : List.of(SUMMARY, ROUNDS, KILLS_BY_PLAYER, BRACKET, HIGHLIGHTS, LEGACY)) {
             registry.register(TestPlugin.enabled(), key);
         }
-        return new DefaultReplayMetadataService(repository, registry);
+        return new DefaultReplayMetadataService(repository, registry, Runnable::run);
     }
 
     private static final class Repository implements MetadataRepository {
@@ -260,22 +258,22 @@ class TreeMetadataTest {
         }
 
         @Override
-        public CompletableFuture<Optional<MetadataSnapshot>> current(ReplayId replayId) {
-            return CompletableFuture.completedFuture(Optional.of(current));
+        public Optional<MetadataSnapshot> current(ReplayId replayId) {
+            return Optional.of(current);
         }
 
         @Override
-        public CompletableFuture<List<MetadataRevisionRow>> history(ReplayId replayId) {
-            return CompletableFuture.completedFuture(List.copyOf(revisions));
+        public List<MetadataRevisionRow> history(ReplayId replayId) {
+            return List.copyOf(revisions);
         }
 
         @Override
-        public CompletableFuture<MetadataSnapshot> apply(MetadataWrite command) {
+        public MetadataSnapshot apply(MetadataWrite command) {
             current = command.nextSnapshot();
             revisions.add(new MetadataRevisionRow(
                     command.nextSnapshot().revision(), command.committedAt(), command.operation(),
                     command.nextSnapshot()));
-            return CompletableFuture.completedFuture(current);
+            return current;
         }
     }
 }
