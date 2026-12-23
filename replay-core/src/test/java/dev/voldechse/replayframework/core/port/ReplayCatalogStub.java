@@ -43,7 +43,7 @@ public final class ReplayCatalogStub implements ReplayRepository {
                 Optional.of(store),
                 manifest.durationNanos(), 0L, 0L, 0L, 0L, Optional.of(manifestSha256),
                 STARTED_AT.minusSeconds(1L), Optional.of(STARTED_AT), Optional.empty(),
-                Document.empty(), 0L, 0L));
+                Document.empty(), 0L));
     }
 
     /** A catalog with the replay of a manifest file that was put into the storage as it is. */

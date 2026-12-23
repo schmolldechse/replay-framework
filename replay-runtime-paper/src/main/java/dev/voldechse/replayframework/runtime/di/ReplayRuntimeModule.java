@@ -54,6 +54,7 @@ import dev.voldechse.replayframework.core.report.ReportPublisher;
 import dev.voldechse.replayframework.core.report.ReportStore;
 import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.database.postgresql.PostgresModule;
+import dev.voldechse.replayframework.database.postgresql.connection.ConnectionSettings;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
@@ -138,7 +139,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
-        install(new PostgresModule(toPostgresConfiguration()));
+        install(new PostgresModule(connectionSettings()));
         install(new RecordingRuntimeModule(
                 adapter,
                 configuration.recording().workspaceRoot(),
@@ -420,9 +421,9 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         runtimeExecutor.shutdown();
     }
 
-    private PostgresModule.Configuration toPostgresConfiguration() {
+    private ConnectionSettings connectionSettings() {
         ReplayRuntimeConfiguration.PostgresSettings settings = configuration.postgresql();
-        return new PostgresModule.Configuration(
+        return new ConnectionSettings(
                 settings.jdbcUrl(),
                 settings.username(),
                 settings.password().read(plugin.getDataFolder().toPath()),

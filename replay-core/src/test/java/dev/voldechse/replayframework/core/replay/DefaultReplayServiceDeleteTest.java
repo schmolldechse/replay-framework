@@ -202,7 +202,7 @@ class DefaultReplayServiceDeleteTest {
                 failed ? Optional.of(ReplayFailureCode.STORAGE_ERROR) : Optional.empty(),
                 failed ? Optional.of("disk full") : Optional.empty(),
                 ADAPTER.adapterId(), ADAPTER.protocolVersion(), 1, 1, store, 0, 0, 0, 0, 0, Optional.empty(),
-                Instant.parse("2026-12-09T10:00:00Z"), Optional.empty(), Optional.empty(), Document.empty(), 0, 0));
+                Instant.parse("2026-12-09T10:00:00Z"), Optional.empty(), Optional.empty(), Document.empty(), 0));
     }
 
     private LocalReplayStorage published(String name) throws IOException {

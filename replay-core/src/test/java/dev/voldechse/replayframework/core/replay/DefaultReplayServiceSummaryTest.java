@@ -52,8 +52,7 @@ class DefaultReplayServiceSummaryTest {
                 Optional.of(createdAt),
                 Optional.of(createdAt.plusSeconds(125)),
                 Document.empty(),
-                0,
-                1);
+                0);
         StubRepository repository = new StubRepository(new ReplayPage<>(List.of(row), Optional.of("next")));
 
         ReplaySummary summary = new DefaultReplayService(repository, FakeStorage.only(new FakeStorage()),

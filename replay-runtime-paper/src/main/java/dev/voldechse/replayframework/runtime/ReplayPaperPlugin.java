@@ -29,7 +29,7 @@ import dev.voldechse.replayframework.core.recording.recovery.RecordingMaintenanc
 import dev.voldechse.replayframework.core.recording.recovery.RecordingRecoveryService;
 import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManager;
 import dev.voldechse.replayframework.core.replay.removal.ReplayRemoval;
-import dev.voldechse.replayframework.database.postgresql.HibernateSessionFactory;
+import dev.voldechse.replayframework.database.postgresql.connection.Database;
 import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.adapter.AdapterLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
@@ -533,7 +533,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeStep("events", () -> injector.getInstance(ReplayEventDispatcher.class).close(), logger);
             closeStep("paper adapter resources", adapterResourcesCloser::run, logger);
             closeStep("storage", () -> injector.getInstance(ReplayStores.class).close(), logger);
-            closeStep("database", () -> injector.getInstance(HibernateSessionFactory.class).close(), logger);
+            closeStep("database", () -> injector.getInstance(Database.class).close(), logger);
             closeStep("runtime executor", module::close, logger);
         }
 

@@ -43,7 +43,7 @@ public class TestCatalog implements ReplayRepository {
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 command.adapterId(), command.protocolVersion(), command.formatVersion(), command.payloadVersion(),
                 Optional.empty(), 0L, 0L, 0L, 0L, 0L, Optional.empty(),
-                command.createdAt(), Optional.empty(), Optional.empty(), Document.empty(), 0L, 0L);
+                command.createdAt(), Optional.empty(), Optional.empty(), Document.empty(), 0L);
         return row;
     }
 
@@ -78,7 +78,7 @@ public class TestCatalog implements ReplayRepository {
                 metrics.durationNanos(), metrics.totalBytes(), metrics.packetCount(),
                 metrics.segmentCount(), metrics.checkpointCount(), Optional.of(metrics.manifestSha256()),
                 row.createdAt(), command.startedAt().isPresent() ? command.startedAt() : row.startedAt(),
-                command.completedAt(), row.metadata(), row.metadataRevision(), row.entityVersion() + 1L);
+                command.completedAt(), row.metadata(), row.metadataRevision());
     }
 
     @Override
@@ -100,8 +100,7 @@ public class TestCatalog implements ReplayRepository {
                 row.failureCode(), row.failureDescription(), row.adapterId(), row.protocolVersion(),
                 row.formatVersion(), row.payloadVersion(), store, row.durationNanos(), row.totalBytes(),
                 row.packetCount(), row.segmentCount(), row.checkpointCount(), row.manifestSha256(),
-                row.createdAt(), row.startedAt(), row.completedAt(), row.metadata(), row.metadataRevision(),
-                row.entityVersion() + 1L);
+                row.createdAt(), row.startedAt(), row.completedAt(), row.metadata(), row.metadataRevision());
     }
 
     public synchronized ReplayRow row() {

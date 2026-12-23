@@ -51,7 +51,7 @@ the call or delivered as the cause of the returned stage's
 Failures of a recording or a replay itself extend `ReplayFailureException` and
 carry a stable `ReplayFailureCode`; the same codes are stored in the catalog and
 reported in events. Other types have none: the type says everything. Exceptions
-of Hibernate, the storage clients or the file format are causes at most.
+of the database, the storage clients or the file format are causes at most.
 
 ## Nullness
 

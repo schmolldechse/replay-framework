@@ -92,8 +92,7 @@ class DefaultReplayServiceMetadataTest {
                 Optional.empty(),
                 Optional.empty(),
                 values,
-                0L,
-                1L);
+                0L);
     }
 
     private static final class StubRepository implements ReplayRepository {

@@ -61,7 +61,7 @@ Further versions are supported by adding an adapter that implements the
 [version contract](docs/virtual-observer.md#version-contract).
 
 The runtime needs no other server plugin. It requires a PostgreSQL database,
-even when the replays lie in a local directory.
+preferably version 19, even when the replays lie in a local directory.
 
 ## Documentation
 
@@ -174,7 +174,7 @@ version with `-PminecraftVersion=<version>` (see the
 | `replay-format` | track, segment, checkpoint, index and manifest codecs |
 | `replay-analysis` | report of a stored replay: contents, density per second, integrity ([diagnostics](docs/diagnostics.md#replay-analysis)) |
 | `replay-storage:*` | Local, S3 and SFTP artifact storage |
-| `replay-database:postgresql` | PostgreSQL repositories, Flyway migrations and metadata persistence |
+| `replay-database:postgresql` | the catalog, metadata and leases in PostgreSQL |
 | `replay-studio` | Replay Studio, a plugin on top of the framework: commands, dialogs, overlay, hotbar, menus and viewer worlds |
 | `replay-studio-resource-pack` | the resource pack of Replay Studio |
 

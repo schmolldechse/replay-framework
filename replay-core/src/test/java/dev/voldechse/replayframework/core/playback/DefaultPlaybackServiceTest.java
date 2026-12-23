@@ -156,7 +156,7 @@ final class DefaultPlaybackServiceTest {
                 manifest.durationNanos(), 0L, 0L, 0L, 0L,
                 Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
                 Instant.parse("2026-08-25T08:00:00Z"), Optional.of(Instant.parse("2026-08-25T08:00:01Z")), Optional.empty(),
-                Document.empty(), 0L, 0L);
+                Document.empty(), 0L);
         BlockingRepository repository = new BlockingRepository();
         repository.result.complete(Optional.of(row));
         PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)

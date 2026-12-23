@@ -50,8 +50,8 @@ Kubernetes mounts works as a file too; mount it below the plugin directory.
 
 ## PostgreSQL
 
-PostgreSQL is mandatory. Configure a dedicated database and credential under
-`postgresql`:
+PostgreSQL is mandatory. Version 19 is recommended; the framework is not tested
+with older ones. Configure a database and credential under `postgresql`:
 
 ```json
 {
@@ -82,11 +82,13 @@ ten seconds and is valid for thirty, so a renewal that fails or times out is
 repeated until the lease would have expired; only then the recording fails
 with `DATABASE_ERROR`. Keep `socketTimeout` below the lease term of 30 seconds.
 
-Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. Flyway runs the
-packaged migrations before Hibernate validates the schema. The generated file
+Durations use ISO-8601 syntax, for example `PT10S` or `PT5M`. The generated file
 expects the password in `secrets/postgresql-password`; create that file before
 the first start, or name another [place](#secrets). A `jdbcUrl` with a password
 in its parameters is refused.
+
+The framework keeps its tables in the schema `replay_framework`. Servers that
+share a database need the same major version of the plugin.
 
 ## Stores
 

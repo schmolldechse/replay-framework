@@ -34,8 +34,7 @@ final class TestLeases {
                     command.runtimeInstanceId(),
                     command.acquiredAt(),
                     command.heartbeatAt(),
-                    command.expiresAt(),
-                    0L);
+                    command.expiresAt());
         }
 
         @Override

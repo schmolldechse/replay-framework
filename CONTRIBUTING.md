@@ -125,8 +125,8 @@ starts from the epic branch even if it comes later in the plan.
 builds every module and runs all tests, on every machine the same ones. A pull
 request is ready when this passes and the documentation is updated.
 
-- The tests start the servers they talk to: PostgreSQL, S3 and SFTP. They need
-  no Docker and no settings. PostgreSQL refuses to run as root.
+- The build and its tests start the servers they talk to: PostgreSQL, S3 and
+  SFTP. They need no Docker and no settings. PostgreSQL refuses to run as root.
 - The adapters are tested against their own Paper version, and Replay Studio
   against each supported one (`test` and `test26_3`).
 - A skipped test fails the build. A test that cannot run on some machine needs

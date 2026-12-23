@@ -94,7 +94,7 @@ configurations.runtimeClasspath {
 val pluginLibraries = listOf(
     libs.guice,
     libs.hikari,
-    libs.hibernate.core,
+    libs.jooq.core,
     libs.flyway.core,
     libs.flyway.postgresql,
     libs.postgresql,

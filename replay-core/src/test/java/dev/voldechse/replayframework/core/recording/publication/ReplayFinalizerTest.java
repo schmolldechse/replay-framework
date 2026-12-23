@@ -618,8 +618,7 @@ final class ReplayFinalizerTest {
                     command.runtimeInstanceId(),
                     command.acquiredAt(),
                     command.heartbeatAt(),
-                    command.expiresAt(),
-                    0L);
+                    command.expiresAt());
         }
 
         @Override
@@ -888,8 +887,7 @@ final class ReplayFinalizerTest {
                 UUID.fromString("66666666-6666-6666-6666-666666666666"),
                 time,
                 time,
-                Instant.parse("2026-08-25T09:00:30Z"),
-                0L);
+                Instant.parse("2026-08-25T09:00:30Z"));
     }
 
     private static ReplayRepository.ReplayRow row(ReplayId replayId, RecordingStatus status) {
@@ -916,7 +914,6 @@ final class ReplayFinalizerTest {
                 Optional.empty(),
                 Optional.empty(),
                 Document.empty(),
-                0L,
                 0L);
     }
 

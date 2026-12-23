@@ -31,7 +31,7 @@ Only `replay-api` is an integration dependency. The runtime loads the adapter
 of the server's Minecraft version, which also serves its hotfixes, after
 checking that the server has everything the adapter uses (see
 [how the adapter is chosen](adapters/README.md#how-the-adapter-is-chosen)). It
-then constructs the dependency graph with Guice, runs Flyway before Hibernate
+then constructs the dependency graph with Guice, migrates the database
 and publishes a `ReplayFramework` facade to Paper's `ServicesManager`.
 
 ### Shared Paper base and version modules

@@ -26,7 +26,7 @@ public interface ReplayRepository {
     /** Creates a replay in {@link RecordingStatus#INITIALIZING}. */
     ReplayRow create(ReplayCreate command);
 
-    /** Loads one replay row without exposing its Hibernate entity. */
+    /** Loads one replay row. */
     Optional<ReplayRow> find(ReplayId replayId);
 
     /** Executes the supported catalog query and returns an immutable page. */
@@ -202,8 +202,7 @@ public interface ReplayRepository {
             Optional<Instant> startedAt,
             Optional<Instant> completedAt,
             Document metadata,
-            long metadataRevision,
-            long entityVersion) {
+            long metadataRevision) {
 
         /** Validates and copies database values before returning them to core. */
         public ReplayRow {
@@ -231,7 +230,6 @@ public interface ReplayRepository {
             Objects.requireNonNull(completedAt, "completedAt");
             Objects.requireNonNull(metadata, "metadata");
             requireNonNegative(metadataRevision, "metadataRevision");
-            requireNonNegative(entityVersion, "entityVersion");
         }
     }
 

@@ -217,7 +217,7 @@ class ReplayRemovalTest {
                 failed ? Optional.of(ReplayFailureCode.STORAGE_ERROR) : Optional.empty(),
                 failed ? Optional.of("disk full") : Optional.empty(),
                 "paper-26_2", 1, 1, 1, Optional.of(storage.id()), 0, 0, 0, 0, 0, Optional.empty(),
-                NOW, Optional.empty(), Optional.empty(), Document.empty(), 0, 0);
+                NOW, Optional.empty(), Optional.empty(), Document.empty(), 0);
     }
 
     /** A store that can be away, fail, or take its time. */

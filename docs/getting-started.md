@@ -11,13 +11,12 @@ Prepare a Paper server with the following components:
 - Paper on **Java 26**, in a Minecraft version that has an adapter. The
   [adapter index](adapters/README.md) lists the supported versions and
   their pinned builds.
-- A reachable PostgreSQL database. The framework uses it for the replay
-  catalog, lifecycle state, leases, and metadata revisions.
+- A reachable PostgreSQL database, preferably version 19. The framework uses it
+  for the replay catalog, lifecycle state, leases, and metadata revisions.
 - A store for the replays: a directory, Amazon S3, or SFTP.
 
-The runtime executes Flyway migrations before Hibernate initializes. The
-database user therefore needs permission to create and migrate the framework
-schema.
+The runtime creates and migrates its schema at every start, so the database user
+needs the `CREATE` permission on the database.
 
 ## Install the runtime
 
@@ -48,7 +47,7 @@ the first instant of another plugin's `onEnable` method.
 ### Libraries
 
 The plugin JAR is a few megabytes. Paper resolves the libraries it needs
-(Hibernate, Flyway, PostgreSQL, the connection pool, Guice, the S3 and SFTP
+(jOOQ, Flyway, PostgreSQL, the connection pool, Guice, the S3 and SFTP
 clients and what they depend on) from Maven when the server starts, through
 the plugin's loader (`ReplayPluginLoader`). The first start therefore needs
 network access; Paper keeps the files in the server's `libraries/` folder

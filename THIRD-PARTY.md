@@ -72,7 +72,7 @@ the framework excludes them.
 |---|---|---|
 | Guice | 7.0.0 | Apache-2.0 |
 | HikariCP | 7.0.2 | Apache-2.0 |
-| Hibernate ORM | 7.2.24.Final | Apache-2.0 |
+| jOOQ Open Source Edition | 3.21.10 | Apache-2.0 |
 | Flyway Core / PostgreSQL | 13.3.0 | Apache-2.0 |
 | PostgreSQL JDBC | 42.7.12 | BSD-2-Clause |
 | AWS SDK for Java v2 – S3 | 2.54.2 | Apache-2.0 |
@@ -84,24 +84,13 @@ the framework excludes them.
 | Work / module | Version | License |
 |---|---|---|
 | `aopalliance:aopalliance` | 1.0 | Public Domain |
-| `com.fasterxml:classmate` | 1.7.1 | Apache-2.0 |
 | `com.fasterxml.jackson.core:jackson-annotations` | 2.21 | Apache-2.0 |
-| `com.sun.istack:istack-commons-runtime` | 4.1.2 | Eclipse Distribution License 1.0 |
-| `jakarta.activation:jakarta.activation-api` | 2.1.4 | Eclipse Distribution License 1.0 |
+| `io.r2dbc:r2dbc-spi` | 1.0.0.RELEASE | Apache-2.0 |
 | `jakarta.inject:jakarta.inject-api` | 2.0.1 | Apache-2.0 |
-| `jakarta.persistence:jakarta.persistence-api` | 3.2.0 | EPL-2.0 or EDL-1.0 |
-| `jakarta.transaction:jakarta.transaction-api` | 2.0.1 | EPL-2.0 or GPL-2.0 with Classpath Exception |
-| `jakarta.xml.bind:jakarta.xml.bind-api` | 4.0.4 | Eclipse Distribution License 1.0 |
-| `net.bytebuddy:byte-buddy` | 1.17.8 | Apache-2.0 |
-| `org.antlr:antlr4-runtime` | 4.13.2 | BSD-3-Clause |
 | `org.apache.httpcomponents.client5:httpclient5` | 5.6.4 | Apache-2.0 |
 | `org.apache.httpcomponents.core5:httpcore5` / `httpcore5-h2` | 5.4.3 | Apache-2.0 |
 | `org.bouncycastle:bcpkix-jdk18on` / `bcprov-jdk18on` | 1.80 / 1.80.2 | Bouncy Castle Licence |
-| `org.eclipse.angus:angus-activation` | 2.0.3 | Eclipse Distribution License 1.0 |
 | `org.flywaydb:flyway-database-cockroachdb` | 13.3.0 | Apache-2.0 |
-| `org.glassfish.jaxb:jaxb-core` / `jaxb-runtime` / `txw2` | 4.0.6 | Eclipse Distribution License 1.0 |
-| `org.hibernate.models:hibernate-models` | 1.0.1 | Apache-2.0 |
-| `org.jboss.logging:jboss-logging` | 3.6.1.Final | Apache-2.0 |
 | `org.reactivestreams:reactive-streams` | 1.0.4 | MIT-0 |
 | `software.amazon.eventstream:eventstream` | 1.0.1 | Apache-2.0 |
 | `tools.jackson.core:jackson-core` / `jackson-databind` | 3.1.5 | Apache-2.0 |
@@ -130,7 +119,7 @@ for completeness only.
 | JUnit Jupiter | 6.1.3 | EPL-2.0 |
 | MockBukkit | 4.117.0 / 4.134.1 | MIT |
 | Embedded PostgreSQL (Zonky) | 2.2.3 | Apache-2.0 |
-| PostgreSQL | 18.7 | PostgreSQL License |
+| PostgreSQL | 19.0 | PostgreSQL License |
 | S3Mock | 5.2.3 | Apache-2.0 |
 | Apache MINA SSHD | 2.21.0 | Apache-2.0 |
 | json-schema-validator | 1.5.9 | Apache-2.0 |

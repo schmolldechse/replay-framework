@@ -65,8 +65,7 @@ public interface LeaseRepository {
             UUID runtimeInstanceId,
             Instant acquiredAt,
             Instant heartbeatAt,
-            Instant expiresAt,
-            long entityVersion) {
+            Instant expiresAt) {
 
         /** Validates persisted lease invariants before returning to core. */
         public LeaseRow {
@@ -76,9 +75,6 @@ public interface LeaseRepository {
             Objects.requireNonNull(heartbeatAt, "heartbeatAt");
             Objects.requireNonNull(expiresAt, "expiresAt");
             requireTimeOrder(acquiredAt, heartbeatAt, expiresAt);
-            if (entityVersion < 0) {
-                throw new IllegalArgumentException("entityVersion must not be negative");
-            }
         }
     }
 

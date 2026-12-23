@@ -102,7 +102,7 @@ final class RecordingLeaseManagerTest {
             public LeaseRow acquire(LeaseAcquire command) {
                 return new LeaseRow(
                         command.replayId(), command.runtimeInstanceId(), command.acquiredAt(),
-                        command.heartbeatAt(), command.expiresAt(), 0L);
+                        command.heartbeatAt(), command.expiresAt());
             }
 
             @Override
