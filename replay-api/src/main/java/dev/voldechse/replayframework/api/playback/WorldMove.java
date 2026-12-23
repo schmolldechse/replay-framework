@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.api.playback;
 
+import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
 import java.util.concurrent.CompletionStage;
 
 /**

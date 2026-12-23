@@ -1,18 +1,14 @@
 package dev.voldechse.replayframework.core.playback.viewer;
 
-import dev.voldechse.replayframework.api.playback.RecordedWorld;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.track.TrackSpec;
-import dev.voldechse.replayframework.format.track.type.WorldDimension;
-import dev.voldechse.replayframework.format.track.type.WorldTrack;
+import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import net.kyori.adventure.key.Key;
 import org.bukkit.World;
 
 /**
@@ -26,24 +22,13 @@ public final class ViewerDimensions {
     private final Map<String, RecordedWorld> worlds;
     private final Supplier<World> viewerWorld;
 
+    /**
+     * @param worlds the recorded worlds by their key, in the order of the replay
+     * @param viewerWorld the world the viewer is in now
+     */
     public ViewerDimensions(Map<String, RecordedWorld> worlds, Supplier<World> viewerWorld) {
-        this.worlds = Map.copyOf(Objects.requireNonNull(worlds, "worlds"));
+        this.worlds = Collections.unmodifiableMap(new LinkedHashMap<>(worlds));
         this.viewerWorld = Objects.requireNonNull(viewerWorld, "viewerWorld");
-    }
-
-    /** The recorded worlds of a manifest, in manifest order. */
-    public static Map<String, RecordedWorld> recordedWorlds(ReplayManifest manifest) {
-        Map<String, RecordedWorld> worlds = new LinkedHashMap<>();
-        for (TrackSpec track : manifest.tracks()) {
-            if (track instanceof WorldTrack world) {
-                worlds.put(world.world(), recorded(world.world(), world.dimension()));
-            }
-        }
-        return worlds;
-    }
-
-    private static RecordedWorld recorded(String world, WorldDimension dimension) {
-        return new RecordedWorld(Key.key(world), dimension.type(), dimension.minY(), dimension.height());
     }
 
     public Optional<RecordedWorld> find(String world) {

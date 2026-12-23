@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.studio.viewer;
 
-import dev.voldechse.replayframework.api.playback.RecordedWorld;
+import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
 import net.kyori.adventure.key.Key;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;

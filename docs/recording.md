@@ -22,7 +22,8 @@ framework.recordings().start(request).thenAccept(session -> {
 
 `RecordingService.start(...)` returns a `CompletionStage<RecordingSession>`.
 The session is available only after the runtime has created the catalog entry,
-resolved the capture scope, installed its sink, and reached `RECORDING`.
+resolved the capture scope, installed its sink, taken the first checkpoint and
+reached `RECORDING`.
 
 ## Define the capture scope
 
@@ -299,7 +300,7 @@ The recording state machine is owned by the runtime:
 
 ```mermaid
 flowchart LR
-    initializing["INITIALIZING"] -->|"catalog, lease, scope, sink registration,<br/>and activation succeed"| recording["RECORDING"]
+    initializing["INITIALIZING"] -->|"catalog, lease, scope, sink registration<br/>and first checkpoint succeed"| recording["RECORDING"]
     initializing -->|"initialization or shutdown failure"| failed["FAILED"]
 
     recording -->|"manual stop, clean budget limit,<br/>or normal server shutdown"| finalizing["FINALIZING"]
@@ -312,8 +313,10 @@ flowchart LR
     failed -->|"delete requested"| deleting
 ```
 
-- `INITIALIZING`: catalog creation, scope resolution, and capture preparation.
-- `RECORDING`: the session accepts captured packets.
+- `INITIALIZING`: catalog creation, scope resolution, capture preparation and
+  the first checkpoint.
+- `RECORDING`: the recording runs. The catalog's start time is position zero of
+  the replay ([from a time to a position](reading.md#from-a-time-to-a-position)).
 - `FINALIZING`: capture has stopped; queues are drained, the workspace is
   sealed, and the artifact is published from the seal. An unreachable storage
   or database does not end this state: the publication is repeated for up to
@@ -343,16 +346,16 @@ step after the other. The coordinator first inserts the catalog row as
 `INITIALIZING`, acquires the recording lease, verifies the selected adapter and
 packet registry and resolves the platform scope.
 
-The coordinator next constructs the session and registers its capture sink
-*before* persisting the `RECORDING` transition. While the session remains
-`INITIALIZING`, its sink rejects packets. This ordering closes the gap between
-the catalog transition and capture registration without accepting packets that
-the catalog does not yet describe as recorded. Once the transition succeeds,
-the session activates, the observers open and the writer starts. The writer's
-first act is the [first checkpoint](#checkpoints), which establishes the state
-from which playback and later seeks reconstruct the world and starts the
-recording at replay time zero; only then does `start(...)` complete. The
-periodic checkpoint scheduler takes over from there.
+The coordinator next constructs the session and registers its capture sink,
+which rejects packets until the session is activated. Then the observers open
+and the writer starts. The writer's first act is the [first
+checkpoint](#checkpoints), which establishes the state from which playback and
+later seeks reconstruct the world. With it the recording begins, at replay time
+zero: the writer moves the catalog to `RECORDING` with the time of that point,
+the status event is published and `start(...)` completes. The packets captured
+meanwhile wait in the session's queue, and nothing can finalize the recording
+before. When the catalog cannot be written, the start fails. The periodic
+checkpoint scheduler takes over from there.
 
 Capture callbacks enter the central router on Netty's event loop. The router
 uses the immutable sink snapshot to evaluate each session's resolved scope and

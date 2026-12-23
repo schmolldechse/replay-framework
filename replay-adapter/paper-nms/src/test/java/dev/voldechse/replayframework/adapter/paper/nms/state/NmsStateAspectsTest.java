@@ -3,8 +3,8 @@ package dev.voldechse.replayframework.adapter.paper.nms.state;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
+import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

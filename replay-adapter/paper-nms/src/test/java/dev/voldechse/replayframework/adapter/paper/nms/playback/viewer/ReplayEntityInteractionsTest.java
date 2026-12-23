@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsMinecraftAccess;
 import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;

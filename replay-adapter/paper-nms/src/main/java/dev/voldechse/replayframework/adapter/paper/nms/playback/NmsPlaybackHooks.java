@@ -4,9 +4,11 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
+import dev.voldechse.replayframework.adapter.paper.content.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.nms.capture.PaperConnectionAccessor;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsRecordedContent;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.nms.playback.scene.NmsViewerScene;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.viewer.NmsViewResetter;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.viewer.ReplayEntityInteractions;
 import dev.voldechse.replayframework.adapter.paper.nms.version.AdapterVersion;
@@ -14,7 +16,6 @@ import dev.voldechse.replayframework.adapter.paper.playback.PlaybackHooks;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerParts;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerRewriter;
-import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerScene;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -53,16 +54,27 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
     private final PaperConnectionAccessor accessor;
     private final PacketRegistry registry;
     private final AdapterVersion version;
+    private final NmsPacketDecoder decoder;
+    private final NmsRecordedContent content;
 
     /**
      * @param accessor access to Paper connections
      * @param registry the verified packet registry
      * @param version what the version module brings
+     * @param decoder decodes recorded packets
+     * @param content makes the scenes the viewers are shown
      */
-    public NmsPlaybackHooks(PaperConnectionAccessor accessor, PacketRegistry registry, AdapterVersion version) {
+    public NmsPlaybackHooks(
+            PaperConnectionAccessor accessor,
+            PacketRegistry registry,
+            AdapterVersion version,
+            NmsPacketDecoder decoder,
+            NmsRecordedContent content) {
         this.accessor = Objects.requireNonNull(accessor, "accessor");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.version = Objects.requireNonNull(version, "version");
+        this.decoder = Objects.requireNonNull(decoder, "decoder");
+        this.content = Objects.requireNonNull(content, "content");
     }
 
     @Override
@@ -86,11 +98,10 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
         Objects.requireNonNull(callbacks, "callbacks");
         PaperConnectionAccessor.ConnectionHandle connection =
                 new PaperConnectionAccessor.ConnectionHandle(viewer.getUniqueId(), channel);
-        PacketCodec<Object> codec = new NmsPacketCodec(accessor, connection, registry);
+        PacketCodec<Object> codec = new NmsPacketCodec(accessor, connection, registry, decoder);
         return new Parts(
                 viewer,
                 codec,
-                new NmsViewerScene(registry, codec, version.minecraft()),
                 new NmsViewResetter(registry, callbacks::write,
                         () -> {
                             ServerPlayer player = ((CraftPlayer) viewer).getHandle();
@@ -115,15 +126,13 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
     /** The parts of one viewer. */
     private final class Parts implements ViewerParts {
         private final PacketCodec<Object> codec;
-        private final ViewerScene scene;
         private final ViewResetter resetter;
 
         private final Player viewer;
 
-        private Parts(Player viewer, PacketCodec<Object> codec, ViewerScene scene, ViewResetter resetter) {
+        private Parts(Player viewer, PacketCodec<Object> codec, ViewResetter resetter) {
             this.viewer = viewer;
             this.codec = codec;
-            this.scene = scene;
             this.resetter = resetter;
         }
 
@@ -182,8 +191,8 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
         }
 
         @Override
-        public ViewerScene scene() {
-            return scene;
+        public SceneModel newScene() {
+            return content.newScene();
         }
 
         @Override

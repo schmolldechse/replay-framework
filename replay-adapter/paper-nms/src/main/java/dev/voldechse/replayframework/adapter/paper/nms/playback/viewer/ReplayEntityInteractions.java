@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.adapter.paper.nms.playback.viewer;
 
 import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
 import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import java.util.Objects;

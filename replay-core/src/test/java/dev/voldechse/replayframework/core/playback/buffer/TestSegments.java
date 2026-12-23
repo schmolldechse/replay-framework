@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.core.playback.buffer;
 
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache.SegmentRef;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import java.util.List;
 import java.util.stream.IntStream;

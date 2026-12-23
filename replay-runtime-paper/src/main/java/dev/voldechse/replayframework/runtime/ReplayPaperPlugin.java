@@ -23,7 +23,7 @@ import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeLifecycle;
-import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.reading.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeLifecycle;
 import dev.voldechse.replayframework.core.recording.recovery.RecordingMaintenance;
 import dev.voldechse.replayframework.core.recording.recovery.RecordingRecoveryService;

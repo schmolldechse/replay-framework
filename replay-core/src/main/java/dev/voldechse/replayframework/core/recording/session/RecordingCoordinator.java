@@ -41,9 +41,9 @@ import java.util.function.Function;
  *
  * <p>A start runs as a {@link RecordingInitialization}; the scene watches
  * are kept by {@link SceneWatches} and what follows a failure outside the
- * session by {@link RecordingFailures}. A session is registered while it is
- * still INITIALIZING, where it rejects packets until the catalog transition
- * to RECORDING succeeds.</p>
+ * session by {@link RecordingFailures}. A session is registered before it
+ * accepts packets, and the catalog says RECORDING once its first checkpoint is
+ * written.</p>
  *
  * <p>What may be called from the server thread or a connection returns at
  * once; the methods that say so block and run on virtual threads.</p>
@@ -303,10 +303,9 @@ public final class RecordingCoordinator {
     }
 
     /**
-     * Registers a new session and its capture sink. Registration precedes
-     * the catalog transition to RECORDING: an INITIALIZING session rejects
-     * packets, so this closes the capture gap without admitting data before
-     * the catalog says RECORDING.
+     * Registers a new session and its capture sink. An INITIALIZING session
+     * rejects packets, so nothing is admitted before it is activated and
+     * nothing is missed afterwards.
      *
      * @throws IllegalStateException when the coordinator is shutting down
      */

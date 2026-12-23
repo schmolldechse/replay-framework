@@ -3,22 +3,26 @@ package dev.voldechse.replayframework.adapter.paper.nms.playback;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.capture.PaperConnectionAccessor;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
 
-/** Paper connection-bound implementation of the generic codec session. */
+/** Encodes packets for one viewer's connection; recorded ones are decoded as for every reader. */
 final class NmsPacketCodec implements PacketCodec<Object> {
     private final PaperConnectionAccessor accessor;
     private final PaperConnectionAccessor.ConnectionHandle connection;
     private final PacketRegistry registry;
+    private final NmsPacketDecoder decoder;
 
     NmsPacketCodec(
             PaperConnectionAccessor accessor,
             PaperConnectionAccessor.ConnectionHandle connection,
-            PacketRegistry registry) {
+            PacketRegistry registry,
+            NmsPacketDecoder decoder) {
         this.accessor = Objects.requireNonNull(accessor, "accessor");
         this.connection = Objects.requireNonNull(connection, "connection");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.decoder = Objects.requireNonNull(decoder, "decoder");
     }
 
     @Override
@@ -29,6 +33,6 @@ final class NmsPacketCodec implements PacketCodec<Object> {
 
     @Override
     public Object decode(RawPacketFrame frame) {
-        return accessor.decodeReplayFrame(connection, frame, registry);
+        return decoder.decode(frame);
     }
 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -23,18 +24,15 @@ import dev.voldechse.replayframework.core.async.TestOwner;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
-import dev.voldechse.replayframework.core.playback.state.ContainerStates;
-import dev.voldechse.replayframework.core.playback.state.StateTracks;
-import dev.voldechse.replayframework.core.playback.state.SubjectStates;
 import dev.voldechse.replayframework.core.playback.timeline.PlaybackTimeline;
 import dev.voldechse.replayframework.core.playback.timeline.TestData;
 import dev.voldechse.replayframework.core.playback.timeline.TestTimelines;
 import dev.voldechse.replayframework.core.playback.timeline.TestViewer;
 import dev.voldechse.replayframework.core.playback.track.SceneTracks;
-import dev.voldechse.replayframework.core.playback.track.TestTrack;
 import dev.voldechse.replayframework.core.playback.viewer.ViewerDimensions;
+import dev.voldechse.replayframework.core.reading.TestContent;
+import dev.voldechse.replayframework.core.reading.track.TestTrack;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.track.TrackId;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.type.GlobalTrack;
@@ -173,24 +171,16 @@ final class PlaybackSessionIsolationTest {
         ReplayId replayId = ReplayId.random();
         TrackSpec global = new GlobalTrack(new TrackId(0));
         BarrierTimeline barriers = BarrierTimeline.ofTimes(List.of(0L));
-        ReplayManifest manifest = ReplayManifest.of(
-                replayId.toString(), "paper-26.2", 0, "fingerprint", 1, TestTimelines.DURATION.toNanos(), barriers,
-                List.of(global), List.of(new ReplayManifest.ArtifactFile(
-                        ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64))));
-        StateTracks.Opener opener = track -> {
-            throw new AssertionError("nobody asks for a state");
-        };
         SceneTracks scene = new SceneTracks(
                 TestTrack.of(global, barriers, java.util.Map.of(), List.of()), java.util.Map.of(), barriers,
-                manifest.durationNanos(), viewer, track -> {
+                TestTimelines.DURATION.toNanos(), new StubRecordedContent(), track -> {
                     throw new AssertionError("nothing is played");
                 });
         return new DefaultPlaybackSession(
                 id, replayId, UUID.randomUUID(), timeline,
                 new SessionScene(
-                        replayId, new ViewerDimensions(java.util.Map.of(), () -> null), scene,
-                        new SubjectStates(manifest, viewer, opener), new ContainerStates(manifest, viewer, opener),
-                        Runnable::run),
+                        new ViewerDimensions(java.util.Map.of(), () -> null), scene,
+                        TestContent.withoutTracks(replayId, TestTimelines.DURATION), Runnable::run),
                 new PlaybackMetricsRecorder(id.value().toString(), PlaybackDiagnosticsSettings.DEFAULTS,
                         System::nanoTime, PlaybackMetricsRecorder.Alerts.NONE),
                 new CompletableFuture<>());

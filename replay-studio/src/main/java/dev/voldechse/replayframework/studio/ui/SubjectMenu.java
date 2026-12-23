@@ -1,12 +1,12 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import net.kyori.adventure.translation.GlobalTranslator;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
+import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import dev.voldechse.replayframework.studio.ui.subject.Shape;
 import dev.voldechse.replayframework.studio.ui.subject.SubjectView;
 import dev.voldechse.replayframework.studio.ui.subject.SubjectViews;
@@ -15,9 +15,9 @@ import dev.voldechse.replayframework.studio.viewer.ViewerMenuHolder;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -65,13 +65,13 @@ public final class SubjectMenu implements AutoCloseable {
                             .orElseGet(() -> typeName("entity", entity.type())));
             return;
         }
-        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        session.scene().moment().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (!viewer.isOnline()) {
                 return;
             }
             String name = failure != null ? entity.id().toString() : players.stream()
                     .filter(candidate -> candidate.id().equals(entity.id()))
-                    .map(dev.voldechse.replayframework.api.playback.RecordedPlayer::name)
+                    .map(dev.voldechse.replayframework.api.replay.content.RecordedPlayer::name)
                     .findFirst()
                     .orElse(entity.id().toString());
             open(viewer, session, entity.id(), entity.subject(), Component.text(name));
@@ -167,9 +167,9 @@ public final class SubjectMenu implements AutoCloseable {
                         .findFirst();
         java.util.concurrent.CompletionStage<Optional<SubjectState>> query;
         if (holder.block != null) {
-            query = scene.container(holder.block.world(), holder.block.position());
+            query = scene.moment().container(holder.block.world(), holder.block.position());
         } else if (holder.subject.isPresent()) {
-            query = scene.state(holder.subject.get());
+            query = scene.moment().state(holder.subject.get());
         } else {
             then.accept(entity, Optional.empty());
             return;

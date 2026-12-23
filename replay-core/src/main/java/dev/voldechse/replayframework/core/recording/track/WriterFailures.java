@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.recording.track;
 
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayFailureException;
 import java.io.IOException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -17,6 +18,9 @@ public final class WriterFailures {
 
     /** The failure code of a writer failure. */
     public static ReplayFailureCode classify(Throwable failure) {
+        if (failure instanceof ReplayFailureException classified) {
+            return classified.code();
+        }
         if (failure instanceof StorageWriteException || failure instanceof IOException) {
             return ReplayFailureCode.STORAGE_ERROR;
         }

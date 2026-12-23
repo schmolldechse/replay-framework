@@ -10,6 +10,8 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
@@ -865,6 +867,11 @@ final class ReplayFinalizerTest {
             @Override
             public CheckpointEncoder checkpointEncoder() {
                 return CheckpointCaptures.emptyEncoder();
+            }
+
+            @Override
+            public RecordedContent recordedContent() {
+                return new StubRecordedContent();
             }
 
             @Override

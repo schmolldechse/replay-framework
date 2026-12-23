@@ -254,5 +254,5 @@ dense reference recordings, stay release assets.
   `ProtocolUntested` until the adapter was
   [tested with both](adapters/README.md#hotfixes).
 - An adapter that is removed from the runtime makes its replays
-  `AdapterMissing`. Removing an adapter is therefore a documented decision
-  in the [adapter index](adapters/README.md), never a side effect.
+  `AdapterMissing`. No adapter is removed within a major version of the
+  framework ([how long an adapter stays](adapters/README.md#how-long-an-adapter-stays)).

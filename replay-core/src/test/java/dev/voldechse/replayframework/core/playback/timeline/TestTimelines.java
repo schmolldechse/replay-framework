@@ -30,8 +30,7 @@ public final class TestTimelines {
     public static PlaybackTimeline timeline(
             PlaybackData data, PlaybackBridge viewer, Owner owner, LongSupplier now, PlaybackTimeline.Listener listener) {
         return new PlaybackTimeline(
-                DURATION, BarrierTimeline.ofTimes(List.of(0L)), data, viewer, () -> {
-                }, OPTIONS, owner, Runnable::run, now, listener, PlaybackObserver.NONE);
+                DURATION, BarrierTimeline.ofTimes(List.of(0L)), data, viewer, OPTIONS, owner, Runnable::run, now, listener, PlaybackObserver.NONE);
     }
 
     static RawPacketFrame frame(long elapsedNanos, long serverTick, int sequence) {

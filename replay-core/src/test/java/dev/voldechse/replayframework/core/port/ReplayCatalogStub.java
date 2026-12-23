@@ -20,6 +20,9 @@ import java.util.Optional;
 /** A replay catalog that knows one available replay and its manifest digest. */
 public final class ReplayCatalogStub implements ReplayRepository {
 
+    /** When the replay of {@link #available} began. */
+    public static final Instant STARTED_AT = Instant.parse("2026-08-25T08:00:01Z");
+
     private final ReplayRow row;
 
     private ReplayCatalogStub(ReplayRow row) {
@@ -39,7 +42,7 @@ public final class ReplayCatalogStub implements ReplayRepository {
                 manifest.adapterId(), manifest.protocolVersion(), manifest.format(), manifest.payloadVersion(),
                 Optional.of(store),
                 manifest.durationNanos(), 0L, 0L, 0L, 0L, Optional.of(manifestSha256),
-                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                STARTED_AT.minusSeconds(1L), Optional.of(STARTED_AT), Optional.empty(),
                 Document.empty(), 0L, 0L));
     }
 

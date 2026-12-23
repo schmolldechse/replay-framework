@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge;
@@ -33,12 +34,14 @@ public final class NmsReplayAdapter extends AbstractReplayAdapter {
     private final Optional<PacketInspector> packetInspector;
 
     /**
-     * Creates a verified adapter with its runtime ports injected.
+     * Creates a verified adapter with its ports injected.
      *
      * @param version what the version module brings
      * @param captureBridge capture port supplied by the runtime composition
      * @param checkpointEncoder checkpoint port supplied by the runtime composition
+     * @param recordedContent understands recorded packets
      * @param playbackFactory playback factory supplied by the runtime composition
+     * @param packetInspector decoder for packet inspection
      * @throws IncompatibleAdapterException when the server has other packets than the adapter defines
      * @throws NullPointerException when an adapter port is absent
      */
@@ -46,38 +49,22 @@ public final class NmsReplayAdapter extends AbstractReplayAdapter {
             AdapterVersion version,
             CaptureBridge captureBridge,
             CheckpointEncoder checkpointEncoder,
-            Function<Player, PlaybackBridge> playbackFactory) {
-        this(discover(version), captureBridge, checkpointEncoder, playbackFactory, Optional.empty());
-    }
-
-    /**
-     * Creates a verified adapter that also decodes stored packets.
-     *
-     * @param version what the version module brings
-     * @param captureBridge capture port supplied by the runtime composition
-     * @param checkpointEncoder checkpoint port supplied by the runtime composition
-     * @param playbackFactory playback factory supplied by the runtime composition
-     * @param packetInspector decoder for packet inspection
-     * @throws IncompatibleAdapterException when the server has other packets than the adapter defines
-     */
-    public NmsReplayAdapter(
-            AdapterVersion version,
-            CaptureBridge captureBridge,
-            CheckpointEncoder checkpointEncoder,
+            RecordedContent recordedContent,
             Function<Player, PlaybackBridge> playbackFactory,
             PacketInspector packetInspector) {
-        this(discover(version), captureBridge, checkpointEncoder, playbackFactory, Optional.of(packetInspector));
+        this(discover(version), captureBridge, checkpointEncoder, recordedContent, playbackFactory, packetInspector);
     }
 
     private NmsReplayAdapter(
             Components components,
             CaptureBridge captureBridge,
             CheckpointEncoder checkpointEncoder,
+            RecordedContent recordedContent,
             Function<Player, PlaybackBridge> playbackFactory,
-            Optional<PacketInspector> packetInspector) {
+            PacketInspector packetInspector) {
         super(components.descriptor(), components.registry(), captureBridge,
-                checkpointEncoder, playbackFactory);
-        this.packetInspector = packetInspector;
+                checkpointEncoder, recordedContent, playbackFactory);
+        this.packetInspector = Optional.of(packetInspector);
     }
 
     @Override

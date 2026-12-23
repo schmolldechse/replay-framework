@@ -8,17 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
-import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
+import dev.voldechse.replayframework.adapter.paper.content.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerGate;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerParts;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerRewriter;
-import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerScene;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
 import dev.voldechse.replayframework.adapter.playback.viewer.FrameCursor;
 import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
@@ -175,8 +174,7 @@ class PaperPlaybackBridgeTest {
                 Map.of("clear", arguments -> events.add("clear-rewriter")));
         ViewerParts parts = stub(ViewerParts.class, Map.of(
                 "resetter", arguments -> resetter,
-                "scene", arguments -> stub(ViewerScene.class, Map.of(
-                        "newModel", ignored -> new SceneModel((world, frame, typeName, known) -> List.of()))),
+                "newScene", arguments -> new SceneModel((world, frame, typeName, known) -> List.of()),
                 "codec", arguments -> stub(PacketCodec.class, Map.of()),
                 "rewriter", arguments -> rewriter,
                 "installInteractions", arguments -> channel.pipeline().get(INTERACTIONS) != null

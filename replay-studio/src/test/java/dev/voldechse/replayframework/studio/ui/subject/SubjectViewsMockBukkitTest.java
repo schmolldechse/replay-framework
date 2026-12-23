@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

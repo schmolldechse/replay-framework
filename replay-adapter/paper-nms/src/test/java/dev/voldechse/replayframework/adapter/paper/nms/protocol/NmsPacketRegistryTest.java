@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.nms.NmsReplayAdapter;
@@ -186,7 +187,11 @@ final class NmsPacketRegistryTest {
                 VERSION,
                 captureBridge,
                 checkpointEncoder,
-                ignored -> playbackBridge);
+                new StubRecordedContent(),
+                ignored -> playbackBridge,
+                frame -> {
+                    throw new AssertionError("test packet inspector must not be invoked");
+                });
 
         assertEquals(VERSION.adapterId(), adapter.descriptor().adapterId());
         assertEquals(snapshot.protocolVersion(), adapter.descriptor().protocolVersion());

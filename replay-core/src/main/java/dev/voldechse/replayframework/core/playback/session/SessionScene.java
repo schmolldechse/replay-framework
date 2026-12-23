@@ -1,64 +1,46 @@
 package dev.voldechse.replayframework.core.playback.session;
 
-import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
-import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackScene;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.RecordedWorld;
-import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
-import dev.voldechse.replayframework.api.recording.BlockPosition;
-import dev.voldechse.replayframework.core.async.Background;
-import dev.voldechse.replayframework.core.playback.state.ContainerStates;
-import dev.voldechse.replayframework.core.playback.state.SubjectStates;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
+import dev.voldechse.replayframework.api.replay.content.ReplayMoment;
 import dev.voldechse.replayframework.core.playback.track.SceneTracks;
 import dev.voldechse.replayframework.core.playback.viewer.ViewerDimensions;
+import dev.voldechse.replayframework.core.reading.ReadableReplay;
+import dev.voldechse.replayframework.core.reading.ReplayContent;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import net.kyori.adventure.key.Key;
 
-/** What one session can tell about its replay besides playing it: its worlds, and who and what is where. */
+/** What one session shows of its replay: a recorded world, and the scenes its viewer was given of it. */
 final class SessionScene {
 
-    private final ReplayId replayId;
     private final ViewerDimensions worlds;
     private final SceneTracks tracks;
-    private final SubjectStates subjects;
-    private final ContainerStates containers;
-    private final Executor executor;
+    private final ReplayContent content;
+    private final ReadableReplay replay;
 
     /**
-     * @param replayId the replay
-     * @param worlds its recorded worlds
-     * @param tracks its scene
-     * @param subjects the states of its subjects
-     * @param containers the contents of its containers
-     * @param executor reads what the scene that is shown does not hold
+     * @param worlds the recorded worlds
+     * @param tracks what is played of them
+     * @param content the opened replay
+     * @param executor answers questions about the replay
      */
-    SessionScene(
-            ReplayId replayId,
-            ViewerDimensions worlds,
-            SceneTracks tracks,
-            SubjectStates subjects,
-            ContainerStates containers,
-            Executor executor) {
-        this.replayId = Objects.requireNonNull(replayId, "replayId");
+    SessionScene(ViewerDimensions worlds, SceneTracks tracks, ReplayContent content, Executor executor) {
         this.worlds = Objects.requireNonNull(worlds, "worlds");
         this.tracks = Objects.requireNonNull(tracks, "tracks");
-        this.subjects = Objects.requireNonNull(subjects, "subjects");
-        this.containers = Objects.requireNonNull(containers, "containers");
-        this.executor = Objects.requireNonNull(executor, "executor");
+        this.content = Objects.requireNonNull(content, "content");
+        this.replay = new ReadableReplay(content, executor);
     }
 
-    /** The scene a viewer was shown, with everything read at its position. */
+    /** The scene a viewer was shown, with the replay at its position. */
     PlaybackScene of(ShownScene shown) {
-        return new Shown(shown, Duration.ofNanos(shown.position().positionNanos()));
+        return new Shown(shown, replay.at(Duration.ofNanos(shown.position().positionNanos())));
     }
 
     Optional<RecordedWorld> world(Key world) {
@@ -76,22 +58,19 @@ final class SessionScene {
         tracks.view(world.key().asString());
     }
 
-    /**
-     * One copy of what the viewer was shown. Everything is read at its
-     * position; nothing asks the playback's clock.
-     */
+    /** One copy of what the viewer was shown; nothing asks the playback's clock. */
     private final class Shown implements PlaybackScene {
         private final ShownScene shown;
-        private final Duration position;
+        private final ReplayMoment moment;
 
-        private Shown(ShownScene shown, Duration position) {
+        private Shown(ShownScene shown, ReplayMoment moment) {
             this.shown = shown;
-            this.position = position;
+            this.moment = moment;
         }
 
         @Override
-        public Duration position() {
-            return position;
+        public ReplayMoment moment() {
+            return moment;
         }
 
         @Override
@@ -103,32 +82,12 @@ final class SessionScene {
 
         @Override
         public List<RecordedEntity> entities() {
-            return shown.entities().stream().map(subjects::withSubject).toList();
+            return shown.entities().stream().map(content::withSubject).toList();
         }
 
         @Override
         public Optional<RecordedEntity> entity(int clientEntityId) {
-            return shown.entity(clientEntityId).map(subjects::withSubject);
-        }
-
-        @Override
-        public CompletionStage<List<RecordedPlayer>> players() {
-            return Background.supply(executor, replayId, () ->
-                    tracks.players(position, shown.players(), shown.world()));
-        }
-
-        @Override
-        public CompletionStage<Optional<SubjectState>> state(RecordedSubject subject) {
-            Objects.requireNonNull(subject, "subject");
-            return Background.supply(executor, replayId, () -> subjects.state(subject, position));
-        }
-
-        @Override
-        public CompletionStage<Optional<SubjectState>> container(Key world, BlockPosition block) {
-            Objects.requireNonNull(world, "world");
-            Objects.requireNonNull(block, "block");
-            return Background.supply(executor, replayId, () ->
-                    containers.contents(world.asString(), block, position));
+            return shown.entity(clientEntityId).map(content::withSubject);
         }
     }
 }

@@ -8,13 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.NoteTrack;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
-import dev.voldechse.replayframework.adapter.capture.SceneObservation;
-import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.content.RecordedScene;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
-import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
@@ -28,47 +27,34 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
+import dev.voldechse.replayframework.api.replay.content.RecordedReplay;
+import dev.voldechse.replayframework.api.replay.content.ReplayMoment;
+import dev.voldechse.replayframework.core.TestAdapter;
 import dev.voldechse.replayframework.core.TestPlugin;
-import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
-import dev.voldechse.replayframework.core.artifact.FakeStorage;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
-import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
-import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
-import dev.voldechse.replayframework.format.PacketPayload;
+import dev.voldechse.replayframework.core.reading.PublishedReplay;
+import dev.voldechse.replayframework.core.reading.ReadableReplay;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
+import dev.voldechse.replayframework.core.reading.cache.DiskSegmentCache;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
-import dev.voldechse.replayframework.format.checkpoint.StatePart;
-import dev.voldechse.replayframework.format.index.BarrierTimeline;
-import dev.voldechse.replayframework.format.index.ReplayIndex;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
-import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
-import dev.voldechse.replayframework.format.index.SeekPoint;
-import dev.voldechse.replayframework.format.index.SegmentWindow;
-import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
-import dev.voldechse.replayframework.format.segment.SegmentHeader;
 import dev.voldechse.replayframework.format.track.TrackId;
-import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.type.GlobalTrack;
 import dev.voldechse.replayframework.format.track.type.TrackTypes;
 import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import dev.voldechse.replayframework.format.track.type.WorldTrack;
-import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -97,7 +83,6 @@ class PlaybackSessionTest {
     private static final Duration DURATION = Duration.ofMillis(1_000L);
     private static final String OVERWORLD = "minecraft:overworld";
     private static final String NETHER = "minecraft:the_nether";
-    private static final String ADAPTER = "paper-26.2";
     private static final UUID VIEWER = UUID.randomUUID();
     private static final PacketRegistry REGISTRY = PacketRegistry.of(List.of());
     private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
@@ -184,6 +169,30 @@ class PlaybackSessionTest {
         }
     }
 
+    /** A playback only says which moment it shows; the moment is the one anybody can ask for without a viewer. */
+    @Test
+    void theMomentOfASceneIsTheReplayAtThePositionItShows() throws Exception {
+        try (DiskSegmentCache cache = open(TrackTypes.BUILT_IN)) {
+            PlaybackSession session = join(service.open(request()));
+            RecordedReplay replay = new ReadableReplay(opener.open(replayId), Thread::startVirtualThread);
+
+            for (long millis : List.of(0L, 250L, 750L, 100L, 1_000L)) {
+                join(session.seekTo(Duration.ofMillis(millis)));
+                ReplayMoment moment = session.scene().moment();
+                assertEquals(Duration.ofMillis(millis), moment.position());
+                assertEquals(join(replay.at(Duration.ofMillis(millis)).players()), join(moment.players()));
+            }
+
+            ReplayMoment last = session.scene().moment();
+            assertEquals(List.of("4 3", "4 3"), join(last.players()).stream().map(RecordedPlayer::name).toList());
+            join(session.close());
+            assertEquals(2, join(last.players()).size(), "a scene answers also after its playback ended");
+            opener.drop(replayId);
+            assertInstanceOf(ReplayNotFoundException.class,
+                    assertThrows(CompletionException.class, () -> join(last.players())).getCause());
+        }
+    }
+
     @Test
     void aViewerThatCannotBePlacedEndsTheOpeningAndIsFreeAgain() throws Exception {
         try (DiskSegmentCache cache = open(TrackTypes.BUILT_IN)) {
@@ -201,30 +210,18 @@ class PlaybackSessionTest {
     private final ReplayId replayId = ReplayId.random();
     private final PlaybackCoordinator coordinator = new PlaybackCoordinator();
     private DefaultPlaybackService service;
+    private ReplayOpener opener;
     private CompletionStage<Void> placement = CompletableFuture.completedFuture(null);
 
     /** Publishes the replay and starts the service over it. */
     private DiskSegmentCache open(TrackTypes types) throws IOException {
-        LocalReplayStorage storage = new LocalReplayStorage(directory.resolve("storage"));
-        ArtifactIntegrityVerifier verifier = new ArtifactIntegrityVerifier();
         WorldDimension overworld = new WorldDimension("minecraft:overworld", -64, 384);
-        ReplayArtifactPublisher.PublishedReplay published = new ReplayArtifactPublisher(
-                new ReplayManifestCodec(TrackTypes.BUILT_IN.with(NoteTrack.TYPE)), verifier,
-                directory.resolve("publisher")).publish(storage, new ReplayArtifactPublisher.PublishRequest(
-                        replayId, ADAPTER, 0, REGISTRY.fingerprint(), 1, DURATION.toNanos(),
-                        BarrierTimeline.ofTimes(List.of(0L)),
-                        List.of(
-                                files(new GlobalTrack(new TrackId(0)), 1, 100, 500, 900),
-                                files(new WorldTrack(new TrackId(1), OVERWORLD, overworld), 2, 300, 700),
-                                files(new WorldTrack(new TrackId(2), NETHER, overworld), 3, 200, 800),
-                                files(new NoteTrack(new TrackId(3), "Alex"), 4, 50, 150)),
-                        List.of()));
-        ReplayArtifactReader reader = new ReplayArtifactReader(
-                FakeStorage.only(storage),
-                ReplayCatalogStub.available(
-                        published.manifest(), published.manifestSha256(), storage.establishIdentity()),
-                new ReplayManifestCodec(types), verifier, directory.resolve("reader"));
-        DiskSegmentCache cache = new DiskSegmentCache(directory.resolve("cache"), 1L << 20, reader);
+        PublishedReplay published = PublishedReplay.publish(
+                directory, replayId, REGISTRY.fingerprint(), DURATION, types,
+                new PublishedReplay.Track(new GlobalTrack(new TrackId(0)), 1, 100, 500, 900),
+                new PublishedReplay.Track(new WorldTrack(new TrackId(1), OVERWORLD, overworld), 2, 300, 700),
+                new PublishedReplay.Track(new WorldTrack(new TrackId(2), NETHER, overworld), 3, 200, 800),
+                new PublishedReplay.Track(new NoteTrack(new TrackId(3), "Alex"), 4, 50, 150));
         PlaybackEventDispatcher events = new PlaybackEventDispatcher(
                 new ReplayEventDispatcher(Thread::startVirtualThread, ignored -> {
                 }));
@@ -233,34 +230,18 @@ class PlaybackSessionTest {
                 ends.add(completed.reason());
             }
         });
-        service = new DefaultPlaybackService(
-                reader, adapter(), cache,
-                new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader(),
-                Thread::startVirtualThread, coordinator, events, new ReplayDiagnostics(),
-                (player, candidates) -> placement);
-        return cache;
-    }
-
-    /** One segment with a frame at each time, and a checkpoint with one packet; all have the given packet ID. */
-    private ReplayArtifactPublisher.TrackFiles files(TrackSpec track, int packetId, long... millis) throws IOException {
-        Path source = directory.resolve("source").resolve("" + track.id().value());
-        Path segment = source.resolve("0.segment");
-        SegmentHeader header;
-        try (ReplaySegmentWriter writer = new ReplaySegmentWriter(segment, ADAPTER)) {
-            for (long at : millis) {
-                writer.append(new RawPacketFrame(at * MILLI, at / 50L, 0, packetId, PacketPayload.copyOf(new byte[1])));
+        ReplayAdapter adapter = new TestAdapter(
+                new AdapterDescriptor(PublishedReplay.ADAPTER, 0, 1, REGISTRY.fingerprint()), REGISTRY, new Content()) {
+            @Override
+            public PlaybackBridge openPlayback(Player player) {
+                return viewer;
             }
-            header = writer.finish();
-        }
-        Path checkpoint = source.resolve("0.checkpoint");
-        new ReplayCheckpointWriter(checkpoint, ADAPTER).write(new ReplayCheckpoint(0, StatePart.single(
-                List.of(RawPacketFrame.untimed(packetId, PacketPayload.copyOf(new byte[1])))), List.of()));
-        Path index = source.resolve("index.bin");
-        new ReplayIndexWriter().write(index, ReplayIndex.of(
-                List.of(new SeekPoint(0, 0L, true)),
-                List.of(new SegmentWindow(
-                        header.startElapsedNanos(), header.endElapsedNanos(), header.frameCount()))));
-        return new ReplayArtifactPublisher.TrackFiles(track, index, List.of(segment), Map.of(0, checkpoint));
+        };
+        opener = published.opener(adapter);
+        service = new DefaultPlaybackService(
+                opener, adapter, Thread::startVirtualThread, coordinator, events, new ReplayDiagnostics(),
+                (player, candidates) -> placement, PlaybackDiagnosticsSettings.DEFAULTS);
+        return published.cache();
     }
 
     private PlaybackRequest request() {
@@ -290,40 +271,6 @@ class PlaybackSessionTest {
                 }));
     }
 
-    private ReplayAdapter adapter() {
-        return new ReplayAdapter() {
-            @Override
-            public AdapterDescriptor descriptor() {
-                return new AdapterDescriptor(ADAPTER, 0, 1, REGISTRY.fingerprint());
-            }
-
-            @Override
-            public PacketRegistry packetRegistry() {
-                return REGISTRY;
-            }
-
-            @Override
-            public SceneObservation sceneObservation() {
-                return proxy(SceneObservation.class, method -> null);
-            }
-
-            @Override
-            public CaptureBridge captureBridge() {
-                return proxy(CaptureBridge.class, method -> null);
-            }
-
-            @Override
-            public CheckpointEncoder checkpointEncoder() {
-                return proxy(CheckpointEncoder.class, method -> null);
-            }
-
-            @Override
-            public PlaybackBridge openPlayback(Player player) {
-                return viewer;
-            }
-        };
-    }
-
     private static <T> T join(CompletionStage<T> stage) {
         return stage.toCompletableFuture().orTimeout(20L, TimeUnit.SECONDS).join();
     }
@@ -336,7 +283,23 @@ class PlaybackSessionTest {
         }
     }
 
-    /** Writes down what the viewer is shown. The world whose packets have ID 2 or 3 has a place for a viewer. */
+    /** The overworld has a place for a viewer. A scene names a player after the frames it was made of. */
+    private static final class Content extends StubRecordedContent {
+        @Override
+        public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
+            return frames.isEmpty() || !world.equals(OVERWORLD)
+                    ? List.of()
+                    : List.of(new ObserverAnchor(ObserverAnchor.Kind.PLAYER, world, 0.0, 64.0, 0.0, 0.0F, 0.0F));
+        }
+
+        @Override
+        public RecordedScene scene(String world, List<RawPacketFrame> global, List<RawPacketFrame> frames) {
+            return new RecordedScene(List.of(new RecordedPlayer(
+                    new UUID(0L, world.hashCode()), global.size() + " " + frames.size(), Optional.empty())), List.of());
+        }
+    }
+
+    /** Writes down what the viewer is shown. */
     private static final class Viewer extends StubPlaybackBridge {
         private final List<String> log = new CopyOnWriteArrayList<>();
         private final List<Long> live = new CopyOnWriteArrayList<>();
@@ -365,13 +328,6 @@ class PlaybackSessionTest {
 
         private List<Long> live() {
             return List.copyOf(live);
-        }
-
-        @Override
-        public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
-            return frames.isEmpty() || !world.equals(OVERWORLD)
-                    ? List.of()
-                    : List.of(new ObserverAnchor(ObserverAnchor.Kind.PLAYER, world, 0.0, 64.0, 0.0, 0.0F, 0.0F));
         }
 
         @Override

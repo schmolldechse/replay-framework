@@ -1,11 +1,5 @@
 package dev.voldechse.replayframework.core.replay;
 
-import dev.voldechse.replayframework.core.TestPlugin;
-import dev.voldechse.replayframework.core.artifact.FakeStorage;
-import dev.voldechse.replayframework.core.marker.MarkerRegistry;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -15,9 +9,13 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.core.TestPlugin;
+import dev.voldechse.replayframework.core.artifact.FakeStorage;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
 import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.reading.TestContent;
 import dev.voldechse.replayframework.core.replay.removal.TestRemoval;
 import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
@@ -25,6 +23,8 @@ import java.util.List;
 import java.util.Optional;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultReplayServiceMetadataTest {
 
@@ -47,6 +47,7 @@ class DefaultReplayServiceMetadataTest {
                 repository,
                 FakeStorage.only(new FakeStorage()),
                 TestRemoval.of(repository, FakeStorage.only(new FakeStorage())),
+                TestContent.opensNothing(),
                 () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
                 new MetadataDecoder(registry),
                 Runnable::run);

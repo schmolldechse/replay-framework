@@ -2,7 +2,7 @@ package dev.voldechse.replayframework.core.playback.buffer;
 
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache.SegmentRef;
 import java.util.ArrayList;
 import java.util.List;
 

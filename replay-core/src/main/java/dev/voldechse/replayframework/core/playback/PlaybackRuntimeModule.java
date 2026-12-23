@@ -6,17 +6,13 @@ import com.google.inject.Singleton;
 import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
 import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
 import java.util.concurrent.Executor;
 
 /** Internal Guice composition for viewer-specific playback sessions. */
@@ -38,12 +34,8 @@ public final class PlaybackRuntimeModule extends AbstractModule {
     @Provides
     @Singleton
     DefaultPlaybackService providePlaybackService(
-            ReplayArtifactReader artifactReader,
+            ReplayOpener opener,
             ReplayAdapter adapter,
-            SegmentCache sharedSegmentCache,
-            ReplayIndexReader indexReader,
-            ReplayCheckpointReader checkpointReader,
-            ReplaySegmentReader segmentReader,
             Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
@@ -51,12 +43,8 @@ public final class PlaybackRuntimeModule extends AbstractModule {
             ObserverPlacementService observerPlacementService,
             PlaybackDiagnosticsSettings diagnosticsSettings) {
         return new DefaultPlaybackService(
-                artifactReader,
+                opener,
                 adapter,
-                sharedSegmentCache,
-                indexReader,
-                checkpointReader,
-                segmentReader,
                 executor,
                 coordinator,
                 eventDispatcher,

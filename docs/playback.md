@@ -352,7 +352,7 @@ time: `scene().world()` names it. It starts as the world of the placement
 anchor.
 
 ```java
-session.scene().players().thenAccept(players -> {
+session.scene().moment().players().thenAccept(players -> {
     for (RecordedPlayer player : players) {
         player.location().ifPresent(location -> {
             // location.world(), x, y, z, yaw, pitch
@@ -361,12 +361,10 @@ session.scene().players().thenAccept(players -> {
 });
 ```
 
-`players()` of the scene lists every player the replay knows at the scene's
-position, sorted by name, in every world. A player who is not part of the
-scene right now, for example after logging out, has no location. Players in
-the viewed world are known from the frames already played; for every other
-world the session reads that world's track up to the current position, which
-is why the result is asynchronous.
+`players()` of the scene's moment lists every player the replay knows at the
+scene's position, sorted by name, in every world. A player who is not part of
+the replay right now, for example after logging out, has no location. They are
+read from the recording, which is why the result is asynchronous.
 
 To follow a player into another world, switch the session and move the viewer
 to a world of the new dimension in the same call:
@@ -404,8 +402,8 @@ inventory.
 ## Entities, state and interactions
 
 `PlaybackSession.scene()` returns what the viewer was shown as one immutable
-copy. Its `position()`, `world()`, entities, players and states all belong to
-that one position, however the playback moves on; ask `scene()` again for a
+copy. Its `world()`, its entities and its `moment()` all belong to
+one position, however the playback moves on; ask `scene()` again for a
 newer one. While a seek runs, the scene is the one shown before it; when the
 seek completes, `scene()` shows the target position. The scene answers:
 
@@ -413,9 +411,11 @@ seek completes, `scene()` shows the target position. The scene answers:
 |---|---|---|
 | `entities()` | every entity of the viewed world with type, position, name, health, equipment, effects and flags | none |
 | `entity(int)` | the entity a viewer's client knows by this ID | none |
-| `state(RecordedSubject)` | the inventory, held slot, vitals and experience of a player, or the inventory of an entity; empty where the recording did not keep the subject | reads the subject's track |
-| `container(Key, BlockPosition)` | the contents of a chest, barrel, furnace or other container block | reads the world's container track |
-| `players()` | every player in every world | reads other world tracks |
+| `moment()` | the replay at the shown position: `position()`, the players of every world, states and containers | none; its questions read the recording |
+
+The moment is the one a [replay opened without a viewer](reading.md) returns for
+the same position. It knows nothing of the viewer and stays usable after the
+playback has ended.
 
 A viewer clicking a replay entity produces a `PlaybackEntityInteracted`
 event, a click on a recorded container a `PlaybackBlockInteracted` event.

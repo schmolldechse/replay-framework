@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.nms.release;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.adapter.paper.content.SceneChange;
 import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
-import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneChange;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.Optional;
 import java.util.Set;

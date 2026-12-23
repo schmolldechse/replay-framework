@@ -11,15 +11,15 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
+import dev.voldechse.replayframework.core.reading.StoredReplay;
 import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
 import dev.voldechse.replayframework.core.replay.removal.LocalReplayData;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.ReplayFeatures;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnosticsCodec;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.type.TrackNames;
 import java.io.IOException;
@@ -40,9 +40,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
- * Opens inspections of stored replays. Each keeps its own temporary directory
- * and a few decoded segments in memory, so only a limited number is open at a
- * time.
+ * Opens inspections of stored replays. Each keeps a few decoded segments in
+ * memory, so only a limited number is open at a time.
  */
 public final class DefaultPacketInspectionService
         implements PacketInspectionService, LocalReplayData, AutoCloseable {
@@ -54,11 +53,9 @@ public final class DefaultPacketInspectionService
     private static final String PREFIX = "play.clientbound.";
 
     private final boolean enabled;
-    private final ReplayArtifactReader reader;
+    private final ReplayOpener opener;
+    private final ReplayArtifactReader artifacts;
     private final ReplayAdapter adapter;
-    private final ReplayIndexReader indexReader = new ReplayIndexReader();
-    private final ReplaySegmentReader segmentReader = new ReplaySegmentReader();
-    private final Path workDirectory;
     private final Executor executor;
     private final AtomicInteger openCount = new AtomicInteger();
     private final Set<DefaultPacketInspection> open = ConcurrentHashMap.newKeySet();
@@ -68,21 +65,21 @@ public final class DefaultPacketInspectionService
      * Creates the service.
      *
      * @param enabled whether the configuration allows inspections
-     * @param reader reads published replays
+     * @param opener opens the replays
+     * @param artifacts reads the recording diagnostics of a replay
      * @param adapter the active adapter, which decodes packets of its replays
-     * @param workDirectory private directory for temporary files
      * @param executor executor for file work and decoding
      */
     public DefaultPacketInspectionService(
             boolean enabled,
-            ReplayArtifactReader reader,
+            ReplayOpener opener,
+            ReplayArtifactReader artifacts,
             ReplayAdapter adapter,
-            Path workDirectory,
             Executor executor) {
         this.enabled = enabled;
-        this.reader = Objects.requireNonNull(reader, "reader");
+        this.opener = Objects.requireNonNull(opener, "opener");
+        this.artifacts = Objects.requireNonNull(artifacts, "artifacts");
         this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.workDirectory = Objects.requireNonNull(workDirectory, "workDirectory").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
@@ -121,10 +118,8 @@ public final class DefaultPacketInspectionService
     }
 
     private PacketInspection openNow(ReplayId replayId) throws IOException {
-        ReplayArtifactReader.VerifiedReplay replay = reader.openVerified(replayId);
-        Files.createDirectories(workDirectory);
-        Path directory = Files.createTempDirectory(workDirectory, "inspect-");
-        return inspection(replay, directory, diagnostics(replay, directory));
+        StoredReplay replay = opener.openStored(replayId);
+        return inspection(replay, diagnostics(replay.verified()));
     }
 
     /** The replays that are being inspected. */
@@ -149,9 +144,7 @@ public final class DefaultPacketInspectionService
     }
 
     private PacketInspection inspection(
-            ReplayArtifactReader.VerifiedReplay replay,
-            Path directory,
-            Optional<RecordingDiagnostics> diagnostics) {
+            StoredReplay replay, Optional<RecordingDiagnostics> diagnostics) {
         ReplayManifest manifest = replay.manifest();
         Optional<String> unavailable = unavailable(manifest);
         Map<Integer, String> names = new TreeMap<>();
@@ -175,7 +168,7 @@ public final class DefaultPacketInspectionService
         }));
         Optional<PacketInspector> inspector = unavailable.isEmpty() ? adapter.packetInspector() : Optional.empty();
         InspectionOverview overview = new InspectionOverview(
-                replay.replayId(),
+                replay.id(),
                 manifest.durationNanos(),
                 manifest.tracks().stream()
                         .sorted(Comparator.comparingInt((TrackSpec track) -> track.id().value()))
@@ -193,8 +186,7 @@ public final class DefaultPacketInspectionService
                         .toList(),
                 unavailable);
         DefaultPacketInspection inspection = new DefaultPacketInspection(
-                replay, overview, names, dispositions, inspector, reader, indexReader, segmentReader,
-                directory, executor, this::released);
+                replay, overview, names, dispositions, inspector, executor, this::released);
         open.add(inspection);
         if (closed) {
             inspection.close();
@@ -223,8 +215,7 @@ public final class DefaultPacketInspectionService
     }
 
     /** The recording diagnostics name the packets; without them the inspection works too. */
-    private Optional<RecordingDiagnostics> diagnostics(
-            ReplayArtifactReader.VerifiedReplay replay, Path directory) {
+    private Optional<RecordingDiagnostics> diagnostics(ReplayArtifactReader.VerifiedReplay replay) {
         Optional<ReplayManifest.ArtifactFile> file = replay.manifest()
                 .featureFiles(ReplayFeatures.DIAGNOSTICS).stream()
                 .filter(candidate -> candidate.path().equals(RecordingDiagnostics.PATH))
@@ -233,8 +224,13 @@ public final class DefaultPacketInspectionService
             return Optional.empty();
         }
         try {
-            return Optional.of(new RecordingDiagnosticsCodec().read(
-                    reader.fetchVerified(replay, file.get(), directory.resolve("diagnostics.json"))));
+            Path copy = artifacts.createWorkFile("inspect-", ".json");
+            try {
+                return Optional.of(new RecordingDiagnosticsCodec().read(
+                        artifacts.fetchVerified(replay, file.get(), copy)));
+            } finally {
+                Files.deleteIfExists(copy);
+            }
         } catch (IOException | RuntimeException failure) {
             LOGGER.log(System.Logger.Level.WARNING,
                     "inspecting without recording diagnostics: " + replay.replayId(), failure);

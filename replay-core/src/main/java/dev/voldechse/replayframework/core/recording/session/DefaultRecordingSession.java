@@ -58,6 +58,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     private final AtomicLong checkpointCount = new AtomicLong();
     private final AtomicLong recordingStartNanos = new AtomicLong();
     private final List<Marker> markers = new CopyOnWriteArrayList<>();
+    private volatile boolean begun;
     private final CompletableFuture<ReplayEventPublisher.RecordingCompleted> completion = new CompletableFuture<>();
 
     DefaultRecordingSession(
@@ -250,7 +251,10 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
         coordinator.sessionUpdated(this);
     }
 
-    /** Activates this sink only after the repository transition succeeded. */
+    /**
+     * Lets this sink accept packets. The recording begins later, with its
+     * first checkpoint; see {@link #begin}.
+     */
     void activate() {
         if (!status.compareAndSet(RecordingStatus.INITIALIZING, RecordingStatus.RECORDING)) {
             throw new IllegalStateException("recording session cannot be activated from " + status.get());
@@ -259,7 +263,7 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
         coordinator.sessionUpdated(this);
     }
 
-    /** Installs the single session writer after RECORDING became visible. */
+    /** Installs the single session writer. */
     void attachAppender(RecordingSegmentAppender recordingAppender) {
         Objects.requireNonNull(recordingAppender, "recordingAppender");
         synchronized (captureStateLock) {
@@ -418,12 +422,18 @@ public final class DefaultRecordingSession implements RecordingSession, CaptureS
     }
 
     /**
-     * Starts the recording at the closing point of its first checkpoint, which
+     * Begins the recording at the closing point of its first checkpoint, which
      * is replay time zero, and counts that checkpoint.
      */
-    void start(long captureTimeNanos) {
+    void begin(long captureTimeNanos) {
         recordingStartNanos.set(captureTimeNanos);
         checkpointCount.incrementAndGet();
+        begun = true;
+    }
+
+    /** Whether the recording has begun; before that nobody was told that it records. */
+    boolean begun() {
+        return begun;
     }
 
     /**

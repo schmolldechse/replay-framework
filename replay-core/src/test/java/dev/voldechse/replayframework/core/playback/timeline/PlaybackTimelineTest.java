@@ -278,7 +278,7 @@ class PlaybackTimelineTest {
         assertEquals(PlaybackStatus.CLOSED, running.join().status(), "a seek that will not end is answered");
         assertEquals(1, data.closes);
         assertEquals(1, viewer.closes);
-        assertEquals(List.of("CLOSED", "resources", "completed CLOSED null"), events.subList(events.size() - 3, events.size()));
+        assertEquals(List.of("CLOSED", "data", "completed CLOSED null"), events.subList(events.size() - 3, events.size()));
         assertTrue(owner.over());
         assertInstanceOf(IllegalStateException.class, failure(timeline.seekTo(Duration.ZERO)));
         timeline.play();
@@ -319,7 +319,7 @@ class PlaybackTimelineTest {
         assertEquals(PlaybackStatus.CLOSED, timeline.snapshot().status());
         assertInstanceOf(IllegalStateException.class, failure(seeking));
         ended.forEach(event -> assertTrue(events.contains(event)));
-        assertEquals(ended.size() + 1, events.size(), "only the resources are freed: " + events);
+        assertEquals(ended.size() + 1, events.size(), "only the data is freed: " + events);
     }
 
     @Test
@@ -424,7 +424,7 @@ class PlaybackTimelineTest {
     private PlaybackTimeline timeline(TestData data) {
         return new PlaybackTimeline(
                 TestTimelines.DURATION, BarrierTimeline.ofTimes(List.of(0L)), data, viewer,
-                () -> events.add("resources"), TestTimelines.OPTIONS, owner, Runnable::run, now::get,
+                TestTimelines.OPTIONS, owner, Runnable::run, now::get,
                 new PlaybackTimeline.Listener() {
                     @Override
                     public void onStatusChanged(PlaybackStatus previous, PlaybackStatus current, PlaybackSnapshot at) {
@@ -459,8 +459,15 @@ class PlaybackTimelineTest {
                 });
     }
 
-    private static TestData data(List<RawPacketFrame> checkpoint, List<RawPacketFrame> frames) {
-        return new TestData(TestTimelines.DURATION, checkpoint, frames);
+    /** Data that says when it is freed. */
+    private TestData data(List<RawPacketFrame> checkpoint, List<RawPacketFrame> frames) {
+        return new TestData(TestTimelines.DURATION, checkpoint, frames) {
+            @Override
+            public void close() {
+                super.close();
+                events.add("data");
+            }
+        };
     }
 
     private static <T> CompletableFuture<T> future(CompletionStage<T> stage) {

@@ -1,26 +1,23 @@
 package dev.voldechse.replayframework.core.playback.track;
 
-import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
-import dev.voldechse.replayframework.adapter.playback.scene.SceneQueries;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
+import dev.voldechse.replayframework.adapter.content.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
 import dev.voldechse.replayframework.core.async.Parallel;
-import dev.voldechse.replayframework.core.playback.buffer.SegmentFrames;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;
 import dev.voldechse.replayframework.core.playback.timeline.PlaybackData;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache.SegmentRef;
+import dev.voldechse.replayframework.core.reading.track.SegmentFrames;
+import dev.voldechse.replayframework.core.reading.track.TrackReader;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import java.io.IOException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -28,8 +25,8 @@ import java.util.function.Function;
  * its terrain and everything else in it.
  *
  * <p>Only the global track and the tracks of the world the viewer watches are
- * played. The tracks of other worlds are read when asked for, such as for the
- * location of players in other worlds, which needs no terrain.</p>
+ * played. What the replay says about other worlds is no matter of a playback;
+ * {@link dev.voldechse.replayframework.core.reading.ReplayContent} knows it.</p>
  */
 public final class SceneTracks {
 
@@ -37,10 +34,9 @@ public final class SceneTracks {
     private final Map<String, World> worlds;
     private final BarrierTimeline barriers;
     private final long durationNanos;
-    private final SceneQueries queries;
+    private final RecordedContent content;
     private final Function<TrackReader, PlayedTracks.Track> player;
     private final PlayedTracks played = new PlayedTracks();
-    private final Map<String, PositionReader> positions = new HashMap<>();
     /** The global track as it is played; it stays when the world changes. */
     private PlayedTracks.Track playedGlobal;
 
@@ -49,7 +45,7 @@ public final class SceneTracks {
      * @param worlds the tracks of each recorded world by its key
      * @param barriers the barriers of the replay
      * @param durationNanos the duration of the replay
-     * @param queries finds players and places for viewers in frames
+     * @param content finds places for viewers in frames
      * @param player makes a track one that is played
      */
     public SceneTracks(
@@ -57,16 +53,14 @@ public final class SceneTracks {
             Map<String, World> worlds,
             BarrierTimeline barriers,
             long durationNanos,
-            SceneQueries queries,
+            RecordedContent content,
             Function<TrackReader, PlayedTracks.Track> player) {
         this.global = Objects.requireNonNull(global, "global");
         this.worlds = Collections.unmodifiableMap(new LinkedHashMap<>(worlds));
         this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.durationNanos = durationNanos;
-        this.queries = Objects.requireNonNull(queries, "queries");
+        this.content = Objects.requireNonNull(content, "content");
         this.player = Objects.requireNonNull(player, "player");
-        this.worlds.forEach((world, tracks) ->
-                positions.put(world, new PositionReader(tracks.scene(), barriers, durationNanos)));
     }
 
     /**
@@ -140,50 +134,10 @@ public final class SceneTracks {
     /** The anchors in some frames of every world, players first. */
     private List<ObserverAnchor> anchors(Parallel.Work<TrackReader, List<RawPacketFrame>> frames) throws IOException {
         return Parallel.map(List.copyOf(worlds.entrySet()), Math.max(1, worlds.size()), world ->
-                        queries.observerAnchors(world.getKey(), frames.apply(world.getValue().scene())))
+                        content.observerAnchors(world.getKey(), frames.apply(world.getValue().scene())))
                 .stream()
                 .flatMap(List::stream)
                 .sorted(Comparator.comparing(ObserverAnchor::kind))
                 .toList();
-    }
-
-    /**
-     * Every player at a position: names and the viewed world's players from
-     * the scene that was shown, the players of the other worlds read from
-     * their tracks. Blocks.
-     *
-     * @param position the position the scene shows
-     * @param shown the players the scene shows
-     * @param viewedWorld the world the scene shows
-     */
-    public List<RecordedPlayer> players(
-            Duration position, List<RecordedPlayer> shown, Optional<String> viewedWorld) throws IOException {
-        List<String> others = worlds.keySet().stream()
-                .filter(world -> !viewedWorld.equals(Optional.of(world)))
-                .toList();
-        return merge(shown, Parallel.map(others, Math.max(1, others.size()), world ->
-                queries.players(world, positions.get(world).at(position.toNanos(), 0L).frames())));
-    }
-
-    /** Played players keep their names; a location read from another world fills in where none is known. */
-    static List<RecordedPlayer> merge(List<RecordedPlayer> played, List<List<RecordedPlayer>> others) {
-        Map<UUID, RecordedPlayer> players = new LinkedHashMap<>();
-        played.forEach(player -> players.put(player.id(), player));
-        for (List<RecordedPlayer> world : others) {
-            for (RecordedPlayer found : world) {
-                if (found.location().isEmpty()) {
-                    continue;
-                }
-                RecordedPlayer known = players.get(found.id());
-                if (known == null) {
-                    players.put(found.id(), found);
-                } else if (known.location().isEmpty()) {
-                    players.put(found.id(), new RecordedPlayer(known.id(), known.name(), found.location()));
-                }
-            }
-        }
-        List<RecordedPlayer> result = new ArrayList<>(players.values());
-        result.sort(Comparator.comparing(RecordedPlayer::name, String.CASE_INSENSITIVE_ORDER));
-        return List.copyOf(result);
     }
 }

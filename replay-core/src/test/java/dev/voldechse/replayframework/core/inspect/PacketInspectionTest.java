@@ -7,38 +7,42 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
-import dev.voldechse.replayframework.adapter.capture.SceneObservation;
-import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.inspect.FieldWalker;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.core.TestAdapter;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.port.ReplayCatalogStub;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
+import dev.voldechse.replayframework.core.reading.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.reading.track.TrackOpener;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
+import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointWriter;
 import dev.voldechse.replayframework.format.checkpoint.StatePart;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
+import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
+import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
 import dev.voldechse.replayframework.format.segment.SegmentHeader;
 import dev.voldechse.replayframework.format.track.TrackId;
@@ -61,7 +65,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.stream.Stream;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -202,8 +205,8 @@ class PacketInspectionTest {
         inspections.add(await(service.open(REPLAY)));
 
         service.close();
-        try (Stream<Path> left = Files.list(root.resolve("inspections"))) {
-            assertEquals(0L, left.count());
+        try (Stream<Path> left = Files.list(root.resolve("downloads"))) {
+            assertEquals(0L, left.count(), "an inspection leaves no files of its own");
         }
     }
 
@@ -222,45 +225,19 @@ class PacketInspectionTest {
                     FakeStorage.only(storage),
                     ReplayCatalogStub.available(root.resolve("source").resolve("manifest.json"), storage),
                     new ReplayManifestCodec(), new ArtifactIntegrityVerifier(), root.resolve("downloads"));
+            TrackOpener tracks = new TrackOpener(
+                    reader, new DiskSegmentCache(root.resolve("cache"), 1L << 20, reader),
+                    new ReplayIndexReader(), new ReplayCheckpointReader(), new ReplaySegmentReader());
             return new DefaultPacketInspectionService(
-                    enabled, reader, adapter, root.resolve("inspections"), Runnable::run);
+                    enabled, new ReplayOpener(reader, tracks, adapter), reader, adapter, Runnable::run);
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
     }
 
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
-        return new ReplayAdapter() {
-            @Override
-            public SceneObservation sceneObservation() {
-                return new dev.voldechse.replayframework.core.FakeSceneObservation();
-            }
-
-            @Override
-            public AdapterDescriptor descriptor() {
-                return new AdapterDescriptor(ADAPTER, protocol, 1, REGISTRY.fingerprint());
-            }
-
-            @Override
-            public PacketRegistry packetRegistry() {
-                return REGISTRY;
-            }
-
-            @Override
-            public CaptureBridge captureBridge() {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public CheckpointEncoder checkpointEncoder() {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public PlaybackBridge openPlayback(Player player) {
-                throw new UnsupportedOperationException();
-            }
-
+        return new TestAdapter(
+                new AdapterDescriptor(ADAPTER, protocol, 1, REGISTRY.fingerprint()), REGISTRY, new StubRecordedContent()) {
             @Override
             public Optional<PacketInspector> packetInspector() {
                 return Optional.of(inspector);

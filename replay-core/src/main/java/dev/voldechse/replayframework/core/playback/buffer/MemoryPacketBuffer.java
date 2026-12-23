@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.core.playback.buffer;
 
+import dev.voldechse.replayframework.core.reading.track.SegmentFrames;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.ArrayList;
 import java.util.List;

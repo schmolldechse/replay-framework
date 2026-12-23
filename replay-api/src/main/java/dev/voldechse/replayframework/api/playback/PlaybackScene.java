@@ -1,15 +1,14 @@
 package dev.voldechse.replayframework.api.playback;
 
-import dev.voldechse.replayframework.api.recording.BlockPosition;
-import java.time.Duration;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.ReplayMoment;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
 import net.kyori.adventure.key.Key;
 
 /**
  * What a playback showed its viewer at one position: an immutable copy, so
- * the position, the entities, the players and every state asked for belong
+ * the world, the entities and the {@link #moment()} of the replay belong
  * together however the playback moves on. Ask {@link PlaybackSession#scene()}
  * again for a newer one.
  *
@@ -19,11 +18,14 @@ import net.kyori.adventure.key.Key;
 public interface PlaybackScene {
 
     /**
-     * Returns the position every frame up to which was handed to the viewer.
+     * Returns the replay at the position this scene shows: the position every
+     * frame up to which was handed to the viewer. It knows what the viewer
+     * does not see, such as the players of other worlds, inventories and the
+     * contents of containers.
      *
-     * @return the position this scene shows
+     * @return the replay at the shown position
      */
-    Duration position();
+    ReplayMoment moment();
 
     /**
      * Returns the recorded world the viewer watches. A replay can span several
@@ -33,7 +35,12 @@ public interface PlaybackScene {
      */
     Key world();
 
-    /** Returns every entity of the viewed world at {@link #position()}. */
+    /**
+     * Returns every entity of the viewed world as the viewer's client was
+     * shown it.
+     *
+     * @return the shown entities
+     */
     List<RecordedEntity> entities();
 
     /**
@@ -43,33 +50,4 @@ public interface PlaybackScene {
      * @param clientEntityId the entity ID on the viewer's client
      */
     Optional<RecordedEntity> entity(int clientEntityId);
-
-    /**
-     * Returns every player of the replay with its location at {@link
-     * #position()}, across all recorded worlds. Players in worlds the viewer
-     * does not watch are read from those worlds' recordings, so the result is
-     * asynchronous.
-     */
-    CompletionStage<List<RecordedPlayer>> players();
-
-    /**
-     * Returns the state of a subject at {@link #position()}, such as a
-     * player's inventory or the content of a chested llama. Empty when the
-     * subject is not part of the replay at this position.
-     *
-     * @param subject a player or an entity of the replay
-     */
-    CompletionStage<Optional<SubjectState>> state(RecordedSubject subject);
-
-    /**
-     * Returns the state of a block at {@link #position()}, such as the
-     * contents of a chest, barrel, furnace or hopper, as a {@link SubjectState}
-     * with a {@link SubjectState#CONTAINER} section. Both halves of a double
-     * chest are returned as one container of 54 slots. Empty when the
-     * recording has no such block at this position.
-     *
-     * @param world the recorded world
-     * @param position the block's position
-     */
-    CompletionStage<Optional<SubjectState>> container(Key world, BlockPosition position);
 }

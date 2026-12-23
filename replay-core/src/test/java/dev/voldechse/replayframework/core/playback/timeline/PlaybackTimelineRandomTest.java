@@ -74,7 +74,6 @@ class PlaybackTimelineRandomTest {
         private final PlaybackTimeline timeline;
         private long now;
         private int ends;
-        private int freed;
         /** The world the viewer's client is in. */
         private int viewerWorld;
 
@@ -82,7 +81,7 @@ class PlaybackTimelineRandomTest {
             random = new Random(seed);
             timeline = new PlaybackTimeline(
                     TestTimelines.DURATION, BarrierTimeline.ofTimes(List.of(0L, 8L * SECOND)), data, viewer,
-                    () -> freed++, TestTimelines.OPTIONS, owner, Runnable::run, () -> now,
+                    TestTimelines.OPTIONS, owner, Runnable::run, () -> now,
                     new PlaybackTimeline.Listener() {
                         @Override
                         public void onStatusChanged(
@@ -210,7 +209,7 @@ class PlaybackTimelineRandomTest {
             assertEquals(statuses.getLast(), snapshot.status());
             boolean over = snapshot.status() == PlaybackStatus.CLOSED || snapshot.status() == PlaybackStatus.FAILED;
             assertEquals(over ? 1 : 0, ends);
-            assertEquals(over ? 1 : 0, freed);
+            assertEquals(over ? 1 : 0, data.closes);
             assertEquals(over ? 1 : 0, viewer.closes);
             assertEquals(over ? 1 : 0, data.closes);
         }

@@ -378,7 +378,7 @@ recordings.
 | Layer | Part |
 |---|---|
 | `replay-api` | `ReplayDiagnosticsService.inspection()`: open a replay, list the packets of a track by time range and type, look at one. `PacketField` is a tree of names, types and text values that knows nothing about Minecraft |
-| `replay-core` | reads only the segments a query needs: at most four per page, two decoded segments in memory, four open inspections |
+| `replay-core` | reads only the segments a query needs, through the reader and the disk cache of every other replay: at most four per page, two decoded segments in memory, four open inspections |
 | adapter | `PacketInspector` decodes a frame with the server's registries. `FieldWalker` walks any object field by field; a `ValueRule` of the version describes what fields would not explain, such as registry references, items, NBT and text |
 
 - **Compatibility.** Fields are decoded only when the active adapter can play

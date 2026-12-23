@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
@@ -29,6 +31,7 @@ class AbstractReplayAdapterTest {
     };
     private final CheckpointEncoder checkpoints = request -> CompletableFuture.failedFuture(
             new AssertionError("composition must not encode a checkpoint"));
+    private final RecordedContent content = new StubRecordedContent();
 
     @Test
     void preservesPortsAndBindsEachViewerToItsOwnIdentity() {
@@ -39,6 +42,7 @@ class AbstractReplayAdapterTest {
         });
         assertSame(capture, adapter.captureBridge());
         assertSame(checkpoints, adapter.checkpointEncoder());
+        assertSame(content, adapter.recordedContent());
         assertSame(registry, adapter.packetRegistry());
         var first = new PlaybackIdentityContext(UUID.randomUUID(), UUID.randomUUID());
         var second = new PlaybackIdentityContext(UUID.randomUUID(), UUID.randomUUID());
@@ -61,7 +65,7 @@ class AbstractReplayAdapterTest {
 
     private ReplayAdapter adapter(String fingerprint, Function<Player, PlaybackBridge> factory) {
         return new AbstractReplayAdapter(new AdapterDescriptor("fixture", 1, 3, fingerprint),
-                registry, capture, checkpoints, factory) {
+                registry, capture, checkpoints, content, factory) {
             @Override
             public SceneObservation sceneObservation() {
                 throw new UnsupportedOperationException();

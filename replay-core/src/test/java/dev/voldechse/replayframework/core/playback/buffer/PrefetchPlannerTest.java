@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache.SegmentRef;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache.SegmentRef;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;

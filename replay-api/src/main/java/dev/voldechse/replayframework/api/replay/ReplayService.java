@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
+import dev.voldechse.replayframework.api.replay.content.RecordedReplay;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -53,8 +54,24 @@ public interface ReplayService {
     CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit);
 
     /**
+     * Opens an available replay for reading, without a viewer. To show it to a
+     * player, open a playback instead.
+     *
+     * <p>The stage fails with {@link ReplayNotFoundException}, {@link
+     * ReplayStateException} or {@link CorruptReplayException}, and with {@link
+     * IncompatibleReplayException} when this server cannot read what was
+     * recorded, for example because the replay needs another adapter.</p>
+     *
+     * @param replayId replay identifier
+     * @return stage completed with the opened replay
+     * @since 1.0
+     */
+    CompletionStage<RecordedReplay> open(ReplayId replayId);
+
+    /**
      * Deletes a replay with its artifacts, its metadata and everything servers keep of it, such
-     * as cached segments and report files; playbacks of it end. Available and failed replays can
+     * as cached segments and report files; playbacks of it end, and a {@link RecordedReplay} of it
+     * answers no further question. Available and failed replays can
      * be deleted; for one that is still recorded the stage fails with a status conflict. When the
      * store that holds the artifacts cannot be reached or is not configured on this server, the
      * stage fails and the replay stays as it is.

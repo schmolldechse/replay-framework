@@ -14,6 +14,14 @@ What an adapter does is described in [the Paper adapter](paper.md).
 Start a development server of one version with
 `runServer -PminecraftVersion=<version>`.
 
+### How long an adapter stays
+
+A replay can only be played and read with the adapter it was recorded with. An
+adapter that a release contains therefore stays in every later release of the
+same major version of the framework. Only a new major version may drop one, and
+its release notes name it. Replays of a dropped adapter are kept and reported as
+`AdapterMissing`; an older release of the framework still reads them.
+
 ## How the adapter is chosen
 
 `AdapterLoader` in the runtime opens the adapter on the server thread:

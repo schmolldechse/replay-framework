@@ -6,7 +6,6 @@ import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
-import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
@@ -41,71 +40,6 @@ public final class PaperConnectionAccessor {
     public ConnectionHandle connectionFor(Player player) {
         Objects.requireNonNull(player, "player");
         return connectionOf(player);
-    }
-
-    /**
-     * Decodes a raw PLAY clientbound frame with the codec currently bound to
-     * the target connection. Transport compression and encryption are not part
-     * of a replay payload and are intentionally not involved here.
-     */
-    public Object decodeReplayFrame(
-            ConnectionHandle connection,
-            RawPacketFrame frame,
-            PacketRegistry registry) {
-        Objects.requireNonNull(connection, "connection");
-        Objects.requireNonNull(frame, "frame");
-        Objects.requireNonNull(registry, "registry");
-        if (!connection.channel().isOpen()) {
-            throw incompatible("Paper playback channel is closed", null);
-        }
-        PacketDescriptor descriptor = registry.find(
-                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
-                .orElseThrow(() -> incompatible("replay packet ID is not in the verified registry", null));
-        if (!registry.replayAllowed(
-                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
-                || !descriptor.replayable()) {
-            throw incompatible("replay packet is blocked by the verified registry", null);
-        }
-        return decodeClientboundFrame(connection, frame);
-    }
-
-    private Object decodeClientboundFrame(ConnectionHandle connection, RawPacketFrame frame) {
-        if (!connection.channel().isOpen()) {
-            throw incompatible("Paper clientbound channel is closed", null);
-        }
-
-        ChannelHandler encoder = connection.channel().pipeline().get(PACKET_ENCODER_NAME);
-        if (!(encoder instanceof PacketEncoder<?> packetEncoder)) {
-            throw incompatible("Paper packet encoder is not installed", null);
-        }
-
-        ProtocolInfo<?> protocolInfo = protocolInfoOf(packetEncoder);
-        if (phaseOf(protocolInfo.id()) != PacketPhase.PLAY
-                || protocolInfo.flow() != PacketFlow.CLIENTBOUND) {
-            throw incompatible("the viewer's connection is not in PLAY phase", null);
-        }
-
-        ByteBuf buffer = Unpooled.buffer();
-        try {
-            writeVarInt(buffer, frame.packetId());
-            buffer.writeBytes(frame.payload().asReadOnlyBuffer());
-            Object decoded = decode(protocolInfo, buffer);
-            if (buffer.isReadable()) {
-                throw incompatible("replay packet payload has trailing bytes", null);
-            }
-            if (!(decoded instanceof Packet<?> packet)
-                    || packet.type() == null
-                    || packet.type().flow() != PacketFlow.CLIENTBOUND) {
-                throw incompatible("Paper clientbound codec returned an invalid packet", null);
-            }
-            return packet;
-        } catch (IncompatibleAdapterException exception) {
-            throw exception;
-        } catch (RuntimeException | LinkageError exception) {
-            throw incompatible("Paper clientbound codec failed for packet ID " + frame.packetId(), exception);
-        } finally {
-            buffer.release();
-        }
     }
 
     /**
@@ -209,11 +143,6 @@ public final class PaperConnectionAccessor {
         ((net.minecraft.network.codec.StreamCodec) protocolInfo.codec()).encode(buffer, packet);
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Object decode(ProtocolInfo<?> protocolInfo, ByteBuf buffer) {
-        return ((net.minecraft.network.codec.StreamCodec) protocolInfo.codec()).decode(buffer);
-    }
-
     private static PacketDescriptor.Direction directionOf(PacketFlow flow) {
         if (flow == PacketFlow.CLIENTBOUND) {
             return PacketDescriptor.Direction.CLIENTBOUND;
@@ -249,17 +178,6 @@ public final class PaperConnectionAccessor {
             shift += 7;
         }
         throw incompatible("Paper packet ID exceeds VarInt bounds", null);
-    }
-
-    private static void writeVarInt(ByteBuf buffer, int value) {
-        if (value < 0) {
-            throw incompatible("replay packet ID is negative", null);
-        }
-        while ((value & ~0x7F) != 0) {
-            buffer.writeByte((value & 0x7F) | 0x80);
-            value >>>= 7;
-        }
-        buffer.writeByte(value);
     }
 
     private static Field protocolInfoField() {

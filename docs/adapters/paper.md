@@ -160,13 +160,14 @@ flowchart TB
 
 | Class | Responsibility |
 |---|---|
-| `PaperPlaybackBridge` (shared) | the session's bridge: lifecycle, the frame pipeline (registry decision, scene, world filter, rewrite, write) and the queries; version parts come from `NmsPlaybackHooks` |
+| `PaperPlaybackBridge` (shared) | the session's bridge: lifecycle, the frame pipeline (registry decision, scene, world filter, rewrite, write) and the shown scene; version parts come from `NmsPlaybackHooks` |
 | `ViewerOutboundQueue` (shared) | runs frames and resets in order on the connection's event loop, at most 128 per turn, with one flush per turn and waiters for an idle queue |
 | `NmsReplayPacketRewriter` | applies each definition's playback policy and rewrites entity IDs and UUIDs into a session-local identity space |
 | `ReplayChannelWriter` (shared) | writes encoded replay packets from an anchor behind `compress` (or `prepender`), skipping the gate, the clientbound tap and the server's encoder, but keeping compression, framing and encryption |
 | `ViewerGate` (shared) | suppresses live scene packets that would conflict with the replay; classifies the packet object by its definition, without encoding it; passes the viewer's own state and user interface |
-| `NmsPlaybackHooks` | the version parts of a viewer: live codec, classification of live packets by type, rewriter, resetter, scene, interaction handler |
-| `NmsViewerScene` | the shared `SceneModel` with the scene decoder of the version, the state decoders and the observer anchors of a viewer |
+| `NmsPlaybackHooks` | the version parts of a viewer: the codec that encodes for its connection, classification of live packets by type, rewriter, resetter, scene, interaction handler |
+| `NmsPacketDecoder` | decodes recorded packets with the server's registries; one per adapter, shared by playback, `NmsRecordedContent` and `NmsPacketInspector`, without a player connection and without a lock |
+| `NmsRecordedContent` | what recorded packets mean, with or without a viewer: the scene of a world through the shared `SceneModel`, subject state, containers and observer anchors |
 | `NmsViewResetter` | removes replay-owned boss bars, tab entries, entities and block cracks on reset and close |
 | `NmsSceneDecoder` | turns played frames into the changes of the shared `SceneModel`, which keeps type, position, name, health, equipment, effects and flags of every replay entity and the containers with recorded contents |
 | `NmsStateAspects` | the aspects of the state of a subject (inventory, vitals, experience, container); each reads its state from the server when recording and rebuilds it from its packets in `SubjectState` when playing back |

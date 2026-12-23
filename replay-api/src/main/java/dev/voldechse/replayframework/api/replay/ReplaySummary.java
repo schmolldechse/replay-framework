@@ -5,6 +5,7 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Read-only catalog projection used when a replay list needs fixed replay fields.
@@ -16,6 +17,8 @@ import java.util.Objects;
  * @param adapterId version adapter identifier
  * @param duration recorded replay duration
  * @param createdAt catalog creation timestamp
+ * @param startedAt when the recording began, which is position zero of the
+ *                  replay; empty when it never did
  * @param totalBytes total published replay bytes
  * @param compatibility whether this server can play the replay, judged from
  *                      the catalog; features and the packet registry are
@@ -29,6 +32,7 @@ public record ReplaySummary(
         String adapterId,
         Duration duration,
         Instant createdAt,
+        Optional<Instant> startedAt,
         long totalBytes,
         ReplayCompatibility compatibility) {
 
@@ -44,6 +48,7 @@ public record ReplaySummary(
             throw new IllegalArgumentException("duration must not be negative");
         }
         Objects.requireNonNull(createdAt, "createdAt");
+        Objects.requireNonNull(startedAt, "startedAt");
         if (totalBytes < 0) {
             throw new IllegalArgumentException("totalBytes must not be negative");
         }

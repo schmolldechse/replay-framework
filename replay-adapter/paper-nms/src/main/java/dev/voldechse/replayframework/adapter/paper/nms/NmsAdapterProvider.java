@@ -9,9 +9,12 @@ import dev.voldechse.replayframework.adapter.paper.nms.capture.NmsCaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.nms.capture.PaperConnectionAccessor;
 import dev.voldechse.replayframework.adapter.paper.nms.checkpoint.NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.nms.checkpoint.NmsSnapshotProvider;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsRecordedContent;
 import dev.voldechse.replayframework.adapter.paper.nms.inspect.NmsPacketInspector;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.NmsPlaybackHooks;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPlayProtocol;
 import dev.voldechse.replayframework.adapter.paper.nms.version.AdapterVersion;
 import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
@@ -55,11 +58,11 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
         PaperPacketRegistry registry = NmsPacketRegistry.discover(version);
         CheckpointSnapshotter snapshotter = null;
         NativePacketCodec nativePacketCodec = null;
-        NativePacketCodec inspectionCodec = null;
         ExecutorService checkpointExecutor = null;
         try {
             nativePacketCodec = NativePacketCodec.create(registry, version.packets());
-            inspectionCodec = NativePacketCodec.create(registry, version.packets());
+            NmsPacketDecoder decoder = new NmsPacketDecoder(NmsPlayProtocol.clientbound());
+            NmsRecordedContent content = new NmsRecordedContent(registry, decoder::decode, version.minecraft());
             PaperCaptureBridge captureBridge = new PaperCaptureBridge(
                     plugin, new NmsCaptureHooks(accessor, registry, nativePacketCodec, version));
             snapshotter = new CheckpointSnapshotter(
@@ -79,22 +82,24 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
                     version,
                     captureBridge,
                     checkpointEncoder,
+                    content,
                     player -> {
                         NmsReplayAdapter current = adapterReference.get();
                         if (current == null) {
                             throw new IllegalStateException("Paper adapter is not initialized");
                         }
                         return new PaperPlaybackBridge(
-                                new NmsPlaybackHooks(accessor, current.packetRegistry(), version),
+                                new NmsPlaybackHooks(
+                                        accessor, current.packetRegistry(), version, decoder, content),
                                 player,
                                 playbackFailureHandler);
                     },
-                    new NmsPacketInspector(inspectionCodec));
+                    new NmsPacketInspector(decoder));
             adapterReference.set(adapter);
-            return new Handle(adapter, snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
+            return new Handle(adapter, snapshotter, nativePacketCodec, checkpointExecutor);
         } catch (Throwable failure) {
             try {
-                closeResources(snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
+                closeResources(snapshotter, nativePacketCodec, checkpointExecutor);
             } catch (Throwable closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
@@ -105,7 +110,6 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
     private static void closeResources(
             CheckpointSnapshotter snapshotter,
             NativePacketCodec nativePacketCodec,
-            NativePacketCodec inspectionCodec,
             ExecutorService checkpointExecutor) {
         try {
             if (snapshotter != null) {
@@ -115,9 +119,6 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
             try {
                 if (nativePacketCodec != null) {
                     nativePacketCodec.close();
-                }
-                if (inspectionCodec != null) {
-                    inspectionCodec.close();
                 }
             } finally {
                 if (checkpointExecutor != null) {
@@ -131,17 +132,14 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
         private final ReplayAdapter adapter;
         private final CheckpointSnapshotter snapshotter;
         private final NativePacketCodec nativePacketCodec;
-        private final NativePacketCodec inspectionCodec;
         private final ExecutorService checkpointExecutor;
         private final AtomicBoolean closed = new AtomicBoolean();
 
         private Handle(ReplayAdapter adapter, CheckpointSnapshotter snapshotter,
-                NativePacketCodec nativePacketCodec, NativePacketCodec inspectionCodec,
-                ExecutorService checkpointExecutor) {
+                NativePacketCodec nativePacketCodec, ExecutorService checkpointExecutor) {
             this.adapter = adapter;
             this.snapshotter = snapshotter;
             this.nativePacketCodec = nativePacketCodec;
-            this.inspectionCodec = inspectionCodec;
             this.checkpointExecutor = checkpointExecutor;
         }
 
@@ -153,7 +151,7 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
         @Override
         public void close() {
             if (closed.compareAndSet(false, true)) {
-                closeResources(snapshotter, nativePacketCodec, inspectionCodec, checkpointExecutor);
+                closeResources(snapshotter, nativePacketCodec, checkpointExecutor);
             }
         }
     }

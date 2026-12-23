@@ -1,15 +1,15 @@
 package dev.voldechse.replayframework.studio.viewer;
 
-import dev.voldechse.replayframework.api.failure.ReplayException;
+import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.ObserverPlacement;
-import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
+import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
 import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshot;
 import java.util.HashSet;

@@ -6,11 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
-import dev.voldechse.replayframework.adapter.capture.SceneObservation;
-import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -26,15 +23,19 @@ import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.core.TestAdapter;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
-import dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.port.ReplayRepository.ReplayRow;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache;
+import dev.voldechse.replayframework.core.reading.track.TrackOpener;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpoint;
@@ -63,7 +64,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -155,7 +155,7 @@ final class DefaultPlaybackServiceTest {
                 storage.identity(),
                 manifest.durationNanos(), 0L, 0L, 0L, 0L,
                 Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))),
-                Instant.parse("2026-08-25T08:00:00Z"), Optional.empty(), Optional.empty(),
+                Instant.parse("2026-08-25T08:00:00Z"), Optional.of(Instant.parse("2026-08-25T08:00:01Z")), Optional.empty(),
                 Document.empty(), 0L, 0L);
         BlockingRepository repository = new BlockingRepository();
         repository.result.complete(Optional.of(row));
@@ -217,49 +217,13 @@ final class DefaultPlaybackServiceTest {
                 HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
     }
 
-    /** A part the adapter has to offer and no test calls. */
-    private static <T> T unused(Class<T> type) {
-        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, arguments) -> {
-            throw new AssertionError(method.getName() + " must not be called");
-        }));
-    }
-
     private static DefaultPlaybackService service(
             ReplayRepository repository,
             ReplayStorage storage,
             Path temporaryDirectory) {
         PacketRegistry registry = PacketRegistry.of(List.of());
-        ReplayAdapter adapter = new ReplayAdapter() {
-            @Override
-            public SceneObservation sceneObservation() {
-                return new dev.voldechse.replayframework.core.FakeSceneObservation();
-            }
-
-            @Override
-            public AdapterDescriptor descriptor() {
-                return new AdapterDescriptor("paper-26.2", 0, 1, registry.fingerprint());
-            }
-
-            @Override
-            public PacketRegistry packetRegistry() {
-                return registry;
-            }
-
-            @Override
-            public CaptureBridge captureBridge() {
-                return unused(CaptureBridge.class);
-            }
-
-            @Override
-            public CheckpointEncoder checkpointEncoder() {
-                return unused(CheckpointEncoder.class);
-            }
-
-            @Override
-            public PlaybackBridge openPlayback(org.bukkit.entity.Player player) {
-                throw new AssertionError("bridge must not be opened");
-            }
-        };
+        ReplayAdapter adapter = new TestAdapter(
+                new AdapterDescriptor("paper-26.2", 0, 1, registry.fingerprint()), registry, new StubRecordedContent());
         ReplayArtifactReader artifactReader = new ReplayArtifactReader(
                 FakeStorage.only(storage),
                 repository,
@@ -273,17 +237,22 @@ final class DefaultPlaybackServiceTest {
                 new ReplayEventDispatcher(Runnable::run, ignored -> {
                 }));
         return new DefaultPlaybackService(
-                artifactReader,
+                new ReplayOpener(
+                        artifactReader,
+                        new TrackOpener(
+                                artifactReader,
+                                segmentCache,
+                                new dev.voldechse.replayframework.format.index.ReplayIndexReader(),
+                                new dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader(),
+                                new dev.voldechse.replayframework.format.segment.ReplaySegmentReader()),
+                        adapter),
                 adapter,
-                segmentCache,
-                new dev.voldechse.replayframework.format.index.ReplayIndexReader(),
-                new dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader(),
-                new dev.voldechse.replayframework.format.segment.ReplaySegmentReader(),
                 Thread::startVirtualThread,
                 new PlaybackCoordinator(),
                 dispatcher,
                 new dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics(),
-                (viewer, candidates) -> CompletableFuture.completedFuture(null));
+                (viewer, candidates) -> CompletableFuture.completedFuture(null),
+                PlaybackDiagnosticsSettings.DEFAULTS);
     }
 
     private static org.bukkit.entity.Player viewer(UUID viewerId) {

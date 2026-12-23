@@ -1,10 +1,7 @@
 package dev.voldechse.replayframework.studio.ui;
 
-import net.kyori.adventure.translation.GlobalTranslator;
-import net.kyori.adventure.text.minimessage.translation.Argument;
-import net.kyori.adventure.text.ComponentLike;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
+import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
 import dev.voldechse.replayframework.studio.viewer.ViewerMenuHolder;
 import java.util.ArrayList;
@@ -13,6 +10,9 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentLike;
+import net.kyori.adventure.text.minimessage.translation.Argument;
+import net.kyori.adventure.translation.GlobalTranslator;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -52,8 +52,8 @@ public final class RecordedPlayerMenu {
 
     /** Opens the menu with the players of a session at its current position. */
     void open(Player viewer, PlaybackSession session) {
-        // Players in other worlds are read from those worlds' recordings.
-        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        // The moment knows the players of every recorded world.
+        session.scene().moment().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (failure != null || !viewer.isOnline()) {
                 return;
             }
@@ -87,7 +87,7 @@ public final class RecordedPlayerMenu {
         }
         // The position of the player is read again: playback went on since
         // the menu opened.
-        session.scene().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        session.scene().moment().players().whenComplete((players, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (failure == null && viewer.isOnline()) {
                 handle(viewer, session, players.stream()
                         .filter(player -> player.id().equals(playerId))

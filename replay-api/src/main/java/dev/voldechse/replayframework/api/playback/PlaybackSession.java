@@ -91,8 +91,8 @@ public interface PlaybackSession {
 
     /**
      * Returns what the playback showed its viewer, as one consistent copy.
-     * Entities, players and states are all read from the scene, so they agree
-     * on the position they belong to.
+     * The shown entities and the {@linkplain PlaybackScene#moment() moment} of
+     * the replay belong to the same position.
      *
      * @return the scene shown now
      */

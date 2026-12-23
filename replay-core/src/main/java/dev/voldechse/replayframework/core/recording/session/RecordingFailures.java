@@ -38,7 +38,10 @@ final class RecordingFailures {
         this.events = Objects.requireNonNull(events, "events");
     }
 
-    /** Publishes that a session changed from a status to FAILED and completed with a code. */
+    /**
+     * Publishes that a session changed from a status to FAILED and completed
+     * with a code. A session that never began was INITIALIZING for everybody.
+     */
     void publishFailure(
             DefaultRecordingSession session,
             RecordingStatus previous,
@@ -46,7 +49,7 @@ final class RecordingFailures {
         events.accept(new ReplayEventPublisher.RecordingStatusChanged(
                 session.id(),
                 session.replayId(),
-                previous,
+                session.begun() ? previous : RecordingStatus.INITIALIZING,
                 RecordingStatus.FAILED,
                 Instant.now()));
         events.accept(new ReplayEventPublisher.RecordingCompleted(

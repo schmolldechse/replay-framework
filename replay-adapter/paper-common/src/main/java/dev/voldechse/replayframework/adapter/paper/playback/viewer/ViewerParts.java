@@ -2,11 +2,11 @@ package dev.voldechse.replayframework.adapter.paper.playback.viewer;
 
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.paper.content.SceneModel;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.adapter.playback.viewer.ViewerInteractions;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +20,7 @@ import org.bukkit.inventory.EquipmentSlot;
  */
 public interface ViewerParts {
 
-    /** Decodes and encodes packets with the viewer connection's live codec. */
+    /** Decodes recorded packets, and encodes packets with the viewer connection's live codec. */
     PacketCodec<Object> codec();
 
     /** The PLAY clientbound descriptor of a live packet object, empty for anything else. */
@@ -44,8 +44,8 @@ public interface ViewerParts {
     /** The resetter of the viewer's client. */
     ViewResetter resetter();
 
-    /** What the playback knows about the scene. */
-    ViewerScene scene();
+    /** A scene that knows nothing yet; the frames of a view are observed into one before it is shown. */
+    SceneModel newScene();
 
     /**
      * Adds the handler that reads the viewer's clicks on replay entities and

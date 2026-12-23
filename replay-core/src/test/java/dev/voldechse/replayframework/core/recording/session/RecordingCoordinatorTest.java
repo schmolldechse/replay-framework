@@ -20,11 +20,14 @@ import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
+import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.api.ReplayDefaults;
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -52,6 +55,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -90,8 +94,9 @@ final class RecordingCoordinatorTest {
         }
     }
 
+    /** The catalog names the time of position zero, so it can only say RECORDING once that is known. */
     @Test
-    void startActivatesOnlyAfterRecordingTransition() {
+    void aRecordingBeginsWithItsFirstCheckpoint() {
         TestRepository repository = new TestRepository();
         CompletableFuture<Void> pendingTransition = new CompletableFuture<>();
         repository.beforeRecording = pendingTransition::join;
@@ -115,6 +120,7 @@ final class RecordingCoordinatorTest {
         CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
         repository.transitionAsked.acquireUninterruptibly();
         assertFalse(start.toCompletableFuture().isDone());
+        assertEquals(RecordingStatus.INITIALIZING, repository.row().status());
         router.accept(packet(RecordingSessionId.random()));
 
         pendingTransition.complete(null);
@@ -124,7 +130,8 @@ final class RecordingCoordinatorTest {
         assertEquals(0L, session.metrics().packetCount());
         router.accept(packet(session.id()));
         assertEquals(1L, session.metrics().packetCount());
-        assertEquals(List.of("create", "scope", "transition", "checkpoint"), repository.events);
+        assertEquals(List.of("create", "scope", "checkpoint", "transition"), repository.events);
+        assertEquals(RecordingStatus.RECORDING, repository.row().status());
     }
 
     @Test
@@ -380,7 +387,45 @@ final class RecordingCoordinatorTest {
     }
 
     @Test
-    void recordingTransitionFailureRemovesTheDiagnosticsEntry() {
+    void positionZeroIsTheTimeOfTheFirstCheckpointAndNotOfTheRequest() throws Exception {
+        TestRepository repository = new TestRepository();
+        PacketRegistry registry = registry();
+        AtomicReference<RecordingCoordinator> coordinatorRef = new AtomicReference<>();
+        CaptureRouter router = new CaptureRouter(
+                registry,
+                failure -> coordinatorRef.get().onAdapterFailure(failure),
+                (id, failure) -> coordinatorRef.get().onSinkFailure(id, failure));
+        CompletableFuture<BarrierCheckpointResult> checkpoint = new CompletableFuture<>();
+        Semaphore checkpointAsked = new Semaphore(0);
+        List<ReplayEventPublisher.ReplayEvent> events = Collections.synchronizedList(new ArrayList<>());
+        RecordingCoordinator coordinator = new RecordingCoordinator(
+                adapter(registry, request -> {
+                    checkpointAsked.release();
+                    return checkpoint;
+                }),
+                router, repository, request -> resolved(request(1024L)), RecordingCoordinatorTest::staging,
+                (session, reason) -> { }, TestLeases.manager(), Thread::startVirtualThread, events::add,
+                new ReplayDiagnostics(), ServerProbe.NONE, TestWorldDimensions.ANY);
+        coordinatorRef.set(coordinator);
+        CompletionStage<? extends RecordingSession> start = coordinator.start(request(1024L));
+        checkpointAsked.acquireUninterruptibly();
+        assertEquals(List.of(), events, "nobody hears that it records before it does");
+        Thread.sleep(150L);
+
+        Instant before = Instant.now();
+        long closing = System.nanoTime();
+        Thread.sleep(80L);
+        checkpoint.complete(CheckpointCaptures.closingAt(closing));
+        start.toCompletableFuture().orTimeout(5, TimeUnit.SECONDS).join();
+
+        long offMillis = Math.abs(Duration.between(before, repository.row().startedAt().orElseThrow()).toMillis());
+        assertTrue(offMillis < 40L, "off by " + offMillis + " ms");
+        assertEquals(RecordingStatus.RECORDING,
+                assertInstanceOf(ReplayEventPublisher.RecordingStatusChanged.class, events.getFirst()).current());
+    }
+
+    @Test
+    void recordingTransitionFailureRemovesTheDiagnosticsEntry() throws Exception {
         TestRepository repository = new TestRepository();
         repository.beforeRecording = () -> {
             throw new IllegalStateException("transition");
@@ -401,9 +446,17 @@ final class RecordingCoordinatorTest {
                 diagnostics);
         coordinatorRef.set(coordinator);
 
-        assertThrows(RuntimeException.class,
+        CompletionException failure = assertThrows(CompletionException.class,
                 () -> coordinator.start(request(1024L)).toCompletableFuture().join());
 
+        assertEquals(ReplayFailureCode.DATABASE_ERROR,
+                assertInstanceOf(RecordingFailedException.class, failure.getCause()).code());
+        assertEquals(RecordingStatus.FAILED, repository.row().status());
+        // The writer clears up after the caller heard of the failure.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (diagnostics.retainedRecordingCount() != 0 && System.nanoTime() < deadline) {
+            Thread.sleep(2L);
+        }
         assertEquals(0, diagnostics.retainedRecordingCount());
     }
 
@@ -629,6 +682,11 @@ final class RecordingCoordinatorTest {
             @Override
             public CheckpointEncoder checkpointEncoder() {
                 return checkpointEncoder;
+            }
+
+            @Override
+            public RecordedContent recordedContent() {
+                return new StubRecordedContent();
             }
 
             @Override

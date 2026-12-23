@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.api.event;
 
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -9,7 +10,6 @@ import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -439,7 +439,7 @@ public interface ReplayEventPublisher {
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.api.playback.RecordedEntity entity,
+            dev.voldechse.replayframework.api.replay.content.RecordedEntity entity,
             boolean attack,
             org.bukkit.inventory.EquipmentSlot hand,
             Instant occurredAt) implements ReplayEvent {
@@ -457,7 +457,7 @@ public interface ReplayEventPublisher {
     /**
      * Event for a viewer clicking a block of the replay with recorded state,
      * such as a chest. Query its contents with
-     * {@link dev.voldechse.replayframework.api.playback.PlaybackScene#container(net.kyori.adventure.key.Key, dev.voldechse.replayframework.api.recording.BlockPosition)}.
+     * {@link dev.voldechse.replayframework.api.replay.content.ReplayMoment#container(net.kyori.adventure.key.Key, dev.voldechse.replayframework.api.recording.BlockPosition)}.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier

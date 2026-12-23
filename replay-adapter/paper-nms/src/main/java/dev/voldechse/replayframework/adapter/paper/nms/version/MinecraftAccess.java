@@ -1,6 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.nms.version;
 
-import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneChange;
+import dev.voldechse.replayframework.adapter.paper.content.SceneChange;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ExplosionParticleInfo;

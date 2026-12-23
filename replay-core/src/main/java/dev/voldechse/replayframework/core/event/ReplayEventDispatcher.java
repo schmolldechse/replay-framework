@@ -147,7 +147,7 @@ public final class ReplayEventDispatcher implements ReplayEventPublisher, Owned,
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.api.playback.RecordedEntity entity,
+            dev.voldechse.replayframework.api.replay.content.RecordedEntity entity,
             boolean attack,
             org.bukkit.inventory.EquipmentSlot hand) {
         publish(new ReplayEventPublisher.PlaybackEntityInteracted(

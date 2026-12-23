@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.content.RecordedContent;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
@@ -53,6 +54,13 @@ public interface ReplayAdapter {
     SceneObservation sceneObservation();
 
     /**
+     * Returns what understands the content of recorded frames.
+     *
+     * @return the adapter's one reader of recorded content
+     */
+    RecordedContent recordedContent();
+
+    /**
      * Returns the decoder for packet inspection. Adapters that cannot decode
      * stored packets keep the default.
      *
@@ -92,6 +100,7 @@ public interface ReplayAdapter {
         PacketRegistry registry = Objects.requireNonNull(packetRegistry(), "packetRegistry");
         Objects.requireNonNull(captureBridge(), "captureBridge");
         Objects.requireNonNull(checkpointEncoder(), "checkpointEncoder");
+        Objects.requireNonNull(recordedContent(), "recordedContent");
         String registryFingerprint = Objects.requireNonNull(
                 registry.fingerprint(), "registry.fingerprint");
         if (!adapterDescriptor.registryFingerprint().equals(registryFingerprint)) {

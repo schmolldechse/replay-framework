@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.failure.FeatureUnavailableException;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingFailedException;
@@ -37,9 +38,10 @@ import java.util.function.Supplier;
 /**
  * The start of one recording, one step after the other: create the catalog
  * row, take the lease, verify the adapter and resolve the scope, register the
- * session, move the catalog to RECORDING, activate the session, start its
- * writer and wait for the first checkpoint, which is where the recording
- * begins. A step that fails fails the start and the catalog row.
+ * session, activate it, start its writer and wait for the first checkpoint.
+ * That is where the recording {@linkplain #begin begins}, and only then the
+ * catalog moves to RECORDING. A step that fails fails the start and the
+ * catalog row.
  *
  * <p>It blocks and runs on a virtual thread.</p>
  */
@@ -83,7 +85,6 @@ final class RecordingInitialization {
             // Whatever ends the session before its first checkpoint ends the start.
             session.completion().thenAccept(ended -> begun.completeExceptionally(
                     neverBegun(ended.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR), null)));
-            step(ReplayFailureCode.DATABASE_ERROR, "recording transition", this::moveToRecording);
             activate(session, begun);
         } catch (StepFailure failure) {
             String description = RecordingFailures.describe(
@@ -160,16 +161,43 @@ final class RecordingInitialization {
         });
     }
 
-    private ReplayRepository.ReplayRow moveToRecording() {
-        return services.replayRepository().transition(new ReplayRepository.ReplayTransition(
-                replayId,
+    /**
+     * The recording begins: its first checkpoint is written, and the point it
+     * describes is position zero. The catalog, the events and the caller of
+     * the start hear of it now. This runs on the writer, which goes on
+     * afterwards, so a recording is never finalized before it has begun.
+     *
+     * @param captureTimeNanos position zero on the clock of the capture points
+     */
+    private void begin(DefaultRecordingSession session, long captureTimeNanos, CompletableFuture<Void> begun) {
+        Instant startedAt = Instant.now().minusNanos(System.nanoTime() - captureTimeNanos);
+        try {
+            services.replayRepository().transition(new ReplayRepository.ReplayTransition(
+                    replayId,
+                    RecordingStatus.INITIALIZING,
+                    RecordingStatus.RECORDING,
+                    Optional.of(startedAt),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty()));
+        } catch (RuntimeException failure) {
+            throw ReplayStorageException.database("the catalog could not begin recording " + replayId, failure);
+        }
+        session.begin(captureTimeNanos);
+        if (session.status() == RecordingStatus.FAILED) {
+            // It failed meanwhile, and whoever settled that may have met the row before it moved on.
+            services.failures().settle(replayId, session.failureCode().orElse(ReplayFailureCode.INTERNAL_ERROR),
+                    session.failureDescription().orElse("recording failed before it began"));
+            return;
+        }
+        coordinator.publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
+                session.id(),
+                session.replayId(),
                 RecordingStatus.INITIALIZING,
                 RecordingStatus.RECORDING,
-                Optional.of(Instant.now()),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty()));
+                Instant.now()));
+        begun.complete(null);
     }
 
     private void activate(DefaultRecordingSession session, CompletableFuture<Void> begun) {
@@ -179,12 +207,6 @@ final class RecordingInitialization {
             // Opened only now: a session rejects packets until it is
             // active, and what an observer sends first must not be lost.
             SceneObservation.Watch watch = services.sceneWatches().open(session, request);
-            coordinator.publishEvent(new ReplayEventPublisher.RecordingStatusChanged(
-                    session.id(),
-                    session.replayId(),
-                    RecordingStatus.INITIALIZING,
-                    RecordingStatus.RECORDING,
-                    Instant.now()));
             startWriter(session, watch, begun);
             return null;
         });
@@ -252,10 +274,7 @@ final class RecordingInitialization {
                 },
                 artifacts -> coordinator.onAppenderSealed(session, artifacts),
                 services.worldDimensions(),
-                recordingStartNanos -> {
-                    session.start(recordingStartNanos);
-                    begun.complete(null);
-                },
+                captureTimeNanos -> begin(session, captureTimeNanos, begun),
                 Optional.of(diagnosticsCollector(session, adapter)));
         session.attachAppender(appender);
         session.startAppender();

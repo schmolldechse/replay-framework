@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -13,26 +12,16 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
-import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.failure.FailureTranslator;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
 import dev.voldechse.replayframework.core.playback.session.SessionAssembly;
 import dev.voldechse.replayframework.core.playback.timeline.PlaybackTimeline;
-import dev.voldechse.replayframework.core.playback.track.TrackOpener;
 import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
-import dev.voldechse.replayframework.core.replay.CompatibilityCheck;
-import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
-import java.io.IOException;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -46,8 +35,7 @@ import org.bukkit.entity.Player;
 /** Opens and manages one isolated playback graph per viewer. */
 final class DefaultPlaybackService implements PlaybackService {
 
-    private final ReplayArtifactReader artifactReader;
-    private final ReplayAdapter adapter;
+    private final ReplayOpener opener;
     private final Executor executor;
     private final PlaybackCoordinator coordinator;
     private final PlaybackEventDispatcher eventDispatcher;
@@ -55,45 +43,21 @@ final class DefaultPlaybackService implements PlaybackService {
     private final SessionAssembly.Services assemblyServices;
 
     DefaultPlaybackService(
-            ReplayArtifactReader artifactReader,
+            ReplayOpener opener,
             ReplayAdapter adapter,
-            SegmentCache sharedSegmentCache,
-            ReplayIndexReader indexReader,
-            ReplayCheckpointReader checkpointReader,
-            ReplaySegmentReader segmentReader,
-            Executor executor,
-            PlaybackCoordinator coordinator,
-            PlaybackEventDispatcher eventDispatcher,
-            ReplayDiagnostics diagnostics,
-            ObserverPlacementService observerPlacementService) {
-        this(artifactReader, adapter, sharedSegmentCache, indexReader, checkpointReader,
-                segmentReader, executor, coordinator, eventDispatcher, diagnostics,
-                observerPlacementService, PlaybackDiagnosticsSettings.DEFAULTS);
-    }
-
-    DefaultPlaybackService(
-            ReplayArtifactReader artifactReader,
-            ReplayAdapter adapter,
-            SegmentCache sharedSegmentCache,
-            ReplayIndexReader indexReader,
-            ReplayCheckpointReader checkpointReader,
-            ReplaySegmentReader segmentReader,
             Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
             ObserverPlacementService observerPlacementService,
             PlaybackDiagnosticsSettings diagnosticsSettings) {
-        this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
-        this.adapter = Objects.requireNonNull(adapter, "adapter");
+        this.opener = Objects.requireNonNull(opener, "opener");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.assemblyServices = new SessionAssembly.Services(
                 adapter,
-                new TrackOpener(
-                        artifactReader, sharedSegmentCache, indexReader, checkpointReader, segmentReader),
                 executor,
                 coordinator,
                 eventDispatcher,
@@ -127,7 +91,7 @@ final class DefaultPlaybackService implements PlaybackService {
         return Background.supply(executor, validatedRequest.replayId(), () -> {
             boolean opened = false;
             try {
-                PlaybackSession session = assembly.assemble(loadReplay(validatedRequest.replayId()));
+                PlaybackSession session = assembly.assemble(opener.open(validatedRequest.replayId()));
                 opened = true;
                 eventDispatcher.opened(sessionId, validatedRequest.replayId(), viewerId, session.snapshot());
                 return session;
@@ -158,21 +122,6 @@ final class DefaultPlaybackService implements PlaybackService {
     CompletionStage<Void> shutdown() {
         diagnostics.beginQuiesce();
         return coordinator.closeAll();
-    }
-
-    private ReplayArtifactReader.VerifiedReplay loadReplay(ReplayId replayId) throws IOException {
-        ReplayArtifactReader.VerifiedReplay verified = artifactReader.openVerified(replayId);
-        validateAdapter(verified.manifest());
-        return verified;
-    }
-
-    private void validateAdapter(ReplayManifest manifest) {
-        adapter.verifyDescriptorAndRegistry();
-        AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-        ReplayCompatibility compatibility = CompatibilityCheck.of(manifest, descriptor);
-        if (!compatibility.playable()) {
-            throw new IncompatibleReplayException(ReplayId.parse(manifest.replayId()), compatibility);
-        }
     }
 
     private PlaybackTimeline.Listener timelineListener(

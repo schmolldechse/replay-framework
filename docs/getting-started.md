@@ -137,8 +137,8 @@ The API separates Paper-bound inputs from asynchronous work:
 
 - A `PlaybackRequest` accepts a Paper `Player` at the integration boundary.
 - Starting a recording, opening playback, catalog access, metadata access,
-  seek/close operations, world switches, and the scene's `players()` and
-  subject `state(...)` return `CompletionStage` values.
+  seek/close operations, world switches, opening a replay for reading and every
+  question to a `ReplayMoment` return `CompletionStage` values.
 - `PlaybackSession.scene()` returns a copy of what the viewer was shown;
   its `entities()` and `entity(int)` answer immediately.
 - `PlaybackSession.play()`, `pause()`, and `speed(...)` are non-blocking.
@@ -398,6 +398,8 @@ methods from it; the command tree itself is not part of the framework.
 - Create a replay with [Recording](recording.md).
 - Provide a viewer experience with [Playback](playback.md) and
   [prepare the viewer](playback.md#prepare-the-viewer).
+- Ask a replay for players, inventories and containers with
+  [Reading a replay](reading.md); no viewer is needed.
 - Add typed fields and catalog search through [Metadata](metadata.md).
 - Tune database, stores, and resource budgets in
   [Configuration](configuration.md).

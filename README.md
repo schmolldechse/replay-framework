@@ -72,6 +72,7 @@ Using the framework:
 | [Getting started](docs/getting-started.md) | install the runtime, connect a plugin and build a first integration |
 | [Recording](docs/recording.md) | scopes, participants, observers, budgets and the recording lifecycle |
 | [Playback](docs/playback.md) | viewer sessions, timeline control, worlds, players and entities |
+| [Reading a replay](docs/reading.md) | players, entities, inventories and containers at any position, without a viewer |
 | [Metadata](docs/metadata.md) | typed fields, revisions and catalog queries |
 | [Configuration](docs/configuration.md) | PostgreSQL, stores and resource limits |
 | [API compatibility](docs/api-compatibility.md) | what an integration may rely on: versioning, failures and nullness |
@@ -103,8 +104,8 @@ ReplayMetadataService metadata = framework.metadata();
 ReplayEventPublisher events = framework.events();
 ```
 
-A recording that follows two players through every world, and a viewer
-inspecting one of them later:
+A recording that follows two players through every world, and the health of one
+of them two minutes in:
 
 ```java
 RecordingRequest request = RecordingRequest.builder(framework.defaults())
@@ -115,9 +116,11 @@ RecordingRequest request = RecordingRequest.builder(framework.defaults())
         .build();
 framework.recordings().start(request);
 
-// later, in a playback session
-session.scene().state(RecordedSubject.player(runnerId)).thenAccept(state ->
-        state.ifPresent(found -> found.aspect(SubjectState.VITALS).ifPresent(vitals -> { /* health, food */ })));
+// later, without anybody watching
+framework.replays().open(replayId)
+        .thenCompose(replay -> replay.at(Duration.ofMinutes(2)).state(RecordedSubject.player(runnerId)))
+        .thenAccept(state -> state.flatMap(found -> found.aspect(SubjectState.VITALS))
+                .ifPresent(vitals -> { /* health, food */ }));
 ```
 
 Every operation that can perform I/O returns a `CompletionStage`. Do not

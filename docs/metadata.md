@@ -367,8 +367,8 @@ in queries.
 
 ## Catalog ownership
 
-Use `framework.replays()` for catalog lookup, paged query, summaries, and
-deletion. `delete(replayId)` transitions an available or failed replay through
+Use `framework.replays()` for catalog lookup, paged query, summaries,
+[reading](reading.md) and deletion. `delete(replayId)` transitions an available or failed replay through
 `DELETING`, removes its artifacts from the store that holds them, then removes
 the catalog entry with its metadata and history. When that store cannot be
 reached or is not listed on this server, the call fails and the replay stays as
@@ -386,6 +386,7 @@ Everything servers keep of the replay goes with it:
 |---|---|---|
 | playbacks | end with [`REPLAY_DELETED`](playback.md#why-a-session-ended) | the same, once they notice |
 | packet inspections, browser sessions | end | the same |
+| replays [opened for reading](reading.md) | answer no further question | the same |
 | cached segments, report files | deleted | the same |
 | the workspace of a failed recording | deleted | deleted, unless it holds a complete recording |
 

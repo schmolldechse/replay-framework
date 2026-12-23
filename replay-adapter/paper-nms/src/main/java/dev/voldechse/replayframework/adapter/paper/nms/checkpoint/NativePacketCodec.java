@@ -6,6 +6,7 @@ import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointCodec;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.EncodedPacket;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.PacketBlueprint;
+import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPlayProtocol;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
@@ -14,17 +15,13 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Objects;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.ProtocolInfo;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.game.GameProtocols;
-import net.minecraft.server.MinecraftServer;
 
 /**
- * Paper clientbound codec independent of a player connection.
+ * Encodes Paper clientbound packets, independent of a player connection.
  *
  * <p>The bound protocol object is immutable after construction. Encoding is
  * serialized because the protocol codec and registry-backed buffer decorator
@@ -46,8 +43,7 @@ public final class NativePacketCodec
             ProtocolInfo<?> protocolInfo) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.definitions = Objects.requireNonNull(definitions, "definitions");
-        this.protocolInfo = Objects.requireNonNull(protocolInfo, "protocolInfo");
-        validateProtocol(protocolInfo);
+        this.protocolInfo = NmsPlayProtocol.requireClientbound(protocolInfo);
     }
 
     /**
@@ -60,26 +56,7 @@ public final class NativePacketCodec
      */
     public static NativePacketCodec create(
             PaperPacketRegistry registry, ClientboundPacketDefinitionCatalog<?> definitions) {
-        Objects.requireNonNull(registry, "registry");
-        try {
-            MinecraftServer server = MinecraftServer.getServer();
-            if (server == null) {
-                throw incompatible("Paper MinecraftServer is not initialized", null);
-            }
-            if (!server.isSameThread()) {
-                throw incompatible("Paper native codec must be created on the server thread", null);
-            }
-            RegistryAccess registryAccess = Objects.requireNonNull(
-                    server.registryAccess(),
-                    "Paper server registry access");
-            ProtocolInfo<?> protocolInfo = GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                    RegistryFriendlyByteBuf.decorator(registryAccess));
-            return new NativePacketCodec(registry, definitions, protocolInfo);
-        } catch (IncompatibleAdapterException exception) {
-            throw exception;
-        } catch (RuntimeException | LinkageError exception) {
-            throw incompatible("Paper clientbound protocol binding failed", exception);
-        }
+        return new NativePacketCodec(registry, definitions, NmsPlayProtocol.clientbound());
     }
 
     /** Creates a codec with an already-bound protocol for adapter-local tests. */
@@ -233,39 +210,6 @@ public final class NativePacketCodec
         }
     }
 
-    /**
-     * Decodes a stored PLAY packet with the registries bound to this codec.
-     *
-     * @param packetId packet ID
-     * @param payload payload without the packet ID
-     * @return the native packet
-     */
-    public Packet<?> decode(int packetId, byte[] payload) {
-        Objects.requireNonNull(payload, "payload");
-        synchronized (lock) {
-            ensureOpen();
-            ByteBuf buffer = Unpooled.buffer();
-            try {
-                net.minecraft.network.VarInt.write(buffer, packetId);
-                buffer.writeBytes(payload);
-                Object decoded = decodeNative(protocolInfo, buffer);
-                if (buffer.isReadable()) {
-                    throw incompatible("the payload is longer than packet " + packetId, null);
-                }
-                if (!(decoded instanceof Packet<?> packet)) {
-                    throw incompatible("packet " + packetId + " decoded to no packet", null);
-                }
-                return packet;
-            } catch (IncompatibleAdapterException exception) {
-                throw exception;
-            } catch (RuntimeException | LinkageError exception) {
-                throw incompatible("packet " + packetId + " cannot be decoded: " + exception.getMessage(), exception);
-            } finally {
-                buffer.release();
-            }
-        }
-    }
-
     /** Immutable wire data produced for an adapter-generated state transition. */
     public record EncodedStatePacket(
             int packetId,
@@ -285,14 +229,6 @@ public final class NativePacketCodec
     public void close() {
         synchronized (lock) {
             closed = true;
-        }
-    }
-
-    private static void validateProtocol(ProtocolInfo<?> protocolInfo) {
-        if (protocolInfo.id() != net.minecraft.network.ConnectionProtocol.PLAY
-                || protocolInfo.flow() != PacketFlow.CLIENTBOUND
-                || protocolInfo.codec() == null) {
-            throw incompatible("Paper checkpoint codec is not PLAY clientbound", null);
         }
     }
 
@@ -332,11 +268,6 @@ public final class NativePacketCodec
             ByteBuf buffer,
             Packet<?> packet) {
         ((StreamCodec) protocolInfo.codec()).encode(buffer, packet);
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static Object decodeNative(ProtocolInfo<?> protocolInfo, ByteBuf buffer) {
-        return ((StreamCodec) protocolInfo.codec()).decode(buffer);
     }
 
     private static int readVarInt(ByteBuf buffer) {

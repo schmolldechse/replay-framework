@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.adapter.playback.viewer;
 
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;

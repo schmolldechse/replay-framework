@@ -6,28 +6,23 @@ import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.channel.ReplayChannelWriter;
+import dev.voldechse.replayframework.adapter.paper.content.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.paper.playback.scene.SceneModel;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerGate;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerOutboundQueue;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerParts;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerRewriter;
-import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerScene;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.adapter.playback.scene.ObserverAnchor;
-import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
 import dev.voldechse.replayframework.adapter.playback.viewer.OutboundBacklog;
 import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.SubjectState;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.channel.Channel;
@@ -71,7 +66,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     private final int observerEntityId;
     private final PacketRegistry registry;
     private final ViewerParts parts;
-    private final ViewerScene scene;
     /** Guards the shown model and position, which change together. */
     private final Object shownLock = new Object();
     private final ViewResetter resetter;
@@ -116,8 +110,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 PaperPlaybackBridge.this.fail(failure);
             }
         });
-        this.scene = parts.scene();
-        this.model = scene.newModel();
+        this.model = parts.newScene();
         this.resetter = parts.resetter();
         this.codec = parts.codec();
         this.writer = new ReplayChannelWriter(channel, this::fail, new ReplayChannelWriter.ConnectionListener() {
@@ -163,11 +156,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<ObserverAnchor> observerAnchors(String world, List<RawPacketFrame> frames) {
-        return scene.observerAnchors(world, frames);
-    }
-
-    @Override
     public void activateReplayIsolation() {
         requireUsable("activateReplayIsolation");
         gate.activateIsolation();
@@ -203,7 +191,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         List<RawPacketFrame> replayed = replayable(frames, PlaybackEmissionMode.RECONSTRUCTION);
         String world = viewedWorld.get();
         // The new model is built aside; the old scene stays readable until it replaces it.
-        SceneModel rebuilt = scene.newModel();
+        SceneModel rebuilt = parts.newScene();
         observe(rebuilt, world, replayed);
         synchronized (shownLock) {
             model = rebuilt;
@@ -238,7 +226,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                     shownPosition,
                     Optional.ofNullable(shownWorld),
                     shownWorld == null ? List.of() : model.entities(shownWorld),
-                    model.players(),
                     clientEntityId -> {
                         if (current == null) {
                             return Optional.empty();
@@ -329,11 +316,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         viewedWorld.set(Objects.requireNonNull(recordedWorld, "recordedWorld"));
     }
 
-    @Override
-    public List<RecordedPlayer> players(String world, List<RawPacketFrame> frames) {
-        return scene.players(world, frames);
-    }
-
     private Optional<RecordedEntity> entity(int clientEntityId) {
         ViewerRewriter current = rewriter.get();
         if (current == null) {
@@ -346,16 +328,6 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         synchronized (shownLock) {
             return model.entity(recorded.getAsInt());
         }
-    }
-
-    @Override
-    public Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames) {
-        return scene.decodeState(subject, frames);
-    }
-
-    @Override
-    public Optional<SubjectState> decodeBlock(BlockPosition position, List<RawPacketFrame> frames) {
-        return scene.decodeBlock(position, frames);
     }
 
     @Override

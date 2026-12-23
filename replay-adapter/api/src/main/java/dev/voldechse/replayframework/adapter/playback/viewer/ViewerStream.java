@@ -38,6 +38,12 @@ public interface ViewerStream {
     void rebuild(List<RawPacketFrame> frames, ShownPosition through);
 
     /**
+     * What the frames handed over show the viewer, as one consistent copy at
+     * the position it was served up to.
+     */
+    ShownScene shown();
+
+    /**
      * How far the viewer was served; cheap to read.
      *
      * @return the position now

@@ -34,6 +34,11 @@ public final class CheckpointCaptures {
         return new BarrierCheckpointResult(point, point, List.of(contributions));
     }
 
+    /** A capture of nothing that closes at a time of the capture clock. */
+    public static BarrierCheckpointResult closingAt(long captureTimeNanos) {
+        return at(captureTimeNanos, 0L, List.of());
+    }
+
     /** A capture of nothing at the origin. */
     public static BarrierCheckpointResult first() {
         return new BarrierCheckpointResult(ORIGIN, ORIGIN, List.of());

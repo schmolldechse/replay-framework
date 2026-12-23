@@ -2,8 +2,8 @@ package dev.voldechse.replayframework.adapter.paper.nms.state;
 
 import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
 import dev.voldechse.replayframework.adapter.paper.state.StateAspect;
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
+import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

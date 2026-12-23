@@ -24,14 +24,16 @@ import dev.voldechse.replayframework.core.metadata.MetadataDecoder;
 import dev.voldechse.replayframework.core.metadata.MetadataRegistry;
 import dev.voldechse.replayframework.core.metadata.edit.DefaultMetadataEditorService;
 import dev.voldechse.replayframework.core.playback.PlaybackRuntimeModule;
-import dev.voldechse.replayframework.core.playback.cache.DiskSegmentCache;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
 import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
 import dev.voldechse.replayframework.core.port.LeaseRepository;
 import dev.voldechse.replayframework.core.port.MetadataRepository;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
+import dev.voldechse.replayframework.core.reading.cache.DiskSegmentCache;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache;
+import dev.voldechse.replayframework.core.reading.track.TrackOpener;
 import dev.voldechse.replayframework.core.recording.RecordingRuntimeModule;
 import dev.voldechse.replayframework.core.recording.publication.RecordingResumption;
 import dev.voldechse.replayframework.core.recording.publication.RecordingWorkspaces;
@@ -245,6 +247,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     LocalReplays provideLocalReplays(
             PlaybackCoordinator playbacks,
             DefaultPacketInspectionService inspections,
+            ReplayOpener opener,
             DiskSegmentCache segmentCache,
             ReportPublisher reports,
             RecordingWorkspaces workspaces,
@@ -252,7 +255,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
             Clock clock) {
         return new LocalReplays(
                 // What reads files comes before the files.
-                List.of(playbacks, relaySessions, inspections, segmentCache, reports, workspaces),
+                List.of(playbacks, relaySessions, inspections, opener, segmentCache, reports, workspaces),
                 replayId -> catalog.find(replayId).map(ReplayRepository.ReplayRow::status),
                 clock,
                 Duration.ofHours(1));
@@ -270,12 +273,28 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
 
     @Provides
     @Singleton
-    DefaultPacketInspectionService providePacketInspection(ReplayArtifactReader reader, ReplayAdapter adapter) {
+    ReplayOpener provideReplayOpener(
+            ReplayArtifactReader artifacts,
+            SegmentCache segmentCache,
+            ReplayIndexReader indexReader,
+            ReplayCheckpointReader checkpointReader,
+            ReplaySegmentReader segmentReader,
+            ReplayAdapter adapter) {
+        return new ReplayOpener(
+                artifacts,
+                new TrackOpener(artifacts, segmentCache, indexReader, checkpointReader, segmentReader),
+                adapter);
+    }
+
+    @Provides
+    @Singleton
+    DefaultPacketInspectionService providePacketInspection(
+            ReplayOpener opener, ReplayArtifactReader artifacts, ReplayAdapter adapter) {
         return new DefaultPacketInspectionService(
                 configuration.diagnostics().inspector().enabled(),
-                reader,
+                opener,
+                artifacts,
                 adapter,
-                configuration.playback().workDirectory().resolve("inspections"),
                 runtimeExecutor);
     }
 

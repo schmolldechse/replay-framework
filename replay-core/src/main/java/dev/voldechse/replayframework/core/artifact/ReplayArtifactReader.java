@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.core.artifact;
 
-import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
-import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
@@ -16,12 +16,12 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.identity.StoreId;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -125,7 +125,9 @@ public final class ReplayArtifactReader {
             Path fetched = fetch(storage, replayId, ArtifactKey.of(MANIFEST_PATH), download);
             ReplayManifest manifest = readVerifiedManifest(replayId, fetched, digest);
             requireConsistent(replay, manifest);
-            return new VerifiedReplay(replayId, manifest, storage);
+            Instant startedAt = replay.startedAt().orElseThrow(() -> new CorruptReplayArtifactException(
+                    "available replay has no start: " + replayId));
+            return new VerifiedReplay(replayId, manifest, storage, startedAt);
         } finally {
             deleteQuietly(download);
         }
@@ -301,14 +303,17 @@ public final class ReplayArtifactReader {
      * @param replayId the replay
      * @param manifest its manifest
      * @param storage the storage of the store the manifest was read from, where every member lies
+     * @param startedAt the time of position zero, which only the catalog knows
      */
-    public record VerifiedReplay(ReplayId replayId, ReplayManifest manifest, ReplayStorage storage) {
+    public record VerifiedReplay(
+            ReplayId replayId, ReplayManifest manifest, ReplayStorage storage, Instant startedAt) {
 
         /** Validates the identity binding retained by this handle. */
         public VerifiedReplay {
             Objects.requireNonNull(replayId, "replayId");
             Objects.requireNonNull(manifest, "manifest");
             Objects.requireNonNull(storage, "storage");
+            Objects.requireNonNull(startedAt, "startedAt");
             if (!replayId.toString().equals(manifest.replayId())) {
                 throw new IllegalArgumentException("manifest does not belong to replayId");
             }

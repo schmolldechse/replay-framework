@@ -521,7 +521,8 @@ A version adapter provides:
 | `CaptureHooks` | the live codec, connection identity, unbundling, Paper's connection hook, the native dimension, level and block-breaking packets for the shared capture bridge |
 | `SnapshotSource`, `CheckpointCodec` | the detached state of a coverage as native packets, and their encoding |
 | `PlaybackHooks` | per viewer: the codec, the classification of live packets, rewriting, view reset, the scene and the interaction handler |
-| `SceneDecoder` | the changes a replayed packet makes to the shared `SceneModel` of entities, players and containers |
+| `RecordedContent` | what recorded packets mean, without a player connection: the scene of a world, subject and container state, the places for a viewer |
+| `SceneDecoder` | the changes a recorded packet makes to the shared `SceneModel` of entities, players and containers |
 
 The [adapter index](adapters/README.md) lists the adapters that implement
 this contract. Each version module owns its packets and what its server names

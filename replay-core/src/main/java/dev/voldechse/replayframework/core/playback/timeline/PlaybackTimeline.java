@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.playback.timeline;
 
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
-import dev.voldechse.replayframework.adapter.playback.scene.ShownScene;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
 import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
@@ -87,7 +87,6 @@ public final class PlaybackTimeline {
     private final BarrierTimeline barriers;
     private final PlaybackData data;
     private final PlaybackBridge viewer;
-    private final AutoCloseable resources;
     private final Owner owner;
     private final Executor callbacks;
     private final LongSupplier nowNanos;
@@ -113,7 +112,6 @@ public final class PlaybackTimeline {
      * @param barriers its barriers
      * @param data its frames
      * @param viewer the viewer
-     * @param resources what else is freed with the playback
      * @param options the buffer options of the session
      * @param owner the thread of the playback
      * @param callbacks runs what waits for the answer to a command
@@ -126,7 +124,6 @@ public final class PlaybackTimeline {
             BarrierTimeline barriers,
             PlaybackData data,
             PlaybackBridge viewer,
-            AutoCloseable resources,
             PlaybackBufferOptions options,
             Owner owner,
             Executor callbacks,
@@ -137,7 +134,6 @@ public final class PlaybackTimeline {
         this.barriers = Objects.requireNonNull(barriers, "barriers");
         this.data = Objects.requireNonNull(data, "data");
         this.viewer = Objects.requireNonNull(viewer, "viewer");
-        this.resources = Objects.requireNonNull(resources, "resources");
         this.owner = Objects.requireNonNull(owner, "owner");
         this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
         this.nowNanos = Objects.requireNonNull(nowNanos, "nowNanos");
@@ -568,7 +564,7 @@ public final class PlaybackTimeline {
             answer(moving, failure);
         }
         Throwable leftOpen = null;
-        for (AutoCloseable resource : List.<AutoCloseable>of(data, resources, viewer::close)) {
+        for (AutoCloseable resource : List.<AutoCloseable>of(data, viewer::close)) {
             try {
                 resource.close();
             } catch (Exception unfreed) {

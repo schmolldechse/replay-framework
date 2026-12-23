@@ -9,25 +9,15 @@ import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketQuery;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketRef;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketSummary;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
 import dev.voldechse.replayframework.core.async.Background;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
-import dev.voldechse.replayframework.core.playback.track.TrackArtifacts;
+import dev.voldechse.replayframework.core.reading.StoredReplay;
+import dev.voldechse.replayframework.core.reading.cache.SegmentCache;
 import dev.voldechse.replayframework.format.RawPacketFrame;
-import dev.voldechse.replayframework.format.index.ReplayIndexReader;
-import dev.voldechse.replayframework.format.manifest.ReplayManifest;
-import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
 import dev.voldechse.replayframework.format.track.TrackSpec;
 import dev.voldechse.replayframework.format.track.TrackType;
 import java.io.IOException;
-import java.nio.file.FileVisitResult;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,21 +41,14 @@ final class DefaultPacketInspection implements PacketInspection {
     /** Decoded segments kept in memory. */
     private static final int KEPT_SEGMENTS = 2;
 
-    private static final System.Logger LOGGER = System.getLogger(DefaultPacketInspection.class.getName());
-
-    private final ReplayArtifactReader.VerifiedReplay replay;
+    private final StoredReplay replay;
     private final InspectionOverview overview;
     private final Map<Integer, String> names;
     private final Map<Integer, String> dispositions;
     private final Optional<PacketInspector> inspector;
-    private final ReplayArtifactReader reader;
-    private final ReplayIndexReader indexReader;
-    private final ReplaySegmentReader segmentReader;
-    private final Path directory;
     private final Executor executor;
     private final Consumer<DefaultPacketInspection> released;
 
-    private final Map<Integer, List<SegmentCache.SegmentRef>> tracks = new HashMap<>();
     private final Map<SegmentKey, List<RawPacketFrame>> segments =
             new LinkedHashMap<>(4, 0.75f, true) {
                 @Override
@@ -77,15 +60,11 @@ final class DefaultPacketInspection implements PacketInspection {
     private final AtomicBoolean closed = new AtomicBoolean();
 
     DefaultPacketInspection(
-            ReplayArtifactReader.VerifiedReplay replay,
+            StoredReplay replay,
             InspectionOverview overview,
             Map<Integer, String> names,
             Map<Integer, String> dispositions,
             Optional<PacketInspector> inspector,
-            ReplayArtifactReader reader,
-            ReplayIndexReader indexReader,
-            ReplaySegmentReader segmentReader,
-            Path directory,
             Executor executor,
             Consumer<DefaultPacketInspection> released) {
         this.replay = Objects.requireNonNull(replay, "replay");
@@ -93,10 +72,6 @@ final class DefaultPacketInspection implements PacketInspection {
         this.names = Map.copyOf(names);
         this.dispositions = Map.copyOf(dispositions);
         this.inspector = Objects.requireNonNull(inspector, "inspector");
-        this.reader = Objects.requireNonNull(reader, "reader");
-        this.indexReader = Objects.requireNonNull(indexReader, "indexReader");
-        this.segmentReader = Objects.requireNonNull(segmentReader, "segmentReader");
-        this.directory = Objects.requireNonNull(directory, "directory");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.released = Objects.requireNonNull(released, "released");
     }
@@ -111,7 +86,7 @@ final class DefaultPacketInspection implements PacketInspection {
         Objects.requireNonNull(query, "query");
         return inTurn(() -> {
             TrackSpec track = track(query.track());
-            List<SegmentCache.SegmentRef> segments = segmentRefs(track);
+            List<SegmentCache.SegmentRef> segments = replay.track(track).segments();
             if (query.resumeAt().isPresent()) {
                 PacketRef resume = query.resumeAt().get();
                 return scan(query, track, segments, position(segments, resume.segment()), resume.frame());
@@ -129,7 +104,7 @@ final class DefaultPacketInspection implements PacketInspection {
         Objects.requireNonNull(ref, "ref");
         return inTurn(() -> {
             TrackSpec track = track(ref.track());
-            List<SegmentCache.SegmentRef> refs = segmentRefs(track);
+            List<SegmentCache.SegmentRef> refs = replay.track(track).segments();
             List<RawPacketFrame> frames = frames(track, refs.get(position(refs, ref.segment())));
             if (ref.frame() >= frames.size()) {
                 throw new IllegalArgumentException("the segment has no frame " + ref.frame());
@@ -143,12 +118,11 @@ final class DefaultPacketInspection implements PacketInspection {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        // A running query still uses the directory.
+        // A running query still uses the segments.
         executor.execute(() -> {
             turn.lock();
             try {
                 segments.clear();
-                delete(directory);
             } finally {
                 turn.unlock();
             }
@@ -157,7 +131,7 @@ final class DefaultPacketInspection implements PacketInspection {
     }
 
     private <T> CompletionStage<T> inTurn(Callable<T> query) {
-        return Background.supply(executor, replay.replayId(), () -> {
+        return Background.supply(executor, replay.id(), () -> {
             turn.lock();
             try {
                 if (closed.get()) {
@@ -259,55 +233,15 @@ final class DefaultPacketInspection implements PacketInspection {
         throw new IllegalArgumentException("the track has no segment " + ordinal);
     }
 
-    private List<SegmentCache.SegmentRef> segmentRefs(TrackSpec track) throws IOException {
-        List<SegmentCache.SegmentRef> known = tracks.get(track.id().value());
-        if (known != null) {
-            return known;
-        }
-        ReplayManifest.ArtifactFile file = replay.manifest().files(track).stream()
-                .filter(candidate -> candidate.type() == ReplayManifest.ArtifactType.INDEX)
-                .findFirst()
-                .orElseThrow();
-        Path path = reader.fetchVerified(replay, file, directory.resolve("index-" + track.id().value() + ".bin"));
-        List<SegmentCache.SegmentRef> refs = TrackArtifacts.segments(replay.manifest(), track, indexReader.read(path));
-        Files.delete(path);
-        tracks.put(track.id().value(), refs);
-        return refs;
-    }
-
-    /** The frames of a segment; its file is removed as soon as it is decoded. */
+    /** The decoded frames of a segment; pages next to each other need the same one. */
     private List<RawPacketFrame> frames(TrackSpec track, SegmentCache.SegmentRef segment) throws IOException {
         SegmentKey key = new SegmentKey(track.id().value(), segment.ordinal());
-        List<RawPacketFrame> cached = segments.get(key);
-        if (cached != null) {
-            return cached;
+        List<RawPacketFrame> known = segments.get(key);
+        if (known == null) {
+            known = replay.track(track).read(segment).frames().all();
+            segments.put(key, known);
         }
-        Path path = reader.fetchVerified(replay, segment.artifact(),
-                directory.resolve("segment-" + track.id().value() + "-" + segment.ordinal()));
-        List<RawPacketFrame> frames = segmentReader.read(path).frames();
-        Files.delete(path);
-        segments.put(key, frames);
-        return frames;
-    }
-
-    private static void delete(Path directory) {
-        try {
-            Files.walkFileTree(directory, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                    Files.delete(file);
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult postVisitDirectory(Path visited, IOException failure) throws IOException {
-                    Files.delete(visited);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (IOException exception) {
-            LOGGER.log(System.Logger.Level.WARNING, "could not delete the inspection workspace " + directory, exception);
-        }
+        return known;
     }
 
     private record SegmentKey(int track, int segment) {

@@ -402,26 +402,33 @@ versions a framework reads, is described in
   move the viewer, plays the tracks of the other world and builds its scene
   at the current position, like a seek. The viewer's world must have
   the build limits of the recorded dimension (see below).
-- **Other worlds.** `PlaybackScene.players()` reads, for every
-  world the viewer does not watch, the checkpoint of its world track at the
-  barrier before and its frames up to the current position, without its
-  terrain. The adapter finds the players and their positions in them
-  (`SceneQueries.players(world, frames)`).
-- **States.** `PlaybackScene.state(subject)` and
-  `PlaybackScene.container(world, position)` open the track they need on
-  first use. `StateTracks` reads the checkpoint at the barrier before the
+
+## Questions
+
+A `ReplayMoment` answers what the replay says at a position. It is the same
+whether it comes from a [replay opened for reading](reading.md) or from the
+scene of a playback; both ask `ReplayContent`, which opens a track with the
+first question about it.
+
+- **Worlds.** `players()` and `entities(world)` read the checkpoint of the
+  global track and of a world track at the barrier before and their frames up
+  to the position, without the terrain. The adapter makes a scene of them
+  (`RecordedContent.scene`). `WorldScenes` makes one scene per world and then
+  looks in which of them a player is: an entity keeps its ID when it changes the
+  world, so in one scene of all worlds the removal in the old world would take
+  the player out of the new one.
+- **States.** `state(subject)` and `container(world, block)` open the track
+  they need. `StateTracks` reads the checkpoint at the barrier before the
   position and the frames up to it; its two subclasses only say what a
   question names, where a state begins and how it is decoded.
   `SubjectStates` starts at the presence the position lies in and lets the
-  adapter decode the state (`SubjectStateDecoder.decodeState`).
+  adapter decode the state (`RecordedContent.subject`).
   `ContainerStates` lets it find the latest frame of the block, by the
   position every container packet starts with, and load its data into a fresh
-  block entity of its type (`BlockStateDecoder.decodeBlock`).
+  block entity of its type (`RecordedContent.block`).
 
 A state that was read stays in memory until a question needs another one;
 asking again at the same moment costs no reading or decoding.
-
-Questions that may read a track return a `CompletionStage`.
 
 ## API
 
@@ -429,8 +436,9 @@ Questions that may read a track return a `CompletionStage`.
 
 ```java
 RecordedSubject subject = RecordedSubject.player(playerId);
+ReplayMoment moment = replay.at(position);   // or session.scene().moment() in a playback
 
-session.scene().state(subject).thenAccept(state -> state.ifPresent(found -> {
+moment.state(subject).thenAccept(state -> state.ifPresent(found -> {
     found.aspect(SubjectState.EQUIPMENT).ifPresent(worn -> {
         ItemStack helmet = worn.items().get(EquipmentSlot.HEAD);
     });
@@ -461,8 +469,7 @@ checkpoint writes the active effects; removals remain delta-only, so an early
 removal survives a seek.
 
 `sections()` lists the item sections the subject has, in order. The result
-is empty when the subject is not part of the recording at the current
-position.
+is empty when the subject is not part of the recording at the position.
 
 An adapter adds an aspect with one class that reads it from the server when
 recording and rebuilds it from its packets when playing back, and an entry
@@ -471,18 +478,19 @@ in the aspects of its version.
 ### Entities of the scene
 
 ```java
-PlaybackScene scene = session.scene();   // entities and states below belong to its position
+PlaybackScene scene = session.scene();   // entities and moment belong to one position
 for (RecordedEntity entity : scene.entities()) {
     entity.location();          // world, x, y, z, yaw, pitch
     entity.health();            // when the scene shows it
     entity.flags();             // ON_FIRE, SNEAKING, GLIDING, ...
-    entity.subject().ifPresent(subject -> scene.state(subject));
+    entity.subject().ifPresent(subject -> scene.moment().state(subject));
 }
 ```
 
-`entities()` lists every entity of the viewed world at the current
-position; `entity(int)` resolves an entity ID the viewer's client knows.
-Both are answered from the scene packets already played and need no I/O.
+`entities()` lists every entity of the viewed world as the viewer's client was
+shown it; `entity(int)` resolves an entity ID that client knows. Both are
+answered from the scene packets already played and need no I/O. Without a
+viewer, `ReplayMoment.entities(world)` reads them from the recording.
 `subject()` is present when the entity has a track of its own.
 
 ### Interactions
@@ -505,7 +513,7 @@ inventory view of the clicked subject this way.
 ### Containers
 
 ```java
-session.scene().container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
+moment.container(Key.key("minecraft:overworld"), new BlockPosition(12, 64, -30))
         .thenAccept(state -> state
                 .flatMap(found -> found.aspect(SubjectState.CONTAINER))
                 .ifPresent(chest -> { /* chest.items(): 27 slots, or 54 for a double chest */ }));
@@ -514,7 +522,7 @@ session.scene().container(Key.key("minecraft:overworld"), new BlockPosition(12, 
 The result is a `SubjectState` with one `SubjectState.CONTAINER` section in
 the container's own slot order: 3 slots for a furnace, 5 for a hopper or
 brewing stand, 27 for a chest. It is empty when the recording has no
-container at the position at the current playback position.
+container at that block and position.
 
 A viewer's right-click on a recorded container of the scene produces a
 `PlaybackBlockInteracted` event with world, position and block entity type.
@@ -525,7 +533,7 @@ block before the server's packet handler; clicks on other blocks pass.
 ```java
 framework.events().subscribe(plugin, event -> {
     if (event instanceof ReplayEventPublisher.PlaybackBlockInteracted clicked) {
-        // clicked.world(), clicked.position(), clicked.block(); query session.container(...)
+        // clicked.world(), clicked.position(), clicked.block(); query session.scene().moment().container(...)
     }
 });
 ```

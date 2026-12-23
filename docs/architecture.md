@@ -50,7 +50,8 @@ way round.
 | `argus` | virtual observers, scene merge, sampled state and block states; `GlobalValues`, `WorldScene`, `SubjectStates` and `BlockStates` publish through their own typed sinks | the eye and the platform queries |
 | `channel` | the clientbound tap before `packet_handler` and the write anchor behind compression | none |
 | `capture` | `PaperCaptureBridge`: the tap, the server hook, capture order, Argus publishing, state routing, failures | `CaptureHooks`: codec, connection identity, Paper's connection hook, the native packets of the server hook |
-| `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, scene; `SceneDecoder` for the shared `SceneModel` |
+| `playback` | `PaperPlaybackBridge`, `ViewerOutboundQueue`, `ViewerGate`: lifecycle, frame pipeline, world filter, batching, live isolation | `PlaybackHooks` with `ViewerParts`: codec, rewriter, view reset, an empty scene |
+| `content` | `SceneModel`: what the packets of one world say about its entities, players and blocks | `SceneDecoder`; `RecordedContent`, which reads scenes, states and containers without a player connection |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
 | `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
 | `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: compares the packets of the server with the adapter's tables by name and builds the packet registry with the server's IDs | reading the live registries into a `ProtocolSnapshot`; the codec key prefix and the tables |
@@ -80,11 +81,19 @@ The `package-info.java` of each says what belongs to it.
 | `recording.recovery` | what a stopped server left behind |
 | `playback.session` | assembling a playback, its session, events and registry |
 | `playback.timeline` | what the viewer sees and when, on one thread per playback |
-| `playback.track` | opening, buffering and reading the tracks of a replay |
-| `playback.state` | states of subjects and contents of containers at a position |
+| `playback.track` | the tracks of the viewed world, buffered and merged into one stream |
 | `playback.viewer` | placing the viewer and matching its world |
-| `playback.buffer`, `playback.cache` | decoded segments in memory, and segments on disk |
+| `playback.buffer` | decoded segments around the position, in memory |
 | `playback.metrics` | the measurements of a session |
+| `reading` | opening a replay, and asking it without a viewer |
+| `reading.track`, `reading.cache` | the tracks of a stored replay, and their segments on disk |
+| `reading.moment` | who and what is in each world at a position, states and containers |
+
+Everybody who reads a stored replay goes through `reading`. `ReplayOpener` opens
+it; `ReplayContent` answers what it says at a position, for
+[plugins](reading.md) and for `PlaybackScene.moment()`; the packet inspection
+reads the tracks of the same `StoredReplay` and needs no adapter for it. Nothing
+in `reading` knows of a viewer.
 
 ## Recording data flow
 
@@ -94,12 +103,13 @@ flowchart TD
     catalog --> setup{"Lease, adapter, and<br/>scope succeed?"}
     setup -->|no| failed["Transition catalog to FAILED"]
     setup -->|yes| register["Register session CaptureSink<br/>(still rejects packets)"]
-    register --> recording["Transition catalog to RECORDING<br/>Activate session and writer"]
+    register --> activate["Activate session and writer"]
 
-    recording --> watch["Open the Argus watch<br/>eyes on the next server tick"]
+    activate --> watch["Open the Argus watch<br/>eyes on the next server tick"]
     watch --> first{"First checkpoint<br/>succeeds?"}
     first -->|no| failed
-    first -->|yes| capture["Eyes, sampled state, player connections"]
+    first -->|yes| recording["Transition catalog to RECORDING<br/>with the time of position zero"]
+    recording --> capture["Eyes, sampled state, player connections"]
     capture --> router["CaptureRouter validates and fans out<br/>to matching session sinks"]
     router --> queue["Per-session bounded packet queue"]
     queue --> writer["Single virtual writer thread<br/>routes typed targets to tracks; segments,<br/>shared barrier timeline, per-track anchors"]
@@ -156,10 +166,10 @@ In the core, the `RecordingCoordinator` owns the registry of active
 recordings, shutdown, finalization and the failures that end a recording. A
 start runs as a `RecordingInitialization`, one step after the other:
 create the catalog row, take the lease, verify the adapter and resolve the
-scope, register the session, move the catalog to RECORDING, activate the
-session, start its writer and wait for it. The writer's first act is the first
-checkpoint, which starts the recording and completes the start; whatever ends
-the session before that fails the start. A recording ends when its
+scope, register the session, activate it, start its writer and wait for it. The
+writer's first act is the first checkpoint. With it the recording begins: the
+catalog moves to RECORDING with the time of position zero, and the start
+completes. Whatever ends the session before that fails the start. A recording ends when its
 `SessionPacketQueue` closes, whatever ended it: the queue keeps that moment, and
 the duration, the metrics, the markers and the barriers follow it. `SceneWatches`
 closes the virtual observers of each recording then; `RecordingFailures`
@@ -188,8 +198,8 @@ deletion that was interrupted is finished by any server that reaches the
 store; the removal never starts one by itself.
 
 What a server keeps of replays besides the catalog and the stores is a
-`LocalReplayData`: open playbacks, inspections and browser sessions, cached
-segments, report files and recording workspaces. `LocalReplays` knows them all
+`LocalReplayData`: open playbacks, inspections and browser sessions, what opened
+replays keep in memory, cached segments, report files and recording workspaces. `LocalReplays` knows them all
 and applies one rule: they go with the replay. A replay deleted here is dropped
 at once; every 15 minutes a sweep finds those another server deleted, which are
 `DELETING` or unknown to the catalog for an hour. The only exception is a sealed
@@ -263,15 +273,19 @@ interfaces, each used by the part of the core that needs it:
 
 | Role | Methods | Used by |
 |---|---|---|
-| `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, isolation, the outbound queue | `LiveEmission`, `SceneRoute` |
+| `ViewerStream` | handing frames over (`show`, `rebuild`) with the position they serve up to, the shown scene (`ShownScene`), isolation, the outbound queue | `LiveEmission`, `SceneRoute`, `PlaybackTimeline` |
 | `ViewerWorld` | choosing the recorded world the viewer watches | `PlaybackTimeline` |
-| `SceneQueries` | the shown scene (`ShownScene`), players of other worlds, observer anchors | `SceneTracks`, `PlaybackTimeline` |
-| `SubjectStateDecoder` | subject state | `SubjectStates` |
-| `BlockStateDecoder` | the contents of containers | `ContainerStates` |
+| `ViewerTicking` | the simulation of the viewer's client | `PlaybackTimeline` |
 | `ViewerInteractions` | the viewer's clicks on entities and blocks | `SessionAssembly` |
 
 The roles have no default methods, so an adapter states every capability
 explicitly, and a new capability becomes a role of its own.
+
+What was recorded is not a matter of a viewer. `ReplayAdapter.recordedContent()`
+understands the frames of a replay without a player connection: the scene of a
+world, the state of a subject, the contents of a block and the places a viewer
+can be put at. An adapter has one, and one decoder for recorded packets, which
+playback, `RecordedContent` and packet inspection share.
 
 Playback opening reserves the viewer UUID before asynchronous work begins, so a
 viewer cannot acquire two concurrent sessions while catalog and artifact work

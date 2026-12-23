@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.studio.ui.subject;
 
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
+import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import java.util.Locale;
 import java.util.Optional;
 import org.bukkit.inventory.ItemStack;

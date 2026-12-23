@@ -4,8 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.paper.nms.checkpoint.NativePacketCodec;
-import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.NmsClientboundPacketCatalog;
+import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketField;
@@ -43,11 +42,7 @@ class NmsPacketInspectorTest {
         net.minecraft.server.Bootstrap.bootStrap();
         protocol = GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(
                 RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)));
-        inspector = new NmsPacketInspector(
-                NativePacketCodec.forTesting(
-                        NmsPacketRegistry.discover(new NmsAdapterVersion()),
-                        NmsClientboundPacketCatalog.catalog(),
-                        protocol));
+        inspector = new NmsPacketInspector(new NmsPacketDecoder(protocol));
     }
 
     @Test
