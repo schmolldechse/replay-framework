@@ -366,7 +366,9 @@ is a Java agent of the JDK alone. It reports an event from each of these methods
 | `ServerBossEvent.addPlayer` | every boss bar a player is shown |
 | `ServerLevel.sendParticlesSource` | particles, taken when they are addressed to everyone in the world |
 | `ServerLevel.explode0` | an explosion, once it has worked out its blocks |
-| `ServerLevel.globalLevelEvent` | wither spawn, dragon death and end portal, while they are global |
+| `WitherBoss.customServerAiStep`, `EnderDragon.tickDeath`, `EnderEyeItem.useOn` | the sounds of a wither that appears, a dragon that dies and an end portal that opens, in every world while the game rule `global_sound_events` is on |
+| `Raid.playSound` | the horn of a raid |
+| `CraftWorld.playEffect` | the effects of `World#playEffect` |
 
 Two more methods are changed for the eyes alone, and they send nothing
 anywhere: `ChunkPacketBlockControllerAntiXray.shouldModify` answers `false`,

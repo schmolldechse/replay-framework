@@ -82,6 +82,13 @@ also names every change of the state a recording keeps in containers, see
 listens. The bridge publishes each event once, with the dimension and
 position it comes from; from the trackers it takes entity sounds only.
 
+Paper sends the sounds of a wither, a dragon, an end portal and a raid to each
+player on its own, at a place it moves towards that player. The hook takes them
+where they happen. While the game rule `global_sound_events` is on, the first
+three belong to every recording; the horn belongs to those that cover the middle
+of the raid. A client hears the horn from sixteen blocks away at most, so the
+playback places it near the viewer, as the server does for a player.
+
 **Which plugin sounds are recorded.** A call on a world or the server that
 names a position or an emitting entity says that something sounds there, and
 is recorded. A call that addresses listeners is not: `player.playSound(...)`,
@@ -92,9 +99,8 @@ hook is the only source of these events and a copy a player's connection
 receives never becomes scene data. The definitions of these packets declare
 `RecipientCopies.sentByServer()`: sounds, entity sounds, block events,
 block-breaking progress, level events, particles and explosions. The hook
-takes particles only when they are addressed to everyone in the world, a
-global level event only while the `globalSoundEvents` rule makes it global,
-and an explosion without any player's knockback. A packet is published only
+takes particles only when they are addressed to everyone in the world and
+an explosion without any player's knockback. A packet is published only
 when its definition declares it and no eye delivers it.
 
 A server without the agent, or one whose methods the agent could not hook,

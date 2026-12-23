@@ -22,6 +22,7 @@ import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -144,7 +145,7 @@ final class LoginPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketCodec<Object> failingCodec(

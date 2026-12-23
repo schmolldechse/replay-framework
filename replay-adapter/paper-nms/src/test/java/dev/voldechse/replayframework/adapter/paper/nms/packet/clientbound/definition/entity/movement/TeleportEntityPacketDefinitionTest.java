@@ -278,7 +278,7 @@ final class TeleportEntityPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

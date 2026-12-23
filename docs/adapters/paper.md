@@ -340,7 +340,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | `minecraft:initialize_border` | world | stateful | replayed | yes | ears, from Argus, copies dropped | delta after the initialize_border checkpoint |
 | `minecraft:keep_alive` | connection | control | blocked | no | - |  |
 | `minecraft:level_chunk_with_light` | world | stateful | replayed | yes | eye, membership |  |
-| `minecraft:level_event` | world | ephemeral | replayed | no | server sends | local events come from the hook only |
+| `minecraft:level_event` | world | ephemeral | replayed | no | server sends | the hook is the only source, also of what every player hears |
 | `minecraft:level_particles` | effect | ephemeral | replayed, IDs rewritten | no | server sends |  |
 | `minecraft:light_update` | world | stateful | replayed | no | eye, broadcast |  |
 | `minecraft:login` | connection | control | blocked | no | - |  |

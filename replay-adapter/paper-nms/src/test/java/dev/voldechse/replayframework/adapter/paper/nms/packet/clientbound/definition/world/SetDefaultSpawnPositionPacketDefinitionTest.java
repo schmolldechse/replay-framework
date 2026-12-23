@@ -44,6 +44,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelData;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -425,7 +426,7 @@ final class SetDefaultSpawnPositionPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

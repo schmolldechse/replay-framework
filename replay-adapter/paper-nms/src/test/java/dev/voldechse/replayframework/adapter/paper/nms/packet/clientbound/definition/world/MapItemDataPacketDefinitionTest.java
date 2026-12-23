@@ -42,6 +42,7 @@ import net.minecraft.world.level.saveddata.maps.MapDecoration;
 import net.minecraft.world.level.saveddata.maps.MapDecorationType;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -298,7 +299,7 @@ final class MapItemDataPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

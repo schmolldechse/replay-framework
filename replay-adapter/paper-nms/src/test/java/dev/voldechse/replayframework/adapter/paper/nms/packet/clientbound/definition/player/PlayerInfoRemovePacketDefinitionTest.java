@@ -42,6 +42,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.GameProtocols;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -381,7 +382,7 @@ final class PlayerInfoRemovePacketDefinitionTest {
     private static NmsReplayPacketRewriter rewriter(Set<UUID> reservedUuids) {
         return new NmsReplayPacketRewriter(
                 NmsClientboundPacketCatalog.catalog(),
-                new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID), reservedUuids, Set.of(999));
+                new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID), reservedUuids, Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

@@ -42,6 +42,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.GamePacketTypes;
 import net.minecraft.network.protocol.game.GameProtocols;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.Team;
@@ -88,7 +89,7 @@ final class SetPlayerTeamPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 java.util.Set.of(),
-                java.util.Set.of());
+                java.util.Set.of(), () -> Vec3.ZERO);
         var scene = new net.minecraft.world.scores.Scoreboard();
         PlayerTeam recorded = scene.addPlayerTeam("red");
         scene.addPlayerToTeam("Alex", recorded);
@@ -110,7 +111,7 @@ final class SetPlayerTeamPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 java.util.Set.of(),
-                java.util.Set.of());
+                java.util.Set.of(), () -> Vec3.ZERO);
         var scene = new net.minecraft.world.scores.Scoreboard();
         PlayerTeam recorded = scene.addPlayerTeam("red");
         recorded.setPlayerPrefix(net.minecraft.network.chat.Component.literal("Rot: Bett X"));
@@ -490,7 +491,7 @@ final class SetPlayerTeamPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

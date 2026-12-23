@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.nms.capture;
 import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
 import dev.voldechse.replayframework.adapter.paper.capture.ServerReport;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.state.NmsSubjectStates;
+import dev.voldechse.replayframework.adapter.paper.nms.sound.RaidHorn;
 import dev.voldechse.replayframework.adapter.paper.nms.state.NmsEffects;
 import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -28,13 +30,19 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.raid.Raid;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.level.block.EndPortalFrameBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.pattern.BlockPattern;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
+import org.bukkit.craftbukkit.CraftWorld;
 
 /**
  * Knows what the objects of a {@link ServerEvent} are, and says what the event
@@ -59,7 +67,16 @@ final class NmsServerReports {
             case ServerEvent.ParticlesSent sent -> particles(
                     (ServerLevel) sent.level(), sent.receivers(), (ClientboundLevelParticlesPacket) sent.packet());
             case ServerEvent.Exploded exploded -> explosion(exploded);
-            case ServerEvent.AnnouncedToAll announced -> announcement(announced);
+            case ServerEvent.WitherSpawned spawned -> heardFar((ServerLevel) spawned.level(),
+                    LevelEvent.SOUND_WITHER_BOSS_SPAWN, ((Entity) spawned.wither()).blockPosition());
+            case ServerEvent.DragonDied died -> heardFar((ServerLevel) died.level(),
+                    LevelEvent.SOUND_DRAGON_DEATH, ((Entity) died.dragon()).blockPosition());
+            case ServerEvent.EndPortalOpened opened -> endPortal(
+                    (ServerLevel) opened.level(), ((UseOnContext) opened.use()).getClickedPos());
+            case ServerEvent.RaidHornBlown blown -> raidHorn(
+                    (ServerLevel) blown.level(), (Raid) blown.raid(), (BlockPos) blown.position());
+            case ServerEvent.WorldEffectPlayed played -> worldEffect(
+                    ((CraftWorld) played.world()).getHandle(), (ClientboundLevelEventPacket) played.packet());
             case ServerEvent.BlockEntityChanged changed ->
                     blockChanged((Level) changed.level(), (BlockPos) changed.position());
             case ServerEvent.BlockSet set ->
@@ -151,15 +168,37 @@ final class NmsServerReports {
                 key((ServerLevel) event.level()), center.x, center.y, center.z, packet, false));
     }
 
-    /** An event for every player, unless the game rule keeps it local: then it is sent around its position. */
-    private static List<ServerReport> announcement(ServerEvent.AnnouncedToAll event) {
-        ServerLevel level = (ServerLevel) event.level();
-        if (!level.getGameRules().get(GameRules.GLOBAL_SOUND_EVENTS)) {
-            return List.of();
-        }
-        BlockPos block = (BlockPos) event.position();
-        return List.of(new ServerReport.Sent(key(level), block.getX(), block.getY(), block.getZ(),
-                new ClientboundLevelEventPacket(event.type(), block, event.data(), true), true));
+    /** A sound every player hears from its direction, however far it is, unless the game rule keeps it near. */
+    private static List<ServerReport> heardFar(ServerLevel level, int event, BlockPos position) {
+        return List.of(new ServerReport.Sent(
+                key(level), position.getX(), position.getY(), position.getZ(),
+                new ClientboundLevelEventPacket(event, position, 0, true),
+                level.getGameRules().get(GameRules.GLOBAL_SOUND_EVENTS)));
+    }
+
+    /** The sound comes from the middle of the portal, which the server has just found the same way. */
+    private static List<ServerReport> endPortal(ServerLevel level, BlockPos frame) {
+        BlockPattern.BlockPatternMatch portal = EndPortalFrameBlock.getOrCreatePortalShape().find(level, frame);
+        return portal == null
+                ? List.of()
+                : heardFar(level, LevelEvent.SOUND_END_PORTAL_SPAWN, portal.getFrontTopLeft().offset(-2, 0, -2));
+    }
+
+    /** The horn calls from where the wave comes, and everyone in the raid hears it: its middle says who that is. */
+    private static List<ServerReport> raidHorn(ServerLevel level, Raid raid, BlockPos position) {
+        BlockPos middle = raid.getCenter();
+        // The random of the level belongs to the game, which a recording leaves alone.
+        long variant = ThreadLocalRandom.current().nextLong();
+        return List.of(new ServerReport.Sent(
+                key(level), middle.getX(), middle.getY(), middle.getZ(),
+                RaidHorn.recorded(Vec3.atCenterOf(position), variant),
+                false));
+    }
+
+    private static List<ServerReport> worldEffect(ServerLevel level, ClientboundLevelEventPacket packet) {
+        BlockPos position = packet.getPos();
+        return List.of(new ServerReport.Sent(
+                key(level), position.getX(), position.getY(), position.getZ(), packet, false));
     }
 
     /** A block about to be set matters when it holds a block entity before or after. */

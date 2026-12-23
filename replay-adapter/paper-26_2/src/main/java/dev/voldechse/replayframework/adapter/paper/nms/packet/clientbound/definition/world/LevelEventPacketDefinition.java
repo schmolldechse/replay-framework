@@ -69,9 +69,9 @@ final class LevelEventPacketDefinition extends RebuildingPacketDefinition<
     }
 
     /**
-     * A local event goes through the path the hook watches, so the hook is its
-     * source. A global event is sent to every player separately and placed
-     * relative to each recipient; type and data name it.
+     * The hook is the source of every event. A global one is sent to each player
+     * on its own, at a place moved towards that player; the hook reports it
+     * where it happened.
      */
     @Override
     public RecipientCopies recipientCopies() {

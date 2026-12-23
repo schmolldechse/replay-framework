@@ -54,8 +54,32 @@ public sealed interface ServerEvent {
             Object sound) implements ServerEvent {
     }
 
-    /** An event a level is about to announce to every player of the server. */
-    record AnnouncedToAll(Object level, int type, Object position, int data) implements ServerEvent {
+    /** A wither has finished appearing, and the server is about to let the players hear it. */
+    record WitherSpawned(Object level, Object wither) implements ServerEvent {
+    }
+
+    /** A dragon begins to die, and the server is about to let the players hear it. */
+    record DragonDied(Object level, Object dragon) implements ServerEvent {
+    }
+
+    /**
+     * An end portal has opened, and the server is about to let the players hear it.
+     *
+     * @param use the use of the eye that completed its frame
+     */
+    record EndPortalOpened(Object level, Object use) implements ServerEvent {
+    }
+
+    /**
+     * The horn of a raid is about to sound.
+     *
+     * @param position where its next wave comes from
+     */
+    record RaidHornBlown(Object level, Object raid, Object position) implements ServerEvent {
+    }
+
+    /** A plugin plays an effect at a place of a Bukkit world, as the packet the players near it are about to get. */
+    record WorldEffectPlayed(Object world, Object packet) implements ServerEvent {
     }
 
     /** A block entity of a level marked itself changed. */

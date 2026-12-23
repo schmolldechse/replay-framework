@@ -56,6 +56,7 @@ import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.world.entity.player.ProfilePublicKey;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -658,7 +659,7 @@ final class PlayerInfoUpdatePacketDefinitionTest {
     private static NmsReplayPacketRewriter rewriter(Set<UUID> reservedUuids) {
         return new NmsReplayPacketRewriter(
                 NmsClientboundPacketCatalog.catalog(),
-                new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID), reservedUuids, Set.of(999));
+                new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID), reservedUuids, Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

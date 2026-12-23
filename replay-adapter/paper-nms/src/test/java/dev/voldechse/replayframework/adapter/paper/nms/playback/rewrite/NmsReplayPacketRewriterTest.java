@@ -47,7 +47,7 @@ final class NmsReplayPacketRewriterTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(1000));
+                Set.of(1000), () -> Vec3.ZERO);
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(
                 Identifier.parse("minecraft:armor_stand"));
         ClientboundAddEntityPacket original = new ClientboundAddEntityPacket(
@@ -96,7 +96,7 @@ final class NmsReplayPacketRewriterTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(1000));
+                Set.of(1000), () -> Vec3.ZERO);
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(
                 Identifier.parse("minecraft:armor_stand"));
         int mappedId = rewriter.mapEntityId(17);
@@ -114,7 +114,7 @@ final class NmsReplayPacketRewriterTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(1000));
+                Set.of(1000), () -> Vec3.ZERO);
         AtomicInteger decodes = new AtomicInteger();
         PacketCodec<Object> codec = failingViewerLocalCodec(decodes);
 

@@ -15,7 +15,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Version-local dispatch boundary that routes recorded frames through the
@@ -25,6 +27,7 @@ public final class NmsReplayPacketRewriter implements ViewerRewriter {
 
     private final ClientboundPacketDefinitionCatalog<NmsReplayPacketRewriter> definitions;
     private final ReplayIdentityMap identities;
+    private final Supplier<Vec3> listener;
     private final ViewerSimulation simulation = new ViewerSimulation();
     private final Map<Integer, EntityType<?>> recordedEntityTypes = new HashMap<>();
 
@@ -33,17 +36,25 @@ public final class NmsReplayPacketRewriter implements ViewerRewriter {
      * @param context the identity of the playback
      * @param reservedUuids UUIDs no replayed entity may get
      * @param reservedEntityIds entity IDs no replayed entity may get
+     * @param listener where the viewer is now, from any thread
      */
     public NmsReplayPacketRewriter(
             ClientboundPacketDefinitionCatalog<NmsReplayPacketRewriter> definitions,
             PlaybackIdentityContext context,
             Set<UUID> reservedUuids,
-            Set<Integer> reservedEntityIds) {
+            Set<Integer> reservedEntityIds,
+            Supplier<Vec3> listener) {
         this.definitions = Objects.requireNonNull(definitions, "definitions");
         this.identities = new ReplayIdentityMap(
                 Objects.requireNonNull(context, "context"),
                 Objects.requireNonNull(reservedUuids, "reservedUuids"),
                 Objects.requireNonNull(reservedEntityIds, "reservedEntityIds"));
+        this.listener = Objects.requireNonNull(listener, "listener");
+    }
+
+    /** Where the viewer is now. */
+    public Vec3 listener() {
+        return listener.get();
     }
 
     @Override

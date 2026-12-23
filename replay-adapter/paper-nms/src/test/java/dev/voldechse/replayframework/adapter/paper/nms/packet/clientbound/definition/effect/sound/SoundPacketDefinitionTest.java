@@ -17,6 +17,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.defini
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
+import dev.voldechse.replayframework.adapter.paper.nms.sound.RaidHorn;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -41,6 +42,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -96,6 +98,45 @@ final class SoundPacketDefinitionTest {
         assertFalse(descriptor.checkpointRelevant());
         assertEquals(PacketDescriptor.PlaybackScope.SAFE, descriptor.playbackScope());
         assertTrue(NmsClientboundPacketCatalog.catalog().find(TYPE_NAME).isPresent());
+    }
+
+    /** A client plays the horn so quietly that it carries sixteen blocks, so it has to be near the viewer. */
+    @Test
+    void aRecordedRaidHornIsPlayedNearTheViewerFromTheDirectionOfTheWave() {
+        ClientboundSoundPacket recorded = RaidHorn.recorded(new Vec3(100.5, -59.5, 3.5), 7L);
+        ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), recorded);
+
+        assertEquals(SoundEvents.RAID_HORN.value(), heard.getSound().value());
+        assertEquals(List.of(21.5, 70.0, 3.5), List.of(heard.getX(), heard.getY(), heard.getZ()));
+        assertEquals(64.0F, heard.getVolume());
+        assertEquals(7L, heard.getSeed());
+
+        ClientboundSoundPacket beside = playedTo(new Vec3(100.5, 70.0, 3.5), recorded);
+        assertEquals(List.of(100.5, 70.0, 3.5), List.of(beside.getX(), beside.getY(), beside.getZ()));
+    }
+
+    /** A plugin that plays the same sound at a place means the place. */
+    @Test
+    void aRaidHornOfAPluginStaysWhereItIs() {
+        ClientboundSoundPacket played = new ClientboundSoundPacket(
+                SoundEvents.RAID_HORN, SoundSource.NEUTRAL, 100.5, -59.5, 3.5, 64.0F, 1.0F, 7L);
+
+        ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), played);
+
+        assertEquals(List.of(100.5, -59.5, 3.5), List.of(heard.getX(), heard.getY(), heard.getZ()));
+    }
+
+    private static ClientboundSoundPacket playedTo(Vec3 viewer, ClientboundSoundPacket recorded) {
+        PacketRewriteResult result = new SoundPacketDefinition().handlePlayback(
+                frame(recorded.getSound(), recorded.getSource(), (int) (recorded.getX() * 8),
+                        (int) (recorded.getY() * 8), (int) (recorded.getZ() * 8),
+                        recorded.getVolume(), recorded.getPitch(), recorded.getSeed()),
+                descriptor(),
+                nativePacketCodec(protocol()),
+                new NmsReplayPacketRewriter(NmsClientboundPacketCatalog.catalog(),
+                        new PlaybackIdentityContext(new UUID(0L, 1L), new UUID(0L, 2L)),
+                        Set.of(), Set.of(), () -> viewer));
+        return assertInstanceOf(ClientboundSoundPacket.class, result.packet().orElseThrow());
     }
 
     @Test
@@ -443,7 +484,7 @@ final class SoundPacketDefinitionTest {
                 NmsClientboundPacketCatalog.catalog(),
                 new PlaybackIdentityContext(OBSERVER_ID, SESSION_ID),
                 Set.of(OBSERVER_ID),
-                Set.of(999));
+                Set.of(999), () -> Vec3.ZERO);
     }
 
     private static PacketDescriptor descriptor() {

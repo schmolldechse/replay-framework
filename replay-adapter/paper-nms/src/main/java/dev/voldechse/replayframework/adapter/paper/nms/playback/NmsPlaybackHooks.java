@@ -149,7 +149,8 @@ public final class NmsPlaybackHooks implements PlaybackHooks {
         @Override
         public ViewerRewriter rewriter(PlaybackIdentityContext context, int observerEntityId) {
             return new NmsReplayPacketRewriter(
-                    version.packets(), context, Set.of(context.observerId()), Set.of(observerEntityId));
+                    version.packets(), context, Set.of(context.observerId()), Set.of(observerEntityId),
+                    () -> ((CraftPlayer) viewer).getHandle().position());
         }
 
         @Override

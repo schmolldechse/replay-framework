@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
+import dev.voldechse.replayframework.adapter.paper.nms.sound.RaidHorn;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
@@ -19,6 +20,7 @@ import net.minecraft.network.VarInt;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.phys.Vec3;
 
 /** Complete decode, preserve, and rebuild contract for {@code minecraft:sound}. */
 final class SoundPacketDefinition extends ClientboundPacketDefinition<NmsReplayPacketRewriter> {
@@ -73,19 +75,22 @@ final class SoundPacketDefinition extends ClientboundPacketDefinition<NmsReplayP
             throw new IncompatibleAdapterException(
                     "sound rewrite requires the original fixed-point coordinate values");
         }
-        return PacketRewriteResult.send(rebuild(value));
+        return PacketRewriteResult.send(RaidHorn.is(value.sound())
+                ? RaidHorn.heard(value.place(), context.listener(), value.seed())
+                : rebuild(value));
     }
 
     private static ClientboundSoundPacket rebuild(Value value) {
         // The native getters divide raw Int coordinates by 8.0F, which loses low bits at large
         // positions. Convert the preserved Int values through double; division and multiplication
         // by eight are exact in binary floating point, so the native constructor restores them.
+        Vec3 place = value.place();
         return new ClientboundSoundPacket(
                 Holder.direct(value.sound()),
                 value.source(),
-                value.x() / 8.0D,
-                value.y() / 8.0D,
-                value.z() / 8.0D,
+                place.x,
+                place.y,
+                place.z,
                 value.volume(),
                 value.pitch(),
                 value.seed());
@@ -151,6 +156,10 @@ final class SoundPacketDefinition extends ClientboundPacketDefinition<NmsReplayP
             requireFinite(volume, "volume");
             requireFinite(pitch, "pitch");
             sound.fixedRange().ifPresent(range -> requireFinite(range, "sound.fixedRange"));
+        }
+
+        private Vec3 place() {
+            return new Vec3(x / 8.0D, y / 8.0D, z / 8.0D);
         }
 
         private static void requireFinite(float value, String field) {
