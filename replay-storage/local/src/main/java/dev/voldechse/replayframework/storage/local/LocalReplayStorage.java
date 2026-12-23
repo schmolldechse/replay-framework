@@ -10,7 +10,6 @@ import dev.voldechse.replayframework.storage.identity.StoreMarker;
 
 import java.io.EOFException;
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.FileAlreadyExistsException;
@@ -40,8 +39,7 @@ public final class LocalReplayStorage implements ReplayStorage {
     private static final ArtifactKey MANIFEST_KEY = ArtifactKey.of("manifest.json");
     private static final String UPLOAD_PART_PREFIX = ".replay-storage-upload-";
     private static final String FETCH_PART_PREFIX = ".replay-storage-fetch-";
-    private static final int MARKER_WAIT_ATTEMPTS = 50;
-    private static final long MARKER_WAIT_MILLIS = 20L;
+    private static final String PART_SUFFIX = ".part";
 
     private final Path root;
     private final Path stagingRoot;
@@ -83,30 +81,24 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
         ensureDirectory(root);
         StoreId created = StoreId.random();
-        try (FileChannel output = FileChannel.open(
-                marker, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            ByteBuffer content = ByteBuffer.wrap(StoreMarker.encode(created));
-            while (content.hasRemaining()) {
-                output.write(content);
+        Path complete = root.resolve(StoreMarker.FILE + "." + created + PART_SUFFIX);
+        try {
+            try (FileChannel output = FileChannel.open(
+                    complete, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                ByteBuffer content = ByteBuffer.wrap(StoreMarker.encode(created));
+                while (content.hasRemaining()) {
+                    output.write(content);
+                }
+                output.force(true);
             }
-            output.force(true);
+            // A link refuses a name that exists, so one server wins with a complete file.
+            Files.createLink(marker, complete);
             return created;
         } catch (FileAlreadyExistsException another) {
-            return identityBeingWritten();
+            return identity().orElseThrow(() -> another);
+        } finally {
+            Files.deleteIfExists(complete);
         }
-    }
-
-    /** Another server created the file a moment ago; its content follows at once. */
-    private StoreId identityBeingWritten() throws IOException {
-        for (int attempt = 1; Files.size(marker) == 0L && attempt <= MARKER_WAIT_ATTEMPTS; attempt++) {
-            try {
-                Thread.sleep(MARKER_WAIT_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("interrupted while another server gives the store its identity");
-            }
-        }
-        return StoreMarker.decode(Files.readAllBytes(marker));
     }
 
     @Override
@@ -194,7 +186,7 @@ public final class LocalReplayStorage implements ReplayStorage {
             }
 
             long expectedSize = Files.size(normalizedSource);
-            Path temporary = Files.createTempFile(parent, UPLOAD_PART_PREFIX, ".part");
+            Path temporary = Files.createTempFile(parent, UPLOAD_PART_PREFIX, PART_SUFFIX);
             try {
                 Files.copy(normalizedSource, temporary, StandardCopyOption.REPLACE_EXISTING);
                 if (Files.size(temporary) != expectedSize) {
@@ -280,7 +272,7 @@ public final class LocalReplayStorage implements ReplayStorage {
             length = byteRange.length();
         }
 
-        Path temporary = Files.createTempFile(parent, FETCH_PART_PREFIX, ".part");
+        Path temporary = Files.createTempFile(parent, FETCH_PART_PREFIX, PART_SUFFIX);
         try {
             try (FileChannel input = FileChannel.open(source, StandardOpenOption.READ);
                  FileChannel output = FileChannel.open(
@@ -532,7 +524,7 @@ public final class LocalReplayStorage implements ReplayStorage {
                     return false;
                 }
                 String value = name.toString();
-                return value.startsWith(UPLOAD_PART_PREFIX) && value.endsWith(".part");
+                return value.startsWith(UPLOAD_PART_PREFIX) && value.endsWith(PART_SUFFIX);
             });
         }
     }

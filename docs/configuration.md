@@ -135,7 +135,8 @@ an unplayable replay names.
 
 `root` is relative to `plugins/ReplayFramework/` and defaults to
 `replay-storage`. Keep it on durable storage with enough room for replay
-artifacts and operational backups.
+artifacts and operational backups. A new store needs a file system with hard
+links, which FAT and exFAT do not have.
 
 ### Amazon S3 (`s3`)
 

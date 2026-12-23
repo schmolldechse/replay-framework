@@ -6,6 +6,10 @@ import dev.voldechse.replayframework.storage.ReplayStorageContract;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +40,20 @@ class LocalReplayStorageTest extends ReplayStorageContract {
         assertEquals("{\"id\":\"not an identity\"}", Files.readString(marker));
     }
 
+    /** A server that went down while it wrote the identity leaves a store that still has none. */
+    @Test
+    void aHalfWrittenIdentityIsNone() throws IOException {
+        Path abandoned = Files.writeString(root.resolve("store.json.abandoned.part"), "{\"id\":");
+        ReplayStorage storage = reopenStorage();
+        assertEquals(Optional.empty(), storage.identity());
+
+        assertEquals(Optional.of(storage.establishIdentity()), reopenStorage().identity());
+        try (Stream<Path> files = Files.list(root)) {
+            assertEquals(Set.of(abandoned, root.resolve("store.json")), files.collect(Collectors.toSet()),
+                    "establishing leaves nothing but the identity");
+        }
+    }
+
     @Test
     void takesItsIdentityAlongWhenTheDirectoryMoves() throws IOException {
         Path before = root.resolve("before");
@@ -45,6 +63,6 @@ class LocalReplayStorageTest extends ReplayStorageContract {
         Files.move(before, after);
 
         assertEquals(identity, new LocalReplayStorage(after).identity().orElseThrow());
-        assertEquals(java.util.Optional.empty(), new LocalReplayStorage(before).identity());
+        assertEquals(Optional.empty(), new LocalReplayStorage(before).identity());
     }
 }
