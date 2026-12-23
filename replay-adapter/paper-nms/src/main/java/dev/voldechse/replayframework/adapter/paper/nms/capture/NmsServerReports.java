@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.nms.capture;
 import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
 import dev.voldechse.replayframework.adapter.paper.capture.ServerReport;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.state.NmsSubjectStates;
-import dev.voldechse.replayframework.adapter.paper.nms.sound.RaidHorn;
+import dev.voldechse.replayframework.adapter.paper.nms.sound.ListenerSound;
 import dev.voldechse.replayframework.adapter.paper.nms.state.NmsEffects;
 import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -23,10 +23,13 @@ import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -49,6 +52,10 @@ import org.bukkit.craftbukkit.CraftWorld;
  * means to a recording.
  */
 final class NmsServerReports {
+
+    /** How far from each player {@code Raid.playSound} plays the horn, and how loud; it keeps both to itself. */
+    static final float RAID_HORN_DISTANCE = 13.0F;
+    static final float RAID_HORN_VOLUME = 64.0F;
 
     private final MinecraftAccess minecraft;
 
@@ -187,11 +194,14 @@ final class NmsServerReports {
     /** The horn calls from where the wave comes, and everyone in the raid hears it: its middle says who that is. */
     private static List<ServerReport> raidHorn(ServerLevel level, Raid raid, BlockPos position) {
         BlockPos middle = raid.getCenter();
+        ListenerSound horn = new ListenerSound(SoundEvents.RAID_HORN.value(), RAID_HORN_DISTANCE);
+        Vec3 from = Vec3.atCenterOf(position);
         // The random of the level belongs to the game, which a recording leaves alone.
         long variant = ThreadLocalRandom.current().nextLong();
         return List.of(new ServerReport.Sent(
                 key(level), middle.getX(), middle.getY(), middle.getZ(),
-                RaidHorn.recorded(Vec3.atCenterOf(position), variant),
+                new ClientboundSoundPacket(Holder.direct(horn.recorded()), SoundSource.NEUTRAL,
+                        from.x, from.y, from.z, RAID_HORN_VOLUME, 1.0F, variant),
                 false));
     }
 

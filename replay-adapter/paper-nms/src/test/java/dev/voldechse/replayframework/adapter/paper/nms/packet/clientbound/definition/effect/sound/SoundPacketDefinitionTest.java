@@ -17,7 +17,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.defini
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
-import dev.voldechse.replayframework.adapter.paper.nms.sound.RaidHorn;
+import dev.voldechse.replayframework.adapter.paper.nms.sound.ListenerSound;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -100,30 +100,39 @@ final class SoundPacketDefinitionTest {
         assertTrue(NmsClientboundPacketCatalog.catalog().find(TYPE_NAME).isPresent());
     }
 
-    /** A client plays the horn so quietly that it carries sixteen blocks, so it has to be near the viewer. */
+    /** The recording has the true place, which can be too far away for a client to hear the sound. */
     @Test
-    void aRecordedRaidHornIsPlayedNearTheViewerFromTheDirectionOfTheWave() {
-        ClientboundSoundPacket recorded = RaidHorn.recorded(new Vec3(100.5, -59.5, 3.5), 7L);
-        ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), recorded);
+    void aSoundAtADistanceToItsListenerIsPlayedNearTheViewerFromItsDirection() {
+        for (ListenerSound near : List.of(
+                new ListenerSound(SoundEvents.RAID_HORN.value(), 13.0F),
+                new ListenerSound(SoundEvents.BELL_BLOCK, 5.0F))) {
+            ClientboundSoundPacket recorded = new ClientboundSoundPacket(
+                    Holder.direct(near.recorded()), SoundSource.NEUTRAL, 100.5, -59.5, 3.5, 64.0F, 0.5F, 7L);
 
-        assertEquals(SoundEvents.RAID_HORN.value(), heard.getSound().value());
-        assertEquals(List.of(21.5, 70.0, 3.5), List.of(heard.getX(), heard.getY(), heard.getZ()));
-        assertEquals(64.0F, heard.getVolume());
-        assertEquals(7L, heard.getSeed());
+            ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), recorded);
+            assertEquals(near.sound(), heard.getSound().value());
+            assertEquals(List.of(8.5 + near.distance(), 70.0, 3.5),
+                    List.of(heard.getX(), heard.getY(), heard.getZ()));
+            assertEquals(64.0F, heard.getVolume());
+            assertEquals(0.5F, heard.getPitch());
+            assertEquals(7L, heard.getSeed());
 
-        ClientboundSoundPacket beside = playedTo(new Vec3(100.5, 70.0, 3.5), recorded);
-        assertEquals(List.of(100.5, 70.0, 3.5), List.of(beside.getX(), beside.getY(), beside.getZ()));
+            ClientboundSoundPacket beside = playedTo(new Vec3(100.5, 70.0, 3.5), recorded);
+            assertEquals(List.of(100.5, 70.0, 3.5), List.of(beside.getX(), beside.getY(), beside.getZ()));
+        }
     }
 
-    /** A plugin that plays the same sound at a place means the place. */
+    /** A plugin that plays the horn at a place means the place, and a data pack may give a sound a range. */
     @Test
-    void aRaidHornOfAPluginStaysWhereItIs() {
-        ClientboundSoundPacket played = new ClientboundSoundPacket(
-                SoundEvents.RAID_HORN, SoundSource.NEUTRAL, 100.5, -59.5, 3.5, 64.0F, 1.0F, 7L);
+    void anyOtherSoundStaysWhereItIs() {
+        for (Holder<SoundEvent> sound : List.<Holder<SoundEvent>>of(SoundEvents.RAID_HORN,
+                Holder.direct(SoundEvent.createFixedRangeEvent(SoundEvents.RAID_HORN.value().location(), 13.0F)))) {
+            ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), new ClientboundSoundPacket(
+                    sound, SoundSource.NEUTRAL, 100.5, -59.5, 3.5, 64.0F, 1.0F, 7L));
 
-        ClientboundSoundPacket heard = playedTo(new Vec3(8.5, 70.0, 3.5), played);
-
-        assertEquals(List.of(100.5, -59.5, 3.5), List.of(heard.getX(), heard.getY(), heard.getZ()));
+            assertEquals(sound.value(), heard.getSound().value());
+            assertEquals(List.of(100.5, -59.5, 3.5), List.of(heard.getX(), heard.getY(), heard.getZ()));
+        }
     }
 
     private static ClientboundSoundPacket playedTo(Vec3 viewer, ClientboundSoundPacket recorded) {
