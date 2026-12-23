@@ -29,7 +29,7 @@ public interface StateAspect<S, R> {
     /**
      * When the server is asked about the aspect, or empty if it reaches
      * the recording by itself, such as health, which the server sends to the
-     * player. Such an aspect is read for a checkpoint and for the first
+     * player, or effects, which the server hook reports. Such an aspect is read for a checkpoint and for the first
      * reading of a subject only.
      */
     Optional<SubjectSample.Cadence> cadence();

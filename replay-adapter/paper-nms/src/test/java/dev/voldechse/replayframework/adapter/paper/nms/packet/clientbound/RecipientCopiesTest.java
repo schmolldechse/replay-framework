@@ -47,8 +47,8 @@ class RecipientCopiesTest {
 
         Map<String, String> expected = new TreeMap<>();
         for (String sent : new String[] {
-                "block_destruction", "block_event", "explode", "level_event", "level_particles", "sound",
-                "sound_entity"}) {
+                "block_destruction", "block_event", "explode", "level_event", "level_particles", "remove_mob_effect",
+                "sound", "sound_entity", "update_mob_effect"}) {
             expected.put(sent, "sent by the server");
         }
         for (String toAll : new String[] {"disguised_chat", "system_chat"}) {

@@ -23,7 +23,6 @@ import dev.voldechse.replayframework.adapter.paper.argus.eye.PlayerAnchor;
 import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
 import dev.voldechse.replayframework.adapter.paper.argus.platform.BlockSample;
 import dev.voldechse.replayframework.adapter.paper.argus.platform.SubjectSample;
-import dev.voldechse.replayframework.adapter.paper.argus.state.StateChange;
 import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.argus.value.WatchValue;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
@@ -40,6 +39,7 @@ import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
+import dev.voldechse.replayframework.hook.event.ServerEvent;
 import io.netty.channel.Channel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -161,36 +161,55 @@ class PaperCaptureBridgeTest {
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(0, sink.packets.size(), "a sound only one player received is not public");
 
-        publishSent(bridge, "minecraft:overworld", PublicityHooks.SOUND);
+        happened(bridge, new ServerEvent.SentAround("overworld", 10.5, 64.0, -3.25, PublicityHooks.SOUND));
         capture(bridge, alex, PublicityHooks.SOUND);
         assertEquals(1, sink.packets.size(), "the hook supplies the sound once");
         assertEquals(new TrackTarget.World("minecraft:overworld"), sink.packets.getFirst().target());
     }
 
     @Test
-    void recordsASoundSentToAnEntitysTrackersOnce() throws Exception {
-        PublicityHooks hooks = new PublicityHooks();
+    void whatThePlayersOwnStateChangesToIsRecordedForWhoKeepsThePlayer() throws Exception {
+        RecipientStateHooks hooks = new RecipientStateHooks(true);
         PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
         CollectingSink sink = new CollectingSink();
         installTestState(bridge, sink);
-        watchTheOverworld(bridge);
-        Channel alex = hooks.connect(bridge, PublicityHooks.ALEX);
+        UUID keeper = keepThePlayer(bridge);
+        sink.packets.clear();
+        CaptureSubject player = new CaptureSubject(TrackSubject.player(RecipientStateHooks.PLAYER_ID), "test");
+        hooks.reported = List.of(new ServerReport.EntityChanged(
+                "minecraft:overworld", 7, Optional.of(player), List.of(new Object())));
 
-        invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.CHAT);
-        assertEquals(0, sink.packets.size(), "only sounds are taken from the trackers");
+        happened(bridge, new ServerEvent.EffectActive("player", "speed"));
 
-        invoke(bridge, "publishTrackedSound", new Object(), PublicityHooks.SOUND);
-        capture(bridge, alex, PublicityHooks.SOUND);
-        assertEquals(1, sink.packets.size());
+        assertEquals(1, sink.packets.size(), "no scene shows the entity");
+        CapturedPacket captured = assertInstanceOf(CapturedPacket.class, sink.packets.getFirst());
+        assertEquals(keeper, captured.observation());
+        assertEquals(new TrackTarget.Subject(player), captured.target());
     }
 
-    /** Calls one of the bridge's methods behind the server hook. */
-    private static void invoke(PaperCaptureBridge bridge, String name, Object... arguments) throws Exception {
-        Class<?>[] types = new Class<?>[arguments.length];
-        java.util.Arrays.fill(types, Object.class);
-        Method method = PaperCaptureBridge.class.getDeclaredMethod(name, types);
-        method.setAccessible(true);
-        method.invoke(bridge, arguments);
+    @Test
+    void anEventThatCannotBeReadFailsTheRunningRecordings() throws Exception {
+        CountingHooks hooks = new CountingHooks();
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), hooks);
+        TestSink sink = new TestSink(true);
+        installTestState(bridge, sink);
+
+        happened(bridge, new ServerEvent.ContentsChanged("chest"));
+
+        assertEquals(1, sink.aborted.size());
+        assertTrue(bridge.installed());
+    }
+
+    @Test
+    void aBossBarIsKeptWithoutARecordingAndNothingElseIsRead() throws Exception {
+        PaperCaptureBridge bridge = new PaperCaptureBridge(testPlugin(), new CountingHooks());
+        installTestState(bridge, new TestSink(false));
+        Object bar = new Object();
+
+        happened(bridge, new ServerEvent.BossBarShown(bar));
+        happened(bridge, new ServerEvent.ContentsChanged("chest"));
+
+        assertEquals(List.of(bar), bridge.bossBars().all(Object.class));
     }
 
     @Test
@@ -308,11 +327,11 @@ class PaperCaptureBridgeTest {
         capture.invoke(bridge, channel, message);
     }
 
-    private static void publishSent(PaperCaptureBridge bridge, String world, Object packet) throws Exception {
-        Method publish = PaperCaptureBridge.class.getDeclaredMethod(
-                "publishSent", String.class, double.class, double.class, double.class, Object.class, boolean.class);
-        publish.setAccessible(true);
-        publish.invoke(bridge, world, 10.5, 64.0, -3.25, packet, false);
+    /** What the server hook tells the bridge. */
+    private static void happened(PaperCaptureBridge bridge, ServerEvent event) throws Exception {
+        Method happened = PaperCaptureBridge.class.getDeclaredMethod("happened", ServerEvent.class);
+        happened.setAccessible(true);
+        happened.invoke(bridge, event);
     }
 
     @SuppressWarnings("unchecked")
@@ -451,51 +470,14 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public String dimensionKey(Object dimension) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public String levelKey(Object level) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public BlockPosition blockPosition(Object position) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Object blockDestruction(int breakerId, Object position, int progress) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
-                Object largeParticles, Object blockParticles, Object sound, Object source) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> trackedSound(Object entity, Object packet) {
-            return SOUND.equals(packet)
-                    ? Optional.of(new Sent("minecraft:overworld", 10.5, 64.0, -3.25, packet))
-                    : Optional.empty();
+        public List<ServerReport> reports(ServerEvent event) {
+            return switch (event) {
+                case ServerEvent.SentAround sent -> List.of(new ServerReport.Sent(
+                        "minecraft:overworld", sent.x(), sent.y(), sent.z(), sent.packet(), false));
+                case ServerEvent.EffectActive active -> List.of(new ServerReport.EntityChanged(
+                        "minecraft:overworld", (int) active.entity(), Optional.empty(), List.of(active.effect())));
+                default -> List.of();
+            };
         }
     }
 
@@ -623,48 +605,7 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public String dimensionKey(Object dimension) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public String levelKey(Object level) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public BlockPosition blockPosition(Object position) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Object blockDestruction(int breakerId, Object position, int progress) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
-                Object largeParticles, Object blockParticles, Object sound, Object source) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> trackedSound(Object entity, Object packet) {
+        public List<ServerReport> reports(ServerEvent event) {
             throw new UnsupportedOperationException();
         }
     }
@@ -674,6 +615,7 @@ class PaperCaptureBridgeTest {
         private static final UUID PLAYER_ID =
                 UUID.fromString("00000000-0000-0000-0000-000000000001");
 
+        private List<ServerReport> reported = List.of();
         private final PacketRegistry registry = PacketRegistry.of(List.of(new PacketDescriptor(
                 "play.clientbound.minecraft:test",
                 PacketPhase.PLAY,
@@ -760,7 +702,7 @@ class PaperCaptureBridgeTest {
 
         @Override
         public PacketCodec.EncodedPacket encodeState(Object packet) {
-            throw new UnsupportedOperationException();
+            return encodeSent(null, packet).orElseThrow();
         }
 
         @Override
@@ -774,49 +716,8 @@ class PaperCaptureBridgeTest {
         }
 
         @Override
-        public String dimensionKey(Object dimension) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public String levelKey(Object level) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public BlockPosition blockPosition(Object position) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<StateChange> stateChange(Object owner, Object position, Object state) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Object blockDestruction(int breakerId, Object position, int progress) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public Optional<Sent> particles(Object level, Object receivers, Object packet) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> explosion(Object level, Object explosion, int blocks, Object smallParticles,
-                Object largeParticles, Object blockParticles, Object sound, Object source) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> globalLevelEvent(Object level, int type, Object position, int data) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Sent> trackedSound(Object entity, Object packet) {
-            throw new UnsupportedOperationException();
+        public List<ServerReport> reports(ServerEvent event) {
+            return reported;
         }
     }
 
@@ -856,6 +757,11 @@ class PaperCaptureBridgeTest {
 
         @Override
         public Object forgetChunk(int chunkX, int chunkZ) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<Object> effects(String world, int entityId) {
             throw new UnsupportedOperationException();
         }
 

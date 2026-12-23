@@ -53,6 +53,7 @@ import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.chunk.PalettedContainer;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
+import org.bukkit.potion.PotionEffect;
 
 /** Says in words what an adapter reads from a replay: at every checkpoint, at its end, and in its packets. */
 final class GoldenContent {
@@ -121,7 +122,7 @@ final class GoldenContent {
                 .map(slot -> slot.getKey() + "=" + item(slot.getValue())).sorted().toList();
         return "entity " + entity.type().asString() + " at " + at(entity.location())
                 + " health " + (entity.health().isPresent() ? number(entity.health().getAsDouble()) : "-")
-                + " wears " + worn;
+                + " wears " + worn + " effects " + effects(entity.effects());
     }
 
     private void containers(List<RawPacketFrame> frames) {
@@ -151,9 +152,8 @@ final class GoldenContent {
                 + " health " + vitals.health() + " food " + vitals.food() + " saturation " + vitals.saturation()));
         state.get().aspect(SubjectState.EXPERIENCE).ifPresent(experience ->
                 line("state " + of + " level " + experience.level()));
-        state.get().aspect(SubjectState.EFFECTS).ifPresent(effects -> line("state " + of + " effects "
-                + effects.effects().stream().map(effect -> effect.getType().getKey() + " " + effect.getAmplifier()
-                        + " for " + effect.getDuration()).sorted().toList()));
+        state.get().aspect(SubjectState.EFFECTS).ifPresent(effects ->
+                line("state " + of + " effects " + effects(effects.effects())));
     }
 
     /** Everything the packets refer to by a number of the recording server, and how many there are of each type. */
@@ -217,6 +217,13 @@ final class GoldenContent {
         List<String> enchantments = item.getEnchantments().entrySet().stream()
                 .map(level -> name(level.getKey()) + " " + level.getIntValue()).sorted().toList();
         return item.getCount() + " " + name(item.typeHolder()) + (enchantments.isEmpty() ? "" : " " + enchantments);
+    }
+
+    private static List<String> effects(List<PotionEffect> effects) {
+        return effects.stream()
+                .map(effect -> effect.getType().getKey() + " " + effect.getAmplifier() + " for " + effect.getDuration())
+                .sorted()
+                .toList();
     }
 
     private static String at(RecordedPlayer.Location at) {

@@ -179,6 +179,14 @@ final class ArgusWatch implements SceneObservation.Watch {
         blocks.tick(coverage, changes.blocks());
     }
 
+    /** Publishes a change of an entity to the scene of its world, if that shows it. */
+    void entityChanged(String world, int entityId, List<Object> packets) {
+        WorldScene scene = scenes.get(world);
+        if (scene != null) {
+            scene.entityChanged(entityId, packets);
+        }
+    }
+
     /** Closes every eye and publishes the unloads of what they held. */
     void closeEyes() {
         new ArrayList<>(scenes.values()).forEach(WorldScene::closeAll);

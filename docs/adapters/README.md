@@ -46,7 +46,7 @@ own `AdapterClassLoader`, whose parent is the plugin's class loader, so they
 never meet and only the chosen one is loaded.
 
 The [server hook](../virtual-observer.md#server-sends) has one list of target
-methods for all versions, in `HookTransformer`. The shared `ServerHookTargetTest`
+methods for all versions, in `ServerHookPoints`. The shared `ServerHookPointsTest`
 checks in every version module that its server has them.
 
 ## Hotfixes

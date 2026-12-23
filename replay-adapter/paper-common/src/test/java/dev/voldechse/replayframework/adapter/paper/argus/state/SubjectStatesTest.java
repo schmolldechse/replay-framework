@@ -220,6 +220,11 @@ class SubjectStatesTest {
             }
 
             @Override
+            public List<Object> effects(String world, int entityId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
             public Object removeEntities(int[] entityIds) {
                 throw new UnsupportedOperationException();
             }

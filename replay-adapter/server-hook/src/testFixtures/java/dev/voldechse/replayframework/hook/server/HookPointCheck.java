@@ -1,5 +1,7 @@
-package dev.voldechse.replayframework.hook;
+package dev.voldechse.replayframework.hook.server;
 
+import dev.voldechse.replayframework.hook.point.HookPoint;
+import dev.voldechse.replayframework.hook.transform.HookTransformer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.classfile.ClassFile;
@@ -7,22 +9,22 @@ import java.lang.classfile.ClassHierarchyResolver;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Checks the agent's targets against the server classes on a test class path. */
-public final class ServerTargets {
+/** Checks the agent's hook points against the server classes on a test class path. */
+public final class HookPointCheck {
 
-    private ServerTargets() {
+    private HookPointCheck() {
     }
 
-    /** Returns the targets this server does not have with the expected signature. */
+    /** Returns the methods this server does not have as expected, or that are broken once they are changed. */
     public static List<String> missing(ClassLoader server) throws IOException {
         List<String> missing = new ArrayList<>();
-        for (HookTransformer.Target target : HookTransformer.SERVER) {
-            try (InputStream bytes = server.getResourceAsStream(target.owner() + ".class")) {
+        for (HookPoint point : ServerHookPoints.ALL) {
+            try (InputStream bytes = server.getResourceAsStream(point.method().owner() + ".class")) {
                 byte[] changed = bytes == null
                         ? null
-                        : HookTransformer.transform(target, bytes.readAllBytes(), server);
+                        : HookTransformer.transform(point, bytes.readAllBytes(), server);
                 if (changed == null) {
-                    missing.add(target.method());
+                    missing.add(point.method().toString());
                     continue;
                 }
                 List<VerifyError> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(
@@ -30,7 +32,7 @@ public final class ServerTargets {
                                         .orElse(ClassHierarchyResolver.defaultResolver())))
                         .verify(changed);
                 if (!errors.isEmpty()) {
-                    missing.add(target.method() + ": " + errors.getFirst().getMessage());
+                    missing.add(point.method() + ": " + errors.getFirst().getMessage());
                 }
             }
         }

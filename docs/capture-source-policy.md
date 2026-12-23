@@ -119,6 +119,11 @@ changed block, entity or inventory in the next tick.
   `AbstractMinecartContainer` and `AbstractChestBoat`.
 - Data is loaded into an entity (`Entity.load`), as `/data merge entity` does.
 
+The effects of an entity need no reading: `LivingEntity.onEffectAdded`,
+`onEffectUpdated` and `onEffectsRemoved` say what changed, and that is recorded
+as the packet the player gets. They are read once when an entity appears and
+after its data was loaded.
+
 An `ItemStack` that a plugin changes in place after
 `Inventory#getItem` (`setAmount`), and a tool that writes chunk sections
 directly, do not tell the server anything changed. Such a change reaches the
@@ -151,13 +156,10 @@ without a declaration. Which kind a packet has is listed in the
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| `sentByServer` | the hook watches the method that sends it; copies at connections are dropped | sounds, particles, explosions, level events, block events, block-breaking progress |
+| `sentByServer` | the hook watches the method that sends it or makes the change; copies at connections are dropped | sounds, particles, explosions, level events, block events, block-breaking progress, status effects |
 | `deliveredByScene` | Argus reads the value; copies are dropped | time and weather, boss bars, the tab list, teams, the sidebar, the list and below-name objectives and maps, sampled by Argus |
 | `deliveredToAllPlayers` | chat is public only when every online player received it; then it is one event | player chat, disguised chat, system chat |
 | `privateView` | the server only sends it to selected players; it is not recorded | `stop_sound` |
-
-Mob effects need no kind: a player's effects are sampled with its state, and
-an eye receives those of other entities when it is paired with them.
 
 A definition may also suppress an observation that must not become part of
 the scene at all, such as the action bar of one player in a system message.
@@ -197,9 +199,7 @@ publishes a synthetic remove at the close before dropping the recipient;
 linear playback and a seek after the disconnect therefore agree on the bar's
 absence.
 
-Mob-effect packets are sent only to the affected player or a vehicle's
-passengers, so they are captured from those connections and keyed by entity
-and effect. Hurt animation is personal feedback for the hit player and is
+Hurt animation is personal feedback for the hit player and is
 discarded instead of becoming scene state.
 
 A message the server sends as player chat to some recipients and as

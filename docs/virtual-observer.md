@@ -70,7 +70,7 @@ values are global scene values and can only enter the global track.
 
 | Source | Delivers |
 |---|---|
-| eyes | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, effects, removal |
+| eyes | everything the chunk system and the entity tracker send: chunks, light, blocks, block entities, entity spawn, movement, metadata, equipment, attributes, removal |
 | sampled world state | the values of a world and of the server: spawn, border, clocks, weather, boss bars and the player list, see [ambient packets](#ambient-packets) |
 | sampled subject state | the inventories of players every tick, of entities and of container blocks, see [subject state](#subject-state) |
 | ears | chat that every online player received |
@@ -93,7 +93,7 @@ server systems:
 | System | Registration | What it delivers |
 |---|---|---|
 | Moonrise chunk loader | `RegionizedPlayerChunkLoader.addPlayer` | chunks, light, block and block-entity changes, view center and radius |
-| Nearby-player map | `NearbyPlayers.addPlayer` | everything the entity tracker sends: spawn, pairing data, movement, metadata, equipment, attributes, effects, removal |
+| Nearby-player map | `NearbyPlayers.addPlayer` | everything the entity tracker sends: spawn, pairing data, movement, metadata, equipment, attributes, removal |
 
 Its connection has no socket. `Connection.send` hands each packet object to
 Argus on the server thread, in server order, before any encoding.
@@ -356,8 +356,7 @@ any ear. Steps, eating, breaking, placing, doors, tools and buckets all
 travel this way.
 
 The adapter takes them where the server sends them. `replay-adapter/server-hook`
-is a Java agent of the JDK alone. It inserts one call at the start of each of
-these methods:
+is a Java agent of the JDK alone. It reports an event from each of these methods:
 
 | method | what passes it |
 |---|---|
@@ -377,9 +376,15 @@ type, so an eye is sent the world as the server has it, and the checkpoint,
 which reads the same world, agrees with the stream. Real players are not
 affected.
 
-The call
-reaches `ServerHook`, which the server and the plugin share on the bootstrap
-class path and which never lets a failing listener affect the server's send.
+The methods that change state a recording keeps are listed under
+[state changes](capture-source-policy.md#state-changes-from-the-server).
+
+An event is a record of `ServerEvent` and reaches the plugin through
+`ServerHook`, which the server and the plugin share on the bootstrap class path
+and which never lets a failing listener affect the server. A `HookPoint` says
+which method reports it, where in the method and with which values;
+`HookTransformer` writes the bytecode. `NmsServerReports` says what the event
+means to a recording, and does not compile while it leaves one out.
 
 **Loading.** The server is started with the agent:
 
@@ -422,6 +427,9 @@ in a track of its own:
   and Argus reads it in the next tick and publishes the native packets when
   it changed. Every entity of the coverage is seen every tick, so the tick
   it comes and goes is exact.
+- The effects of an entity are sent only to the player who has them and to who
+  rides it. The server hook reports each change, and it is recorded at once in
+  every scene that shows the entity, and in the track of a player.
 - When a subject comes into a watch's coverage, its complete state is
   published, so its track can be started at any checkpoint.
 - Containers such as chests are read completely when their chunk is loaded

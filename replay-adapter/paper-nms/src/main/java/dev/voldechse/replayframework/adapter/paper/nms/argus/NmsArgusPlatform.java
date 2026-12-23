@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsBossBars;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsMaps;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsPlayerList;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsScoreboard;
+import dev.voldechse.replayframework.adapter.paper.nms.state.NmsEffects;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
@@ -37,6 +38,7 @@ import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 import org.bukkit.Bukkit;
@@ -104,6 +106,12 @@ public final class NmsArgusPlatform implements ArgusPlatform {
     @Override
     public Object removeEntities(int[] entityIds) {
         return new ClientboundRemoveEntitiesPacket(entityIds);
+    }
+
+    @Override
+    public List<Object> effects(String world, int entityId) {
+        Entity entity = level(world).getEntity(entityId);
+        return entity == null ? List.of() : NmsEffects.active(entityId, NmsEffects.of(entity));
     }
 
     @Override

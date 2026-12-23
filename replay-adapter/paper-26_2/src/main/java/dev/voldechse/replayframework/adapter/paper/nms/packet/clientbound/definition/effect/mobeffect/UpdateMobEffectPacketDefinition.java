@@ -6,8 +6,8 @@ import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinition;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
@@ -148,12 +148,9 @@ final class UpdateMobEffectPacketDefinition
         }
     }
 
-    /** A player's own effects are sampled; an eye gets the others' when it is paired with them. */
+    /** The server hook reports each change of an entity's effects; no eye receives them. */
     @Override
-    public PacketDistribution distribution() {
-        return PacketDistribution.BROADCAST;
-    }
-
-    private record EffectKey(int entityId, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.sentByServer();
     }
 }

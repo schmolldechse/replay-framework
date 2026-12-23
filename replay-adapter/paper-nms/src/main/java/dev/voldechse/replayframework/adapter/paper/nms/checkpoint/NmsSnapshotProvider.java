@@ -16,6 +16,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsBossBars;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsMaps;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsPlayerList;
 import dev.voldechse.replayframework.adapter.paper.nms.argus.value.NmsScoreboard;
+import dev.voldechse.replayframework.adapter.paper.nms.state.NmsEffects;
 import dev.voldechse.replayframework.adapter.paper.nms.version.MinecraftAccess;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import dev.voldechse.replayframework.api.recording.ScoreboardSource;
@@ -39,7 +40,6 @@ import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
-import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
@@ -274,9 +274,9 @@ public final class NmsSnapshotProvider implements DetachedWorld {
                             worldKey,
                             targetKey));
                 }
-                for (net.minecraft.world.effect.MobEffectInstance effect : living.getActiveEffects()) {
+                for (Object effect : NmsEffects.active(entity.getId(), NmsEffects.of(entity))) {
                     packets.add(blueprint(
-                            new ClientboundUpdateMobEffectPacket(entity.getId(), effect, true),
+                            (Packet<?>) effect,
                             PacketCheckpointFamily.RUNNING_EFFECT,
                             worldKey,
                             targetKey + ":effect"));

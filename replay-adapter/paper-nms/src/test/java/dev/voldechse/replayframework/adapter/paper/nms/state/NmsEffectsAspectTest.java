@@ -1,18 +1,15 @@
 package dev.voldechse.replayframework.adapter.paper.nms.state;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
 import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.network.protocol.game.ClientboundRemoveMobEffectPacket;
-import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,7 +17,6 @@ import org.junit.jupiter.api.Test;
 class NmsEffectsAspectTest {
 
     private static final RecordedSubject PLAYER = RecordedSubject.player(UUID.randomUUID());
-    private final NmsEffectsAspect aspect = new NmsEffectsAspect();
 
     @BeforeAll
     static void bootstrapMinecraftRegistries() {
@@ -29,63 +25,28 @@ class NmsEffectsAspectTest {
     }
 
     @Test
-    void anEffectThatRunsDownIsNoChange() {
-        NmsEffectsAspect.Reading before = reading(100L, speed(1200, 1));
-        NmsEffectsAspect.Reading now = reading(160L, speed(1140, 1));
-
-        assertTrue(aspect.changes(before, now).isEmpty());
-    }
-
-    @Test
-    void aRefreshedEffectIsAChange() {
-        NmsEffectsAspect.Reading before = reading(100L, speed(1200, 1));
-        NmsEffectsAspect.Reading now = reading(160L, speed(1800, 1));
-
-        List<Object> changes = aspect.changes(before, now);
-
-        assertEquals(1, changes.size());
-        assertEquals(1800, assertInstanceOf(ClientboundUpdateMobEffectPacket.class, changes.get(0)).getEffectDurationTicks());
-    }
-
-    @Test
-    void aNewAndAnEndedEffectAreChanges() {
-        NmsEffectsAspect.Reading before = reading(100L, speed(1200, 1));
-        NmsEffectsAspect.Reading now = reading(110L, new MobEffectInstance(MobEffects.NIGHT_VISION, 600, 0));
-
-        List<Object> changes = aspect.changes(before, now);
-
-        assertEquals(2, changes.size());
-        assertInstanceOf(ClientboundUpdateMobEffectPacket.class, changes.get(0));
-        assertInstanceOf(ClientboundRemoveMobEffectPacket.class, changes.get(1));
-    }
-
-    @Test
     void theEffectsOfAPlayerReadBackAsTheyWere() {
-        List<Object> packets = new ArrayList<>(aspect.packets(reading(100L, speed(1200, 1))));
-
-        SubjectState.Effects effects = decode(packets).aspect(SubjectState.EFFECTS).orElseThrow();
+        SubjectState.Effects effects = decode(NmsEffects.active(7, List.of(speed(1200, 1))));
 
         assertEquals(1, effects.effects().size());
-        assertEquals(PotionEffectType.SPEED, effects.effects().get(0).getType());
-        assertEquals(1, effects.effects().get(0).getAmplifier());
-        assertEquals(1200, effects.effects().get(0).getDuration());
+        assertEquals(PotionEffectType.SPEED, effects.effects().getFirst().getType());
+        assertEquals(1, effects.effects().getFirst().getAmplifier());
+        assertEquals(1200, effects.effects().getFirst().getDuration());
     }
 
     @Test
-    void aRemovedEffectIsGone() {
-        NmsEffectsAspect.Reading first = reading(100L, speed(1200, 1));
-        List<Object> packets = new ArrayList<>(aspect.packets(first));
-        packets.addAll(aspect.changes(first, reading(120L)));
+    void aChangedEffectTakesThePlaceOfTheOldOneAndAnEndedOneIsGone() {
+        List<Object> packets = new ArrayList<>(NmsEffects.active(7, List.of(
+                speed(1200, 1), new MobEffectInstance(MobEffects.NIGHT_VISION, 600, 0))));
+        packets.addAll(NmsEffects.active(7, List.of(speed(1800, 2))));
+        packets.addAll(NmsEffects.ended(7, List.of(new MobEffectInstance(MobEffects.NIGHT_VISION, 0, 0))));
 
-        assertTrue(decode(packets).aspect(SubjectState.EFFECTS).orElseThrow().effects().isEmpty());
+        assertEquals(List.of(new PotionEffect(PotionEffectType.SPEED, 1800, 2, false, true)), decode(packets).effects());
     }
 
-    private SubjectState decode(List<Object> packets) {
-        return NmsStateAspects.ALL.decode(PLAYER.kind(), packets).orElseThrow();
-    }
-
-    private static NmsEffectsAspect.Reading reading(long gameTime, MobEffectInstance... effects) {
-        return new NmsEffectsAspect.Reading(7, gameTime, List.of(effects));
+    private static SubjectState.Effects decode(List<Object> packets) {
+        return NmsStateAspects.ALL.decode(PLAYER.kind(), packets).orElseThrow()
+                .aspect(SubjectState.EFFECTS).orElseThrow();
     }
 
     private static MobEffectInstance speed(int duration, int amplifier) {

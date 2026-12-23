@@ -61,6 +61,11 @@ public final class ArgusScene {
         return gain(entityHolders, entityId, eye);
     }
 
+    /** Whether an eye holds the entity. */
+    public boolean holdsEntity(int entityId) {
+        return entityHolders.containsKey(entityId);
+    }
+
     /** @return the entities no eye holds anymore, in the given order */
     public int[] entitiesLost(UUID eye, int[] entityIds) {
         Objects.requireNonNull(entityIds, "entityIds");

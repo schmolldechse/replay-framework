@@ -41,6 +41,9 @@ public interface ArgusPlatform {
     /** Builds the native packet that removes entities. */
     Object removeEntities(int[] entityIds);
 
+    /** Builds the native packets for the status effects an entity has now; none when it has none. */
+    List<Object> effects(String world, int entityId);
+
     /**
      * Returns the smallest horizontal distance, in blocks, within which the
      * entity tracker of a world pairs every entity type with a recipient.

@@ -12,8 +12,8 @@ import java.util.function.Function;
  * the kind names where the scene gets the event from instead:
  *
  * <ul>
- *     <li>{@link #sentByServer()}: the server hook reports the send; the
- *     copies are dropped.</li>
+ *     <li>{@link #sentByServer()}: the server hook reports the send, or the
+ *     change it is about; the copies are dropped.</li>
  *     <li>{@link #deliveredByScene()}: Argus reads the value or an eye
  *     receives it; the copies are dropped.</li>
  *     <li>{@link #privateView()}: the server only ever sends it to selected

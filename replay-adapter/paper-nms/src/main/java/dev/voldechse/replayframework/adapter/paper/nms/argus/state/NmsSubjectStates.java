@@ -77,7 +77,8 @@ public final class NmsSubjectStates {
         return Optional.empty();
     }
 
-    private static CaptureSubject subject(Entity entity) {
+    /** An entity as the subject of a state track. */
+    public static CaptureSubject subject(Entity entity) {
         if (entity instanceof ServerPlayer player) {
             return new CaptureSubject(TrackSubject.player(player.getUUID()), player.getGameProfile().name());
         }

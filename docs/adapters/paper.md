@@ -88,7 +88,7 @@ exposes it to adapter discovery.
 |---|---|
 | `packet` | protocol discovery (`NmsProtocolIntrospector` reads the live registries into the shared `ProtocolSnapshot`; `NmsPacketRegistry` compares it through the shared `PaperPacketRegistry` with the adapter's tables), the native codec and every packet definition, in `packet.clientbound` |
 | `argus` | the eye (`NmsArgusEye`), sampled values such as time, weather, boss bars and the player list (`NmsAmbientValues`), sampled entity state (`NmsSubjectStates`) and the platform queries Argus needs |
-| `capture` | `NmsCaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook and the native packets the server hook delivers |
+| `capture` | `NmsCaptureHooks`, the version half of the shared `PaperCaptureBridge`: live codec, definitions, connection identity, Paper's connection hook and `NmsServerReports`, which says what an event of the server hook means |
 | `checkpoint` | `NmsSnapshotProvider` and `NativePacketCodec`, the version half of the shared `CheckpointAssembler`: snapshots of a coverage, the capture barrier that separates them from later frames, and their encoding |
 | `playback` | rewriting, the viewer gate, injection, view reset, scene queries and interactions |
 
@@ -375,7 +375,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | `minecraft:recipe_book_remove` | ui | stateful | viewer-local | no | - |  |
 | `minecraft:recipe_book_settings` | ui | stateful | viewer-local | no | - |  |
 | `minecraft:remove_entities` | entity | stateful | replayed, IDs rewritten | no | eye, membership |  |
-| `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | eye, broadcast |  |
+| `minecraft:remove_mob_effect` | effect | stateful | replayed, IDs rewritten | no | server sends | the hook reports the end of an effect; a player's also in its state track |
 | `minecraft:reset_score` | scoreboard | stateful | replayed, IDs rewritten | no | from Argus, copies dropped |  |
 | `minecraft:resource_pack_pop` | connection | control | blocked | no | - |  |
 | `minecraft:resource_pack_push` | connection | control | blocked | no | - |  |
@@ -432,7 +432,7 @@ A `-` source means the definition's capture disposition is `DISCARD`: no frame i
 | `minecraft:transfer` | connection | control | blocked | no | - |  |
 | `minecraft:update_advancements` | player | stateful | viewer-local | no | - |  |
 | `minecraft:update_attributes` | entity | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
-| `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | eye, broadcast |  |
+| `minecraft:update_mob_effect` | effect | stateful | replayed, IDs rewritten | yes | server sends | the hook reports each change; read when an entity appears; a player's also in its state track |
 | `minecraft:update_recipes` | ui | stateful | viewer-local | no | - |  |
 | `minecraft:update_tags` | world | stateful | viewer-local | no | - |  |
 | `minecraft:waypoint` | ui | stateful | viewer-local | no | - |  |

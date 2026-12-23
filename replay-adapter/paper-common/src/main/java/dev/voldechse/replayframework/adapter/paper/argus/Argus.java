@@ -117,6 +117,19 @@ public final class Argus implements SceneObservation, AutoCloseable {
         changes.add(Objects.requireNonNull(change, "change"));
     }
 
+    /**
+     * Records a change of an entity that no eye receives, in every scene that
+     * shows the entity now. Called on the server thread, so it lies between
+     * the entity's packets where it happened.
+     *
+     * @param packets the native packets that say what changed
+     */
+    public void entityChanged(String world, int entityId, List<Object> packets) {
+        for (ArgusWatch watch : watches) {
+            watch.entityChanged(world, entityId, packets);
+        }
+    }
+
     @Override
     public Watch watch(Request request) {
         Objects.requireNonNull(request, "request");

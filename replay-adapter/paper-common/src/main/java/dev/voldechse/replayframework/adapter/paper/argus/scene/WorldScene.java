@@ -125,6 +125,13 @@ public final class WorldScene {
         values.sample().forEach(this::publish);
     }
 
+    /** Publishes a change of an entity no eye receives, while the scene shows the entity. */
+    public void entityChanged(int entityId, List<Object> packets) {
+        if (scene.holdsEntity(entityId)) {
+            packets.forEach(this::publish);
+        }
+    }
+
     void publish(Object packet) {
         sink.publish(observationId, sceneId, world, packet);
     }
@@ -187,10 +194,13 @@ public final class WorldScene {
                 }
             }
             case ENTITY_GAINED -> {
-                if (!scene.entityGained(eye, membership.entityIds()[0])) {
+                int entityId = membership.entityIds()[0];
+                if (!scene.entityGained(eye, entityId)) {
                     return false;
                 }
                 publish(packet);
+                // The server pairs an eye with an entity without a word about its effects.
+                services.platform().effects(world, entityId).forEach(this::publish);
             }
             case ENTITIES_LOST -> {
                 int[] all = membership.entityIds();

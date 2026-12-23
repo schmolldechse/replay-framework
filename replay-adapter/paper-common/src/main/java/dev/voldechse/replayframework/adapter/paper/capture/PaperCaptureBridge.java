@@ -28,6 +28,7 @@ import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import dev.voldechse.replayframework.hook.ServerHook;
+import dev.voldechse.replayframework.hook.event.ServerEvent;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Objects;
@@ -37,7 +38,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -77,7 +77,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
     private final Object handlerStateLock = new Object();
 
     private volatile BukkitTask argusTask;
-    private volatile ServerHook.Listener serverSends;
+    private volatile ServerHook.Listener serverEvents;
     /**
      * The connections of the players online now, which {@link #allPlayers}
      * measures coverage against. A player leaves it before the quit message
@@ -167,7 +167,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         try {
             seedOnlineConnections();
             installChannelHandlers();
-            listenToServerSends();
+            listenToTheServer();
             argusTask = Bukkit.getScheduler().runTaskTimer(owner, argus::tick, 1L, 1L);
         } catch (Throwable failure) {
             fail(failure);
@@ -186,7 +186,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
 
         // UNINSTALLED is an expected lifecycle end, not an integrity failure.
         uninstallChannelHandlers();
-        silenceServerSends();
+        stopListeningToTheServer();
         closeArgus();
         captureState.clear();
     }
@@ -364,110 +364,49 @@ public final class PaperCaptureBridge implements CaptureBridge {
                 point, observationId, new TrackTarget.Subject(subject), present)));
     }
 
-    private void listenToServerSends() {
-        ServerHook.Listener listener = new ServerHook.Listener() {
-            @Override
-            public void bossBar(Object bar) {
-                // Kept whether a recording runs or not: a later one shows it.
-                bossBars.add(bar);
-            }
-
-            @Override
-            public void broadcast(Object dimension, double x, double y, double z, Object packet) {
-                publishBroadcast(dimension, x, y, z, packet);
-            }
-
-            @Override
-            public void destroyBlockProgress(Object level, int breakerId, Object position, int progress) {
-                publishDestruction(level, breakerId, position, progress);
-            }
-
-            @Override
-            public void trackedSend(Object entity, Object packet) {
-                publishTrackedSound(entity, packet);
-            }
-
-            @Override
-            public void particles(Object packet, Object level, Object receivers) {
-                publishFrom(() -> hooks.particles(level, receivers, packet), false);
-            }
-
-            @Override
-            public void explosion(Object explosion, int blocks, Object smallParticles, Object largeParticles,
-                    Object blockParticles, Object sound, Object source, Object level) {
-                publishFrom(() -> hooks.explosion(level, explosion, blocks, smallParticles, largeParticles,
-                        blockParticles, sound, source), false);
-            }
-
-            @Override
-            public void globalLevelEvent(Object level, int type, Object position, int data) {
-                publishFrom(() -> hooks.globalLevelEvent(level, type, position, data), true);
-            }
-
-            @Override
-            public void stateChanged(Object owner, Object position, Object state) {
-                if (recordingNow()) {
-                    try {
-                        hooks.stateChange(owner, position, state).ifPresent(argus::stateChanged);
-                    } catch (Throwable failure) {
-                        packetFailed(failure);
-                    }
-                }
-            }
-        };
+    private void listenToTheServer() {
+        ServerHook.Listener listener = this::happened;
         ServerHook.install(listener);
-        serverSends = listener;
+        serverEvents = listener;
     }
 
-    private void silenceServerSends() {
-        ServerHook.Listener listener = serverSends;
-        serverSends = null;
+    private void stopListeningToTheServer() {
+        ServerHook.Listener listener = serverEvents;
+        serverEvents = null;
         if (listener != null) {
             ServerHook.uninstall(listener);
         }
     }
 
-    private void publishBroadcast(Object dimension, double x, double y, double z, Object packet) {
-        if (recordingNow()) {
-            try {
-                publishSent(hooks.dimensionKey(dimension), x, y, z, packet, false);
-            } catch (Throwable failure) {
-                packetFailed(failure);
+    /** Takes what the server hook reports, on the thread the server does it on. */
+    private void happened(ServerEvent event) {
+        if (event instanceof ServerEvent.BossBarShown(Object bar)) {
+            // Kept whether a recording runs or not: a later one shows it.
+            bossBars.add(bar);
+            return;
+        }
+        if (!recordingNow()) {
+            return;
+        }
+        try {
+            for (ServerReport report : hooks.reports(event)) {
+                switch (report) {
+                    case ServerReport.Sent sent -> publishSent(sent);
+                    case ServerReport.Changed changed -> argus.stateChanged(changed.change());
+                    case ServerReport.EntityChanged changed -> publishEntityChange(changed);
+                }
             }
+        } catch (Throwable failure) {
+            packetFailed(failure);
         }
     }
 
-    private void publishDestruction(Object level, int breakerId, Object position, int progress) {
-        if (recordingNow()) {
-            try {
-                BlockPosition block = hooks.blockPosition(position);
-                publishSent(hooks.levelKey(level), block.x(), block.y(), block.z(),
-                        hooks.blockDestruction(breakerId, position, progress), false);
-            } catch (Throwable failure) {
-                packetFailed(failure);
-            }
-        }
-    }
-
-    /**
-     * Records the sound a plugin plays on an entity through the Bukkit API,
-     * which the server sends to the entity's trackers instead of broadcasting
-     * it around a position.
-     */
-    private void publishTrackedSound(Object entity, Object packet) {
-        publishFrom(() -> hooks.trackedSound(entity, packet), false);
-    }
-
-    /** Records what a hooked method sends, when it sends it to the world. */
-    private void publishFrom(Supplier<Optional<CaptureHooks.Sent>> source, boolean worldWide) {
-        if (recordingNow()) {
-            try {
-                source.get().ifPresent(sent -> publishSent(
-                        sent.world(), sent.x(), sent.y(), sent.z(), sent.packet(), worldWide));
-            } catch (Throwable failure) {
-                packetFailed(failure);
-            }
-        }
+    /** Records a change of an entity in every scene that shows it, and as the own state of a player. */
+    private void publishEntityChange(ServerReport.EntityChanged changed) {
+        argus.entityChanged(changed.world(), changed.entityId(), changed.packets());
+        changed.player().ifPresent(player -> argus.holding(player.subject()).forEach(observation ->
+                changed.packets().forEach(packet ->
+                        publishState(observation, new TrackTarget.Subject(player), packet))));
     }
 
     private boolean recordingNow() {
@@ -482,9 +421,8 @@ public final class PaperCaptureBridge implements CaptureBridge {
      * (see {@link RecipientCopies#sentByServer()}). World and position are
      * the ones the server sends the packet around.
      */
-    private void publishSent(
-            String world, double x, double y, double z, Object packet, boolean worldWide) {
-        PacketCodec.EncodedPacket encoded = hooks.encodeState(packet);
+    private void publishSent(ServerReport.Sent sent) {
+        PacketCodec.EncodedPacket encoded = hooks.encodeState(sent.packet());
         PacketDescriptor descriptor = descriptor(encoded.packetId());
         if (!registry.capturedFromTraffic(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, encoded.packetId())) {
             return;
@@ -496,10 +434,10 @@ public final class PaperCaptureBridge implements CaptureBridge {
             return;
         }
         CaptureContext context = new CaptureContext(
-                descriptor.disposition(), Optional.of(Key.key(world)), Optional.empty());
-        SceneTrack track = worldWide ? SceneTrack.GLOBAL : definition.sceneTrack();
-        TrackTarget target = track.target(Optional.of(world));
-        BlockPosition position = track == SceneTrack.GLOBAL ? null : blockAt(x, y, z);
+                descriptor.disposition(), Optional.of(Key.key(sent.world())), Optional.empty());
+        SceneTrack track = sent.everywhere() ? SceneTrack.GLOBAL : definition.sceneTrack();
+        TrackTarget target = track.target(Optional.of(sent.world()));
+        BlockPosition position = track == SceneTrack.GLOBAL ? null : blockAt(sent.x(), sent.y(), sent.z());
         CaptureBridge.PacketSink currentSink = sink;
         captureOrder.publish(point -> publishCovered(
                 currentSink, point, encoded.packetId(), encoded.payload(), context, target, position));
@@ -706,7 +644,7 @@ public final class PaperCaptureBridge implements CaptureBridge {
         }
 
         uninstallChannelHandlers();
-        silenceServerSends();
+        stopListeningToTheServer();
         closeArgus();
         captureState.clear();
 

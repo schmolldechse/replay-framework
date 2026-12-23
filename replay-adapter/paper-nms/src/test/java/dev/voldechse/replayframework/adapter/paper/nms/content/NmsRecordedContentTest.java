@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.paper.nms.numbers.RecordedPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.PlayPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
+import dev.voldechse.replayframework.adapter.paper.nms.state.NmsEffects;
 import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
 import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
@@ -19,19 +20,27 @@ import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
 import dev.voldechse.replayframework.api.replay.content.SubjectState;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.RawPacketFrame;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import net.kyori.adventure.key.Key;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -64,8 +73,8 @@ class NmsRecordedContentTest {
 
         assertEquals(List.of("Alex"), scene.players().stream().map(RecordedPlayer::name).toList());
         assertEquals(Key.key(OVERWORLD), scene.players().getFirst().location().orElseThrow().world());
-        assertEquals(java.util.Set.of(Key.key("minecraft:player"), Key.key("minecraft:cow")),
-                scene.entities().stream().map(RecordedEntity::type).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of(Key.key("minecraft:player"), Key.key("minecraft:cow")),
+                scene.entities().stream().map(RecordedEntity::type).collect(Collectors.toSet()));
     }
 
     /**
@@ -85,6 +94,32 @@ class NmsRecordedContentTest {
                 content.scene(OVERWORLD, global, entered).players().getFirst().location().orElseThrow();
         assertEquals(Key.key(OVERWORLD), there.world());
         assertEquals(242, there.x(), 1.0e-9);
+    }
+
+    /** What an entity has when it appears follows its spawn, and each change is a packet of its own. */
+    @Test
+    void anEntityHasTheEffectsItWasLastSaidToHave() {
+        MobEffectInstance speed = new MobEffectInstance(MobEffects.SPEED, 200, 1);
+        MobEffectInstance luck = new MobEffectInstance(MobEffects.LUCK, 100, 0);
+        List<RawPacketFrame> frames = new ArrayList<>(List.of(spawn(3, new UUID(0L, 3L), EntityTypes.COW, 5)));
+        frames.addAll(said(NmsEffects.active(3, List.of(speed, luck))));
+        assertEquals(Set.of(PotionEffectType.SPEED, PotionEffectType.LUCK), effects(frames));
+
+        frames.addAll(said(NmsEffects.ended(3, List.of(luck))));
+        assertEquals(Set.of(PotionEffectType.SPEED), effects(frames));
+
+        frames.add(spawn(3, new UUID(0L, 3L), EntityTypes.COW, 5));
+        assertEquals(Set.of(), effects(frames));
+    }
+
+    private static Set<PotionEffectType> effects(List<RawPacketFrame> frames) {
+        return content.scene(OVERWORLD, List.of(), frames).entities().getFirst().effects().stream()
+                .map(PotionEffect::getType)
+                .collect(Collectors.toSet());
+    }
+
+    private static List<RawPacketFrame> said(List<Object> packets) {
+        return packets.stream().map(packet -> recorded.frame((Packet<?>) packet)).toList();
     }
 
     @Test

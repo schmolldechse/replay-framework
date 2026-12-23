@@ -462,12 +462,10 @@ recorded for it:
 | `SubjectState.CONTAINER` | `Section` | villagers, piglins, allays, minecarts, chest boats, chested animals | the items the subject carries |
 | `SubjectState.VITALS` | `Vitals` | players | health, food and saturation |
 | `SubjectState.EXPERIENCE` | `Experience` | players | level, progress and total |
-| `SubjectState.EFFECTS` | `Effects` | players | active status effects; the server tells only the player about them, so they are sampled every tick |
+| `SubjectState.EFFECTS` | `Effects` | players | active status effects, each with the time it had left when it last changed; the server hook reports them |
 
-The scene's entity effects come from the same `update_mob_effect`/`remove_mob_effect`
-packets the server sends to the affected player or a vehicle's passengers. The
-checkpoint writes the active effects; removals remain delta-only, so an early
-removal survives a seek.
+The scene has the effects of every entity from the same reports, as
+`update_mob_effect` and `remove_mob_effect`.
 
 `sections()` lists the item sections the subject has, in order. The result
 is empty when the subject is not part of the recording at the position.

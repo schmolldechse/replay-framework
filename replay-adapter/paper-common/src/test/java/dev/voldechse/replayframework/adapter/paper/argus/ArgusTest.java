@@ -37,7 +37,9 @@ import dev.voldechse.replayframework.api.recording.ScoreboardSource;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -558,6 +560,49 @@ class ArgusTest {
                 observation, scope, Set.of(), ObserverOptions.builder().gracePeriod(grace).build());
     }
 
+    @Test
+    void anEntityThatAppearsBringsItsEffectsAlong() {
+        platform.effects.put(7, List.of("speed", "haste"));
+        FakeEye eye = openSingleEye();
+        published.clear();
+
+        Move first = new Move();
+        eye.receive(new Bundle(List.of(new Spawn(7), first)));
+
+        assertEquals(List.of(new Spawn(7), "speed", "haste", first), published);
+    }
+
+    @Test
+    void anEntityAnotherEyeHoldsAlreadyDoesNotRepeatItsEffects() {
+        platform.effects.put(7, List.of("speed"));
+        argus.watch(request(scope(region(0, 0, 400, 15)), OBSERVATION));
+        argus.tick();
+        assertTrue(platform.eyes.size() > 1);
+        platform.eyes.get(0).receive(new Spawn(7));
+        published.clear();
+
+        platform.eyes.get(1).receive(new Bundle(List.of(new Spawn(7), new Move())));
+
+        assertEquals(List.of(), published);
+    }
+
+    @Test
+    void aChangeOfAnEntityBelongsToTheScenesThatShowItNow() {
+        FakeEye eye = openSingleEye();
+        eye.receive(new Spawn(7));
+        published.clear();
+
+        argus.entityChanged(WORLD.asString(), 7, List.of("speed"));
+        argus.entityChanged(WORLD.asString(), 8, List.of("of an entity nobody sees"));
+        argus.entityChanged("minecraft:the_nether", 7, List.of("of another world"));
+        assertEquals(List.of("speed"), published);
+
+        eye.receive(new Remove(new int[] {7}));
+        published.clear();
+        argus.entityChanged(WORLD.asString(), 7, List.of("too late"));
+        assertEquals(List.of(), published);
+    }
+
     private FakeEye openSingleEye() {
         argus.watch(request(scope(region(0, 0, 15, 15)), OBSERVATION));
         argus.tick();
@@ -626,6 +671,7 @@ class ArgusTest {
     private static final class FakePlatform implements ArgusPlatform {
         private final List<FakeEye> eyes = new ArrayList<>();
         private final List<Object> ambientChanges = new ArrayList<>();
+        private final Map<Integer, List<Object>> effects = new HashMap<>();
         private List<PlayerAnchor> players = List.of();
         private List<CaptureSubject> subjects = List.of();
 
@@ -704,6 +750,11 @@ class ArgusTest {
         @Override
         public Object forgetChunk(int chunkX, int chunkZ) {
             return new Chunk(chunkX, chunkZ, false);
+        }
+
+        @Override
+        public List<Object> effects(String world, int entityId) {
+            return effects.getOrDefault(entityId, List.of());
         }
 
         @Override
