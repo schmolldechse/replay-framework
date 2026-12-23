@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentWriter;
@@ -27,7 +28,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * Writes a small replay with the format writers: one global track, two
@@ -52,6 +55,14 @@ final class TestReplay {
         return write(root, List.of());
     }
 
+    /** Packet 7 is one an adapter records, packet 9 one it does not. */
+    private static final PayloadNumbers NUMBERS = new PayloadNumbers(
+            IntStream.range(0, 10).mapToObj(id -> switch (id) {
+                case 7 -> "minecraft:block_update";
+                case 9 -> "minecraft:keep_alive";
+                default -> "minecraft:packet_" + id;
+            }).toList(), Map.of());
+
     /** Like {@link #write(Path)}, with more tracks of the same layout. */
     static Path write(Path root, List<TrackSpec> additional) throws IOException {
         List<TrackSpec> tracks = new ArrayList<>();
@@ -62,7 +73,7 @@ final class TestReplay {
             writeTrack(root, track, files);
         }
         new ReplayManifestCodec().write(root.resolve("manifest.json"), ReplayManifest.of(
-                new UUID(0, 1).toString(), ADAPTER, 777, "f".repeat(64), 1, 3 * SECOND + 1,
+                new UUID(0, 1).toString(), ADAPTER, 777, NUMBERS, 1, 3 * SECOND + 1,
                 BarrierTimeline.ofTimes(List.of(0L, 3 * SECOND)), tracks, files));
         return root;
     }
@@ -113,7 +124,7 @@ final class TestReplay {
                 .toList();
         new RecordingDiagnosticsCodec().write(root.resolve(RecordingDiagnostics.PATH), new RecordingDiagnostics(
                 RecordingDiagnostics.SCHEMA,
-                new RecordingDiagnostics.Environment("test", ADAPTER, 777, "f".repeat(64), 1, null, null, null, null),
+                new RecordingDiagnostics.Environment("test", ADAPTER, 777, 1, null, null, null, null),
                 new RecordingDiagnostics.Limits(1L, null, null, null, null, null, null, 1L),
                 packets, statistics, new RecordingDiagnostics.Health(0L, null, 0L), List.of()));
         byte[] bytes = Files.readAllBytes(root.resolve(RecordingDiagnostics.PATH));
@@ -134,7 +145,7 @@ final class TestReplay {
         List<ReplayManifest.ArtifactFile> files = new ArrayList<>(manifest.files());
         files.add(added);
         codec.write(root.resolve("manifest.json"), ReplayManifest.of(
-                manifest.replayId(), manifest.adapterId(), manifest.protocolVersion(), manifest.registryFingerprint(),
+                manifest.replayId(), manifest.adapterId(), manifest.protocolVersion(), manifest.numbers(),
                 manifest.payloadVersion(), manifest.durationNanos(), manifest.barriers(), manifest.tracks(), files));
     }
 

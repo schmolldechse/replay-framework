@@ -17,7 +17,6 @@ import java.util.Objects;
  *     itself and records as a packet of this type
  * @param replayable structural playback eligibility
  * @param checkpointRelevant whether checkpoint generation considers the packet
- * @param codecKey stable identifier for the version-bound packet codec
  * @param playbackScope isolation treatment at the playback boundary
  */
 public record PacketDescriptor(
@@ -29,7 +28,6 @@ public record PacketDescriptor(
         boolean capturedFromTraffic,
         boolean replayable,
         boolean checkpointRelevant,
-        String codecKey,
         PlaybackScope playbackScope) {
 
     /** Keeps older adapter descriptors source-compatible with a safe default. */
@@ -41,10 +39,9 @@ public record PacketDescriptor(
             PacketDisposition disposition,
             boolean capturedFromTraffic,
             boolean replayable,
-            boolean checkpointRelevant,
-            String codecKey) {
+            boolean checkpointRelevant) {
         this(typeName, phase, direction, packetId, disposition, capturedFromTraffic,
-                replayable, checkpointRelevant, codecKey, PlaybackScope.SAFE);
+                replayable, checkpointRelevant, PlaybackScope.SAFE);
     }
 
     /** Validates packet identity, direction and disposition invariants. */
@@ -56,7 +53,6 @@ public record PacketDescriptor(
             throw new IllegalArgumentException("packetId must not be negative");
         }
         Objects.requireNonNull(disposition, "disposition");
-        codecKey = requireStableText(codecKey, "codecKey");
         Objects.requireNonNull(playbackScope, "playbackScope");
 
         if (disposition == PacketDisposition.CONTROL
@@ -119,26 +115,11 @@ public record PacketDescriptor(
         return value;
     }
 
-    /** Protocol directions with explicit, stable fingerprint wire codes. */
+    /** Protocol directions. */
     public enum Direction {
         /** Packet sent from server to client. */
-        CLIENTBOUND(1),
+        CLIENTBOUND,
         /** Packet sent from client to server; never replayed by this framework. */
-        SERVERBOUND(2);
-
-        private final int wireCode;
-
-        Direction(int wireCode) {
-            this.wireCode = wireCode;
-        }
-
-        /**
-         * Returns the stable numeric value used for registry fingerprints.
-         *
-         * @return stable direction wire code
-         */
-        public int wireCode() {
-            return wireCode;
-        }
+        SERVERBOUND
     }
 }

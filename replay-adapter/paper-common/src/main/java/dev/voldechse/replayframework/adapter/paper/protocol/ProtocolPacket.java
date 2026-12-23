@@ -12,14 +12,12 @@ import java.util.Objects;
  * @param direction packet direction
  * @param typeName {@code <phase>.<direction>.<identifier>}
  * @param packetId the live numeric ID in its phase
- * @param codecKey the adapter's codec key for this packet
  */
 public record ProtocolPacket(
         PacketPhase phase,
         PacketDescriptor.Direction direction,
         String typeName,
-        int packetId,
-        String codecKey) {
+        int packetId) {
 
     public ProtocolPacket {
         Objects.requireNonNull(phase, "phase");
@@ -28,6 +26,5 @@ public record ProtocolPacket(
         if (packetId < 0) {
             throw new IncompatibleAdapterException("snapshot packet ID is negative");
         }
-        codecKey = ProtocolSnapshot.requireStableText(codecKey, "codecKey");
     }
 }

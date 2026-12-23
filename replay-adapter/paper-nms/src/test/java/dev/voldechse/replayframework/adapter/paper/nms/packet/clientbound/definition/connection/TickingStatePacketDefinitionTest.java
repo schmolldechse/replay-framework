@@ -12,7 +12,6 @@ import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.NmsClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.PlayPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
@@ -176,7 +175,6 @@ final class TickingStatePacketDefinitionTest {
                 true,
                 true,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

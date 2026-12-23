@@ -327,8 +327,7 @@ final class NmsCheckpointFixtureTest {
                         PacketDisposition.STATEFUL,
                         true,
                         true,
-                        true,
-                        "test/" + typeName));
+                        true));
     }
 
     private static PacketBlueprint blueprint(

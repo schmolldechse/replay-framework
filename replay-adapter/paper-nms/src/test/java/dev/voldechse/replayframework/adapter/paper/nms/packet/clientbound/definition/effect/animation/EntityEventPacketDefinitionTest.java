@@ -295,7 +295,6 @@ final class EntityEventPacketDefinitionTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

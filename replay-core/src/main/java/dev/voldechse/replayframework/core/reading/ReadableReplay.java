@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.reading;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.api.replay.content.RecordedReplay;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
@@ -58,6 +60,11 @@ public final class ReadableReplay implements RecordedReplay {
     @Override
     public List<RecordedSubject> subjects() {
         return List.copyOf(content.subjects());
+    }
+
+    @Override
+    public Set<MissingEntry> missingEntries() {
+        return content.missingEntries();
     }
 
     @Override

@@ -131,6 +131,8 @@ request is ready when this passes and the documentation is updated.
   against each supported one (`test` and `test26_3`).
 - A skipped test fails the build. A test that cannot run on some machine needs
   another design, not an assumption.
+- After the first release a [golden replay](docs/format-versioning.md#compatibility-corpus)
+  is never changed or removed. A test that fails on one asks for a new version.
 
 The viewer is built with Bun, in `replay-viewer`:
 

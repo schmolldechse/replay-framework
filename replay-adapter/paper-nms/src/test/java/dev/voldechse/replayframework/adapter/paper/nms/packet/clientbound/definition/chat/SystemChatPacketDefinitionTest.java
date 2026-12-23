@@ -203,7 +203,6 @@ final class SystemChatPacketDefinitionTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

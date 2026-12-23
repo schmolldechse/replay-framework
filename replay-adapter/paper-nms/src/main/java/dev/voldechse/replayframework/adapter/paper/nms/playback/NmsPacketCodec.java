@@ -3,7 +3,7 @@ package dev.voldechse.replayframework.adapter.paper.nms.playback;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.capture.PaperConnectionAccessor;
-import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
+import dev.voldechse.replayframework.adapter.paper.nms.numbers.NmsPacketDecoder;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
 

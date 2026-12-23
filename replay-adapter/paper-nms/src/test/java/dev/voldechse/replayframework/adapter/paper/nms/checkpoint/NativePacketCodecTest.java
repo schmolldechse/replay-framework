@@ -18,7 +18,6 @@ import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.world.Difficulty;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -40,10 +39,8 @@ final class NativePacketCodecTest {
                 "minecraft:world",
                 "global",
                 borderCenter());
-        NativePacketCodec codec = NativePacketCodec.forTesting(
-                registry, NmsClientboundPacketCatalog.catalog(),
-                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        NativePacketCodec codec = NativePacketCodec.create(
+                registry, NmsClientboundPacketCatalog.catalog(), RegistryAccess.EMPTY);
 
         assertThrows(IncompatibleAdapterException.class, () -> codec.encode(blueprint));
         codec.close();
@@ -52,10 +49,8 @@ final class NativePacketCodecTest {
     @Test
     void encodesImplementedEntityPositionSyncState() {
         PaperPacketRegistry registry = NmsPacketRegistry.discover(new NmsAdapterVersion());
-        NativePacketCodec codec = NativePacketCodec.forTesting(
-                registry, NmsClientboundPacketCatalog.catalog(),
-                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        NativePacketCodec codec = NativePacketCodec.create(
+                registry, NmsClientboundPacketCatalog.catalog(), RegistryAccess.EMPTY);
         var encoded = codec.encodeState(
                 PacketFixtures.positionSync(42, new net.minecraft.world.phys.Vec3(1.25, 64.0, -2.5), 90.0F, 15.0F, true));
 
@@ -70,10 +65,8 @@ final class NativePacketCodecTest {
     @Test
     void encodesAnArmSwingAsEphemeralAndRejectsChat() {
         PaperPacketRegistry registry = NmsPacketRegistry.discover(new NmsAdapterVersion());
-        NativePacketCodec codec = NativePacketCodec.forTesting(
-                registry, NmsClientboundPacketCatalog.catalog(),
-                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        NativePacketCodec codec = NativePacketCodec.create(
+                registry, NmsClientboundPacketCatalog.catalog(), RegistryAccess.EMPTY);
         var swing = PacketFixtures.armSwing(42);
 
         var encoded = codec.encodeState(swing);
@@ -95,10 +88,8 @@ final class NativePacketCodecTest {
     @Test
     void encodesSampledInventoryStateThatIsNotTakenFromTraffic() {
         PaperPacketRegistry registry = NmsPacketRegistry.discover(new NmsAdapterVersion());
-        NativePacketCodec codec = NativePacketCodec.forTesting(
-                registry, NmsClientboundPacketCatalog.catalog(),
-                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        NativePacketCodec codec = NativePacketCodec.create(
+                registry, NmsClientboundPacketCatalog.catalog(), RegistryAccess.EMPTY);
         var empty = net.minecraft.world.item.ItemStack.EMPTY;
 
         for (net.minecraft.network.protocol.Packet<?> packet : java.util.List.of(
@@ -121,10 +112,8 @@ final class NativePacketCodecTest {
     @Test
     void rejectsDescriptorMismatchAndClosedCodec() {
         PaperPacketRegistry registry = NmsPacketRegistry.discover(new NmsAdapterVersion());
-        NativePacketCodec codec = NativePacketCodec.forTesting(
-                registry, NmsClientboundPacketCatalog.catalog(),
-                GameProtocols.CLIENTBOUND_TEMPLATE.bind(
-                        net.minecraft.network.RegistryFriendlyByteBuf.decorator(RegistryAccess.EMPTY)));
+        NativePacketCodec codec = NativePacketCodec.create(
+                registry, NmsClientboundPacketCatalog.catalog(), RegistryAccess.EMPTY);
         PacketBlueprint wrongDescriptor =
                 new PacketBlueprint(
                         "play.clientbound.minecraft:set_time",

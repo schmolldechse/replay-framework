@@ -5,11 +5,13 @@ import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.Expect
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.FilterMask;
 import net.minecraft.network.chat.SignedMessageBody;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundSwingAnimationPacket;
@@ -53,5 +55,10 @@ public final class PacketFixtures {
             int globalIndex, UUID sender, int index, SignedMessageBody.Packed body, ChatType.Bound type) {
         return new ClientboundPlayerChatPacket(
                 globalIndex, sender, index, Optional.empty(), body, Optional.empty(), FilterMask.PASS_THROUGH, type);
+    }
+
+    /** The sections of a chunk as they are written. */
+    public static FriendlyByteBuf sections(ClientboundLevelChunkWithLightPacket chunk) {
+        return chunk.chunkData().getReadBuffer();
     }
 }

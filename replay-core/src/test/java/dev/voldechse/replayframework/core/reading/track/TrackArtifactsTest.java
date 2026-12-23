@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.reading.track;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.core.reading.cache.SegmentCache;
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
@@ -81,7 +82,7 @@ final class TrackArtifactsTest {
                 "11111111-1111-1111-1111-111111111111",
                 "paper-test",
                 1,
-                "test-registry",
+                StubReplayPackets.NO_NUMBERS,
                 1,
                 durationNanos,
                 barriers,

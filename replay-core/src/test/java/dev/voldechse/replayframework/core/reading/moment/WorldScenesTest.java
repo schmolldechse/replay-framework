@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.voldechse.replayframework.adapter.content.RecordedScene;
 import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.core.reading.track.PositionReaders;
 import dev.voldechse.replayframework.core.reading.track.TestTrack;
@@ -92,7 +93,7 @@ class WorldScenesTest {
     private WorldScenes scenes() {
         List<TrackSpec> specs = List.copyOf(tracks.keySet());
         ReplayManifest manifest = ReplayManifest.of(
-                new UUID(0L, 1L).toString(), "paper-26.3", 777, "fingerprint", 1, 100L, START, specs,
+                new UUID(0L, 1L).toString(), "paper-26.3", 777, StubReplayPackets.NO_NUMBERS, 1, 100L, START, specs,
                 specs.stream().map(spec -> new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, spec.directory() + "/index.bin", 1L, "0".repeat(64))).toList());
         return new WorldScenes(manifest, new Content(), new PositionReaders(manifest, tracks::get));

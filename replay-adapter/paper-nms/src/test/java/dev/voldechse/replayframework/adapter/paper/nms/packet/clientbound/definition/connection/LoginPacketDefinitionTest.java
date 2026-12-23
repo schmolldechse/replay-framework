@@ -132,7 +132,6 @@ final class LoginPacketDefinitionTest {
                 false,
                 false,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.UNSAFE);
     }
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
 import dev.voldechse.replayframework.api.replay.content.SubjectState;
@@ -169,7 +170,7 @@ class StateTracksTest {
     private static ReplayManifest manifest(TrackSpec track) {
         List<TrackSpec> tracks = List.of(new GlobalTrack(new TrackId(0)), track);
         return ReplayManifest.of(
-                new UUID(0L, 1L).toString(), "paper-26.3", 777, "fingerprint", 1, seconds(20), BARRIERS, tracks,
+                new UUID(0L, 1L).toString(), "paper-26.3", 777, StubReplayPackets.NO_NUMBERS, 1, seconds(20), BARRIERS, tracks,
                 tracks.stream().map(spec -> new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, spec.directory() + "/index.bin", 1L, "0".repeat(64))).toList());
     }

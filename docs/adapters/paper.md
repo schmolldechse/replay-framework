@@ -37,11 +37,28 @@ server's: `NmsProtocolIntrospector` reads the live registries, and
 `PaperPacketRegistry` refuses a server whose packets are not exactly the ones
 in the adapter's tables, naming those that differ.
 
-The registry fingerprint is derived from the live protocol registry: phase,
-direction, ID, type name and codec of every packet. Capture and playback
-policy are not part of it, so a policy change never locks out existing
-replays; playback always applies the current policy. When a replay is
-playable is described in [format versioning](../format-versioning.md#compatibility-check).
+A replay names the packets behind its IDs, and they must be those of the server.
+Capture and playback policy are not part of it, so a policy change never locks
+out existing replays; playback always applies the current policy. When a replay
+is playable is described in [format versioning](../format-versioning.md#compatibility-check).
+
+### Entries the server does not have
+
+A replay also names the entries of the registries that data packs can extend.
+`RecordedRegistries` finds the server's entry for each recorded number, by name.
+When the server has none, because a data pack is gone, the replay still opens
+and shows:
+
+| Missing | Shown |
+|---|---|
+| enchantment, armor trim, banner pattern, instrument, song | the item without it, also where a chat message shows one; a jukebox plays nothing |
+| biome | plains |
+| variant of an animal | the default variant |
+| painting | `kebab`, which is one block in size and covers nothing |
+| damage type | generic damage |
+
+`missingEntries()` of `RecordedReplay` and `PlaybackSession` returns the names of
+those the replay came across, and the server log has each once per opened replay.
 
 ## What 26.3 changed
 
@@ -189,14 +206,13 @@ seek.
 ## Compatibility and limits
 
 An adapter serves its Minecraft version and all its hotfixes, see
-[hotfixes](README.md#hotfixes). Custom server software, modified registries,
-datapacks or protocol translators can invalidate assumptions even when the
+[hotfixes](README.md#hotfixes). Custom server software, modified built-in
+registries or protocol translators can invalidate assumptions even when the
 nominal game version matches.
 
 Only semantics the adapter models explicitly are transformed. Opaque or
 unknown values are never guessed from field shape, packet names or payload
-bytes. The registry fingerprint is a compatibility guard, not a substitute
-for validating custom runtime content.
+bytes.
 
 ## Quality assurance
 

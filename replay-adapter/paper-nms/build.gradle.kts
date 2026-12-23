@@ -27,6 +27,7 @@ dependencies {
     testImplementation(newest)
     testImplementation(testFixtures(newest))
     testImplementation(libs.junit.jupiter)
+    testImplementation(testFixtures(project(":replay-format")))
     testImplementation(testFixtures(project(":replay-adapter:api")))
     testImplementation(testFixtures(project(":replay-adapter:server-hook")))
     testRuntimeOnly(libs.junit.platform.launcher)

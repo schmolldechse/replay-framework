@@ -10,12 +10,11 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.content.RecordedContent;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -33,6 +32,7 @@ import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
 import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.FakeStorage;
 import dev.voldechse.replayframework.core.artifact.ReplayArtifactPublisher;
@@ -54,6 +54,7 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.index.ReplayIndex;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.ArtifactKey;
@@ -77,7 +78,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.bukkit.entity.Player;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -453,7 +454,7 @@ final class ReplayFinalizerTest {
                     Optional.empty(),
                     temporaryDirectory.resolve("published-manifest.json")));
             assertEquals(recorded.protocolVersion(), manifest.protocolVersion());
-            assertEquals(recorded.registryFingerprint(), manifest.registryFingerprint());
+            assertEquals(recorded.numbers(), manifest.numbers());
         } finally {
             fixture.close();
         }
@@ -821,13 +822,12 @@ final class ReplayFinalizerTest {
                 PacketDisposition.STATEFUL,
                 true,
                 true,
-                true,
-                "test/state")));
+                true)));
     }
 
     private static ReplayAdapter adapter(PacketRegistry registry, int protocolVersion) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", protocolVersion, 1, registry.fingerprint());
+                "paper-26.2-test", protocolVersion, 1, StubReplayPackets.NO_NUMBERS);
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {
@@ -869,13 +869,8 @@ final class ReplayFinalizerTest {
             }
 
             @Override
-            public RecordedContent recordedContent() {
-                return new StubRecordedContent();
-            }
-
-            @Override
-            public PlaybackBridge openPlayback(Player player) {
-                return null;
+            public ReplayPackets read(PayloadNumbers numbers, Consumer<MissingEntry> missing) {
+                throw new AssertionError("a recording must not read a replay");
             }
         };
     }

@@ -1,8 +1,8 @@
 package dev.voldechse.replayframework.core.reading;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.TestAdapter;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
@@ -31,14 +31,14 @@ public final class TestContent {
     /** The content of a replay nobody asks about. */
     public static ReplayContent withoutTracks(ReplayId id, Duration duration) {
         ReplayManifest manifest = ReplayManifest.of(
-                id.toString(), "paper-26.2", 0, "fingerprint", 1, duration.toNanos(),
+                id.toString(), "paper-26.2", 0, StubReplayPackets.NO_NUMBERS, 1, duration.toNanos(),
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(new GlobalTrack(new TrackId(0))),
                 List.of(new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64))));
         return new ReplayContent(
                 new StoredReplay(new ReplayArtifactReader.VerifiedReplay(
                         id, manifest, new FakeStorage(), ReplayCatalogStub.STARTED_AT), tracks(artifacts())),
-                new StubRecordedContent());
+                new StubReplayPackets(), new MissingEntries(id));
     }
 
     /** An opener over an empty catalog. */
@@ -46,7 +46,7 @@ public final class TestContent {
         ReplayArtifactReader artifacts = artifacts();
         PacketRegistry registry = PacketRegistry.of(List.of());
         return new ReplayOpener(artifacts, tracks(artifacts), new TestAdapter(
-                new AdapterDescriptor("paper-26.2", 0, 1, registry.fingerprint()), registry, new StubRecordedContent()));
+                new AdapterDescriptor("paper-26.2", 0, 1, StubReplayPackets.NO_NUMBERS), registry, new StubReplayPackets()));
     }
 
     private static ReplayArtifactReader artifacts() {

@@ -530,7 +530,6 @@ final class PlayerChatPacketDefinitionTest {
                 true,
                 true,
                 false,
-                "paper-26.3/" + TYPE_NAME,
                 scope);
     }
 

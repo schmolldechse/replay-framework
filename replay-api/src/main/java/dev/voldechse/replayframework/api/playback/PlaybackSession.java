@@ -3,7 +3,9 @@ package dev.voldechse.replayframework.api.playback;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
@@ -46,6 +48,17 @@ public interface PlaybackSession {
      * @return current measurements
      */
     PlaybackMetrics metrics();
+
+    /**
+     * Returns what the replay refers to and this server does not have, such as
+     * the enchantment of a data pack that was removed since the recording. The
+     * replay is shown without it. An entry is known once a packet that
+     * refers to it was read, so the answer can grow.
+     *
+     * @return the entries found so far
+     * @since 1.0
+     */
+    Set<MissingEntry> missingEntries();
 
     /**
      * Requests playback. The call is non-blocking and thread-safe.

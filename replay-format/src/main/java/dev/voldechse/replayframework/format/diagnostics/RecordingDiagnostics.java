@@ -57,7 +57,6 @@ public record RecordingDiagnostics(
      * @param framework framework version
      * @param adapterId adapter ID
      * @param protocolVersion Minecraft protocol version
-     * @param registryFingerprint packet registry fingerprint
      * @param payloadVersion adapter payload version
      * @param minecraftVersion Minecraft version of the server
      * @param server server software and build
@@ -68,7 +67,6 @@ public record RecordingDiagnostics(
             @DocumentNullable String framework,
             @DocumentNullable String adapterId,
             int protocolVersion,
-            @DocumentNullable String registryFingerprint,
             int payloadVersion,
             @DocumentNullable String minecraftVersion,
             @DocumentNullable String server,
@@ -100,10 +98,9 @@ public record RecordingDiagnostics(
     }
 
     /**
-     * One packet type of the adapter's registry.
+     * What the adapter does with one packet type. The manifest names it.
      *
      * @param id packet ID
-     * @param name stable type name, such as {@code set_entity_motion}
      * @param disposition capture classification
      * @param capturedFromTraffic whether capture takes this type from what the
      *     server sends, before the recording policy; absent in diagnostics
@@ -111,7 +108,6 @@ public record RecordingDiagnostics(
      */
     public record PacketType(
             int id,
-            @DocumentNullable String name,
             @DocumentNullable String disposition,
             @DocumentNullable Boolean capturedFromTraffic) {
     }

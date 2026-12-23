@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.playback.session;
 import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
 import dev.voldechse.replayframework.api.playback.PlaybackScene;
 import dev.voldechse.replayframework.api.playback.ViewerPlacementException;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
 import dev.voldechse.replayframework.api.replay.content.ReplayMoment;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import net.kyori.adventure.key.Key;
 
@@ -41,6 +43,11 @@ final class SessionScene {
     /** The scene a viewer was shown, with the replay at its position. */
     PlaybackScene of(ShownScene shown) {
         return new Shown(shown, replay.at(Duration.ofNanos(shown.position().positionNanos())));
+    }
+
+    /** What the replay refers to and this server lacks, as far as it was read. */
+    Set<MissingEntry> missingEntries() {
+        return content.missingEntries();
     }
 
     Optional<RecordedWorld> world(Key world) {

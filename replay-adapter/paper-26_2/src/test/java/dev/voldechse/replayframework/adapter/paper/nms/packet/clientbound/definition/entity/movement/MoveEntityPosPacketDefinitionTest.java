@@ -296,7 +296,6 @@ final class MoveEntityPosPacketDefinitionTest {
                 true,
                 replayable,
                 false,
-                "paper-26.2/" + TYPE_NAME,
                 scope);
     }
 

@@ -392,7 +392,6 @@ final class ProjectilePowerPacketDefinitionTest {
                 true,
                 true,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

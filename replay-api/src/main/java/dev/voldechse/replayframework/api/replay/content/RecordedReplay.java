@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A replay opened for reading. It answers what was recorded at any position,
@@ -57,6 +58,17 @@ public interface RecordedReplay {
      * @return the recorded subjects
      */
     List<RecordedSubject> subjects();
+
+    /**
+     * Returns what the replay refers to and this server does not have, such as
+     * the enchantment of a data pack that was removed since the recording. The
+     * replay is read without it. An entry is known once a packet that
+     * refers to it was read, so the answer can grow.
+     *
+     * @return the entries found so far
+     * @since 1.0
+     */
+    Set<MissingEntry> missingEntries();
 
     /**
      * Returns the replay at a position. Nothing is read until the moment is

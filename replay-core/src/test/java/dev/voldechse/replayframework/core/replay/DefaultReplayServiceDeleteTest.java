@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -44,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultReplayServiceDeleteTest {
-    private static final AdapterDescriptor ADAPTER = new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64));
+    private static final AdapterDescriptor ADAPTER = new AdapterDescriptor("paper-26_2", 782, 1, StubReplayPackets.NO_NUMBERS);
 
     private final ReplayId id = ReplayId.random();
 

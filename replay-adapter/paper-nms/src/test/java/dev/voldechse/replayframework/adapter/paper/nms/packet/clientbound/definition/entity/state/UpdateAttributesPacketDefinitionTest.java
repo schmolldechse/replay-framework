@@ -494,7 +494,6 @@ final class UpdateAttributesPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

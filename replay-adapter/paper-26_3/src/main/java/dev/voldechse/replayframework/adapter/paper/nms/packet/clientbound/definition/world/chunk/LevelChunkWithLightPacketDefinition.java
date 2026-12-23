@@ -16,10 +16,10 @@ import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
  * Complete chunk terrain, block entity, heightmap and light state for
  * {@code minecraft:level_chunk_with_light}.
  *
- * <p>Paper's native codec owns the version-specific section palettes, NBT,
- * registry IDs and light masks. Since playback does not rewrite any of those
- * fields, retain the verified native packet intact rather than rebuilding it
- * from partial public accessors.</p>
+ * <p>Paper's native codec owns the version-specific section palettes, NBT and
+ * light masks. The biomes have the numbers of this server since the packet was
+ * decoded, and playback rewrites nothing else, so the native packet stays as
+ * it is rather than being rebuilt from partial public accessors.</p>
  */
 final class LevelChunkWithLightPacketDefinition
         extends ClientboundPacketDefinition<NmsReplayPacketRewriter> {

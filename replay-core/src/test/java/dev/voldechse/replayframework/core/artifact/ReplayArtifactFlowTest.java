@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
 import dev.voldechse.replayframework.api.replay.ReplayCompatibility;
@@ -69,7 +70,7 @@ class ReplayArtifactFlowTest {
                         REPLAY_ID,
                         "paper-26.2",
                         0,
-                        "sha256:registry",
+                        StubReplayPackets.NO_NUMBERS,
                         1,
                         12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
@@ -109,7 +110,7 @@ class ReplayArtifactFlowTest {
                 temporaryDirectory.resolve("publisher-work"));
 
         publisher.publish(storage, new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
+                        REPLAY_ID, "paper-26.2", 0, StubReplayPackets.NO_NUMBERS, 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(
                                 new ReplayArtifactPublisher.TrackFiles(
                                         new GlobalTrack(new TrackId(0)), index, List.of(), Map.of(3, checkpoint)),
@@ -153,7 +154,7 @@ class ReplayArtifactFlowTest {
                 new ArtifactIntegrityVerifier(),
                 temporaryDirectory.resolve("publisher-work"))
                 .publish(storage, new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY_ID, "paper-26.2", 0, "sha256:registry", 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
+                        REPLAY_ID, "paper-26.2", 0, StubReplayPackets.NO_NUMBERS, 1, 12L, BarrierTimeline.ofTimes(List.of(0L)),
                         List.of(new ReplayArtifactPublisher.TrackFiles(
                                 new GlobalTrack(new TrackId(0)), index, segments, Map.of())), List.of()));
 
@@ -179,7 +180,7 @@ class ReplayArtifactFlowTest {
                                 REPLAY_ID,
                                 "paper-26.2",
                                 0,
-                                "sha256:registry",
+                                StubReplayPackets.NO_NUMBERS,
                                 1,
                                 12L, BarrierTimeline.ofTimes(List.of(0L)),
                                 List.of(new ReplayArtifactPublisher.TrackFiles(
@@ -345,7 +346,7 @@ class ReplayArtifactFlowTest {
                 REPLAY_ID.toString(),
                 "paper-26.2",
                 0,
-                "sha256:registry",
+                StubReplayPackets.NO_NUMBERS,
                 1,
                 0L,
                 BarrierTimeline.ofTimes(List.of(0L)),

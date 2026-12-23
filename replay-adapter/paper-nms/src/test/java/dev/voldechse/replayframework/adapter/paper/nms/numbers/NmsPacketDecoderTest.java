@@ -1,4 +1,4 @@
-package dev.voldechse.replayframework.adapter.paper.nms.content;
+package dev.voldechse.replayframework.adapter.paper.nms.numbers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,7 +30,7 @@ class NmsPacketDecoderTest {
     @BeforeAll
     static void bootstrap() {
         recorded = new RecordedPackets();
-        decoder = new NmsPacketDecoder(recorded.protocol());
+        decoder = recorded.decoder();
     }
 
     @Test

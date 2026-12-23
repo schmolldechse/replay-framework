@@ -7,6 +7,7 @@ import dev.voldechse.replayframework.core.port.ReplayRepository;
 import dev.voldechse.replayframework.format.ReplayFormatVersions;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.storage.identity.StoreId;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -17,7 +18,7 @@ import java.util.Objects;
  * <p>{@link #of(ReplayManifest, AdapterDescriptor)} is the complete check.
  * {@link #ofCatalog} uses only what the catalog stores and what the stores
  * said about themselves, for listings without fetching the manifest; it cannot
- * see the registry fingerprint, which the complete check adds when the replay
+ * see the numbers of the packets, which the complete check adds when the replay
  * is opened. Required features are not checked here: reading a manifest with an
  * unknown one already fails.</p>
  */
@@ -41,9 +42,18 @@ public final class CompatibilityCheck {
         if (!identity.playable()) {
             return identity;
         }
-        if (!adapter.registryFingerprint().equals(manifest.registryFingerprint())) {
-            return new ReplayCompatibility.AdapterMismatch(
-                    "the packet registry differs from the one the replay was recorded with");
+        return samePackets(manifest.numbers().packets(), adapter.numbers().packets());
+    }
+
+    /** Other registries may differ: the adapter reads a replay with the numbers it was recorded with. */
+    private static ReplayCompatibility samePackets(List<String> recorded, List<String> here) {
+        for (int id = 0; id < Math.max(recorded.size(), here.size()); id++) {
+            String before = id < recorded.size() ? recorded.get(id) : "none";
+            String now = id < here.size() ? here.get(id) : "none";
+            if (!before.equals(now)) {
+                return new ReplayCompatibility.AdapterMismatch(
+                        "packet " + id + " is " + now + " here and was " + before + " when the replay was recorded");
+            }
         }
         return PLAYABLE;
     }
@@ -54,7 +64,7 @@ public final class CompatibilityCheck {
      * @param replay the catalog row
      * @param stores where the stores are that the listed replays lie in
      * @param adapter the active adapter
-     * @return the result; the registry fingerprint is not checked
+     * @return the result; the numbers of the packets are not checked
      */
     public static ReplayCompatibility ofCatalog(
             ReplayRepository.ReplayRow replay,

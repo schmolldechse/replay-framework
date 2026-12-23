@@ -309,7 +309,6 @@ final class RemoveMobEffectPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 scope);
     }
 

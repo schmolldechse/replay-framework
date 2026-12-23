@@ -378,7 +378,6 @@ final class SetEntityLinkPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

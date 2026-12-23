@@ -17,10 +17,9 @@ import net.minecraft.world.level.ChunkPos;
  * Complete read/rewrite/rebuild contract for {@code minecraft:chunks_biomes}.
  *
  * <p>Each entry replaces the serialized biome palettes for one chunk. The
- * buffer is deliberately kept opaque: decoding it requires the target
- * dimension's section count and the synchronized biome registry. Rebuilding
- * those bytes from the live server would replace recorded state with current
- * world state. Lists and buffers are copied deeply because the native packet
+ * buffer is kept as it is: its biomes have the numbers of this server since the
+ * packet was decoded. Rebuilding those bytes from the live server would replace
+ * recorded state with current world state. Lists and buffers are copied deeply because the native packet
  * exposes mutable {@code byte[]} values directly.</p>
  */
 final class ChunksBiomesPacketDefinition extends RebuildingPacketDefinition<

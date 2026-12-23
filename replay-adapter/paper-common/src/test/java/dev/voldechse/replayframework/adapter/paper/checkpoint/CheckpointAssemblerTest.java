@@ -328,7 +328,7 @@ class CheckpointAssemblerTest {
         PacketDescriptor descriptor() {
             return new PacketDescriptor(typeName(), PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND,
                     packetId, checkpointRelevant ? PacketDisposition.STATEFUL : PacketDisposition.EPHEMERAL,
-                    true, true, checkpointRelevant, "test/" + typeName(), PacketDescriptor.PlaybackScope.SAFE);
+                    true, true, checkpointRelevant, PacketDescriptor.PlaybackScope.SAFE);
         }
     }
 }

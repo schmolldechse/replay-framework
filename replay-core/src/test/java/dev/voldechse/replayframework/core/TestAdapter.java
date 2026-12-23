@@ -5,24 +5,25 @@ import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.content.RecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import java.lang.reflect.Proxy;
 import java.util.Objects;
-import org.bukkit.entity.Player;
+import java.util.function.Consumer;
 
 /** An adapter that only reads replays: it has every part, and those for recording and viewers must not be used. */
 public class TestAdapter implements ReplayAdapter {
 
     private final AdapterDescriptor descriptor;
     private final PacketRegistry registry;
-    private final RecordedContent content;
+    private final ReplayPackets packets;
 
-    public TestAdapter(AdapterDescriptor descriptor, PacketRegistry registry, RecordedContent content) {
+    public TestAdapter(AdapterDescriptor descriptor, PacketRegistry registry, ReplayPackets packets) {
         this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.content = Objects.requireNonNull(content, "content");
+        this.packets = Objects.requireNonNull(packets, "packets");
     }
 
     @Override
@@ -36,8 +37,8 @@ public class TestAdapter implements ReplayAdapter {
     }
 
     @Override
-    public final RecordedContent recordedContent() {
-        return content;
+    public final ReplayPackets read(PayloadNumbers numbers, Consumer<MissingEntry> missing) {
+        return packets;
     }
 
     @Override
@@ -53,11 +54,6 @@ public class TestAdapter implements ReplayAdapter {
     @Override
     public SceneObservation sceneObservation() {
         return unused(SceneObservation.class);
-    }
-
-    @Override
-    public PlaybackBridge openPlayback(Player player) {
-        throw new AssertionError("no viewer must be needed");
     }
 
     /** A part the adapter has to offer and no test calls. */

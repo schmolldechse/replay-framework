@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
 import dev.voldechse.replayframework.core.recording.track.TrackWriter;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -61,7 +62,7 @@ class RecordingDiagnosticsCollectorTest {
         assertEquals(9L, world.segments().get(1).storedBytes());
         assertEquals(new RecordingDiagnostics.PacketCount(20, 3L, 150L), world.topPackets().getFirst());
         assertEquals(1, diagnostics.packets().size());
-        assertEquals("set_entity_motion", diagnostics.packets().getFirst().name());
+        assertEquals(20, diagnostics.packets().getFirst().id());
         assertTrue(diagnostics.packets().getFirst().capturedFromTraffic());
     }
 
@@ -160,9 +161,9 @@ class RecordingDiagnosticsCollectorTest {
                         dev.voldechse.replayframework.adapter.packet.PacketDescriptor.Direction.CLIENTBOUND,
                         20,
                         dev.voldechse.replayframework.adapter.packet.PacketDisposition.STATEFUL,
-                        true, true, true, "set_entity_motion")));
+                        true, true, true)));
         RecordingDiagnosticsCollector.Fixed fixed = RecordingDiagnosticsCollector.Fixed.of(
-                new AdapterDescriptor("paper-26.3", 776, 1, "a".repeat(64)),
+                new AdapterDescriptor("paper-26.3", 776, 1, StubReplayPackets.NO_NUMBERS),
                 registry,
                 dev.voldechse.replayframework.api.recording.ReplayBudget.builder().maxSegmentBytes(1024).build(),
                 java.time.Duration.ofSeconds(30));

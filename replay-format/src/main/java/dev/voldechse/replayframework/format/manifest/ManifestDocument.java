@@ -39,7 +39,7 @@ record ManifestDocument(
         @DocumentNullable String replayId,
         @DocumentNullable String adapterId,
         @DocumentNullable Integer protocolVersion,
-        @DocumentNullable String registryFingerprint,
+        @DocumentNullable Numbers numbers,
         @DocumentNullable Integer payloadVersion,
         @DocumentNullable Long durationNanos,
         List<Barrier> barriers,
@@ -50,6 +50,10 @@ record ManifestDocument(
     private static final Field<String> TYPE = Codecs.STRING.field("type");
     private static final Field<String> FEATURE = Codecs.STRING.field("feature");
     private static final Field<TrackId> ID = TrackId.CODEC.field("id");
+
+    /** The names behind the numbers in the packets, in number order. */
+    record Numbers(List<String> packets, Map<String, List<String>> registries) {
+    }
 
     /** One barrier of the shared barrier timeline. Its ordinal is its position in the list. */
     record Barrier(@DocumentNullable Long elapsedNanos) {
@@ -105,7 +109,7 @@ record ManifestDocument(
                 manifest.replayId(),
                 manifest.adapterId(),
                 manifest.protocolVersion(),
-                manifest.registryFingerprint(),
+                new Numbers(manifest.numbers().packets(), manifest.numbers().registries()),
                 manifest.payloadVersion(),
                 manifest.durationNanos(),
                 manifest.barriers().barriers().stream()
@@ -156,7 +160,7 @@ record ManifestDocument(
                     required(replayId, WHAT, "replayId"),
                     required(adapterId, WHAT, "adapterId"),
                     required(protocolVersion, WHAT, "protocolVersion"),
-                    required(registryFingerprint, WHAT, "registryFingerprint"),
+                    new PayloadNumbers(numbers.packets(), numbers.registries()),
                     required(payloadVersion, WHAT, "payloadVersion"),
                     required(durationNanos, WHAT, "durationNanos"),
                     BarrierTimeline.ofTimes(times),

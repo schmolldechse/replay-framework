@@ -66,7 +66,7 @@ public final class ReplayAnalyzer {
         } catch (IOException exception) {
             findings.error(RecordingDiagnostics.PATH, "cannot be read: " + exception.getMessage());
         }
-        PacketNames names = PacketNames.of(diagnostics);
+        PacketNames names = new PacketNames(manifest.numbers().packets(), diagnostics);
         TrackLabels labels = TrackLabels.of(manifest.tracks());
 
         List<ReplayReport.TrackReport> tracks = new ArrayList<>();
@@ -98,8 +98,7 @@ public final class ReplayAnalyzer {
                 new ReplayReport.Requirements(
                         manifest.adapterId(),
                         manifest.protocolVersion(),
-                        manifest.payloadVersion(),
-                        manifest.registryFingerprint()),
+                        manifest.payloadVersion()),
                 diagnostics.map(labels::apply).orElse(null),
                 bucketNanos,
                 tracks,

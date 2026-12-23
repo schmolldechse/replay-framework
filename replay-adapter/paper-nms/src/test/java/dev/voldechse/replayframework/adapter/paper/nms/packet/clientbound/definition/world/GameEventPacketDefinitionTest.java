@@ -306,7 +306,6 @@ final class GameEventPacketDefinitionTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

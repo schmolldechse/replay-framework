@@ -4,6 +4,7 @@ import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.async.Parallel;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.format.index.BarrierTimeline;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest.ArtifactFile;
 import dev.voldechse.replayframework.format.track.TrackSpec;
@@ -166,7 +167,7 @@ public final class ReplayArtifactPublisher {
                 request.replayId().toString(),
                 request.adapterId(),
                 request.protocolVersion(),
-                request.registryFingerprint(),
+                request.numbers(),
                 request.payloadVersion(),
                 request.durationNanos(),
                 request.barriers(),
@@ -311,7 +312,7 @@ public final class ReplayArtifactPublisher {
      * @param replayId replay identity
      * @param adapterId producing adapter identifier
      * @param protocolVersion Minecraft protocol version
-     * @param registryFingerprint adapter registry fingerprint
+     * @param numbers what the numbers in the packets mean
      * @param payloadVersion adapter payload version
      * @param durationNanos recorded replay duration
      * @param barriers the shared checkpoint barrier timeline
@@ -322,7 +323,7 @@ public final class ReplayArtifactPublisher {
             ReplayId replayId,
             String adapterId,
             int protocolVersion,
-            String registryFingerprint,
+            PayloadNumbers numbers,
             int payloadVersion,
             long durationNanos,
             BarrierTimeline barriers,
@@ -339,10 +340,7 @@ public final class ReplayArtifactPublisher {
             if (protocolVersion < 0) {
                 throw new IllegalArgumentException("protocolVersion must not be negative");
             }
-            Objects.requireNonNull(registryFingerprint, "registryFingerprint");
-            if (registryFingerprint.isEmpty()) {
-                throw new IllegalArgumentException("registryFingerprint must not be empty");
-            }
+            Objects.requireNonNull(numbers, "numbers");
             if (payloadVersion < 0) {
                 throw new IllegalArgumentException("payloadVersion must not be negative");
             }

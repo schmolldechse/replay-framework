@@ -1,97 +1,76 @@
 package dev.voldechse.replayframework.adapter.paper.nms;
 
-import dev.voldechse.replayframework.adapter.AbstractReplayAdapter;
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.content.RecordedContent;
-import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge;
-import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsProtocolIntrospector;
-import dev.voldechse.replayframework.adapter.paper.nms.version.AdapterVersion;
-import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolSnapshot;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
-import dev.voldechse.replayframework.adapter.provider.TestedRelease;
-import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.bukkit.entity.Player;
+import dev.voldechse.replayframework.adapter.paper.nms.replay.NmsReplayPackets;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
- * Paper adapter composition root for the version-neutral replay ports.
+ * The Paper adapter: who it is, how it records, and how it reads a replay.
  *
- * <p>This class verifies adapter compatibility before publication. It does not
- * install a network handler, prepare a world, manage a player state or implement
- * capture, checkpoint or playback behavior; those responsibilities are supplied
- * by the surrounding runtime composition.</p>
+ * <p>It does not install a network handler, prepare a world or manage a player
+ * state; the surrounding runtime does that.</p>
  */
-public final class NmsReplayAdapter extends AbstractReplayAdapter {
+public final class NmsReplayAdapter implements ReplayAdapter {
 
-    private final Optional<PacketInspector> packetInspector;
+    private final AdapterDescriptor descriptor;
+    private final PaperCaptureBridge captureBridge;
+    private final CheckpointEncoder checkpointEncoder;
+    private final NmsReplayPackets.Server server;
 
     /**
-     * Creates a verified adapter with its ports injected.
-     *
-     * @param version what the version module brings
-     * @param captureBridge capture port supplied by the runtime composition
-     * @param checkpointEncoder checkpoint port supplied by the runtime composition
-     * @param recordedContent understands recorded packets
-     * @param playbackFactory playback factory supplied by the runtime composition
-     * @param packetInspector decoder for packet inspection
-     * @throws IncompatibleAdapterException when the server has other packets than the adapter defines
-     * @throws NullPointerException when an adapter port is absent
+     * @param descriptor identity of the adapter on this server
+     * @param captureBridge records packets
+     * @param checkpointEncoder records checkpoints
+     * @param server what the replays of the server share
      */
     public NmsReplayAdapter(
-            AdapterVersion version,
-            CaptureBridge captureBridge,
+            AdapterDescriptor descriptor,
+            PaperCaptureBridge captureBridge,
             CheckpointEncoder checkpointEncoder,
-            RecordedContent recordedContent,
-            Function<Player, PlaybackBridge> playbackFactory,
-            PacketInspector packetInspector) {
-        this(discover(version), captureBridge, checkpointEncoder, recordedContent, playbackFactory, packetInspector);
-    }
-
-    private NmsReplayAdapter(
-            Components components,
-            CaptureBridge captureBridge,
-            CheckpointEncoder checkpointEncoder,
-            RecordedContent recordedContent,
-            Function<Player, PlaybackBridge> playbackFactory,
-            PacketInspector packetInspector) {
-        super(components.descriptor(), components.registry(), captureBridge,
-                checkpointEncoder, recordedContent, playbackFactory);
-        this.packetInspector = Optional.of(packetInspector);
+            NmsReplayPackets.Server server) {
+        this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
+        this.captureBridge = Objects.requireNonNull(captureBridge, "captureBridge");
+        this.checkpointEncoder = Objects.requireNonNull(checkpointEncoder, "checkpointEncoder");
+        this.server = Objects.requireNonNull(server, "server");
     }
 
     @Override
-    public Optional<PacketInspector> packetInspector() {
-        return packetInspector;
+    public AdapterDescriptor descriptor() {
+        return descriptor;
+    }
+
+    @Override
+    public PacketRegistry packetRegistry() {
+        return server.packets();
+    }
+
+    @Override
+    public CaptureBridge captureBridge() {
+        return captureBridge;
+    }
+
+    @Override
+    public CheckpointEncoder checkpointEncoder() {
+        return checkpointEncoder;
     }
 
     @Override
     public SceneObservation sceneObservation() {
-        return ((PaperCaptureBridge) captureBridge())
-                .sceneObservation();
+        return captureBridge.sceneObservation();
     }
 
-    private static Components discover(AdapterVersion version) {
-        ProtocolSnapshot snapshot = new NmsProtocolIntrospector(version.adapterId()).inspect();
-        PacketRegistry registry = NmsPacketRegistry.fromSnapshot(version, snapshot);
-        return new Components(new AdapterDescriptor(
-                version.adapterId(),
-                snapshot.protocolVersion(),
-                version.payloadVersion(),
-                registry.fingerprint(),
-                version.payloadVersion(),
-                version.testedReleases().stream()
-                        .map(TestedRelease::protocolVersion)
-                        .collect(Collectors.toUnmodifiableSet())), registry);
+    @Override
+    public ReplayPackets read(PayloadNumbers numbers, Consumer<MissingEntry> missing) {
+        return new NmsReplayPackets(server, numbers, missing);
     }
-
-    private record Components(AdapterDescriptor descriptor, PacketRegistry registry) {}
-
 }

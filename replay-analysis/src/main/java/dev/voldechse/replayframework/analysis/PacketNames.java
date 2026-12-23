@@ -2,48 +2,31 @@ package dev.voldechse.replayframework.analysis;
 
 import dev.voldechse.replayframework.format.diagnostics.RecordingDiagnostics;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Names and capture eligibility of the clientbound play packets by ID, from
- * the recording's diagnostics; without them a packet shows its ID and its
- * eligibility is unknown.
+ * The clientbound play packets of a replay by ID: their names, which its
+ * manifest has, and their capture eligibility, which only the recording's
+ * diagnostics know.
  */
 public final class PacketNames {
 
-    /** No names: every packet shows its ID and no capture policy is known. */
-    public static final PacketNames NONE = new PacketNames(Map.of());
-
-    private static final String PREFIX = "play.clientbound.";
-
-    private final Map<Integer, Type> types;
-
-    private PacketNames(Map<Integer, Type> types) {
-        this.types = Map.copyOf(types);
-    }
+    private final List<String> names;
+    private final Map<Integer, Boolean> capturedFromTraffic = new HashMap<>();
 
     /**
-     * Takes the names and capture eligibility from the packet table of the
-     * diagnostics.
-     *
+     * @param names the packet names in the order of their IDs
      * @param diagnostics the recording diagnostics, when the replay has them
-     * @return the packet table
      */
-    public static PacketNames of(Optional<RecordingDiagnostics> diagnostics) {
-        if (diagnostics.isEmpty() || diagnostics.get().packets() == null) {
-            return NONE;
-        }
-        Map<Integer, Type> types = new HashMap<>();
-        for (RecordingDiagnostics.PacketType packet : diagnostics.get().packets()) {
-            String name = packet.name();
-            types.put(packet.id(), new Type(
-                    name == null
-                            ? "#" + packet.id()
-                            : name.startsWith(PREFIX) ? name.substring(PREFIX.length()) : name,
-                    packet.capturedFromTraffic()));
-        }
-        return new PacketNames(types);
+    public PacketNames(List<String> names, Optional<RecordingDiagnostics> diagnostics) {
+        this.names = List.copyOf(names);
+        diagnostics.map(RecordingDiagnostics::packets).orElse(List.of()).forEach(packet -> {
+            if (packet.capturedFromTraffic() != null) {
+                capturedFromTraffic.put(packet.id(), packet.capturedFromTraffic());
+            }
+        });
     }
 
     /**
@@ -53,21 +36,16 @@ public final class PacketNames {
      * @return its name, or {@code #id}
      */
     public String of(int id) {
-        Type type = types.get(id);
-        return type == null ? "#" + id : type.name();
+        return id < names.size() ? names.get(id) : "#" + id;
     }
 
     /**
      * Whether the adapter may capture a packet type before user policy.
      *
      * @param id packet ID
-     * @return the persisted flag, or empty when the diagnostics predate it
+     * @return the persisted flag, or empty when the replay does not say
      */
     public Optional<Boolean> capturedFromTraffic(int id) {
-        Type type = types.get(id);
-        return type == null ? Optional.empty() : Optional.ofNullable(type.capturedFromTraffic());
-    }
-
-    private record Type(String name, Boolean capturedFromTraffic) {
+        return Optional.ofNullable(capturedFromTraffic.get(id));
     }
 }

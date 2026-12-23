@@ -442,7 +442,6 @@ final class SetDefaultSpawnPositionPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

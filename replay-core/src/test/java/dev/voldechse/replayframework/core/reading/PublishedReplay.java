@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.core.reading;
 
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.NoteTrack;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.FakeStorage;
@@ -67,11 +68,10 @@ public final class PublishedReplay implements AutoCloseable {
     /**
      * Publishes a replay below a directory.
      *
-     * @param fingerprint the packet registry it was recorded with
      * @param types the track types its reader knows
      */
     public static PublishedReplay publish(
-            Path directory, ReplayId id, String fingerprint, Duration duration, TrackTypes types, Track... tracks)
+            Path directory, ReplayId id, Duration duration, TrackTypes types, Track... tracks)
             throws IOException {
         LocalReplayStorage storage = new LocalReplayStorage(directory.resolve("storage"));
         ArtifactIntegrityVerifier verifier = new ArtifactIntegrityVerifier();
@@ -82,7 +82,7 @@ public final class PublishedReplay implements AutoCloseable {
         ReplayArtifactPublisher.PublishedReplay published = new ReplayArtifactPublisher(
                 new ReplayManifestCodec(TrackTypes.BUILT_IN.with(NoteTrack.TYPE)), verifier,
                 directory.resolve("publisher")).publish(storage, new ReplayArtifactPublisher.PublishRequest(
-                        id, ADAPTER, 0, fingerprint, 1, duration.toNanos(),
+                        id, ADAPTER, 0, StubReplayPackets.NO_NUMBERS, 1, duration.toNanos(),
                         BarrierTimeline.ofTimes(List.of(0L)), files, List.of()));
         ReplayArtifactReader artifacts = new ReplayArtifactReader(
                 FakeStorage.only(storage),

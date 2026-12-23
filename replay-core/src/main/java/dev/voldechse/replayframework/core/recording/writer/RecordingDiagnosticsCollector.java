@@ -255,7 +255,6 @@ public final class RecordingDiagnosticsCollector {
                     .sorted(Comparator.comparingInt(PacketDescriptor::packetId))
                     .map(packet -> new RecordingDiagnostics.PacketType(
                             packet.packetId(),
-                            packet.typeName(),
                             packet.disposition().name(),
                             packet.capturedFromTraffic()))
                     .toList();
@@ -276,7 +275,6 @@ public final class RecordingDiagnosticsCollector {
                     server.framework(),
                     adapter.adapterId(),
                     adapter.protocolVersion(),
-                    adapter.registryFingerprint(),
                     adapter.payloadVersion(),
                     server.minecraftVersion(),
                     server.server(),

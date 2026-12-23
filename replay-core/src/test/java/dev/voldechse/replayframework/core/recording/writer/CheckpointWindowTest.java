@@ -11,6 +11,7 @@ import dev.voldechse.replayframework.adapter.capture.TrackTarget;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult.Contribution;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.core.recording.track.TestWorldDimensions;
 import dev.voldechse.replayframework.core.recording.track.TrackWriter;
@@ -111,7 +112,7 @@ class CheckpointWindowTest {
         assertEquals(BarrierTimeline.ofTimes(List.of(0L, 20L)), artifacts.barriers());
         List<TrackSpec> tracks = artifacts.tracks().stream().map(TrackWriter.TrackArtifacts::spec).toList();
         assertDoesNotThrow(() -> ReplayManifest.of(
-                UUID.randomUUID().toString(), "test-adapter", 0, "fingerprint", 0,
+                UUID.randomUUID().toString(), "test-adapter", 0, StubReplayPackets.NO_NUMBERS, 0,
                 artifacts.durationNanos(), artifacts.barriers(), tracks,
                 tracks.stream().map(track -> new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, track.directory() + "/index.bin", 1L, "0".repeat(64)))

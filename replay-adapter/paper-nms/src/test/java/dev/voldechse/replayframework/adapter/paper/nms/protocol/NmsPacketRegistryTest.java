@@ -2,35 +2,28 @@ package dev.voldechse.replayframework.adapter.paper.nms.protocol;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
-import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
-import dev.voldechse.replayframework.adapter.paper.nms.NmsReplayAdapter;
+import dev.voldechse.replayframework.adapter.paper.nms.numbers.ServerNumbers;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsVersionAdapterProvider;
 import dev.voldechse.replayframework.adapter.paper.nms.version.AdapterVersion;
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolPacket;
 import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolSnapshot;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
-import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
 import dev.voldechse.replayframework.adapter.provider.TestedRelease;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -70,7 +63,6 @@ final class NmsPacketRegistryTest {
             ProtocolPacket packetType = expectedByKey.get(PacketKey.from(descriptor));
             assertNotNull(packetType);
             assertEquals(packetType.typeName(), descriptor.typeName());
-            assertEquals(packetType.codecKey(), descriptor.codecKey());
         }
     }
 
@@ -82,8 +74,7 @@ final class NmsPacketRegistryTest {
                 PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 "play.clientbound.minecraft:new_packet",
-                Integer.MAX_VALUE,
-                NmsPacketRegistry.codecPrefix(VERSION.adapterId()) + "play.clientbound.minecraft:new_packet"));
+                Integer.MAX_VALUE));
 
         IncompatibleAdapterException refused = assertThrows(IncompatibleAdapterException.class,
                 () -> NmsPacketRegistry.fromSnapshot(VERSION, hotfix(live.protocolVersion(), packets)));
@@ -114,7 +105,7 @@ final class NmsPacketRegistryTest {
             PaperPacketRegistry registry =
                     NmsPacketRegistry.fromSnapshot(VERSION, hotfix(protocol, live.clientboundPackets()));
 
-            assertEquals(NmsPacketRegistry.fromSnapshot(VERSION, live).fingerprint(), registry.fingerprint());
+            assertEquals(NmsPacketRegistry.fromSnapshot(VERSION, live).descriptors(), registry.descriptors());
         }
     }
 
@@ -123,7 +114,7 @@ final class NmsPacketRegistryTest {
         ProtocolSnapshot live = introspector().inspect();
         List<ProtocolPacket> moved = live.clientboundPackets().stream()
                 .map(packet -> new ProtocolPacket(packet.phase(), packet.direction(), packet.typeName(),
-                        packet.packetId() + 1, packet.codecKey()))
+                        packet.packetId() + 1))
                 .toList();
 
         PaperPacketRegistry registry = NmsPacketRegistry.fromSnapshot(VERSION, hotfix(live.protocolVersion() + 1, moved));
@@ -131,7 +122,6 @@ final class NmsPacketRegistryTest {
         String name = "play.clientbound.minecraft:add_entity";
         assertEquals(NmsPacketRegistry.fromSnapshot(VERSION, live).find(name).orElseThrow().packetId() + 1,
                 registry.find(name).orElseThrow().packetId());
-        assertNotEquals(NmsPacketRegistry.fromSnapshot(VERSION, live).fingerprint(), registry.fingerprint());
     }
 
     @Test
@@ -157,48 +147,18 @@ final class NmsPacketRegistryTest {
         }
     }
 
+    /** The order of the names is that of the packet IDs, which is what a replay needs them for. */
     @Test
-    void registryFingerprintIsStableForEquivalentInputOrder() {
-        ProtocolSnapshot snapshot =
-                introspector().inspect();
-        PaperPacketRegistry first = NmsPacketRegistry.fromSnapshot(VERSION, snapshot);
+    void theServerNamesItsPacketsInTheOrderOfTheirIds() {
+        PaperPacketRegistry registry = NmsPacketRegistry.fromSnapshot(VERSION, introspector().inspect());
 
-        List<ProtocolPacket> reversed =
-                new ArrayList<>(snapshot.clientboundPackets());
-        java.util.Collections.reverse(reversed);
-        PaperPacketRegistry second = NmsPacketRegistry.fromSnapshot(VERSION,
-                new ProtocolSnapshot(
-                        snapshot.minecraftVersion(), snapshot.protocolVersion(), reversed));
+        List<String> packets = ServerNumbers.of(registry, RegistryAccess.EMPTY).packets();
 
-        assertEquals(first.fingerprint(), second.fingerprint());
-    }
-
-    @Test
-    void paperAdapterCarriesExactDescriptorAndFingerprint() {
-        ProtocolSnapshot snapshot =
-                introspector().inspect();
-        PaperPacketRegistry registry = NmsPacketRegistry.fromSnapshot(VERSION, snapshot);
-        CaptureBridge captureBridge = noOpCaptureBridge();
-        CheckpointEncoder checkpointEncoder = request -> CompletableFuture.failedFuture(
-                new AssertionError("test checkpoint encoder must not be invoked"));
-        PlaybackBridge playbackBridge = noOpPlaybackBridge();
-
-        NmsReplayAdapter adapter = new NmsReplayAdapter(
-                VERSION,
-                captureBridge,
-                checkpointEncoder,
-                new StubRecordedContent(),
-                ignored -> playbackBridge,
-                frame -> {
-                    throw new AssertionError("test packet inspector must not be invoked");
-                });
-
-        assertEquals(VERSION.adapterId(), adapter.descriptor().adapterId());
-        assertEquals(snapshot.protocolVersion(), adapter.descriptor().protocolVersion());
-        assertEquals(1, adapter.descriptor().payloadVersion());
-        assertEquals(registry.fingerprint(), adapter.descriptor().registryFingerprint());
-        assertEquals(registry.fingerprint(), adapter.packetRegistry().fingerprint());
-        adapter.verifyDescriptorAndRegistry();
+        for (int id = 0; id < packets.size(); id++) {
+            assertEquals("play.clientbound." + packets.get(id), registry.find(
+                    PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, id).orElseThrow().typeName());
+        }
+        assertTrue(registry.find(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, packets.size()).isEmpty());
     }
 
     @Test
@@ -210,46 +170,13 @@ final class NmsPacketRegistryTest {
     }
 
     private static NmsProtocolIntrospector introspector() {
-        return new NmsProtocolIntrospector(VERSION.adapterId());
+        return new NmsProtocolIntrospector();
     }
 
     /** The first hotfix of the version the tests run against. */
     private static ProtocolSnapshot hotfix(int protocol, List<ProtocolPacket> packets) {
         return new ProtocolSnapshot(
                 VERSION.testedReleases().getFirst().minecraftVersion() + ".1", protocol, packets);
-    }
-    private static CaptureBridge noOpCaptureBridge() {
-        return new CaptureBridge() {
-            @Override
-            public void install(PacketSink sink, FailureHandler failureHandler) {
-            }
-
-            @Override
-            public void uninstall() {
-            }
-
-            @Override
-            public boolean installed() {
-                return false;
-            }
-        };
-    }
-
-    private static PlaybackBridge noOpPlaybackBridge() {
-        return new StubPlaybackBridge() {
-            @Override
-            public void setIdentityContext(PlaybackIdentityContext context) {
-                java.util.Objects.requireNonNull(context);
-            }
-
-            @Override
-            protected void resetView() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
     }
 
     private record PacketKey(

@@ -31,7 +31,7 @@ the replay analysis needs nothing else.
   "schema": 1,
   "environment": {
     "framework": "0.2.0", "adapterId": "paper-26.3", "protocolVersion": 776,
-    "registryFingerprint": "…", "payloadVersion": 1, "minecraftVersion": "26.3",
+    "payloadVersion": 1, "minecraftVersion": "26.3",
     "server": "Paper 26.3-263-894b2e1 (MC: 26.3)",
     "java": "Eclipse Adoptium 26.0.2", "os": "Linux amd64"
   },
@@ -39,7 +39,7 @@ the replay analysis needs nothing else.
     "maxSegmentBytes": 16777216, "maxSegmentDurationNanos": 30000000000,
     "maxQueueBytes": 67108864, "checkpointIntervalNanos": 10000000000
   },
-  "packets": [ { "id": 99, "name": "set_entity_motion", "disposition": "STATEFUL", "capturedFromTraffic": true } ],
+  "packets": [ { "id": 99, "disposition": "STATEFUL", "capturedFromTraffic": true } ],
   "tracks": [
     {
       "id": 1, "kind": "replay:world", "label": "minecraft:overworld",
@@ -65,9 +65,8 @@ the replay analysis needs nothing else.
 
 - **Absent values.** A limit that was not set, or a value that was not
   measured, is left out of the file and reads as `null`.
-- **`packets`** is the complete clientbound play table of the adapter's
-  registry. It is small and makes the replay analysis independent of adapter
-  JARs. `capturedFromTraffic` says whether capture takes a type from what the
+- **`packets`** says how the adapter treated each clientbound play packet; the
+  names are in the [manifest](format-versioning.md#manifest). `capturedFromTraffic` says whether capture takes a type from what the
   server sends: `false` for connection-control, unsupported and discarded
   viewer-local packets. The analysis warns when a segment of a scene or global
   track contains such a frame. Checkpoints and the tracks of subjects and containers may: the adapter
@@ -382,11 +381,10 @@ recordings.
 | adapter | `PacketInspector` decodes a frame with the server's registries. `FieldWalker` walks any object field by field; a `ValueRule` of the version describes what fields would not explain, such as registry references, items, NBT and text |
 
 - **Compatibility.** Fields are decoded only when the active adapter can play
-  the replay (same adapter, protocol, payload version and packet registry).
+  the replay (same adapter, protocol, payload version and packets).
   Otherwise the inspector lists metadata and raw bytes and says why.
-- **Registries.** Decoding uses the registries of the inspecting server. With
-  other data packs than the recording server's, an entry can resolve to the
-  wrong name, or a packet cannot be decoded; its bytes are still shown.
+- **Registries.** Entries have the names they had on the recording server, also
+  when the inspecting server does not have them.
 - **Limits.** A field tree is bounded in depth, nodes and text length, and a
   detail holds the first 64 KiB of a payload; both say when something was cut.
 - **Scope.** Segment frames are listed; checkpoint frames are not.

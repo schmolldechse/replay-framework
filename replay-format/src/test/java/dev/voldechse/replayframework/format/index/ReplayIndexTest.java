@@ -9,8 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,24 +44,6 @@ class ReplayIndexTest {
         assertThrows(IllegalArgumentException.class,
                 () -> ReplayIndex.of(List.of(first), List.of(window(10, 20), window(15, 30))),
                 "overlapping segment windows");
-    }
-
-    @Test
-    void binaryRoundTripPreservesPointsAndSegmentWindows() throws Exception {
-        ReplayIndex expected = ReplayIndex.of(
-                List.of(
-                        new SeekPoint(0, 0L, true),
-                        new SeekPoint(0, 24L, false),
-                        new SeekPoint(1, 0L, true)),
-                List.of(window(1, 25), window(25, 40)));
-        Path target = temporaryDirectory.resolve("index.bin");
-
-        new ReplayIndexWriter().write(target, expected);
-
-        ReplayIndex actual = new ReplayIndexReader().read(target);
-        assertEquals(expected.points(), actual.points());
-        assertEquals(expected.segments(), actual.segments());
-        assertFalse(actual.points().get(1).checkpointStored());
     }
 
     @Test

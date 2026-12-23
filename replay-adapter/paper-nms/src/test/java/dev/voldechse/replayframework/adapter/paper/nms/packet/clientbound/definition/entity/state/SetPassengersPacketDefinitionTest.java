@@ -438,7 +438,6 @@ final class SetPassengersPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 scope);
     }
 

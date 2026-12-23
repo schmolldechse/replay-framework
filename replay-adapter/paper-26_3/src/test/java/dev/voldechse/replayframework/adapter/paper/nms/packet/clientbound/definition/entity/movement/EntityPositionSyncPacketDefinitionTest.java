@@ -313,7 +313,6 @@ final class EntityPositionSyncPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                "paper-26.3/" + TYPE_NAME,
                 scope);
     }
 

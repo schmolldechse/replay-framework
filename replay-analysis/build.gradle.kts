@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":replay-document"))
     // Only to compare bytes with what the reports were before the document kit.
     testImplementation(libs.gson)
+    testImplementation(testFixtures(project(":replay-format")))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.junit.platform.launcher)

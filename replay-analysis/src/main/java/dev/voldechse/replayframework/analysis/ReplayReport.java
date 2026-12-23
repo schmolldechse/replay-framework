@@ -67,13 +67,11 @@ public record ReplayReport(
      * @param adapterId adapter that recorded the replay
      * @param protocolVersion Minecraft protocol version
      * @param payloadVersion adapter payload version
-     * @param registryFingerprint adapter registry fingerprint
      */
     public record Requirements(
             @DocumentNullable String adapterId,
             int protocolVersion,
-            int payloadVersion,
-            @DocumentNullable String registryFingerprint) {
+            int payloadVersion) {
     }
 
     /**

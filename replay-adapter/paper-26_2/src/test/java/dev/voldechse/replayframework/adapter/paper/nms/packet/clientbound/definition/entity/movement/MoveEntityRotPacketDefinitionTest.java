@@ -316,7 +316,6 @@ final class MoveEntityRotPacketDefinitionTest {
                 true,
                 replayable,
                 false,
-                "paper-26.2/" + TYPE_NAME,
                 scope);
     }
 

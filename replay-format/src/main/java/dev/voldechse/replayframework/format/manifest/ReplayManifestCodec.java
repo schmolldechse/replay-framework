@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.format.manifest;
 
 import dev.voldechse.replayframework.api.document.Codec;
+import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.codec.reflect.RecordCodec;
 import dev.voldechse.replayframework.api.document.node.Document;
@@ -33,6 +34,7 @@ import java.util.TreeSet;
 public final class ReplayManifestCodec {
 
     private static final String WHAT = "manifest";
+    private static final Field<Document> NUMBERS = Codecs.DOCUMENT.field("numbers");
     private static final Codec<ManifestDocument> CODEC = RecordCodec.of(ManifestDocument.class);
 
     private final TrackTypes types;
@@ -76,6 +78,7 @@ public final class ReplayManifestCodec {
         ReplayFormatVersions.Artifact.MANIFEST.requireReadable(Json.required(format, WHAT, "format"));
         Json.requireKeys(document, WHAT, "requiredFeatures", "optionalFeatures", "barriers", "tracks", "files");
         requireKnownFeatures(document);
+        Json.requireKeys(Json.decode(document, NUMBERS, WHAT), WHAT + " numbers", "packets", "registries");
         return Json.decode(document, CODEC, WHAT).toManifest(types);
     }
 

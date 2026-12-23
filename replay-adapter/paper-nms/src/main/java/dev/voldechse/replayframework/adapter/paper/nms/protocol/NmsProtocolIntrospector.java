@@ -26,17 +26,10 @@ import net.minecraft.network.protocol.status.StatusProtocols;
  *
  * <p>All NMS access is deliberately kept in this class. The Paper packet registry
  * exposes stable {@code PacketType} identifiers and numeric positions through its
- * {@code ProtocolInfo.Details} visitor; those values form the adapter type name and
- * codec key without retaining a Paper packet object.</p>
+ * {@code ProtocolInfo.Details} visitor; those values form the adapter type name
+ * without retaining a Paper packet object.</p>
  */
 public final class NmsProtocolIntrospector {
-
-    private final String codecPrefix;
-
-    /** @param adapterId the adapter whose codec keys the packets get */
-    public NmsProtocolIntrospector(String adapterId) {
-        this.codecPrefix = NmsPacketRegistry.codecPrefix(adapterId);
-    }
 
     /**
      * Inspects the current Paper protocol metadata and every clientbound packet list.
@@ -60,7 +53,7 @@ public final class NmsProtocolIntrospector {
             collect(packets, LoginProtocols.CLIENTBOUND_TEMPLATE.details(), ConnectionProtocol.LOGIN);
             collect(packets, ConfigurationProtocols.CLIENTBOUND_TEMPLATE.details(), ConnectionProtocol.CONFIGURATION);
             collect(packets, GameProtocols.CLIENTBOUND_TEMPLATE.details(), ConnectionProtocol.PLAY);
-            packets.sort(Comparator.comparingInt((ProtocolPacket packet) -> packet.phase().wireCode())
+            packets.sort(Comparator.comparing(ProtocolPacket::phase)
                     .thenComparingInt(ProtocolPacket::packetId));
             validatePacketSet(packets);
             return new ProtocolSnapshot(minecraftVersion, protocolVersion, packets);
@@ -107,13 +100,11 @@ public final class NmsProtocolIntrospector {
         String typeName = ProtocolSnapshot.requireStableText(
                 phase.name().toLowerCase(java.util.Locale.ROOT) + ".clientbound." + typeIdentifier,
                 "packet type name");
-        String codecKey = ProtocolSnapshot.requireStableText(codecPrefix + typeName, "packet codec key");
         return new ProtocolPacket(
                 phase,
                 PacketDescriptor.Direction.CLIENTBOUND,
                 typeName,
-                packetId,
-                codecKey);
+                packetId);
     }
 
     private static void validatePacketSet(List<ProtocolPacket> packets) {

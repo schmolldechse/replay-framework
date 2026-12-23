@@ -160,7 +160,6 @@ final class SwingAnimationPacketDefinitionTest {
                 true,
                 true,
                 false,
-                "paper-26.3/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

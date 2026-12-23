@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter;
 
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import java.util.Objects;
 import java.util.Set;
 
@@ -10,7 +11,7 @@ import java.util.Set;
  * @param protocolVersion Minecraft protocol version of the running server
  * @param payloadVersion how this adapter encodes checkpoints and packets;
  *                       raised when a change would make older replays play wrongly
- * @param registryFingerprint SHA-256 fingerprint of the adapter packet registry
+ * @param numbers what the numbers in the packets of this server mean
  * @param oldestPlayablePayloadVersion the oldest payload version this adapter still plays
  * @param testedProtocols protocol versions whose recordings were found to be interchangeable
  */
@@ -18,11 +19,11 @@ public record AdapterDescriptor(
         String adapterId,
         int protocolVersion,
         int payloadVersion,
-        String registryFingerprint,
+        PayloadNumbers numbers,
         int oldestPlayablePayloadVersion,
         Set<Integer> testedProtocols) {
 
-    /** Validates adapter identity and fingerprint invariants. */
+    /** Validates the adapter identity. */
     public AdapterDescriptor {
         adapterId = requireStableText(adapterId, "adapterId");
         if (protocolVersion < 0) {
@@ -35,18 +36,14 @@ public record AdapterDescriptor(
             throw new IllegalArgumentException(
                     "oldestPlayablePayloadVersion must lie between 0 and payloadVersion");
         }
-        registryFingerprint = Objects.requireNonNull(registryFingerprint, "registryFingerprint");
-        if (!registryFingerprint.matches("[0-9a-f]{64}")) {
-            throw new IllegalArgumentException(
-                    "registryFingerprint must contain 64 lowercase hexadecimal characters");
-        }
+        Objects.requireNonNull(numbers, "numbers");
         testedProtocols = Set.copyOf(testedProtocols);
     }
 
     /** Creates a descriptor that plays only the payload and the protocol version it writes. */
     public AdapterDescriptor(
-            String adapterId, int protocolVersion, int payloadVersion, String registryFingerprint) {
-        this(adapterId, protocolVersion, payloadVersion, registryFingerprint, payloadVersion, Set.of(protocolVersion));
+            String adapterId, int protocolVersion, int payloadVersion, PayloadNumbers numbers) {
+        this(adapterId, protocolVersion, payloadVersion, numbers, payloadVersion, Set.of(protocolVersion));
     }
 
     /** Whether this adapter plays replays of the given payload version. */
@@ -57,10 +54,11 @@ public record AdapterDescriptor(
     /**
      * Whether this adapter plays recordings of the given protocol version.
      *
-     * <p>The numeric values in recorded packets, such as item IDs, are those
-     * of the protocol they were recorded with. A server with the same protocol
-     * reads them the same way; with another one, as after some hotfixes, only
-     * a test can tell.</p>
+     * <p>The numbers of items, blocks and everything else that comes with the
+     * Minecraft version are those of the protocol. A server with the same
+     * protocol reads them the same way; with another one, as after some
+     * hotfixes, only a test can tell. The numbers that a data pack changes are
+     * named by the replay itself.</p>
      */
     public boolean playsProtocol(int version) {
         return version == protocolVersion

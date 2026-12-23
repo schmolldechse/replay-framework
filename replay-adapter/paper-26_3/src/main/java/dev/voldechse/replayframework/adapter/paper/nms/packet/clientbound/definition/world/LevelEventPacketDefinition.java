@@ -17,7 +17,8 @@ import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
  * world effects. The {@code data} integer is intentionally retained as an
  * opaque signed value: its meaning depends on the event ID and can be a
  * registry ID, block-state ID, direction, color, count, or other parameter.
- * No common interpretation is safe here. The global flag is also preserved
+ * No common interpretation is safe here. The song of a jukebox has the number
+ * of this server since the packet was decoded. The global flag is also preserved
  * because it controls whether sound volume is distance-relative.</p>
  */
 final class LevelEventPacketDefinition extends RebuildingPacketDefinition<

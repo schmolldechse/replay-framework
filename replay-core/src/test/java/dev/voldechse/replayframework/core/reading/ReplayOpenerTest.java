@@ -9,6 +9,7 @@ import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.content.RecordedScene;
 import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.replay.IncompatibleReplayException;
@@ -69,7 +70,7 @@ class ReplayOpenerTest {
     @BeforeEach
     void publish() throws IOException {
         published = PublishedReplay.publish(
-                directory, ReplayId.random(), REGISTRY.fingerprint(), Duration.ofSeconds(1), TrackTypes.BUILT_IN,
+                directory, ReplayId.random(), Duration.ofSeconds(1), TrackTypes.BUILT_IN,
                 new PublishedReplay.Track(new GlobalTrack(new TrackId(0)), 1, 100, 900),
                 new PublishedReplay.Track(new WorldTrack(new TrackId(1), OVERWORLD,
                         new WorldDimension("minecraft:overworld", -64, 384)), 2, 300, 700),
@@ -169,8 +170,8 @@ class ReplayOpenerTest {
 
     private static TestAdapter adapter(int protocol) {
         return new TestAdapter(
-                new AdapterDescriptor(PublishedReplay.ADAPTER, protocol, 1, REGISTRY.fingerprint()), REGISTRY,
-                new CountingContent());
+                new AdapterDescriptor(PublishedReplay.ADAPTER, protocol, 1, StubReplayPackets.NO_NUMBERS), REGISTRY,
+                new StubReplayPackets(new CountingContent()));
     }
 
     /** Says how many frames it was given. */

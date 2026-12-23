@@ -3,20 +3,16 @@ package dev.voldechse.replayframework.adapter;
 import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
 import dev.voldechse.replayframework.adapter.capture.SceneObservation;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
-import dev.voldechse.replayframework.adapter.content.RecordedContent;
-import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
-import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import java.util.Objects;
-import java.util.Optional;
-import org.bukkit.entity.Player;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
+import java.util.function.Consumer;
 
 /**
  * Complete adapter contract consumed by core and runtime composition.
  *
- * <p>The Paper {@link Player} is accepted only at the prepared playback
- * boundary. No NMS, Netty or player-state type is exposed by this contract.</p>
+ * <p>No NMS, Netty or player-state type is exposed by this contract.</p>
  */
 public interface ReplayAdapter {
 
@@ -54,59 +50,12 @@ public interface ReplayAdapter {
     SceneObservation sceneObservation();
 
     /**
-     * Returns what understands the content of recorded frames.
+     * Opens the packets of one replay this adapter can play. It may be called
+     * from any thread.
      *
-     * @return the adapter's one reader of recorded content
+     * @param numbers what the numbers in the packets mean, as the replay's manifest says
+     * @param missing receives each entry the packets refer to and this server
+     *                lacks, once, on the thread that read the packet
      */
-    RecordedContent recordedContent();
-
-    /**
-     * Returns the decoder for packet inspection. Adapters that cannot decode
-     * stored packets keep the default.
-     *
-     * @return the decoder, or empty
-     */
-    default Optional<PacketInspector> packetInspector() {
-        return Optional.empty();
-    }
-
-    /**
-     * Opens a bridge for one prepared viewer.
-     *
-     * @param player Paper viewer at the integration boundary
-     * @return open playback bridge
-     * @throws IncompatibleAdapterException when the adapter was not verified
-     */
-    PlaybackBridge openPlayback(Player player);
-
-    /** Opens and binds a bridge to the isolated playback identity context. */
-    default PlaybackBridge openPlayback(
-            Player player,
-            PlaybackIdentityContext identityContext) {
-        PlaybackBridge bridge = Objects.requireNonNull(openPlayback(player), "openPlayback result");
-        bridge.setIdentityContext(Objects.requireNonNull(identityContext, "identityContext"));
-        return bridge;
-    }
-
-    /**
-     * Verifies that the adapter descriptor and immutable registry agree before
-     * capture or playback is installed.
-     *
-     * @throws NullPointerException when a required adapter port is absent
-     * @throws IncompatibleAdapterException when fingerprints differ
-     */
-    default void verifyDescriptorAndRegistry() {
-        AdapterDescriptor adapterDescriptor = Objects.requireNonNull(descriptor(), "descriptor");
-        PacketRegistry registry = Objects.requireNonNull(packetRegistry(), "packetRegistry");
-        Objects.requireNonNull(captureBridge(), "captureBridge");
-        Objects.requireNonNull(checkpointEncoder(), "checkpointEncoder");
-        Objects.requireNonNull(recordedContent(), "recordedContent");
-        String registryFingerprint = Objects.requireNonNull(
-                registry.fingerprint(), "registry.fingerprint");
-        if (!adapterDescriptor.registryFingerprint().equals(registryFingerprint)) {
-            throw new IncompatibleAdapterException(
-                    "adapter descriptor fingerprint " + adapterDescriptor.registryFingerprint()
-                            + " differs from registry fingerprint " + registryFingerprint);
-        }
-    }
+    ReplayPackets read(PayloadNumbers numbers, Consumer<MissingEntry> missing);
 }

@@ -13,8 +13,10 @@ import dev.voldechse.replayframework.adapter.content.RecordedScene;
 import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.adapter.playback.StubPlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -219,7 +221,7 @@ class PlaybackSessionTest {
     private DiskSegmentCache open(TrackTypes types) throws IOException {
         WorldDimension overworld = new WorldDimension("minecraft:overworld", -64, 384);
         PublishedReplay published = PublishedReplay.publish(
-                directory, replayId, REGISTRY.fingerprint(), DURATION, types,
+                directory, replayId, DURATION, types,
                 new PublishedReplay.Track(new GlobalTrack(new TrackId(0)), 1, 100, 500, 900),
                 new PublishedReplay.Track(new WorldTrack(new TrackId(1), OVERWORLD, overworld), 2, 300, 700),
                 new PublishedReplay.Track(new WorldTrack(new TrackId(2), NETHER, overworld), 3, 200, 800),
@@ -233,12 +235,13 @@ class PlaybackSessionTest {
             }
         });
         ReplayAdapter adapter = new TestAdapter(
-                new AdapterDescriptor(PublishedReplay.ADAPTER, 0, 1, REGISTRY.fingerprint()), REGISTRY, new Content()) {
-            @Override
-            public PlaybackBridge openPlayback(Player player) {
-                return viewer;
-            }
-        };
+                new AdapterDescriptor(PublishedReplay.ADAPTER, 0, 1, StubReplayPackets.NO_NUMBERS), REGISTRY,
+                new StubReplayPackets(new Content()) {
+                    @Override
+                    public PlaybackBridge openPlayback(Player player, PlaybackIdentityContext identity) {
+                        return viewer;
+                    }
+                });
         opener = published.opener(adapter);
         service = new DefaultPlaybackService(
                 opener, adapter, Thread::startVirtualThread, coordinator, events, new ReplayDiagnostics(),

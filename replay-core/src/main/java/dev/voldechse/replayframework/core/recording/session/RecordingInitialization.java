@@ -132,10 +132,6 @@ final class RecordingInitialization {
         step(ReplayFailureCode.DATABASE_ERROR, "recording lease",
                 () -> services.leaseManager().acquire(replayId, coordinator::onLeaseLost));
         requireRunning();
-        step(ReplayFailureCode.INCOMPATIBLE_ADAPTER, "adapter verification", () -> {
-            services.adapter().verifyDescriptorAndRegistry();
-            return null;
-        });
         return step(ReplayFailureCode.INTERNAL_ERROR, "scope resolution",
                 () -> services.scopeResolver().resolve(request).withCapturePolicy(request.capturePolicy()));
     }

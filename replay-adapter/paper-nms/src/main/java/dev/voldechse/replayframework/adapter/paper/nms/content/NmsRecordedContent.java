@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.nms.content;
 
+import dev.voldechse.replayframework.adapter.codec.MissingEntryException;
 import dev.voldechse.replayframework.adapter.content.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.content.RecordedContent;
 import dev.voldechse.replayframework.adapter.content.RecordedScene;
@@ -19,8 +20,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 
@@ -31,19 +32,36 @@ import net.minecraft.world.entity.MobCategory;
  */
 public final class NmsRecordedContent implements RecordedContent {
 
+    /** What a packet that says nothing here decodes to: no reader knows it. */
+    private static final Object NOTHING = new Object();
+
     private final PacketRegistry registry;
     private final Function<RawPacketFrame, Object> decoder;
+    private final HolderLookup.Provider registries;
     private final MinecraftAccess minecraft;
 
     /**
      * @param registry the verified packet registry
-     * @param decoder decodes a frame into its native packet
+     * @param decoder decodes a frame into its native packet; one that says nothing here
+     *                fails with a {@link MissingEntryException} and is passed over
+     * @param registries the registries the data of blocks refers to
      * @param minecraft what the version names or shapes differently
      */
     public NmsRecordedContent(
-            PacketRegistry registry, Function<RawPacketFrame, Object> decoder, MinecraftAccess minecraft) {
+            PacketRegistry registry,
+            Function<RawPacketFrame, Object> decoder,
+            HolderLookup.Provider registries,
+            MinecraftAccess minecraft) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.decoder = Objects.requireNonNull(decoder, "decoder");
+        Objects.requireNonNull(decoder, "decoder");
+        this.decoder = frame -> {
+            try {
+                return decoder.apply(frame);
+            } catch (MissingEntryException nothing) {
+                return NOTHING;
+            }
+        };
+        this.registries = Objects.requireNonNull(registries, "registries");
         this.minecraft = Objects.requireNonNull(minecraft, "minecraft");
     }
 
@@ -80,7 +98,7 @@ public final class NmsRecordedContent implements RecordedContent {
                         .map(typeName -> typeName.endsWith(":block_entity_data") || typeName.endsWith(":block_update"))
                         .orElse(false),
                 decoder,
-                MinecraftServer.getServer().registryAccess());
+                registries);
     }
 
     @Override

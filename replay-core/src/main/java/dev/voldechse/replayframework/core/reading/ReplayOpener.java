@@ -50,13 +50,14 @@ public final class ReplayOpener implements LocalReplayData {
      */
     public ReplayContent open(ReplayId replayId) throws IOException {
         StoredReplay replay = openStored(replayId);
-        adapter.verifyDescriptorAndRegistry();
         AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
         ReplayCompatibility compatibility = CompatibilityCheck.of(replay.manifest(), descriptor);
         if (!compatibility.playable()) {
             throw new IncompatibleReplayException(replayId, compatibility);
         }
-        ReplayContent content = new ReplayContent(replay, adapter.recordedContent());
+        MissingEntries missing = new MissingEntries(replayId);
+        ReplayContent content = new ReplayContent(
+                replay, adapter.read(replay.manifest().numbers(), missing), missing);
         synchronized (opened) {
             opened.add(content);
         }

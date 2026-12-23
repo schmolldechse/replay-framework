@@ -13,19 +13,12 @@ public final class NmsPacketRegistry {
 
     /** Discovers and classifies every packet the running server sends. */
     public static PaperPacketRegistry discover(AdapterVersion version) {
-        return fromSnapshot(version, new NmsProtocolIntrospector(version.adapterId()).inspect());
+        return fromSnapshot(version, new NmsProtocolIntrospector().inspect());
     }
 
     /** Creates a registry from a snapshot; used by the adapter and its tests. */
     public static PaperPacketRegistry fromSnapshot(AdapterVersion version, ProtocolSnapshot snapshot) {
         return PaperPacketRegistry.fromSnapshot(
-                Objects.requireNonNull(snapshot, "snapshot"),
-                codecPrefix(version.adapterId()),
-                version.packets());
-    }
-
-    /** What the codec keys of an adapter begin with. */
-    static String codecPrefix(String adapterId) {
-        return adapterId + "/";
+                Objects.requireNonNull(snapshot, "snapshot"), version.packets());
     }
 }

@@ -75,7 +75,8 @@ class ReplayAnalyzerTest {
 
         List<ReplayReport.PacketCount> packets = analyze().tracks().getFirst().packets();
 
-        assertEquals(List.of(new ReplayReport.PacketCount(7, "#7", 5, 40), new ReplayReport.PacketCount(9, "#9", 1, 30)),
+        assertEquals(List.of(new ReplayReport.PacketCount(7, "minecraft:block_update", 5, 40),
+                        new ReplayReport.PacketCount(9, "minecraft:keep_alive", 1, 30)),
                 packets);
     }
 
@@ -106,10 +107,8 @@ class ReplayAnalyzerTest {
     void warnsAboutFramesTheAdapterNeverCaptures() throws Exception {
         TestReplay.write(root);
         TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK), List.of(
-                new RecordingDiagnostics.PacketType(
-                        7, "play.clientbound.minecraft:block_update", "STATEFUL", true),
-                new RecordingDiagnostics.PacketType(
-                        9, "play.clientbound.minecraft:keep_alive", "CONTROL", false)));
+                new RecordingDiagnostics.PacketType(7, "STATEFUL", true),
+                new RecordingDiagnostics.PacketType(9, "CONTROL", false)));
 
         ReplayReport report = analyze();
 
@@ -125,10 +124,8 @@ class ReplayAnalyzerTest {
         TrackSpec state = new SubjectTrack(new TrackId(1), new SubjectSpec.Player(UUID.randomUUID(), "Steve"), List.of());
         TestReplay.write(root, List.of(state));
         TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK, state), List.of(
-                new RecordingDiagnostics.PacketType(
-                        7, "play.clientbound.minecraft:container_set_slot", "STATEFUL", false),
-                new RecordingDiagnostics.PacketType(
-                        9, "play.clientbound.minecraft:set_held_slot", "STATEFUL", false)));
+                new RecordingDiagnostics.PacketType(7, "STATEFUL", false),
+                new RecordingDiagnostics.PacketType(9, "STATEFUL", false)));
 
         List<String> warned = analyze().verification().findings().stream()
                 .filter(finding -> finding.message().contains("never captures"))
@@ -143,9 +140,7 @@ class ReplayAnalyzerTest {
     void checkpointsMayHoldPacketTypesNotTakenFromTraffic() throws Exception {
         TestReplay.write(root);
         TestReplay.addDiagnostics(root, List.of(TestReplay.TRACK), List.of(
-                new RecordingDiagnostics.PacketType(
-                        TestReplay.CHECKPOINT_PACKET,
-                        "play.clientbound.minecraft:set_simulation_distance", "STATEFUL", false)));
+                new RecordingDiagnostics.PacketType(TestReplay.CHECKPOINT_PACKET, "STATEFUL", false)));
 
         assertEquals(List.of(), analyze().verification().findings());
     }

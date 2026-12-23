@@ -105,9 +105,6 @@
         "payloadVersion": {
           "type": "number",
           "minimum": 0
-        },
-        "registryFingerprint": {
-          "type": "string"
         }
       }
     },
@@ -435,9 +432,6 @@
         "framework": {
           "type": "string"
         },
-        "registryFingerprint": {
-          "type": "string"
-        },
         "minecraftVersion": {
           "type": "string"
         },
@@ -507,16 +501,12 @@
           "type": "number",
           "minimum": 0
         },
-        "name": {
-          "type": "string"
-        },
         "disposition": {
           "type": "string"
         }
       },
       "required": [
         "id",
-        "name",
         "disposition"
       ]
     },

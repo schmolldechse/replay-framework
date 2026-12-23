@@ -511,7 +511,6 @@ final class SetTimePacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

@@ -477,7 +477,6 @@ final class SoundEntityPacketDefinitionTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 scope);
     }
 

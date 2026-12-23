@@ -330,7 +330,8 @@ tracks/<track-id>/checkpoints/<n>.checkpoint
 Segments and checkpoints are numbered with eight digits, for example
 `tracks/11/segments/00000003.segment`.
 
-The manifest names the adapter and registry the recording depends on, lists
+The manifest names the adapter the recording depends on and what the
+[numbers](format-versioning.md#manifest) in its payloads mean, lists
 the tracks, and lists every file with its type, size and SHA-256 digest:
 
 ```json
@@ -341,8 +342,8 @@ the tracks, and lists every file with its type, size and SHA-256 digest:
   "replayId": "0219de34-7e9f-47df-84e7-b85035cb7f43",
   "adapterId": "paper-<version>",
   "protocolVersion": 776,
-  "registryFingerprint": "d0fc878c...",
   "payloadVersion": 1,
+  "numbers": { "packets": ["minecraft:bundle_delimiter"], "registries": { "minecraft:enchantment": ["minecraft:aqua_affinity"] } },
   "durationNanos": 235472855100,
   "barriers": [
     { "elapsedNanos": 0 },

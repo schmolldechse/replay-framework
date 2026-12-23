@@ -62,8 +62,11 @@ the checks above:
 | has other packets or lacks a method the adapter uses (1.17 to 1.17.1) | no, the message names them | no |
 
 A recording holds the numbers of the protocol it was made with. Servers with
-the same protocol version agree on all of them, because their clients could
-not join otherwise. With another protocol version only a test can tell, so
+the same protocol version agree on those of items, blocks, entity types and
+everything else that is built into the client. Enchantments, biomes and the
+other data pack registries are numbered by each server; the replay
+[names them](../format-versioning.md#manifest). With another protocol version
+only a test can tell whether the built-in numbers are the same, so
 the replay is reported as `ProtocolUntested` until the adapter names both
 protocols. A recording that had ended but was not yet published when
 the server stopped is published after the update, with the identity of the
@@ -142,6 +145,12 @@ Its message contains the line to enter. The tables are not compared; the shared
    `GameRegistriesTest` writes the registry contents of the version to
    `build/game-registries/`; copy the file to the resources of the module's
    test fixtures.
-4. List the changed packet classes in `packet-differences.txt`.
-5. Add the version to the tables here and in [the Paper adapter](paper.md),
+4. `RecordedNumbersTest` names a synchronized registry that is new; `StandIns`
+   says what a replay shows for an entry of it the server does not have. Look
+   for packets that carry such a number as a plain integer, which decoding does
+   not translate; `RawNumbers` does it for those.
+5. List the changed packet classes in `packet-differences.txt`.
+6. Record a [golden replay](../format-versioning.md#compatibility-corpus) with
+   the version.
+7. Add the version to the tables here and in [the Paper adapter](paper.md),
    with what the version changed.

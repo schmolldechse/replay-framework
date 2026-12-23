@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -198,7 +198,7 @@ final class DefaultPlaybackServiceTest {
         files.add(artifact(source, ReplayManifest.ArtifactType.INDEX, index));
         ReplayManifest manifest = new ReplayManifest(1, requiredFeatures, java.util.Set.of(),
                 replayId.value().toString(), adapterId, protocol,
-                PacketRegistry.of(List.of()).fingerprint(), 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
+                StubReplayPackets.NO_NUMBERS, 1, 1L, BarrierTimeline.ofTimes(List.of(0L)), List.of(track), files);
         new ReplayManifestCodec().write(source.resolve("manifest.json"), manifest);
 
         storage.establishIdentity();
@@ -223,7 +223,7 @@ final class DefaultPlaybackServiceTest {
             Path temporaryDirectory) {
         PacketRegistry registry = PacketRegistry.of(List.of());
         ReplayAdapter adapter = new TestAdapter(
-                new AdapterDescriptor("paper-26.2", 0, 1, registry.fingerprint()), registry, new StubRecordedContent());
+                new AdapterDescriptor("paper-26.2", 0, 1, StubReplayPackets.NO_NUMBERS), registry, new StubReplayPackets());
         ReplayArtifactReader artifactReader = new ReplayArtifactReader(
                 FakeStorage.only(storage),
                 repository,

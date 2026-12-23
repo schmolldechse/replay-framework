@@ -334,7 +334,6 @@ final class InitializeBorderPacketDefinitionTest {
                 true,
                 true,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

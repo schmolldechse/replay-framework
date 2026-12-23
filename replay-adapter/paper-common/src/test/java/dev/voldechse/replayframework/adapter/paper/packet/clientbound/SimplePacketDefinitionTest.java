@@ -90,7 +90,6 @@ class SimplePacketDefinitionTest {
                 row.captureDisposition().captures(),
                 policy.replayable(),
                 policy.checkpointRelevant(),
-                "test/" + row.typeName(),
                 policy.playbackScope());
         return row.handlePlayback(
                 RawPacketFrame.untimed(7, PacketPayload.copyOf(new byte[] {1})), descriptor, UNTOUCHED, new Object());

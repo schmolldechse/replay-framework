@@ -61,17 +61,6 @@ public final class AdapterLoader {
                 .orElseThrow(() -> new IllegalStateException("the adapter for Minecraft " + version + " is incomplete"));
         PaperAdapterHandle handle = Objects.requireNonNull(
                 provider.open(plugin, checkpointTickBudget, playbackFailureHandler), "adapter provider returned null");
-        try {
-            Objects.requireNonNull(handle.adapter(), "adapter handle returned null adapter")
-                    .verifyDescriptorAndRegistry();
-        } catch (Throwable failure) {
-            try {
-                handle.close();
-            } catch (Throwable closeFailure) {
-                failure.addSuppressed(closeFailure);
-            }
-            throw failure;
-        }
         if (!tested(running, provider.testedReleases())) {
             plugin.getLogger().warning("Minecraft " + running + " is a hotfix this build was not tested with."
                     + " It has all packets and methods the adapter for " + version + " uses.");

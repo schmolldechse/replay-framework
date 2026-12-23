@@ -40,7 +40,7 @@ version. Payloads are raw protocol packets; see [Limits](#limits).
 | **Container version** | manifest field `format` | the manifest or the layout of the replay changes incompatibly | reads every version from its oldest readable version to its own; refuses a newer one |
 | **Features** | manifest fields `requiredFeatures`, `optionalFeatures` | data is added | refuses a replay with an unknown required feature; ignores unknown optional features and their data |
 | **Artifact version** | header of each binary artifact (`RFS1` segment, `RFI1` index, `RFC1` checkpoint) | the binary layout or the compression of that artifact kind changes | reads every released version it wrote |
-| **Adapter identity** | manifest `adapterId`, `protocolVersion`, `registryFingerprint` | the Minecraft version, its protocol or the packet registry changes | needs the adapter with this ID and registry; another protocol version, as after some [hotfixes](adapters/README.md#hotfixes), only when the adapter was tested with both |
+| **Adapter identity** | manifest `adapterId`, `protocolVersion`, `numbers.packets` | the Minecraft version, its protocol or its packets change | needs the adapter with this ID and the same packets; another protocol version, as after some [hotfixes](adapters/README.md#hotfixes), only when the adapter was tested with both |
 | **Payload version** | manifest `payloadVersion` | an adapter changes how it encodes checkpoints or packet routing for the same protocol | the adapter declares the range it plays |
 
 Every version starts at `1` with the first release. Until then the formats
@@ -57,8 +57,11 @@ not be readable.
   "replayId": "d01d7054-2756-4908-8414-3a88f3221e31",
   "adapterId": "paper-26.3",
   "protocolVersion": 0,
-  "registryFingerprint": "…",
   "payloadVersion": 1,
+  "numbers": {
+    "packets": ["minecraft:bundle_delimiter", "minecraft:add_entity"],
+    "registries": { "minecraft:enchantment": ["minecraft:aqua_affinity", "minecraft:bane_of_arthropods"] }
+  },
   "durationNanos": 0,
   "barriers": [ { "elapsedNanos": 0 } ],
   "tracks": [],
@@ -75,6 +78,11 @@ not be readable.
 - **Unknown fields.** Past that gate a reader ignores unknown top-level fields
   and unknown fields inside objects it knows. A writer only writes a field
   that a feature or the container version defines.
+- **Numbers.** A payload names packets and registry entries by number, and a
+  server hands out the numbers of data pack registries when it starts: one
+  added enchantment moves all that follow. `numbers` therefore lists the names
+  behind them, each at the position of its number: the clientbound PLAY packets
+  and every registry the server synchronizes to its clients.
 - **Tracks.** A track's `type` is a namespaced identifier. The built-in types
   are `replay:global`, `replay:terrain`, `replay:world`, `replay:subject` and
   `replay:container`; each carries only its own fields. A type a feature
@@ -121,7 +129,7 @@ adapter. The result is the API type `ReplayCompatibility`:
 | `UnknownRequiredFeatures(features)` | the replay requires features this framework does not know | `UNSUPPORTED_FORMAT` |
 | `AdapterMissing(adapterId, protocolVersion)` | no adapter for the replay's Minecraft version is active on this server | `INCOMPATIBLE_ADAPTER` |
 | `ProtocolUntested(recordedProtocol, serverProtocol)` | the adapter is active, but the server has another protocol version than the one that recorded, and the adapter was not tested with recordings of both | `INCOMPATIBLE_ADAPTER` |
-| `AdapterMismatch(reason)` | the adapter is present, but its payload version range or registry fingerprint does not match | `INCOMPATIBLE_ADAPTER` |
+| `AdapterMismatch(reason)` | the adapter is present, but its payload version range or its packets do not match | `INCOMPATIBLE_ADAPTER` |
 | `StoreMissing(storeId)` | the [store](configuration.md#stores) that holds the replay is not configured on this server | `STORAGE_ERROR` |
 | `StoreUnreachable(storeId)` | the store that holds the replay does not answer now | `STORAGE_ERROR` |
 
@@ -133,7 +141,7 @@ adapter. The result is the API type `ReplayCompatibility`:
   are asked where the replays of the page are. An answer serves the lists of
   the next ten seconds, but before a store counts as missing all are asked
   anew. A list waits for them at most one second, and a store that keeps silent
-  counts as unreachable until it answers. Features and the registry fingerprint
+  counts as unreachable until it answers. Features and the names of the packets
   are only in the manifest and are checked when the replay is opened.
 - **Artifacts.** A segment, index or checkpoint whose binary version cannot
   be read raises `UnsupportedReplayFormatException` (kind and version) when
@@ -157,6 +165,11 @@ version. A change to the checkpoint encoding or to the meaning of recorded
 packets increases it and keeps the older versions playable for as long as
 the adapter exists.
 
+Other registries do not have to match. Each opened replay has a decoder of its
+own that reads the payloads with the numbers of the recording, so another data
+pack changes nothing. An entry the server does not have any more is
+[left out or replaced](adapters/paper.md#entries-the-server-does-not-have).
+
 ## Catalog
 
 The catalog stores `format_version` and `payload_version` next to the
@@ -176,7 +189,7 @@ model, the reader and the writer of its artifact:
 | `format.track` | what every track has: `TrackType`, `TrackSpec`, `TrackKey`, `TrackId` |
 | `format.track.type` | the types of this framework: `GlobalTrack`, `TerrainTrack`, `WorldTrack`, `SubjectTrack` and `ContainerTrack`, with `TrackTypes`, `TrackNames` and `WorldDimension` |
 | `format.track.subject` | whose state a `SubjectTrack` holds and when: `SubjectSpec`, `TrackSubject`, `Presence` |
-| `format.manifest` | `ReplayManifest`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
+| `format.manifest` | `ReplayManifest`, `PayloadNumbers`, `ReplayManifestCodec` and the JSON layout `ManifestDocument` |
 | `format.segment` | `SegmentHeader`, `ReplaySegmentReader`, `ReplaySegmentWriter` |
 | `format.checkpoint` | `ReplayCheckpoint`, `StatePart`, `ReplayCheckpointReader`, `ReplayCheckpointWriter` |
 | `format.index` | `ReplayIndex`, `SeekPoint`, `SegmentWindow`, `BarrierTimeline`, `ReplayIndexReader`, `ReplayIndexWriter` |
@@ -225,12 +238,20 @@ the artifact.
 
 ## Compatibility corpus
 
-`replay-format/src/test/resources/compat/` holds one small golden replay per
-released container version, artifact version and payload version, recorded
-by the framework itself. A test reads, verifies and decodes every replay in
-the corpus with the current code and runs the compatibility check. A change
-that breaks one of them fails the build. Large reference recordings, such as
-dense reference recordings, stay release assets.
+`replay-format/src/testFixtures/resources/golden/` holds small replays that real
+servers recorded, at least one for every version that is still read and for
+every adapter and payload version. Three tests read them with the current code:
+
+- `replay-format` reads and writes every file again and expects the same bytes,
+- `replay-analysis` checks every digest, time and anchor, and
+- every adapter reads its replays on a server with another data pack and
+  expects what `content.txt` says: players, entities, items, states, biomes.
+
+A change that breaks one of them needs a new version. Until the first release
+it replaces the replays instead. After it, a golden replay is never changed or
+removed, and a new version adds one. The adapter's test writes what it read to
+`build/golden/` of its module; compare that with what was recorded before it
+becomes the `content.txt` of a new replay.
 
 ## Feature registry
 
@@ -242,7 +263,7 @@ dense reference recordings, stay release assets.
 
 | Container | Segment | Index | Checkpoint | Notes |
 |---|---|---|---|---|
-| 1 | 1 | 1 | 1 | first format: typed [tracks](recording-tracks.md) with the fields their type defines, one shared `barriers` timeline, an index per track with one anchor per barrier and one time window per segment, checkpoints made of parts that may name a base. Segment and checkpoint headers hold no compression code; the version fixes it |
+| 1 | 1 | 1 | 1 | first format: typed [tracks](recording-tracks.md) with the fields their type defines, one shared `barriers` timeline, an index per track with one anchor per barrier and one time window per segment, checkpoints made of parts that may name a base. Segment and checkpoint headers hold no compression code; the version fixes it. The manifest names the packets and registry entries behind the numbers in the payloads |
 
 ## Limits
 

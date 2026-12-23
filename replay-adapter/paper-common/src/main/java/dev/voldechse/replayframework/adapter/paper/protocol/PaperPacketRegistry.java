@@ -36,17 +36,14 @@ public final class PaperPacketRegistry implements PacketRegistry {
      * Validates a snapshot against an adapter's catalog and builds the registry.
      *
      * @param snapshot live protocol snapshot
-     * @param codecKeyPrefix the adapter's codec key prefix, for example {@code "paper-26.2/"}
      * @param catalog the adapter's clientbound PLAY definitions
      * @return the registry
      * @throws IncompatibleAdapterException naming the packets when the server's and the adapter's differ
      */
     public static PaperPacketRegistry fromSnapshot(
             ProtocolSnapshot snapshot,
-            String codecKeyPrefix,
             ClientboundPacketDefinitionCatalog<?> catalog) {
         Objects.requireNonNull(snapshot, "snapshot");
-        Objects.requireNonNull(codecKeyPrefix, "codecKeyPrefix");
         Objects.requireNonNull(catalog, "catalog");
         requireSamePackets(snapshot, catalog);
 
@@ -56,11 +53,6 @@ public final class PaperPacketRegistry implements PacketRegistry {
             PacketClassification classification = classificationFor(packet, catalog);
             boolean capturedFromTraffic = packet.phase() == PacketPhase.PLAY
                     && catalog.require(packet.typeName()).captureDisposition().captures();
-            String expectedCodecKey = codecKeyPrefix + packet.typeName();
-            if (!expectedCodecKey.equals(packet.codecKey())) {
-                throw new IncompatibleAdapterException(
-                        "Paper packet codec key mismatch for " + packet.typeName());
-            }
             try {
                 descriptors.add(new PacketDescriptor(
                         packet.typeName(),
@@ -71,7 +63,6 @@ public final class PaperPacketRegistry implements PacketRegistry {
                         capturedFromTraffic,
                         classification.replayable(),
                         classification.checkpointRelevant(),
-                        packet.codecKey(),
                         classification.playbackScope()));
             } catch (IllegalArgumentException exception) {
                 throw new IncompatibleAdapterException(
@@ -156,10 +147,5 @@ public final class PaperPacketRegistry implements PacketRegistry {
             PacketDescriptor.Direction direction,
             int packetId) {
         return delegate.replayAllowed(phase, direction, packetId);
-    }
-
-    @Override
-    public String fingerprint() {
-        return delegate.fingerprint();
     }
 }

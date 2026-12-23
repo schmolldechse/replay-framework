@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Objects;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
@@ -47,24 +48,18 @@ public final class NativePacketCodec
     }
 
     /**
-     * Binds the current server registry access to the Paper clientbound
-     * protocol. This factory must be called on the Paper main thread.
+     * Binds the clientbound protocol to the registries of the server.
      *
      * @param registry verified Paper packet registry
      * @param definitions the packets of the version
+     * @param registries the registries of the server
      * @return independent native packet codec
      */
     public static NativePacketCodec create(
-            PaperPacketRegistry registry, ClientboundPacketDefinitionCatalog<?> definitions) {
-        return new NativePacketCodec(registry, definitions, NmsPlayProtocol.clientbound());
-    }
-
-    /** Creates a codec with an already-bound protocol for adapter-local tests. */
-    public static NativePacketCodec forTesting(
             PaperPacketRegistry registry,
             ClientboundPacketDefinitionCatalog<?> definitions,
-            ProtocolInfo<?> protocolInfo) {
-        return new NativePacketCodec(registry, definitions, protocolInfo);
+            RegistryAccess registries) {
+        return new NativePacketCodec(registry, definitions, NmsPlayProtocol.clientbound(registries));
     }
 
     @Override

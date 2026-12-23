@@ -8,7 +8,6 @@ import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.GameProtocols;
-import net.minecraft.server.MinecraftServer;
 
 /** The PLAY clientbound protocol of the server, independent of a player connection. */
 public final class NmsPlayProtocol {
@@ -17,21 +16,14 @@ public final class NmsPlayProtocol {
     }
 
     /**
-     * Binds the protocol to the registries of the running server. It must be
-     * called on the server thread; what it returns is immutable.
+     * Binds the protocol to registries, whose numbers its packets then carry.
+     * What it returns is immutable.
      *
      * @throws IncompatibleAdapterException when the server has no such protocol
      */
-    public static ProtocolInfo<?> clientbound() {
+    public static ProtocolInfo<?> clientbound(RegistryAccess registries) {
+        Objects.requireNonNull(registries, "registries");
         try {
-            MinecraftServer server = MinecraftServer.getServer();
-            if (server == null) {
-                throw new IncompatibleAdapterException("Paper MinecraftServer is not initialized");
-            }
-            if (!server.isSameThread()) {
-                throw new IncompatibleAdapterException("the play protocol must be bound on the server thread");
-            }
-            RegistryAccess registries = Objects.requireNonNull(server.registryAccess(), "Paper server registry access");
             return requireClientbound(GameProtocols.CLIENTBOUND_TEMPLATE.bind(
                     RegistryFriendlyByteBuf.decorator(registries)));
         } catch (IncompatibleAdapterException exception) {

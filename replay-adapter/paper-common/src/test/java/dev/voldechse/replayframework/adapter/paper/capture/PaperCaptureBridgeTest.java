@@ -354,7 +354,6 @@ class PaperCaptureBridgeTest {
                     true,
                     true,
                     false,
-                    name,
                     PacketDescriptor.PlaybackScope.SAFE);
         }
 
@@ -684,7 +683,6 @@ class PaperCaptureBridgeTest {
                 true,
                 true,
                 false,
-                "test",
                 PacketDescriptor.PlaybackScope.VIEWER_LOCAL)));
         private final ClientboundPacketDefinitionCatalog<Object> definitions =
                 new ClientboundPacketDefinitionCatalog<>(List.of(new ClientboundPacketDefinition<>(

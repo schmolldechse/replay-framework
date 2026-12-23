@@ -406,7 +406,6 @@ final class PlayerInfoRemovePacketDefinitionTest {
                 direction == PacketDescriptor.Direction.CLIENTBOUND,
                 replayable,
                 direction == PacketDescriptor.Direction.CLIENTBOUND && replayable,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 scope);
     }
 

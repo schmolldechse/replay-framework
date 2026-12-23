@@ -333,8 +333,7 @@ class PlaybackFrameDecisionsTest {
                 disposition,
                 true,
                 true,
-                checkpointRelevant,
-                "test/" + packetId);
+                checkpointRelevant);
     }
 
     private static RawPacketFrame frame(int packetId) {

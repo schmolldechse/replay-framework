@@ -433,7 +433,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
                 replayId,
                 recordedWith.adapterId(),
                 recordedWith.protocolVersion(),
-                recordedWith.registryFingerprint(),
+                recordedWith.numbers(),
                 recordedWith.payloadVersion(),
                 artifacts.durationNanos(),
                 artifacts.barriers(),
@@ -563,7 +563,7 @@ public final class ReplayFinalizer implements RecordingCoordinator.FinalizationH
         if (!replayId.toString().equals(manifest.replayId())
                 || !recordedWith.adapterId().equals(manifest.adapterId())
                 || recordedWith.protocolVersion() != manifest.protocolVersion()
-                || !recordedWith.registryFingerprint().equals(manifest.registryFingerprint())
+                || !recordedWith.numbers().equals(manifest.numbers())
                 || recordedWith.payloadVersion() != manifest.payloadVersion()
                 || artifacts.durationNanos() != manifest.durationNanos()) {
             throw new ArtifactValidationException("published manifest metadata does not match recording");

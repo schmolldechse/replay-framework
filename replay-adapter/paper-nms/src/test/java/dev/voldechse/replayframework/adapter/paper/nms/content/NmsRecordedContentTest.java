@@ -7,6 +7,7 @@ import com.mojang.authlib.GameProfile;
 import dev.voldechse.replayframework.adapter.content.ObserverAnchor;
 import dev.voldechse.replayframework.adapter.content.RecordedScene;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.nms.numbers.RecordedPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.PlayPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
@@ -51,7 +52,7 @@ class NmsRecordedContentTest {
         NmsAdapterVersion version = new NmsAdapterVersion();
         PacketRegistry registry = NmsPacketRegistry.discover(version);
         content = new NmsRecordedContent(
-                registry, new NmsPacketDecoder(recorded.protocol())::decode, version.minecraft());
+                registry, recorded.decoder()::decode, recorded.registries(), version.minecraft());
     }
 
     @Test

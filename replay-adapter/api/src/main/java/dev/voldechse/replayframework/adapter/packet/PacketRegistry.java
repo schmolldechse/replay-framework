@@ -1,14 +1,10 @@
 package dev.voldechse.replayframework.adapter.packet;
 
 import dev.voldechse.replayframework.format.PacketPhase;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -74,18 +70,6 @@ public interface PacketRegistry {
             int packetId);
 
     /**
-     * Returns the deterministic SHA-256 registry fingerprint.
-     *
-     * <p>It covers what reading stored packets depends on: phase, direction,
-     * packet ID, type name and codec of every packet. Capture, checkpoint and
-     * playback policy are left out, because playback always applies the
-     * current policy; changing it must not lock out existing replays.</p>
-     *
-     * @return lowercase 64-character SHA-256 digest
-     */
-    String fingerprint();
-
-    /**
      * Creates an immutable packet registry.
      *
      * @param descriptors adapter-owned descriptors
@@ -100,16 +84,13 @@ public interface PacketRegistry {
 final class DefaultPacketRegistry implements PacketRegistry {
 
     private static final Comparator<PacketDescriptor> CANONICAL_ORDER =
-            Comparator.comparingInt((PacketDescriptor descriptor) -> descriptor.phase().wireCode())
-                    .thenComparingInt(descriptor -> descriptor.direction().wireCode())
-                    .thenComparingInt(PacketDescriptor::packetId)
-                    .thenComparing(PacketDescriptor::typeName)
-                    .thenComparing(PacketDescriptor::codecKey);
+            Comparator.comparing(PacketDescriptor::phase)
+                    .thenComparing(PacketDescriptor::direction)
+                    .thenComparingInt(PacketDescriptor::packetId);
 
     private final List<PacketDescriptor> descriptors;
     private final Map<LookupKey, PacketDescriptor> byKey;
     private final Map<String, PacketDescriptor> byTypeName;
-    private final String fingerprint;
 
     DefaultPacketRegistry(Collection<PacketDescriptor> descriptors) {
         Objects.requireNonNull(descriptors, "descriptors");
@@ -137,7 +118,6 @@ final class DefaultPacketRegistry implements PacketRegistry {
         this.descriptors = List.copyOf(canonical);
         this.byKey = Map.copyOf(lookup);
         this.byTypeName = Map.copyOf(names);
-        this.fingerprint = computeFingerprint(this.descriptors);
     }
 
     @Override
@@ -185,31 +165,6 @@ final class DefaultPacketRegistry implements PacketRegistry {
                 .filter(descriptor -> descriptor.disposition() != PacketDisposition.UNSUPPORTED)
                 .map(PacketDescriptor::replayable)
                 .orElse(false);
-    }
-
-    @Override
-    public String fingerprint() {
-        return fingerprint;
-    }
-
-    private static String computeFingerprint(List<PacketDescriptor> descriptors) {
-        StringBuilder canonical = new StringBuilder();
-        for (PacketDescriptor descriptor : descriptors) {
-            canonical.append(descriptor.phase().wireCode()).append('\n');
-            canonical.append(descriptor.direction().wireCode()).append('\n');
-            canonical.append(descriptor.packetId()).append('\n');
-            canonical.append(descriptor.typeName()).append('\n');
-            canonical.append(descriptor.codecKey()).append('\n');
-            canonical.append('\n');
-        }
-
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new AssertionError("JDK must provide SHA-256", exception);
-        }
     }
 
     private record LookupKey(

@@ -1,9 +1,11 @@
 package dev.voldechse.replayframework.core.reading;
 
 import dev.voldechse.replayframework.adapter.content.RecordedContent;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
 import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import dev.voldechse.replayframework.api.replay.content.RecordedPlayer;
 import dev.voldechse.replayframework.api.replay.content.RecordedSubject;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
 
@@ -46,27 +49,40 @@ public final class ReplayContent {
     private final Duration duration;
     private final Map<String, RecordedWorld> worlds;
     private final Map<UUID, RecordedSubject> subjects;
+    private final MissingEntries missing;
     /** What was read so far; {@code null} once the replay is deleted. */
     private volatile Reading reading;
 
-    ReplayContent(StoredReplay replay, RecordedContent content) {
+    /**
+     * @param replay the stored replay
+     * @param packets its packets
+     * @param missing collects what the packets refer to and this server lacks
+     */
+    ReplayContent(StoredReplay replay, ReplayPackets packets, MissingEntries missing) {
         ReplayManifest manifest = replay.manifest();
         this.id = replay.id();
         this.startedAt = replay.verified().startedAt();
         this.duration = Duration.ofNanos(manifest.durationNanos());
         this.worlds = worlds(manifest);
         this.subjects = subjects(manifest);
+        this.missing = Objects.requireNonNull(missing, "missing");
+        RecordedContent content = packets.content();
         PositionReaders positions = new PositionReaders(manifest, replay::track);
         this.reading = new Reading(
                 replay,
-                new WorldScenes(manifest, Objects.requireNonNull(content, "content"), positions),
+                packets,
+                new WorldScenes(manifest, content, positions),
                 new SubjectStates(manifest, content, positions),
                 new ContainerStates(manifest, content, positions));
     }
 
     /** What reads the replay, and the parts of it that were read last. */
     private record Reading(
-            StoredReplay replay, WorldScenes scenes, SubjectStates subjects, ContainerStates containers) {
+            StoredReplay replay,
+            ReplayPackets packets,
+            WorldScenes scenes,
+            SubjectStates subjects,
+            ContainerStates containers) {
     }
 
     /** The replay's ID. */
@@ -103,6 +119,16 @@ public final class ReplayContent {
     /** The replay's manifest. */
     public ReplayManifest manifest() {
         return reading().replay().manifest();
+    }
+
+    /** The packets of the replay. */
+    public ReplayPackets packets() {
+        return reading().packets();
+    }
+
+    /** What the replay refers to and this server lacks, as far as it was read. */
+    public Set<MissingEntry> missingEntries() {
+        return missing.soFar();
     }
 
     /** The reader of a track. */

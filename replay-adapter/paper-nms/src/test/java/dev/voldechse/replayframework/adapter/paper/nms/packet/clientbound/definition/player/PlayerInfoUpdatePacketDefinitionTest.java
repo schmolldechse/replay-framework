@@ -683,7 +683,6 @@ final class PlayerInfoUpdatePacketDefinitionTest {
                 direction == PacketDescriptor.Direction.CLIENTBOUND,
                 replayable,
                 direction == PacketDescriptor.Direction.CLIENTBOUND && replayable,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 scope);
     }
 

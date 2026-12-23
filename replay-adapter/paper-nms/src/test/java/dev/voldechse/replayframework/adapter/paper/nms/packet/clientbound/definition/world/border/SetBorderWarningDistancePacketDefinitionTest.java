@@ -319,7 +319,6 @@ final class SetBorderWarningDistancePacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

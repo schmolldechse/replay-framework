@@ -586,7 +586,6 @@ final class RespawnPacketDefinitionTest {
                 direction == PacketDescriptor.Direction.CLIENTBOUND,
                 replayable,
                 false,
-                "paper-26.2/" + typeName,
                 scope);
     }
 

@@ -400,7 +400,6 @@ final class LightUpdatePacketDefinitionTest {
                 true,
                 true,
                 true,
-                "paper-26.2/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

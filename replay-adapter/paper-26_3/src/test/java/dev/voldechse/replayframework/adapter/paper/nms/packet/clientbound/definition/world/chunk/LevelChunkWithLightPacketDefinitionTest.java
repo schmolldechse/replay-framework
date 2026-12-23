@@ -547,7 +547,6 @@ final class LevelChunkWithLightPacketDefinitionTest {
                 true,
                 true,
                 true,
-                "paper-26.3/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

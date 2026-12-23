@@ -1,0 +1,130 @@
+== checkpoint 0
+player ABisslObdachlos at minecraft:overworld 11.50 -60.00 3.50
+player Voldechse at minecraft:overworld 8.50 -60.00 3.50
+entity minecraft:armor_stand at minecraft:overworld 13.50 -60.00 12.50 health 20.00 wears [CHEST=1 minecraft:iron_chestplate, HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+entity minecraft:donkey at minecraft:overworld 1.50 -60.00 7.50 health 53.00 wears []
+entity minecraft:player at minecraft:overworld 11.50 -60.00 3.50 health 20.00 wears []
+entity minecraft:player at minecraft:overworld 8.50 -60.00 3.50 health 20.00 wears [HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], HEAD=1 minecraft:leather_helmet]
+state Lasttier (Donkey) container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state Voldechse hotbar [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], 5 minecraft:bread] selected 0
+state Voldechse inventory []
+state Voldechse health 20.0 food 20 saturation 13.0
+state Voldechse level 3
+state Voldechse effects []
+state ABisslObdachlos hotbar [] selected 0
+state ABisslObdachlos inventory []
+state ABisslObdachlos health 20.0 food 20 saturation 20.0
+state ABisslObdachlos level 0
+state ABisslObdachlos effects []
+state block 3, -60, 10 container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state block 13, -60, 10 container []
+== checkpoint 1
+player ABisslObdachlos at minecraft:overworld 11.50 -60.00 3.50
+player Voldechse at minecraft:overworld 8.50 -60.00 2.31
+entity minecraft:armor_stand at minecraft:overworld 13.50 -60.00 12.50 health 20.00 wears [CHEST=1 minecraft:iron_chestplate, HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+entity minecraft:donkey at minecraft:overworld 1.50 -60.00 7.50 health 53.00 wears []
+entity minecraft:painting at minecraft:overworld 8.00 -58.00 13.00 health - wears []
+entity minecraft:player at minecraft:overworld 11.50 -60.00 3.50 health 20.00 wears []
+entity minecraft:player at minecraft:overworld 8.50 -60.00 2.31 health 20.00 wears [HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], HEAD=1 minecraft:leather_helmet]
+entity minecraft:wolf at minecraft:overworld 8.50 -60.00 9.50 health 8.00 wears []
+state Lasttier (Donkey) container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state Voldechse hotbar [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], 5 minecraft:bread] selected 0
+state Voldechse inventory []
+state Voldechse health 20.0 food 20 saturation 17.0
+state Voldechse level 3
+state Voldechse effects []
+state ABisslObdachlos hotbar [] selected 0
+state ABisslObdachlos inventory []
+state ABisslObdachlos health 20.0 food 20 saturation 20.0
+state ABisslObdachlos level 0
+state ABisslObdachlos effects []
+state block 3, -60, 10 container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state block 13, -60, 10 container [1 minecraft:music_disc_pigstep]
+== checkpoint 2
+player ABisslObdachlos at minecraft:overworld 11.50 -60.00 3.50
+player Voldechse at minecraft:overworld 9.04 -60.00 4.01
+entity minecraft:armor_stand at minecraft:overworld 13.50 -60.00 12.50 health 20.00 wears [CHEST=1 minecraft:iron_chestplate, HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+entity minecraft:donkey at minecraft:overworld 1.50 -60.00 7.50 health 53.00 wears []
+entity minecraft:painting at minecraft:overworld 8.00 -58.00 13.00 health - wears []
+entity minecraft:player at minecraft:overworld 11.50 -60.00 3.50 health 20.00 wears []
+entity minecraft:player at minecraft:overworld 9.04 -60.00 4.01 health 20.00 wears [HEAD=1 minecraft:leather_helmet]
+entity minecraft:wolf at minecraft:overworld 8.50 -60.00 9.50 health 7.00 wears []
+state Lasttier (Donkey) container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state Voldechse hotbar [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], 5 minecraft:bread] selected 2
+state Voldechse inventory [3 minecraft:golden_apple]
+state Voldechse health 20.0 food 20 saturation 20.0
+state Voldechse level 7
+state Voldechse effects [minecraft:speed 1 for 1139]
+state ABisslObdachlos hotbar [] selected 0
+state ABisslObdachlos inventory []
+state ABisslObdachlos health 20.0 food 20 saturation 20.0
+state ABisslObdachlos level 0
+state ABisslObdachlos effects []
+state block 3, -60, 10 container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state block 13, -60, 10 container [1 minecraft:music_disc_pigstep]
+== end
+player ABisslObdachlos at minecraft:overworld 11.50 -60.00 3.50
+player Voldechse at minecraft:overworld 8.85 -60.00 7.76
+entity minecraft:armor_stand at minecraft:overworld 13.50 -60.00 12.50 health 20.00 wears [CHEST=1 minecraft:iron_chestplate, HAND=1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+entity minecraft:donkey at minecraft:overworld 1.50 -60.00 7.50 health 53.00 wears []
+entity minecraft:painting at minecraft:overworld 8.00 -58.00 13.00 health - wears []
+entity minecraft:player at minecraft:overworld 11.50 -60.00 3.50 health 20.00 wears []
+entity minecraft:player at minecraft:overworld 8.85 -60.00 7.76 health 20.00 wears [HEAD=1 minecraft:leather_helmet]
+entity minecraft:wolf at minecraft:overworld 8.50 -60.00 9.50 health 6.00 wears []
+state Lasttier (Donkey) container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state Voldechse hotbar [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5], 5 minecraft:bread] selected 2
+state Voldechse inventory [3 minecraft:golden_apple]
+state Voldechse health 20.0 food 20 saturation 13.0
+state Voldechse level 7
+state Voldechse effects [minecraft:speed 1 for 1199]
+state ABisslObdachlos hotbar [] selected 0
+state ABisslObdachlos inventory []
+state ABisslObdachlos health 20.0 food 20 saturation 20.0
+state ABisslObdachlos level 0
+state ABisslObdachlos effects []
+state block 3, -60, 10 container [1 minecraft:diamond_sword [minecraft:looting 3, minecraft:sharpness 5]]
+state block 13, -60, 10 container [1 minecraft:music_disc_pigstep]
+== packets
+biome [minecraft:badlands, minecraft:plains]
+chat [Schau dir das an: [Schwert]]
+damage [minecraft:cactus, minecraft:player_attack]
+song [minecraft:pigstep]
+trim [minecraft:sentry of minecraft:gold]
+variant [minecraft:snowy, minecraft:wanderer]
+add_entity x10
+block_entity_data x5
+block_update x4
+boss_event x1
+container_set_content x3
+container_set_slot x1
+damage_event x2
+disguised_chat x1
+entity_position_sync x6
+game_event x3
+initialize_border x1
+level_chunk_with_light x98
+level_event x1
+level_particles x12
+move_entity_pos x65
+move_entity_pos_rot x25
+move_entity_rot x4
+player_info_update x7
+rotate_head x21
+set_default_spawn_position x1
+set_display_objective x1
+set_entity_data x21
+set_entity_motion x3
+set_equipment x5
+set_experience x3
+set_health x2
+set_held_slot x3
+set_objective x1
+set_score x3
+set_simulation_distance x1
+set_time x13
+sound x19
+swing_animation x2
+system_chat x1
+ticking_state x1
+update_attributes x19
+update_mob_effect x1

@@ -29,7 +29,7 @@ import java.util.UUID;
  * @param replayId canonical UUID string of the replay
  * @param adapterId adapter that produced the replay
  * @param protocolVersion Minecraft protocol version
- * @param registryFingerprint adapter registry fingerprint
+ * @param numbers what the numbers in the packets mean
  * @param payloadVersion how the adapter encoded checkpoints and packets
  * @param durationNanos replay duration in nanoseconds
  * @param barriers the checkpoint barriers every track shares; the first one is at the start
@@ -43,7 +43,7 @@ public record ReplayManifest(
         String replayId,
         String adapterId,
         int protocolVersion,
-        String registryFingerprint,
+        PayloadNumbers numbers,
         int payloadVersion,
         long durationNanos,
         BarrierTimeline barriers,
@@ -67,7 +67,7 @@ public record ReplayManifest(
         if (protocolVersion < 0) {
             throw new IllegalArgumentException("protocolVersion must not be negative");
         }
-        registryFingerprint = requireNonEmpty(registryFingerprint, "registryFingerprint");
+        Objects.requireNonNull(numbers, "numbers");
         if (payloadVersion < 0) {
             throw new IllegalArgumentException("payloadVersion must not be negative");
         }
@@ -127,7 +127,7 @@ public record ReplayManifest(
      * @param replayId canonical UUID string of the replay
      * @param adapterId adapter that produced the replay
      * @param protocolVersion Minecraft protocol version
-     * @param registryFingerprint adapter registry fingerprint
+     * @param numbers what the numbers in the packets mean
      * @param payloadVersion how the adapter encoded checkpoints and packets
      * @param durationNanos replay duration in nanoseconds
      * @param barriers the checkpoint barriers
@@ -139,7 +139,7 @@ public record ReplayManifest(
             String replayId,
             String adapterId,
             int protocolVersion,
-            String registryFingerprint,
+            PayloadNumbers numbers,
             int payloadVersion,
             long durationNanos,
             BarrierTimeline barriers,
@@ -150,7 +150,7 @@ public record ReplayManifest(
         files.forEach(file -> file.feature().ifPresent(features::add));
         return new ReplayManifest(
                 ReplayFormatVersions.Artifact.MANIFEST.current(), Set.of(), features,
-                replayId, adapterId, protocolVersion, registryFingerprint, payloadVersion,
+                replayId, adapterId, protocolVersion, numbers, payloadVersion,
                 durationNanos, barriers, tracks, files);
     }
 

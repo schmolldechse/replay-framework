@@ -21,7 +21,7 @@ class ViewerGateTest {
             "minecraft:test_replayable", 7, PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.SAFE);
     private static final PacketDescriptor CONTROL = new PacketDescriptor(
             "minecraft:test_control", PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 8,
-            PacketDisposition.CONTROL, false, false, false, "test/minecraft:test_control");
+            PacketDisposition.CONTROL, false, false, false);
 
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
 
@@ -105,8 +105,7 @@ class ViewerGateTest {
                 PacketDisposition.STATEFUL, true, PacketDescriptor.PlaybackScope.SAFE);
         PacketDescriptor step = new PacketDescriptor(
                 "play.clientbound.minecraft:ticking_step", PacketPhase.PLAY,
-                PacketDescriptor.Direction.CLIENTBOUND, 131, PacketDisposition.CONTROL, false, false, false,
-                "test/ticking_step");
+                PacketDescriptor.Direction.CLIENTBOUND, 131, PacketDisposition.CONTROL, false, false, false);
         EmbeddedChannel channel = isolating(gate(state, step));
         channel.runPendingTasks();
 
@@ -181,7 +180,7 @@ class ViewerGateTest {
             String typeName, int id, PacketDisposition disposition, boolean checkpointRelevant,
             PacketDescriptor.PlaybackScope scope) {
         return new PacketDescriptor(typeName, PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, id,
-                disposition, true, true, checkpointRelevant, "test/" + typeName, scope);
+                disposition, true, true, checkpointRelevant, scope);
     }
 
     /** A live packet object with nothing but its ID. */

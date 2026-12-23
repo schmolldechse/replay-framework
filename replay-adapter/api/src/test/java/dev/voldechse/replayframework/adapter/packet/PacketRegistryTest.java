@@ -2,7 +2,6 @@ package dev.voldechse.replayframework.adapter.packet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,8 +36,7 @@ class PacketRegistryTest {
                     disposition,
                     true,
                     false,
-                    false,
-                    "codec"));
+                    false));
         }
     }
 
@@ -63,64 +61,9 @@ class PacketRegistryTest {
                 PacketDisposition.EPHEMERAL,
                 true,
                 true,
-                false,
-                "different.codec");
+                false);
 
         assertThrows(IllegalArgumentException.class, () -> PacketRegistry.of(List.of(first, duplicate)));
-    }
-
-    @Test
-    void fingerprintIsIndependentOfInputOrder() {
-        List<PacketDescriptor> descriptors = List.of(
-                descriptor(PacketDescriptor.Direction.CLIENTBOUND, 8, PacketDisposition.STATEFUL),
-                descriptor(PacketDescriptor.Direction.CLIENTBOUND, 2, PacketDisposition.EPHEMERAL),
-                descriptor(PacketDescriptor.Direction.CLIENTBOUND, 5, PacketDisposition.CONFIGURABLE));
-
-        PacketRegistry first = PacketRegistry.of(descriptors);
-        PacketRegistry second = PacketRegistry.of(List.of(descriptors.get(2), descriptors.get(0), descriptors.get(1)));
-
-        assertEquals(first.fingerprint(), second.fingerprint());
-    }
-
-    @Test
-    void fingerprintChangesWhenRelevantDescriptorDataChanges() {
-        PacketDescriptor original = descriptor(
-                PacketDescriptor.Direction.CLIENTBOUND, 9, PacketDisposition.STATEFUL);
-        PacketDescriptor changedCodec = new PacketDescriptor(
-                original.typeName(),
-                original.phase(),
-                original.direction(),
-                original.packetId(),
-                original.disposition(),
-                original.capturedFromTraffic(),
-                original.replayable(),
-                original.checkpointRelevant(),
-                "codec.changed");
-
-        assertNotEquals(
-                PacketRegistry.of(List.of(original)).fingerprint(),
-                PacketRegistry.of(List.of(changedCodec)).fingerprint());
-    }
-
-    @Test
-    void fingerprintIgnoresCaptureAndPlaybackPolicy() {
-        PacketDescriptor original = descriptor(
-                PacketDescriptor.Direction.CLIENTBOUND, 9, PacketDisposition.STATEFUL);
-        PacketDescriptor changedPolicy = new PacketDescriptor(
-                original.typeName(),
-                original.phase(),
-                original.direction(),
-                original.packetId(),
-                PacketDisposition.EPHEMERAL,
-                !original.capturedFromTraffic(),
-                original.replayable(),
-                false,
-                original.codecKey(),
-                PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
-
-        assertEquals(
-                PacketRegistry.of(List.of(original)).fingerprint(),
-                PacketRegistry.of(List.of(changedPolicy)).fingerprint());
     }
 
     @Test
@@ -147,8 +90,7 @@ class PacketRegistryTest {
                 PacketDisposition.STATEFUL,
                 true,
                 true,
-                true,
-                "configuration.codec");
+                true);
         PacketRegistry registry = PacketRegistry.of(List.of(play, configuration));
 
         assertEquals(List.of(configuration, play), registry.descriptors());
@@ -171,7 +113,6 @@ class PacketRegistryTest {
                 disposition,
                 enabled,
                 enabled,
-                checkpointRelevant,
-                "codec." + packetId + "." + direction.name().toLowerCase());
+                checkpointRelevant);
     }
 }

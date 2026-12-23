@@ -363,7 +363,6 @@ final class DisguisedChatPacketDefinitionTest {
                 true,
                 replayable,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 scope);
     }
 

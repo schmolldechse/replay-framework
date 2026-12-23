@@ -423,7 +423,6 @@ final class MoveMinecartAlongTrackPacketDefinitionTest {
                 true,
                 replayable,
                 checkpointRelevant,
-                new NmsAdapterVersion().adapterId() + "/" + TYPE_NAME,
                 scope);
     }
 

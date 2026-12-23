@@ -3,6 +3,7 @@ package dev.voldechse.replayframework.core.reading.track;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
 import dev.voldechse.replayframework.core.artifact.FakeStorage;
@@ -98,7 +99,7 @@ class TrackOpenerTest {
         TerrainTrack terrain = new TerrainTrack(new TrackId(1), "minecraft:overworld");
         var published = new ReplayArtifactPublisher(codec, verifier, root.resolve("publisher"))
                 .publish(storage, new ReplayArtifactPublisher.PublishRequest(
-                        REPLAY, ADAPTER, 777, "f".repeat(64), 1, 20L, BARRIERS,
+                        REPLAY, ADAPTER, 777, StubReplayPackets.NO_NUMBERS, 1, 20L, BARRIERS,
                         List.of(new ReplayArtifactPublisher.TrackFiles(
                                         new GlobalTrack(new TrackId(0)), global, List.of(), Map.of()),
                                 new ReplayArtifactPublisher.TrackFiles(

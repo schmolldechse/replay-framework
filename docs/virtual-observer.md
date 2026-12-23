@@ -514,7 +514,7 @@ A version adapter provides:
 
 | Part | Contract |
 |---|---|
-| Protocol registry | discovery of the live packet registry and its fingerprint |
+| Protocol registry | discovery of the live packet registry |
 | Native codec | encoding and decoding of the version's packets |
 | Clientbound definitions | one per PLAY clientbound packet: playback policy, capture context, distribution, scene membership, recipient copies and recipient state |
 | `ArgusPlatform` | the eye, sampled world and subject state, the online players, the native packets Argus builds |

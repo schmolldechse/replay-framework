@@ -10,7 +10,6 @@ import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.NmsClientboundPacketCatalog;
-import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
@@ -144,7 +143,6 @@ final class NmsReplayPacketRewriterTest {
                 true,
                 true,
                 true,
-                new NmsAdapterVersion().adapterId() + "/play.clientbound.minecraft:add_entity",
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 
@@ -158,7 +156,6 @@ final class NmsReplayPacketRewriterTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/play.clientbound.minecraft:animate",
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 
@@ -172,7 +169,6 @@ final class NmsReplayPacketRewriterTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/play.clientbound.minecraft:award_stats",
                 PacketDescriptor.PlaybackScope.VIEWER_LOCAL);
     }
 

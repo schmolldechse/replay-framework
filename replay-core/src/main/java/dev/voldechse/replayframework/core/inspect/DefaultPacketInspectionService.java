@@ -38,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Opens inspections of stored replays. Each keeps a few decoded segments in
@@ -50,7 +51,6 @@ public final class DefaultPacketInspectionService
     public static final int MAX_OPEN = 4;
 
     private static final System.Logger LOGGER = System.getLogger(DefaultPacketInspectionService.class.getName());
-    private static final String PREFIX = "play.clientbound.";
 
     private final boolean enabled;
     private final ReplayOpener opener;
@@ -147,7 +147,7 @@ public final class DefaultPacketInspectionService
             StoredReplay replay, Optional<RecordingDiagnostics> diagnostics) {
         ReplayManifest manifest = replay.manifest();
         Optional<String> unavailable = unavailable(manifest);
-        Map<Integer, String> names = new TreeMap<>();
+        List<String> names = manifest.numbers().packets();
         Map<Integer, String> dispositions = new TreeMap<>();
         Map<Integer, String> trackNames = TrackNames.of(manifest.tracks());
         // The adapter's table describes the recording only when both match.
@@ -155,18 +155,18 @@ public final class DefaultPacketInspectionService
             for (PacketDescriptor packet : adapter.packetRegistry().descriptors()) {
                 if (packet.phase() == PacketPhase.PLAY
                         && packet.direction() == PacketDescriptor.Direction.CLIENTBOUND) {
-                    names.put(packet.packetId(), shortName(packet.typeName()));
                     dispositions.put(packet.packetId(), packet.disposition().name());
                 }
             }
         }
         diagnostics.map(RecordingDiagnostics::packets).ifPresent(packets -> packets.forEach(packet -> {
-            names.put(packet.id(), shortName(packet.name()));
             if (packet.disposition() != null) {
                 dispositions.put(packet.id(), packet.disposition());
             }
         }));
-        Optional<PacketInspector> inspector = unavailable.isEmpty() ? adapter.packetInspector() : Optional.empty();
+        Optional<PacketInspector> inspector = unavailable.isEmpty()
+                ? Optional.of(adapter.read(manifest.numbers(), missing -> { }).inspector())
+                : Optional.empty();
         InspectionOverview overview = new InspectionOverview(
                 replay.id(),
                 manifest.durationNanos(),
@@ -181,8 +181,8 @@ public final class DefaultPacketInspectionService
                                         .filter(file -> file.type() == ReplayManifest.ArtifactType.SEGMENT)
                                         .count()))
                         .toList(),
-                names.entrySet().stream()
-                        .map(entry -> new InspectionOverview.PacketType(entry.getKey(), entry.getValue()))
+                IntStream.range(0, names.size())
+                        .mapToObj(id -> new InspectionOverview.PacketType(id, names.get(id)))
                         .toList(),
                 unavailable);
         DefaultPacketInspection inspection = new DefaultPacketInspection(
@@ -209,12 +209,10 @@ public final class DefaultPacketInspectionService
                     + ", and the active adapter is " + adapter.descriptor().adapterId()
                     + ", protocol " + adapter.descriptor().protocolVersion());
         }
-        return adapter.packetInspector().isPresent()
-                ? Optional.empty()
-                : Optional.of("the active adapter cannot decode packets");
+        return Optional.empty();
     }
 
-    /** The recording diagnostics name the packets; without them the inspection works too. */
+    /** The recording diagnostics classify the packets; without them the inspection works too. */
     private Optional<RecordingDiagnostics> diagnostics(ReplayArtifactReader.VerifiedReplay replay) {
         Optional<ReplayManifest.ArtifactFile> file = replay.manifest()
                 .featureFiles(ReplayFeatures.DIAGNOSTICS).stream()
@@ -236,9 +234,5 @@ public final class DefaultPacketInspectionService
                     "inspecting without recording diagnostics: " + replay.replayId(), failure);
             return Optional.empty();
         }
-    }
-
-    private static String shortName(String name) {
-        return name.startsWith(PREFIX) ? name.substring(PREFIX.length()) : name;
     }
 }

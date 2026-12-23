@@ -97,6 +97,9 @@ memory as well, and every further question fails with
 - A replay is read with the adapter it was recorded with, on a server of that
   Minecraft version. An adapter stays in the framework for the whole
   [major version](adapters/README.md#how-long-an-adapter-stays).
+- What a replay refers to and the server does not have any more is
+  [left out or replaced](adapters/paper.md#entries-the-server-does-not-have);
+  `missingEntries()` names it.
 - `entities(...)` is the scene as a seek would build it. A viewer who watched
   from the start can see entities at the very edge of the recorded area
   differently; see [coverage and

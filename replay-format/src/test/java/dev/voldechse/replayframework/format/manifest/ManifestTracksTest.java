@@ -13,6 +13,7 @@ import dev.voldechse.replayframework.format.track.type.SubjectTrack;
 import dev.voldechse.replayframework.format.track.type.WorldDimension;
 import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
@@ -80,7 +81,7 @@ class ManifestTracksTest {
     private static ReplayManifest manifest(
             List<TrackSpec> tracks, List<ReplayManifest.ArtifactFile> files) {
         return ReplayManifest.of(
-                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, "registry",
+                "123e4567-e89b-12d3-a456-426614174000", "paper-26.2", 776, new PayloadNumbers(List.of(), Map.of()),
                 1, 1_000L, BarrierTimeline.ofTimes(List.of(0L)), tracks, files);
     }
 

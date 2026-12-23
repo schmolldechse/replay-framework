@@ -2,6 +2,7 @@ package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.capture.CaptureContext;
+import dev.voldechse.replayframework.adapter.codec.MissingEntryException;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
@@ -212,8 +213,15 @@ public abstract class ClientboundPacketDefinition<C> {
                     "recorded connection state does not belong to the observer");
             case UNSAFE -> PacketRewriteResult.fail(
                     "unsafe replay packet reached the rewrite boundary");
-            case SAFE, REWRITE_IDENTITIES -> rewriteDecoded(
-                    Objects.requireNonNull(decode(frame, codec), "decode returned null"), context);
+            case SAFE, REWRITE_IDENTITIES -> {
+                Object decoded;
+                try {
+                    decoded = decode(frame, codec);
+                } catch (MissingEntryException missing) {
+                    yield PacketRewriteResult.drop(missing.getMessage());
+                }
+                yield rewriteDecoded(Objects.requireNonNull(decoded, "decode returned null"), context);
+            }
         };
     }
 

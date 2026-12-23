@@ -43,7 +43,7 @@ final class DefaultPacketInspection implements PacketInspection {
 
     private final StoredReplay replay;
     private final InspectionOverview overview;
-    private final Map<Integer, String> names;
+    private final List<String> names;
     private final Map<Integer, String> dispositions;
     private final Optional<PacketInspector> inspector;
     private final Executor executor;
@@ -62,14 +62,14 @@ final class DefaultPacketInspection implements PacketInspection {
     DefaultPacketInspection(
             StoredReplay replay,
             InspectionOverview overview,
-            Map<Integer, String> names,
+            List<String> names,
             Map<Integer, String> dispositions,
             Optional<PacketInspector> inspector,
             Executor executor,
             Consumer<DefaultPacketInspection> released) {
         this.replay = Objects.requireNonNull(replay, "replay");
         this.overview = Objects.requireNonNull(overview, "overview");
-        this.names = Map.copyOf(names);
+        this.names = List.copyOf(names);
         this.dispositions = Map.copyOf(dispositions);
         this.inspector = Objects.requireNonNull(inspector, "inspector");
         this.executor = Objects.requireNonNull(executor, "executor");
@@ -189,7 +189,7 @@ final class DefaultPacketInspection implements PacketInspection {
                 frame.serverTick(),
                 frame.sequence(),
                 frame.packetId(),
-                packet ? names.getOrDefault(frame.packetId(), "#" + frame.packetId()) : "#" + frame.packetId(),
+                packet && frame.packetId() < names.size() ? names.get(frame.packetId()) : "#" + frame.packetId(),
                 packet ? Optional.ofNullable(dispositions.get(frame.packetId())) : Optional.empty(),
                 frame.payload().length());
     }

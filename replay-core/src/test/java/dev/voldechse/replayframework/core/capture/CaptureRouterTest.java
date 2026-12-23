@@ -39,8 +39,7 @@ final class CaptureRouterTest {
                 PacketDisposition.STATEFUL,
                 true,
                 true,
-                true,
-                "paper-26.2/test_state");
+                true);
         PacketDescriptor control = new PacketDescriptor(
                 "play.clientbound.test_control",
                 PacketPhase.PLAY,
@@ -49,8 +48,7 @@ final class CaptureRouterTest {
                 PacketDisposition.CONTROL,
                 false,
                 false,
-                false,
-                "paper-26.2/test_control");
+                false);
         PacketDescriptor sampledOnly = new PacketDescriptor(
                 "play.clientbound.test_inventory",
                 PacketPhase.PLAY,
@@ -59,8 +57,7 @@ final class CaptureRouterTest {
                 PacketDisposition.STATEFUL,
                 false,
                 true,
-                false,
-                "paper-26.2/test_inventory");
+                false);
         router = new CaptureRouter(
                 PacketRegistry.of(List.of(stateful, control, sampledOnly)),
                 adapterFailures::add,

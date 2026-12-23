@@ -92,9 +92,11 @@
 	]);
 
 	const environment = $derived<Entry[]>(
-		Object.entries(report.recording?.environment ?? {})
-			.filter(([key]) => key !== "registryFingerprint")
-			.map(([key, value]) => ({ term: words(key), value, record: String(value).includes(":") && key !== "server" }))
+		Object.entries(report.recording?.environment ?? {}).map(([key, value]) => ({
+			term: words(key),
+			value,
+			record: String(value).includes(":") && key !== "server"
+		}))
 	);
 
 	const health = $derived.by<Entry[]>(() => {

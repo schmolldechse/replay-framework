@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.replay;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.QueryCapabilities;
@@ -48,7 +49,7 @@ class DefaultReplayServiceMetadataTest {
                 FakeStorage.only(new FakeStorage()),
                 TestRemoval.of(repository, FakeStorage.only(new FakeStorage())),
                 TestContent.opensNothing(),
-                () -> new AdapterDescriptor("paper-26_2", 782, 1, "0".repeat(64)),
+                () -> new AdapterDescriptor("paper-26_2", 782, 1, StubReplayPackets.NO_NUMBERS),
                 new MetadataDecoder(registry),
                 Runnable::run);
 

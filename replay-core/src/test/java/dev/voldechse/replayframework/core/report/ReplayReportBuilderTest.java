@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.analysis.ReplayReport;
 import dev.voldechse.replayframework.analysis.ReplayReportCodec;
 import dev.voldechse.replayframework.api.id.ReplayId;
@@ -125,7 +126,7 @@ class ReplayReportBuilderTest {
         files.add(file(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
         new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
-                REPLAY.value().toString(), ADAPTER, 777, "f".repeat(64), 1, 1L,
+                REPLAY.value().toString(), ADAPTER, 777, StubReplayPackets.NO_NUMBERS, 1, 1L,
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
 
         StagingReplay staging = storage.stage(REPLAY);

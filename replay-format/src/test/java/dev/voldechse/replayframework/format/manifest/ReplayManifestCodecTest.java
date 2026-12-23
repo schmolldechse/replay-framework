@@ -21,6 +21,7 @@ import dev.voldechse.replayframework.format.track.type.WorldTrack;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
@@ -42,10 +43,10 @@ class ReplayManifestCodecTest {
         ReplayManifest.ArtifactFile checkpoint = new ReplayManifest.ArtifactFile(
                 ReplayManifest.ArtifactType.CHECKPOINT, "tracks/0/checkpoints/00000000.checkpoint", 44L, SHA);
         ReplayManifest first = ReplayManifest.of(
-                REPLAY_ID, "paper-26.2", 775, "registry-ä", 1, 30_000L, AT_START,
+                REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, 30_000L, AT_START,
                 List.of(new GlobalTrack(new TrackId(0))), List.of(segment, checkpoint, index));
         ReplayManifest second = ReplayManifest.of(
-                first.replayId(), first.adapterId(), first.protocolVersion(), first.registryFingerprint(),
+                first.replayId(), first.adapterId(), first.protocolVersion(), first.numbers(),
                 first.payloadVersion(), first.durationNanos(), first.barriers(), first.tracks(), List.of(index, segment, checkpoint));
         ReplayManifestCodec codec = new ReplayManifestCodec();
 
@@ -57,42 +58,6 @@ class ReplayManifestCodecTest {
         assertEquals(first, decoded);
         assertEquals(REPLAY_ID, decoded.replayId());
         assertTrue(new String(firstBytes, StandardCharsets.UTF_8).contains("\"type\":\"replay:global\""));
-        assertTrue(new String(firstBytes, StandardCharsets.UTF_8).contains("registry-ä"));
-    }
-
-    @Test
-    void keepsTheSharedBarrierTimeline() throws Exception {
-        ReplayManifest.ArtifactFile index = new ReplayManifest.ArtifactFile(
-                ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 18L, SHA);
-        ReplayManifest manifest = ReplayManifest.of(
-                REPLAY_ID, "paper-26.2", 775, "registry", 1, 30_000_000_000L,
-                BarrierTimeline.ofTimes(List.of(0L, 15_000_000_000L)),
-                List.of(new GlobalTrack(new TrackId(0))), List.of(index));
-        ReplayManifestCodec codec = new ReplayManifestCodec();
-
-        byte[] bytes = codec.encode(manifest);
-        String json = new String(bytes, StandardCharsets.UTF_8);
-
-        assertTrue(json.contains("\"barriers\":[{\"elapsedNanos\":0},{\"elapsedNanos\":15000000000}]"));
-        ReplayManifest decoded = codec.decode(bytes);
-        assertEquals(manifest, decoded);
-        assertEquals(2, decoded.barriers().size());
-        assertEquals(15_000_000_000L, decoded.barriers().elapsedNanos(1));
-    }
-
-    @Test
-    void keepsTheDimensionOfAWorldTrack() throws Exception {
-        WorldDimension dimension = new WorldDimension("minecraft:the_nether", 0, 256);
-        ReplayManifest manifest = manifest(List.of(
-                new WorldTrack(new TrackId(1), "minecraft:the_nether", dimension)));
-        ReplayManifestCodec codec = new ReplayManifestCodec();
-
-        ReplayManifest decoded = codec.decode(codec.encode(manifest));
-
-        assertEquals(manifest, decoded);
-        WorldTrack track = (WorldTrack) decoded.tracks().get(1);
-        assertEquals(dimension, track.dimension());
-        assertEquals("minecraft:the_nether", track.world());
     }
 
     @Test
@@ -143,39 +108,22 @@ class ReplayManifestCodecTest {
     }
 
     @Test
-    void keepsTheTypeOfAnEntityTrack() throws Exception {
-        TrackSpec entity = new SubjectTrack(
-                new TrackId(1),
-                new SubjectSpec.Entity(UUID.fromString("c5298a48-5e37-4249-9e45-6313aae39e65"),
-                        "minecraft:chest_minecart", "Cargo"),
-                List.of());
-        ReplayManifest manifest = manifest(List.of(entity));
-        ReplayManifestCodec codec = new ReplayManifestCodec();
-
-        byte[] bytes = codec.encode(manifest);
-        String json = new String(bytes, StandardCharsets.UTF_8);
-
-        assertTrue(json.contains("minecraft:chest_minecart"));
-        assertEquals(manifest, codec.decode(bytes));
-    }
-
-    @Test
     void invalidManifestValuesFailBeforeEncoding() {
         assertThrows(IllegalArgumentException.class,
-                () -> ReplayManifest.of("not-a-uuid", "paper-26.2", 775, "registry", 1, 0L, AT_START,
+                () -> ReplayManifest.of("not-a-uuid", "paper-26.2", 775, NUMBERS, 1, 0L, AT_START,
                         List.of(new GlobalTrack(new TrackId(0))), List.of()));
         assertThrows(IllegalArgumentException.class,
-                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, "registry", 1, 0L, AT_START,
+                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, 0L, AT_START,
                         List.of(new GlobalTrack(new TrackId(0))),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX, "/tracks/0/index.bin", 1L, SHA))));
         assertThrows(IllegalArgumentException.class,
-                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, "registry", 1, 0L, AT_START,
+                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, 0L, AT_START,
                         List.of(new GlobalTrack(new TrackId(0))),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX, "tracks/../index.bin", 1L, SHA))));
         assertThrows(IllegalArgumentException.class,
-                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, "registry", 1, 0L, AT_START,
+                () -> ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, 0L, AT_START,
                         List.of(new GlobalTrack(new TrackId(0))),
                         List.of(new ReplayManifest.ArtifactFile(
                                 ReplayManifest.ArtifactType.INDEX, "tracks/0/index.bin", 1L, SHA.toUpperCase()))));
@@ -222,7 +170,7 @@ class ReplayManifestCodecTest {
                 ReplayFeatures.DIAGNOSTICS, "diagnostics.json", 12L, SHA);
 
         ReplayManifest withFeature = ReplayManifest.of(
-                base.replayId(), base.adapterId(), base.protocolVersion(), base.registryFingerprint(),
+                base.replayId(), base.adapterId(), base.protocolVersion(), base.numbers(),
                 base.payloadVersion(), base.durationNanos(), base.barriers(), base.tracks(),
                 List.of(base.files().getFirst(), diagnostics));
 
@@ -232,10 +180,10 @@ class ReplayManifestCodecTest {
         assertEquals(1, withFeature.files(new GlobalTrack(new TrackId(0))).size());
         assertThrows(IllegalArgumentException.class, () -> new ReplayManifest(
                 1, Set.of(), Set.of(), base.replayId(), base.adapterId(),
-                base.protocolVersion(), base.registryFingerprint(), base.payloadVersion(),
+                base.protocolVersion(), base.numbers(), base.payloadVersion(),
                 base.durationNanos(), base.barriers(), base.tracks(), withFeature.files()));
         assertThrows(IllegalArgumentException.class, () -> ReplayManifest.of(
-                base.replayId(), base.adapterId(), base.protocolVersion(), base.registryFingerprint(),
+                base.replayId(), base.adapterId(), base.protocolVersion(), base.numbers(),
                 base.payloadVersion(), base.durationNanos(), base.barriers(), base.tracks(),
                 List.of(base.files().getFirst(), ReplayManifest.ArtifactFile.ofFeature(
                         ReplayFeatures.DIAGNOSTICS, "tracks/0/diagnostics.json", 12L, SHA))));
@@ -260,7 +208,7 @@ class ReplayManifestCodecTest {
 
     private static ReplayManifest manifest(
             long durationNanos, BarrierTimeline barriers, List<TrackSpec> tracks, List<ReplayManifest.ArtifactFile> files) {
-        return ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, "registry", 1, durationNanos, barriers, tracks, files);
+        return ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, durationNanos, barriers, tracks, files);
     }
 
     @Test
@@ -312,15 +260,27 @@ class ReplayManifestCodecTest {
         assertEquals(1, manifest.tracks().size());
     }
 
+    /** Without the names nobody knows what the packets say, so they are never read as empty. */
+    @Test
+    void aManifestWithoutTheNamesBehindItsNumbersIsDamage() {
+        ReplayManifestCodec codec = new ReplayManifestCodec();
+        for (String damaged : List.of(
+                VALID_JSON.replace("\"numbers\"", "\"other\""),
+                VALID_JSON.replace("\"packets\"", "\"other\""),
+                VALID_JSON.replace("\"registries\"", "\"other\""),
+                VALID_JSON.replace("minecraft:add_entity", "minecraft:bundle_delimiter"))) {
+            assertThrows(CorruptReplayArtifactException.class, () -> codec.decode(bytes(damaged)), damaged);
+        }
+    }
+
     @Test
     void malformedUtf8FailsAsCorruptArtifact() {
         ReplayManifestCodec codec = new ReplayManifestCodec();
         String json = VALID_JSON;
         byte[] malformed = json.getBytes(StandardCharsets.UTF_8);
-        int registryOffset = json.indexOf(
-                "\"registry\"", json.indexOf("\"registryFingerprint\"") + 1) + 1;
-        malformed[registryOffset] = (byte) 0xC3;
-        malformed[registryOffset + 1] = 0x28;
+        int name = json.indexOf("minecraft:add_entity");
+        malformed[name] = (byte) 0xC3;
+        malformed[name + 1] = 0x28;
 
         assertThrows(CorruptReplayArtifactException.class, () -> codec.decode(malformed));
     }
@@ -333,8 +293,12 @@ class ReplayManifestCodecTest {
                 new ReplayManifest.ArtifactFile(
                         ReplayManifest.ArtifactType.INDEX, track.directory() + "/index.bin", 18L, SHA))
                 .toList();
-        return ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, "registry", 1, 0L, AT_START, tracks, files);
+        return ReplayManifest.of(REPLAY_ID, "paper-26.2", 775, NUMBERS, 1, 0L, AT_START, tracks, files);
     }
+
+    private static final PayloadNumbers NUMBERS = new PayloadNumbers(
+            List.of("minecraft:bundle_delimiter", "minecraft:add_entity"),
+            Map.of("minecraft:enchantment", List.of("minecraft:mending")));
 
     private static final BarrierTimeline AT_START = BarrierTimeline.ofTimes(List.of(0L));
 
@@ -345,7 +309,8 @@ class ReplayManifestCodecTest {
             + "\"replayId\":\"" + REPLAY_ID + "\","
             + "\"adapterId\":\"paper-26.2\","
             + "\"protocolVersion\":775,"
-            + "\"registryFingerprint\":\"registry\","
+            + "\"numbers\":{\"packets\":[\"minecraft:bundle_delimiter\",\"minecraft:add_entity\"],"
+            + "\"registries\":{\"minecraft:enchantment\":[\"minecraft:mending\"]}},"
             + "\"payloadVersion\":1,"
             + "\"durationNanos\":0,"
             + "\"barriers\":[{\"elapsedNanos\":0}],"

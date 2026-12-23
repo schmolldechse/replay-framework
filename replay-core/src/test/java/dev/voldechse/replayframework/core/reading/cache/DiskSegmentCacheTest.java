@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.core.artifact.ArtifactIntegrityVerifier;
@@ -334,7 +335,7 @@ class DiskSegmentCacheTest {
         List<ArtifactFile> files = new ArrayList<>(List.of(artifact));
         files.add(new ArtifactFile(ArtifactType.INDEX, "tracks/0/index.bin", 1L, "0".repeat(64)));
         ReplayManifest manifest = ReplayManifest.of(
-                REPLAY_ID.toString(), "paper-26.2", 0, "fingerprint", 1, 4_000_000_000L,
+                REPLAY_ID.toString(), "paper-26.2", 0, StubReplayPackets.NO_NUMBERS, 1, 4_000_000_000L,
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(new GlobalTrack(new TrackId(0))), files);
         return new ReplayArtifactReader.VerifiedReplay(REPLAY_ID, manifest, storage, Instant.EPOCH);
     }

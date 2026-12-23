@@ -604,7 +604,6 @@ final class SetEquipmentPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

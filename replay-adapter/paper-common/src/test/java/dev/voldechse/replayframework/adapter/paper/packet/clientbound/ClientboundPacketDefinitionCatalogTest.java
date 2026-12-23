@@ -137,7 +137,6 @@ class ClientboundPacketDefinitionCatalogTest {
                 true,
                 true,
                 scope != PacketDescriptor.PlaybackScope.VIEWER_LOCAL,
-                "test/" + identifier,
                 scope);
     }
 

@@ -10,6 +10,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.WorldMove;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.api.replay.content.RecordedWorld;
 import dev.voldechse.replayframework.core.failure.FailureTranslator;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackMetricsRecorder;
@@ -17,6 +18,7 @@ import dev.voldechse.replayframework.core.playback.timeline.PlaybackTimeline;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -66,6 +68,11 @@ final class DefaultPlaybackSession implements PlaybackSession {
     @Override
     public PlaybackMetrics metrics() {
         return metrics.metrics();
+    }
+
+    @Override
+    public Set<MissingEntry> missingEntries() {
+        return scene.missingEntries();
     }
 
     @Override

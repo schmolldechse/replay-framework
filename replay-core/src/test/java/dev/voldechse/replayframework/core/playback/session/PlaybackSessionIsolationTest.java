@@ -19,6 +19,7 @@ import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.playback.ViewerBusyException;
 import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.core.TestPlugin;
 import dev.voldechse.replayframework.core.async.TestOwner;
 import dev.voldechse.replayframework.core.event.ReplayEventDispatcher;
@@ -41,6 +42,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -247,6 +249,11 @@ final class PlaybackSessionIsolationTest {
             @Override
             public PlaybackSessionId id() {
                 return sessionId;
+            }
+
+            @Override
+            public Set<MissingEntry> missingEntries() {
+                return Set.of();
             }
 
             @Override

@@ -15,6 +15,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.internal.AtomicFiles;
 import dev.voldechse.replayframework.format.internal.Json;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import java.io.IOException;
@@ -69,12 +70,12 @@ final class SealedRecording {
     }
 
     /** The identity of the adapter a recording was made with, as the manifest of the replay names it. */
-    record RecordedWith(String adapterId, int protocolVersion, String registryFingerprint, int payloadVersion) {
+    record RecordedWith(String adapterId, int protocolVersion, PayloadNumbers numbers, int payloadVersion) {
         private static RecordedWith of(ReplayManifest manifest) {
             return new RecordedWith(
                     manifest.adapterId(),
                     manifest.protocolVersion(),
-                    manifest.registryFingerprint(),
+                    manifest.numbers(),
                     manifest.payloadVersion());
         }
     }
@@ -106,7 +107,7 @@ final class SealedRecording {
                 replayId.toString(),
                 adapter.adapterId(),
                 adapter.protocolVersion(),
-                adapter.registryFingerprint(),
+                adapter.numbers(),
                 adapter.payloadVersion(),
                 artifacts.durationNanos(),
                 artifacts.barriers(),

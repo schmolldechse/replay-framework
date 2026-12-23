@@ -20,21 +20,6 @@ class ReplayCheckpointCodecTest {
     @TempDir
     Path temporaryDirectory;
 
-    /** The state and what was captured while it was read stay apart, because several tracks are restored together. */
-    @Test
-    void keepsTheStateAndTheWindowApart() throws Exception {
-        Path target = temporaryDirectory.resolve("00000000.checkpoint");
-        ReplayCheckpoint checkpoint = new ReplayCheckpoint(4, StatePart.single(List.of(RawPacketFrame.untimed(3, PacketPayload.copyOf(new byte[]{0x01, 0x02, 0x03})),
-                        RawPacketFrame.untimed(3, PacketPayload.copyOf(new byte[]{0x04})))), List.of(new RawPacketFrame(0L, 40L, 5, 7, PacketPayload.copyOf(new byte[]{0x7F, (byte) 0xFF})),
-                        new RawPacketFrame(20_000L, 41L, 0, 7, PacketPayload.copyOf(new byte[0]))));
-
-        new ReplayCheckpointWriter(target, "paper-26.2").write(checkpoint);
-
-        ReplayCheckpoint decoded = new ReplayCheckpointReader().read(target);
-        assertEquals(checkpoint, decoded);
-        assertEquals(List.of(3, 3, 7, 7), decoded.frames().stream().map(RawPacketFrame::packetId).toList());
-    }
-
     @Test
     void namesThePartsOfItsBaseAndHoldsTheOthers() throws Exception {
         ReplayCheckpoint base = new ReplayCheckpoint(

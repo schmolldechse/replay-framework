@@ -323,7 +323,6 @@ final class StopSoundPacketDefinitionTest {
                 true,
                 true,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 scope);
     }
 

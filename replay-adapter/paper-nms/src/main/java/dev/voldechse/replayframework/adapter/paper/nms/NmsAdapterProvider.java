@@ -1,5 +1,6 @@
 package dev.voldechse.replayframework.adapter.paper.nms;
 
+import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.adapter.paper.capture.PaperCaptureBridge;
 import dev.voldechse.replayframework.adapter.paper.checkpoint.CheckpointAssembler;
@@ -9,15 +10,13 @@ import dev.voldechse.replayframework.adapter.paper.nms.capture.NmsCaptureHooks;
 import dev.voldechse.replayframework.adapter.paper.nms.capture.PaperConnectionAccessor;
 import dev.voldechse.replayframework.adapter.paper.nms.checkpoint.NativePacketCodec;
 import dev.voldechse.replayframework.adapter.paper.nms.checkpoint.NmsSnapshotProvider;
-import dev.voldechse.replayframework.adapter.paper.nms.content.NmsPacketDecoder;
-import dev.voldechse.replayframework.adapter.paper.nms.content.NmsRecordedContent;
-import dev.voldechse.replayframework.adapter.paper.nms.inspect.NmsPacketInspector;
-import dev.voldechse.replayframework.adapter.paper.nms.playback.NmsPlaybackHooks;
+import dev.voldechse.replayframework.adapter.paper.nms.numbers.ServerNumbers;
 import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPacketRegistry;
-import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsPlayProtocol;
+import dev.voldechse.replayframework.adapter.paper.nms.protocol.NmsProtocolIntrospector;
+import dev.voldechse.replayframework.adapter.paper.nms.replay.NmsReplayPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.version.AdapterVersion;
-import dev.voldechse.replayframework.adapter.paper.playback.PaperPlaybackBridge;
 import dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.protocol.ProtocolSnapshot;
 import dev.voldechse.replayframework.adapter.provider.PaperAdapterHandle;
 import dev.voldechse.replayframework.adapter.provider.PaperAdapterProvider;
 import dev.voldechse.replayframework.adapter.provider.TestedRelease;
@@ -29,8 +28,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.server.MinecraftServer;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Puts the adapter of a Minecraft version together. */
@@ -54,15 +55,15 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
         Objects.requireNonNull(checkpointTickBudget, "checkpointTickBudget");
         Objects.requireNonNull(plugin, "plugin");
         Objects.requireNonNull(playbackFailureHandler, "playbackFailureHandler");
+        RegistryAccess registries = MinecraftServer.getServer().registryAccess();
+        ProtocolSnapshot protocol = new NmsProtocolIntrospector().inspect();
+        PaperPacketRegistry registry = NmsPacketRegistry.fromSnapshot(version, protocol);
         PaperConnectionAccessor accessor = new PaperConnectionAccessor();
-        PaperPacketRegistry registry = NmsPacketRegistry.discover(version);
         CheckpointSnapshotter snapshotter = null;
         NativePacketCodec nativePacketCodec = null;
         ExecutorService checkpointExecutor = null;
         try {
-            nativePacketCodec = NativePacketCodec.create(registry, version.packets());
-            NmsPacketDecoder decoder = new NmsPacketDecoder(NmsPlayProtocol.clientbound());
-            NmsRecordedContent content = new NmsRecordedContent(registry, decoder::decode, version.minecraft());
+            nativePacketCodec = NativePacketCodec.create(registry, version.packets(), registries);
             PaperCaptureBridge captureBridge = new PaperCaptureBridge(
                     plugin, new NmsCaptureHooks(accessor, registry, nativePacketCodec, version));
             snapshotter = new CheckpointSnapshotter(
@@ -77,25 +78,19 @@ public abstract class NmsAdapterProvider implements PaperAdapterProvider {
             CheckpointAssembler checkpointEncoder = new CheckpointAssembler(
                     registry, version.packets(), snapshotter, nativePacketCodec,
                     checkpointExecutor);
-            AtomicReference<NmsReplayAdapter> adapterReference = new AtomicReference<>();
             NmsReplayAdapter adapter = new NmsReplayAdapter(
-                    version,
+                    new AdapterDescriptor(
+                            version.adapterId(),
+                            protocol.protocolVersion(),
+                            version.payloadVersion(),
+                            ServerNumbers.of(registry, registries),
+                            version.payloadVersion(),
+                            version.testedReleases().stream()
+                                    .map(TestedRelease::protocolVersion)
+                                    .collect(Collectors.toUnmodifiableSet())),
                     captureBridge,
                     checkpointEncoder,
-                    content,
-                    player -> {
-                        NmsReplayAdapter current = adapterReference.get();
-                        if (current == null) {
-                            throw new IllegalStateException("Paper adapter is not initialized");
-                        }
-                        return new PaperPlaybackBridge(
-                                new NmsPlaybackHooks(
-                                        accessor, current.packetRegistry(), version, decoder, content),
-                                player,
-                                playbackFailureHandler);
-                    },
-                    new NmsPacketInspector(decoder));
-            adapterReference.set(adapter);
+                    new NmsReplayPackets.Server(version, registries, registry, accessor, playbackFailureHandler));
             return new Handle(adapter, snapshotter, nativePacketCodec, checkpointExecutor);
         } catch (Throwable failure) {
             try {

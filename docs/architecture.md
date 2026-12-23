@@ -54,7 +54,7 @@ way round.
 | `content` | `SceneModel`: what the packets of one world say about its entities, players and blocks | `SceneDecoder`; `RecordedContent`, which reads scenes, states and containers without a player connection |
 | `checkpoint` | `CheckpointAssembler`: order, validation and numbering of checkpoint packets | `SnapshotSource` and `CheckpointCodec` |
 | `packet` | definition base classes, catalogs, recipient copies and state, capture context helpers | the definitions themselves |
-| `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: compares the packets of the server with the adapter's tables by name and builds the packet registry with the server's IDs | reading the live registries into a `ProtocolSnapshot`; the codec key prefix and the tables |
+| `protocol` | `ProtocolSnapshot` and `PaperPacketRegistry`: compares the packets of the server with the adapter's tables by name and builds the packet registry with the server's IDs | reading the live registries into a `ProtocolSnapshot`; the tables |
 
 Every adapter defines its packets itself: a table per protocol domain names
 all of them, and a packet that is read, changed or built has a class in the
@@ -281,11 +281,12 @@ interfaces, each used by the part of the core that needs it:
 The roles have no default methods, so an adapter states every capability
 explicitly, and a new capability becomes a role of its own.
 
-What was recorded is not a matter of a viewer. `ReplayAdapter.recordedContent()`
+What was recorded is not a matter of a viewer. `ReplayPackets.content()`
 understands the frames of a replay without a player connection: the scene of a
 world, the state of a subject, the contents of a block and the places a viewer
-can be put at. An adapter has one, and one decoder for recorded packets, which
-playback, `RecordedContent` and packet inspection share.
+can be put at. `ReplayAdapter.read()` returns the `ReplayPackets` of one replay.
+They hold its decoder, bound to the numbers the replay names, which playback,
+`RecordedContent` and packet inspection share.
 
 Playback opening reserves the viewer UUID before asynchronous work begins, so a
 viewer cannot acquire two concurrent sessions while catalog and artifact work

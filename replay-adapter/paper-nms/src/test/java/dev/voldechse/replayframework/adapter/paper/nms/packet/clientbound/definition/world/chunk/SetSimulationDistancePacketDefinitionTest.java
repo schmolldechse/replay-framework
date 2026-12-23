@@ -407,7 +407,6 @@ final class SetSimulationDistancePacketDefinitionTest {
                 false,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

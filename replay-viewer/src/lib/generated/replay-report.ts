@@ -42,7 +42,6 @@ export interface Requirements {
   adapterId?: string;
   protocolVersion?: number;
   payloadVersion?: number;
-  registryFingerprint?: string;
 }
 /**
  * This interface was referenced by `ReplayReport`'s JSON-Schema
@@ -144,7 +143,6 @@ export interface Environment {
   protocolVersion: number;
   payloadVersion: number;
   framework?: string;
-  registryFingerprint?: string;
   minecraftVersion?: string;
   server?: string;
   java?: string;
@@ -170,7 +168,6 @@ export interface Limits {
  */
 export interface PacketType {
   id: number;
-  name: string;
   disposition: string;
 }
 /**

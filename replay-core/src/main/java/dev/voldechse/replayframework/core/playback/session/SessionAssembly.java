@@ -151,12 +151,12 @@ public final class SessionAssembly {
         ReplayManifest manifest = content.manifest();
         Map<TrackKey, TrackReader> tracks = openSceneTracks(content);
         bridge = Objects.requireNonNull(
-                services.adapter().openPlayback(
+                content.packets().openPlayback(
                         request.viewer(), new PlaybackIdentityContext(viewerId, sessionId.value())),
-                "adapter.openPlayback result");
+                "openPlayback result");
         PlaybackBridge opened = bridge;
         metrics.outbound(() -> opened.outboundBacklog().operations());
-        SceneTracks scene = sceneTracks(manifest, tracks);
+        SceneTracks scene = sceneTracks(content, tracks);
         ViewerDimensions dimensions = new ViewerDimensions(content.worlds(), () -> request.viewer().getWorld());
         timeline = new PlaybackTimeline(
                 Duration.ofNanos(manifest.durationNanos()),
@@ -211,7 +211,8 @@ public final class SessionAssembly {
         return opened;
     }
 
-    private SceneTracks sceneTracks(ReplayManifest manifest, Map<TrackKey, TrackReader> tracks) {
+    private SceneTracks sceneTracks(ReplayContent content, Map<TrackKey, TrackReader> tracks) {
+        ReplayManifest manifest = content.manifest();
         Map<String, SceneTracks.World> worlds = new LinkedHashMap<>();
         for (TrackSpec track : manifest.tracks()) {
             if (track instanceof WorldTrack world) {
@@ -226,7 +227,7 @@ public final class SessionAssembly {
                 new PlaybackBuffer.Shared(metrics, new MemoryBudget(options.memoryBudgetBytes()));
         return new SceneTracks(
                 tracks.get(GlobalTrack.KEY), worlds, manifest.barriers(), manifest.durationNanos(),
-                services.adapter().recordedContent(),
+                content.packets().content(),
                 reader -> new BufferedTrack(reader, manifest.durationNanos(), options, shared, owner));
     }
 

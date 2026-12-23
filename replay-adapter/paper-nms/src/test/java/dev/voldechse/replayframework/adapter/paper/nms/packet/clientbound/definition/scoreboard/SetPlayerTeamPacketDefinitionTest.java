@@ -14,7 +14,6 @@ import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.NmsClientboundPacketCatalog;
 import dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.PlayPackets;
 import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
-import dev.voldechse.replayframework.adapter.paper.nms.release.NmsAdapterVersion;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
@@ -517,7 +516,6 @@ final class SetPlayerTeamPacketDefinitionTest {
                 clientbound,
                 clientbound && replayable,
                 false,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 clientbound ? scope : PacketDescriptor.PlaybackScope.UNSAFE);
     }
 

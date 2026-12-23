@@ -11,6 +11,7 @@ import net.minecraft.network.chat.SignedMessageBody;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.world.entity.PositionMoveRotation;
@@ -54,5 +55,10 @@ public final class PacketFixtures {
             int globalIndex, UUID sender, int index, SignedMessageBody.Packed body, ChatType.Bound type) {
         return new ClientboundPlayerChatPacket(
                 globalIndex, sender, index, null, body, null, FilterMask.PASS_THROUGH, type);
+    }
+
+    /** The sections of a chunk as they are written. */
+    public static FriendlyByteBuf sections(ClientboundLevelChunkWithLightPacket chunk) {
+        return chunk.getChunkData().getReadBuffer();
     }
 }

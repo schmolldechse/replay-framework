@@ -174,7 +174,6 @@ final class AnimatePacketDefinitionTest {
                 true,
                 true,
                 false,
-                "paper-26.2/" + TYPE_NAME,
                 PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES);
     }
 

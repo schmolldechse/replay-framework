@@ -336,7 +336,6 @@ final class RemoveEntitiesPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                "paper-26.2/" + TYPE_NAME,
                 scope);
     }
 

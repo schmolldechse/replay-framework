@@ -20,12 +20,11 @@ import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointRequest
 import dev.voldechse.replayframework.adapter.checkpoint.BarrierCheckpointResult;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointEncoder;
 import dev.voldechse.replayframework.adapter.checkpoint.CheckpointTask;
-import dev.voldechse.replayframework.adapter.content.RecordedContent;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
-import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
+import dev.voldechse.replayframework.adapter.replay.ReplayPackets;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
@@ -42,6 +41,7 @@ import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import dev.voldechse.replayframework.core.capture.CaptureRouter;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
 import dev.voldechse.replayframework.core.diagnostics.ServerProbe;
@@ -49,6 +49,7 @@ import dev.voldechse.replayframework.core.recording.track.TestWorldDimensions;
 import dev.voldechse.replayframework.core.recording.writer.CheckpointCaptures;
 import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -69,7 +70,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import org.bukkit.entity.Player;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 final class RecordingCoordinatorTest {
@@ -629,8 +630,7 @@ final class RecordingCoordinatorTest {
                 PacketDisposition.STATEFUL,
                 true,
                 true,
-                true,
-                "test/state")));
+                true)));
     }
 
     private static ReplayAdapter adapter(PacketRegistry registry, CheckpointEncoder checkpointEncoder) {
@@ -643,7 +643,7 @@ final class RecordingCoordinatorTest {
             CheckpointEncoder checkpointEncoder,
             SceneObservation observation) {
         AdapterDescriptor descriptor = new AdapterDescriptor(
-                "paper-26.2-test", 0, 0, registry.fingerprint());
+                "paper-26.2-test", 0, 0, StubReplayPackets.NO_NUMBERS);
         CaptureBridge bridge = new CaptureBridge() {
             @Override
             public void install(PacketSink sink, FailureHandler failureHandler) {
@@ -685,13 +685,8 @@ final class RecordingCoordinatorTest {
             }
 
             @Override
-            public RecordedContent recordedContent() {
-                return new StubRecordedContent();
-            }
-
-            @Override
-            public PlaybackBridge openPlayback(Player player) {
-                return null;
+            public ReplayPackets read(PayloadNumbers numbers, Consumer<MissingEntry> missing) {
+                throw new AssertionError("a recording must not read a replay");
             }
         };
     }

@@ -317,7 +317,6 @@ final class SetBorderWarningDelayPacketDefinitionTest {
                 true,
                 replayable,
                 true,
-                new NmsAdapterVersion().adapterId() + "/" + typeName,
                 PacketDescriptor.PlaybackScope.SAFE);
     }
 

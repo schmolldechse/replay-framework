@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voldechse.replayframework.adapter.AdapterDescriptor;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
-import dev.voldechse.replayframework.adapter.content.StubRecordedContent;
 import dev.voldechse.replayframework.adapter.inspect.FieldWalker;
 import dev.voldechse.replayframework.adapter.inspect.PacketInspector;
 import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
 import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.replay.StubReplayPackets;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketDetail;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketInspection;
 import dev.voldechse.replayframework.api.diagnostics.inspect.PacketPage;
@@ -40,6 +40,7 @@ import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexWriter;
 import dev.voldechse.replayframework.format.index.SeekPoint;
 import dev.voldechse.replayframework.format.index.SegmentWindow;
+import dev.voldechse.replayframework.format.manifest.PayloadNumbers;
 import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
@@ -59,11 +60,13 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +79,8 @@ class PacketInspectionTest {
     private static final TrackSpec TRACK = new GlobalTrack(new TrackId(0));
     private static final String ADAPTER = "paper-26.3";
     private static final PacketRegistry REGISTRY = PacketRegistry.of(List.of(descriptor(7), descriptor(9)));
+    private static final PayloadNumbers NUMBERS = new PayloadNumbers(
+            IntStream.range(0, 10).mapToObj(id -> "minecraft:packet_" + id).toList(), Map.of());
     private static final int SEGMENTS = 6;
 
     @TempDir
@@ -184,7 +189,7 @@ class PacketInspectionTest {
         try (PacketInspection inspection = await(service(true, adapter(778, describing())).open(REPLAY))) {
             assertTrue(inspection.overview().decodingUnavailable().orElseThrow().contains("protocol 777"));
             PacketPage page = await(inspection.packets(PacketQuery.all(0)));
-            assertEquals("#7", page.packets().getFirst().name());
+            assertEquals("minecraft:packet_7", page.packets().getFirst().name());
             assertEquals(Optional.empty(), await(inspection.packet(page.packets().getFirst().ref())).fields());
         }
     }
@@ -237,18 +242,18 @@ class PacketInspectionTest {
 
     private static ReplayAdapter adapter(int protocol, PacketInspector inspector) {
         return new TestAdapter(
-                new AdapterDescriptor(ADAPTER, protocol, 1, REGISTRY.fingerprint()), REGISTRY, new StubRecordedContent()) {
-            @Override
-            public Optional<PacketInspector> packetInspector() {
-                return Optional.of(inspector);
-            }
-        };
+                new AdapterDescriptor(ADAPTER, protocol, 1, NUMBERS), REGISTRY, new StubReplayPackets() {
+                    @Override
+                    public PacketInspector inspector() {
+                        return inspector;
+                    }
+                });
     }
 
     private static PacketDescriptor descriptor(int id) {
         return new PacketDescriptor("play.clientbound.minecraft:packet_" + id, PacketPhase.PLAY,
                 PacketDescriptor.Direction.CLIENTBOUND, id, PacketDisposition.STATEFUL,
-                true, true, false, "native");
+                true, true, false);
     }
 
     private static long seconds(int value) {
@@ -287,7 +292,7 @@ class PacketInspectionTest {
         files.add(file(source, ReplayManifest.ArtifactType.CHECKPOINT, checkpoint));
         files.add(file(source, ReplayManifest.ArtifactType.INDEX, index));
         new ReplayManifestCodec().write(source.resolve("manifest.json"), ReplayManifest.of(
-                REPLAY.value().toString(), ADAPTER, 777, REGISTRY.fingerprint(), 1, seconds(SEGMENTS * 2),
+                REPLAY.value().toString(), ADAPTER, 777, NUMBERS, 1, seconds(SEGMENTS * 2),
                 BarrierTimeline.ofTimes(List.of(0L)), List.of(TRACK), files));
         paths.add("manifest.json");
 
