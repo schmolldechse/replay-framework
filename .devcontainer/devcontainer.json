@@ -1,7 +1,0 @@
-{
-  "name": "Replay Framework",
-  "build": {"dockerfile": "Dockerfile"},
-  "remoteUser": "root",
-  "postCreateCommand": "bash ./gradlew classes testClasses --no-daemon",
-  "customizations": {"vscode": {"extensions": ["vscjava.vscode-java-pack"]}}
-}
