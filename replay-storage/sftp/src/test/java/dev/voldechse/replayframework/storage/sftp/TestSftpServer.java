@@ -2,10 +2,13 @@ package dev.voldechse.replayframework.storage.sftp;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
+import java.util.Collection;
 import java.util.List;
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
@@ -13,7 +16,9 @@ import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceW
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.server.SshServer;
+import org.apache.sshd.sftp.server.SftpFileSystemAccessor;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
+import org.apache.sshd.sftp.server.SftpSubsystemProxy;
 
 /**
  * An SFTP server that belongs to the test, with a host key and a user key of
@@ -45,7 +50,8 @@ record TestSftpServer(SshServer server, int port, Path knownHosts, Path privateK
         server.setKeyPairProvider(KeyPairProvider.wrap(host));
         server.setPublickeyAuthenticator((name, key, session) ->
                 USER.equals(name) && KeyUtils.compareKeys(key, user.getPublic()));
-        server.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
+        server.setSubsystemFactories(List.of(
+                new SftpSubsystemFactory.Builder().withFileSystemAccessor(new OpenSshRename()).build()));
         server.setFileSystemFactory(new VirtualFileSystemFactory(Files.createDirectory(directory.resolve("files"))));
         server.start();
 
@@ -57,5 +63,23 @@ record TestSftpServer(SshServer server, int port, Path knownHosts, Path privateK
     @Override
     public void close() throws IOException {
         server.close(true);
+    }
+
+    /**
+     * Renames a file as OpenSSH does: with a link, which the file system refuses in one step when the
+     * target exists. On Linux, {@link Files#move} looks for the target first and then replaces
+     * whatever is there by now, so two servers that start together could both win.
+     */
+    private static final class OpenSshRename implements SftpFileSystemAccessor {
+        @Override
+        public void renameFile(SftpSubsystemProxy subsystem, Path from, Path to, Collection<CopyOption> options)
+                throws IOException {
+            if (options.isEmpty() && Files.isRegularFile(from, LinkOption.NOFOLLOW_LINKS)) {
+                Files.createLink(to, from);
+                Files.delete(from);
+            } else {
+                Files.move(from, to, options.toArray(CopyOption[]::new));
+            }
+        }
     }
 }
