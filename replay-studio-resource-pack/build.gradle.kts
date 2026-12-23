@@ -4,7 +4,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.security.MessageDigest
 import javax.imageio.ImageIO
 import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.tasks.bundling.Zip
@@ -154,22 +153,8 @@ val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     duplicatesStrategy = DuplicatesStrategy.FAIL
 }
 
-val resourcePackSha1 = tasks.register("resourcePackSha1") {
-    dependsOn(resourcePackZip)
-    val archive = resourcePackZip.flatMap { it.archiveFile }
-    val hashFile = layout.buildDirectory.file("libs/replay-studio-resource-pack-${project.version}.zip.sha1")
-    inputs.file(archive)
-    outputs.file(hashFile)
-    doLast {
-        val digest = MessageDigest.getInstance("SHA-1")
-        val hash = digest.digest(archive.get().asFile.readBytes())
-            .joinToString(separator = "") { byte -> "%02x".format(byte) }
-        hashFile.get().asFile.writeText("$hash\n", StandardCharsets.UTF_8)
-    }
-}
-
 tasks.named("assemble") {
-    dependsOn(resourcePackSha1)
+    dependsOn(resourcePackZip)
 }
 
 tasks.named("check") {

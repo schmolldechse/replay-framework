@@ -12,10 +12,14 @@ import java.util.Objects;
  */
 public final class MetadataConflictException extends ReplayException {
     private final transient ReplayId replayId;
+    /** The revision the change was made against. */
     private final long expectedRevision;
+    /** The revision the metadata has. */
     private final long actualRevision;
 
     /**
+     * Creates the failure of a change that was made against an older revision.
+     *
      * @param replayId the replay
      * @param expectedRevision the revision the change was made against
      * @param actualRevision the revision the metadata has
@@ -28,17 +32,17 @@ public final class MetadataConflictException extends ReplayException {
         this.actualRevision = actualRevision;
     }
 
-    /** @return the replay */
+    /** {@return the replay} */
     public ReplayId replayId() {
         return replayId;
     }
 
-    /** @return the revision the change was made against */
+    /** {@return the revision the change was made against} */
     public long expectedRevision() {
         return expectedRevision;
     }
 
-    /** @return the revision the metadata has */
+    /** {@return the revision the metadata has} */
     public long actualRevision() {
         return actualRevision;
     }

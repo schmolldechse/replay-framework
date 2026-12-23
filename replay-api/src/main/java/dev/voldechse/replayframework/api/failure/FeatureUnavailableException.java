@@ -8,7 +8,11 @@ package dev.voldechse.replayframework.api.failure;
  * @since 1.0
  */
 public final class FeatureUnavailableException extends ReplayException {
-    /** @param message why the feature is unavailable */
+    /**
+     * Creates the failure of a feature that cannot be used now.
+     *
+     * @param message why the feature is unavailable
+     */
     public FeatureUnavailableException(String message) {
         super(message, null);
     }

@@ -140,12 +140,13 @@ style or white. Two markers on the same column draw one tick.
 ## Resource pack
 
 Each release carries `replay-studio-resource-pack-<version>.zip`, built
-together with the plugin. The build writes its URL and SHA-1 into the plugin,
-so nothing needs to be configured.
+together with the plugin. The plugin knows its address and its SHA-1, so
+nothing needs to be configured.
 
-- `resource-pack.url` and `resource-pack.sha1` in `config.yml`, both or
-  neither, replace them for own hosting and development builds. The URL is
-  HTTPS; plain HTTP is accepted for `localhost` and `127.0.0.1`.
+- `resource-pack.url` in `config.yml` names another address, for own hosting and
+  for builds that are not a release. It has to serve the same ZIP: the plugin
+  draws with the glyph numbers of its own pack, and a client refuses any other.
+  The URL is HTTPS; plain HTTP is accepted for `localhost` and `127.0.0.1`.
 - The pack is sent when a player first opens a replay. It is not forced: a
   player who declines is told so and the replay does not open.
 - A client has 15 seconds to load it. This and the translated prompt are not

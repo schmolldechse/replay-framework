@@ -19,22 +19,24 @@ public record ArrayNode(List<Node> elements) implements Node, Iterable<Node> {
         elements = List.copyOf(Objects.requireNonNull(elements, "elements"));
     }
 
-    /** @return the array without elements */
+    /** {@return the array without elements} */
     public static ArrayNode empty() {
         return EMPTY;
     }
 
     /**
+     * {@return the array}
+     *
      * @param elements the nodes
-     * @return the array
      */
     public static ArrayNode of(Node... elements) {
         return new ArrayNode(Arrays.asList(elements));
     }
 
     /**
+     * {@return the array}
+     *
      * @param elements the nodes
-     * @return the array
      */
     public static ArrayNode of(List<? extends Node> elements) {
         return new ArrayNode(List.copyOf(elements));
@@ -45,14 +47,15 @@ public record ArrayNode(List<Node> elements) implements Node, Iterable<Node> {
         return Kind.ARRAY;
     }
 
-    /** @return the number of elements */
+    /** {@return the number of elements} */
     public int size() {
         return elements.size();
     }
 
     /**
+     * {@return the element}
+     *
      * @param index the index
-     * @return the element
      */
     public Node get(int index) {
         return elements.get(index);

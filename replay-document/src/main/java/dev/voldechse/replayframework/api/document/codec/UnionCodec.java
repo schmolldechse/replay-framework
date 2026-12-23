@@ -55,20 +55,21 @@ public final class UnionCodec<T> implements Codec<T> {
     }
 
     /**
+     * {@return a builder}
+     *
      * @param type the common type
      * @param <T> the common type
-     * @return a builder
      */
     public static <T> Builder<T> builder(Class<T> type) {
         return new Builder<>(type);
     }
 
-    /** @return the discriminator key */
+    /** {@return the discriminator key} */
     public String discriminator() {
         return discriminator;
     }
 
-    /** @return the variant names in the order they were added */
+    /** {@return the variant names in the order they were added} */
     public List<String> variantNames() {
         return List.copyOf(byName.keySet());
     }
@@ -140,8 +141,9 @@ public final class UnionCodec<T> implements Codec<T> {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key that names the variant; {@value #DEFAULT_DISCRIMINATOR} by default
-         * @return this builder
          */
         public Builder<T> discriminator(String key) {
             Objects.requireNonNull(key, "key");
@@ -175,7 +177,7 @@ public final class UnionCodec<T> implements Codec<T> {
             return this;
         }
 
-        /** @return the codec */
+        /** {@return the codec} */
         public UnionCodec<T> build() {
             if (variants.isEmpty()) {
                 throw new IllegalStateException("A union needs at least one variant");

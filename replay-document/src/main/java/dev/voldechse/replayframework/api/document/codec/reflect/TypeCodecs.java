@@ -36,20 +36,21 @@ public final class TypeCodecs {
         this.strict = strict;
     }
 
-    /** @return the built-in types only; records ignore unknown keys */
+    /** {@return the built-in types only; records ignore unknown keys} */
     public static TypeCodecs standard() {
         return STANDARD;
     }
 
-    /** @return a builder for further types or strict records */
+    /** {@return a builder for further types or strict records} */
     public static Builder builder() {
         return new Builder();
     }
 
     /**
+     * {@return the codec of a type}
+     *
      * @param type the type, with its type arguments
      * @param <T> the type
-     * @return its codec
      * @throws IllegalArgumentException when the type or a part of it is not supported
      */
     @SuppressWarnings("unchecked")
@@ -59,9 +60,10 @@ public final class TypeCodecs {
     }
 
     /**
+     * {@return the codec of a class}
+     *
      * @param type a class without type arguments; primitives are boxed
      * @param <T> the type
-     * @return its codec
      * @throws IllegalArgumentException when the type or a part of it is not supported
      */
     public <T> Codec<T> codec(Class<T> type) {
@@ -69,9 +71,10 @@ public final class TypeCodecs {
     }
 
     /**
+     * {@return the codec of a record}
+     *
      * @param type a record class
      * @param <T> the record type
-     * @return its codec
      * @throws IllegalArgumentException when a component is not supported
      */
     @SuppressWarnings("unchecked")
@@ -110,13 +113,13 @@ public final class TypeCodecs {
             return this;
         }
 
-        /** @return this builder; records then reject unknown keys */
+        /** {@return this builder; records then reject unknown keys} */
         public Builder strict() {
             this.strict = true;
             return this;
         }
 
-        /** @return the codecs */
+        /** {@return the codecs} */
         public TypeCodecs build() {
             return new TypeCodecs(Map.copyOf(codecs), strict);
         }

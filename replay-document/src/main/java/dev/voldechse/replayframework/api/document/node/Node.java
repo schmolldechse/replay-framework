@@ -28,7 +28,7 @@ public sealed interface Node permits Document, ArrayNode, ValueNode, NullNode {
         /** the {@link NullNode} */
         NULL;
 
-        /** @return the kind in lower case, as used in error messages */
+        /** {@return the kind in lower case, as used in error messages} */
         public String label() {
             return switch (this) {
                 case OBJECT -> "object";
@@ -41,10 +41,10 @@ public sealed interface Node permits Document, ArrayNode, ValueNode, NullNode {
         }
     }
 
-    /** @return what this node holds */
+    /** {@return what this node holds} */
     Kind kind();
 
-    /** @return whether this node is the {@link NullNode} */
+    /** {@return whether this node is the {@link NullNode}} */
     default boolean isNull() {
         return this == NullNode.INSTANCE;
     }

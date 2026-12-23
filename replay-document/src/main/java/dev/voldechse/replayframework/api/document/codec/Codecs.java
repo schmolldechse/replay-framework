@@ -220,27 +220,30 @@ public final class Codecs {
     }
 
     /**
+     * {@return the codec of an unmodifiable list, same as {@link Codec#listOf()}}
+     *
      * @param element the codec of each element
      * @param <T> the element type
-     * @return the codec of an unmodifiable list, same as {@link Codec#listOf()}
      */
     public static <T> Codec<List<T>> listOf(Codec<T> element) {
         return element.listOf();
     }
 
     /**
+     * {@return the codec of an unmodifiable set in array order, same as {@link Codec#setOf()}}
+     *
      * @param element the codec of each element
      * @param <T> the element type
-     * @return the codec of an unmodifiable set in array order, same as {@link Codec#setOf()}
      */
     public static <T> Codec<Set<T>> setOf(Codec<T> element) {
         return element.setOf();
     }
 
     /**
+     * {@return the codec of an object as an unmodifiable map, same as {@link Codec#mapOf()}}
+     *
      * @param value the codec of each value
      * @param <T> the value type
-     * @return the codec of an object as an unmodifiable map, same as {@link Codec#mapOf()}
      */
     public static <T> Codec<Map<String, T>> mapOf(Codec<T> value) {
         return value.mapOf();

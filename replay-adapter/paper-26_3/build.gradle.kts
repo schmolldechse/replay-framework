@@ -52,9 +52,5 @@ tasks.compileTestJava {
     source(nmsTestSourcePath)
 }
 
-tasks.named<Jar>("sourcesJar") {
-    from(nmsSourcePath)
-}
-
 paperweight.reobfArtifactConfiguration =
     io.papermc.paperweight.userdev.ReobfArtifactConfiguration.MOJANG_PRODUCTION

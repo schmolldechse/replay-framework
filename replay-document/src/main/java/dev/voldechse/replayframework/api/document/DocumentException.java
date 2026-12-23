@@ -32,8 +32,11 @@ public final class DocumentException extends RuntimeException {
         LIMIT
     }
 
+    /** What went wrong. */
     private final Kind kind;
+    /** The keys and indexes that lead to the failing value. */
     private final List<Object> path;
+    /** The message without the place. */
     private final String detail;
 
     private DocumentException(Kind kind, List<Object> path, String detail, Throwable cause) {
@@ -44,17 +47,19 @@ public final class DocumentException extends RuntimeException {
     }
 
     /**
+     * {@return a {@link Kind#MISSING} exception at the current node}
+     *
      * @param detail what is missing
-     * @return a {@link Kind#MISSING} exception at the current node
      */
     public static DocumentException missing(String detail) {
         return new DocumentException(Kind.MISSING, List.of(), detail, null);
     }
 
     /**
+     * {@return a {@link Kind#WRONG_TYPE} exception at the current node}
+     *
      * @param expected what the codec expected, such as {@code integer}
      * @param actual the node found
-     * @return a {@link Kind#WRONG_TYPE} exception at the current node
      */
     public static DocumentException wrongType(String expected, Node actual) {
         return new DocumentException(Kind.WRONG_TYPE, List.of(),
@@ -62,42 +67,47 @@ public final class DocumentException extends RuntimeException {
     }
 
     /**
+     * {@return a {@link Kind#INVALID} exception at the current node}
+     *
      * @param detail why the value is not allowed
-     * @return a {@link Kind#INVALID} exception at the current node
      */
     public static DocumentException invalid(String detail) {
         return invalid(detail, null);
     }
 
     /**
+     * {@return a {@link Kind#INVALID} exception at the current node}
+     *
      * @param detail why the value is not allowed
      * @param cause the underlying failure, or {@code null}
-     * @return a {@link Kind#INVALID} exception at the current node
      */
     public static DocumentException invalid(String detail, Throwable cause) {
         return new DocumentException(Kind.INVALID, List.of(), detail, cause);
     }
 
     /**
+     * {@return a {@link Kind#UNKNOWN_FIELD} exception at that key}
+     *
      * @param key the unknown key
-     * @return a {@link Kind#UNKNOWN_FIELD} exception at that key
      */
     public static DocumentException unknownField(String key) {
         return new DocumentException(Kind.UNKNOWN_FIELD, List.of(key), "unknown field", null);
     }
 
     /**
+     * {@return a {@link Kind#SYNTAX} exception}
+     *
      * @param detail what is wrong with the text, ideally with line and column
      * @param cause the parser's failure, or {@code null}
-     * @return a {@link Kind#SYNTAX} exception
      */
     public static DocumentException syntax(String detail, Throwable cause) {
         return new DocumentException(Kind.SYNTAX, List.of(), detail, cause);
     }
 
     /**
+     * {@return a {@link Kind#LIMIT} exception}
+     *
      * @param detail which limit was exceeded
-     * @return a {@link Kind#LIMIT} exception
      */
     public static DocumentException limit(String detail) {
         return new DocumentException(Kind.LIMIT, List.of(), detail, null);
@@ -135,17 +145,17 @@ public final class DocumentException extends RuntimeException {
         return moved;
     }
 
-    /** @return what went wrong */
+    /** {@return what went wrong} */
     public Kind kind() {
         return kind;
     }
 
-    /** @return the keys (strings) and indexes (integers) from the root to the value */
+    /** {@return the keys (strings) and indexes (integers) from the root to the value} */
     public List<Object> path() {
         return path;
     }
 
-    /** @return the path as text, such as {@code worlds[2].name}; empty for the root */
+    /** {@return the path as text, such as {@code worlds[2].name}; empty for the root} */
     public String pathString() {
         StringBuilder text = new StringBuilder();
         for (Object segment : path) {
@@ -161,7 +171,7 @@ public final class DocumentException extends RuntimeException {
         return text.toString();
     }
 
-    /** @return the failure without its path */
+    /** {@return the failure without its path} */
     public String detail() {
         return detail;
     }

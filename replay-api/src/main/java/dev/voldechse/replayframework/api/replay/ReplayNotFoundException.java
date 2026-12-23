@@ -12,13 +12,17 @@ import java.util.Objects;
 public final class ReplayNotFoundException extends ReplayException {
     private final transient ReplayId replayId;
 
-    /** @param replayId the unknown replay */
+    /**
+     * Creates the failure for an ID the catalog does not know.
+     *
+     * @param replayId the unknown replay
+     */
     public ReplayNotFoundException(ReplayId replayId) {
         super("replay not found: " + replayId, null);
         this.replayId = Objects.requireNonNull(replayId, "replayId");
     }
 
-    /** @return the unknown replay */
+    /** {@return the unknown replay} */
     public ReplayId replayId() {
         return replayId;
     }

@@ -12,17 +12,26 @@ import java.util.UUID;
  */
 public record RecordedSubject(Kind kind, UUID id) {
 
+    /** Validates that every part is present. */
     public RecordedSubject {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(id, "id");
     }
 
-    /** The subject of a player. */
+    /**
+     * {@return the subject of a player}
+     *
+     * @param profileId the profile UUID of the player
+     */
     public static RecordedSubject player(UUID profileId) {
         return new RecordedSubject(Kind.PLAYER, profileId);
     }
 
-    /** The subject of an entity. */
+    /**
+     * {@return the subject of an entity}
+     *
+     * @param entityId the UUID of the entity
+     */
     public static RecordedSubject entity(UUID entityId) {
         return new RecordedSubject(Kind.ENTITY, entityId);
     }

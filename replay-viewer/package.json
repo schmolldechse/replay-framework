@@ -1,6 +1,5 @@
 {
 	"name": "replay-viewer",
-	"version": "0.1.0",
 	"private": true,
 	"description": "Web viewer for Replay Framework diagnostics reports",
 	"type": "module",

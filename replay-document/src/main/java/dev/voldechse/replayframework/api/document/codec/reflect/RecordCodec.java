@@ -84,9 +84,10 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
     }
 
     /**
+     * {@return a new tolerant codec with the built-in component types}
+     *
      * @param type the record class
      * @param <T> the record type
-     * @return a new tolerant codec with the built-in component types
      * @throws IllegalArgumentException when a component has an unsupported type
      */
     public static <T extends Record> RecordCodec<T> of(Class<T> type) {
@@ -94,25 +95,26 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
     }
 
     /**
+     * {@return a builder to add codecs of further types}
+     *
      * @param type the record class
      * @param <T> the record type
-     * @return a builder to add codecs of further types
      */
     public static <T extends Record> Builder<T> builder(Class<T> type) {
         return new Builder<>(type);
     }
 
-    /** @return a copy that rejects keys no component reads */
+    /** {@return a copy that rejects keys no component reads} */
     public RecordCodec<T> strict() {
         return strict ? this : new RecordCodec<>(type, constructor, components, true);
     }
 
-    /** @return the record class */
+    /** {@return the record class} */
     public Class<T> type() {
         return type;
     }
 
-    /** @return the fields of the components that are read and written, in order */
+    /** {@return the fields of the components that are read and written, in order} */
     public List<Field<?>> fields() {
         List<Field<?>> fields = new ArrayList<>();
         for (Component component : components) {
@@ -261,14 +263,15 @@ public final class RecordCodec<T extends Record> implements Codec<T> {
             return this;
         }
 
-        /** @return this builder, building a codec that rejects unknown keys */
+        /** {@return this builder, building a codec that rejects unknown keys} */
         public Builder<T> strict() {
             this.strict = true;
             return this;
         }
 
         /**
-         * @return the codec
+         * {@return the codec}
+         *
          * @throws IllegalArgumentException when a component has an unsupported type
          */
         public RecordCodec<T> build() {

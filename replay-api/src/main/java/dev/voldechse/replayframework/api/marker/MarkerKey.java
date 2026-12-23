@@ -29,38 +29,40 @@ public final class MarkerKey<T> {
     }
 
     /**
+     * {@return the key}
+     *
      * @param key the name of the kind, for example {@code my_plugin:kill}
      * @param type the type of the data
      * @param codec how the data is written; must encode to an object
      * @param <T> the type of the data
-     * @return the key
      */
     public static <T> MarkerKey<T> of(Key key, ValueType<T> type, Codec<T> codec) {
         return new MarkerKey<>(key, type, codec);
     }
 
     /**
+     * {@return the key with the standard codec of the type}
+     *
      * @param key the name of the kind
      * @param type the type of the data, a record for instance
      * @param <T> the type of the data
-     * @return the key with the standard codec of the type
      */
     public static <T> MarkerKey<T> of(Key key, Class<T> type) {
         ValueType<T> valueType = ValueType.of(type);
         return new MarkerKey<>(key, valueType, TypeCodecs.standard().codec(valueType));
     }
 
-    /** @return the name of the kind */
+    /** {@return the name of the kind} */
     public Key key() {
         return key;
     }
 
-    /** @return the type of the data */
+    /** {@return the type of the data} */
     public ValueType<T> type() {
         return type;
     }
 
-    /** @return how the data is written */
+    /** {@return how the data is written} */
     public Codec<T> codec() {
         return codec;
     }

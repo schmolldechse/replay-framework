@@ -17,12 +17,12 @@ import java.util.Collections;
  */
 public sealed interface ReplayCompatibility {
 
-    /** Whether the replay can be played. */
+    /** {@return whether the replay can be played} */
     default boolean playable() {
         return this instanceof Playable;
     }
 
-    /** A short English explanation for logs and messages. */
+    /** {@return a short English explanation for logs and messages} */
     String describe();
 
     /** The replay can be played. */
@@ -62,7 +62,12 @@ public sealed interface ReplayCompatibility {
             features = Collections.unmodifiableSortedSet(new TreeSet<>(features));
         }
 
-        /** Creates the result from any set of feature names. */
+        /**
+         * Creates the result from any set of feature names.
+         *
+         * @param features the features this server does not know
+         * @return the result, with the names in alphabetical order
+         */
         public static UnknownRequiredFeatures of(Set<String> features) {
             return new UnknownRequiredFeatures(new TreeSet<>(features));
         }

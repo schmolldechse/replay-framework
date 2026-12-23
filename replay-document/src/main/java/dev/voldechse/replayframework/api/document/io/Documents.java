@@ -42,8 +42,9 @@ public final class Documents {
     }
 
     /**
+     * {@return the document in a JSON file}
+     *
      * @param path a JSON file whose root is an object
-     * @return the document
      * @throws IOException when the file cannot be read
      * @throws DocumentException when the content is malformed or not an object
      */
@@ -52,9 +53,10 @@ public final class Documents {
     }
 
     /**
+     * {@return the document in a file}
+     *
      * @param path a file whose root is an object
      * @param format its format
-     * @return the document
      * @throws IOException when the file cannot be read
      * @throws DocumentException when the content is malformed or not an object
      */
@@ -63,10 +65,11 @@ public final class Documents {
     }
 
     /**
+     * {@return the value in a JSON file}
+     *
      * @param path a JSON file
      * @param codec the codec of its root
      * @param <T> the type
-     * @return the value
      * @throws IOException when the file cannot be read
      * @throws DocumentException when the content is malformed or does not fit
      */
@@ -75,8 +78,9 @@ public final class Documents {
     }
 
     /**
+     * {@return the document, or empty when the file does not exist}
+     *
      * @param path a JSON file whose root is an object
-     * @return the document, or empty when the file does not exist
      * @throws IOException when the file exists but cannot be read
      * @throws DocumentException when the content is malformed or not an object
      */
@@ -89,9 +93,10 @@ public final class Documents {
     }
 
     /**
+     * {@return the root value of a file}
+     *
      * @param path a file
      * @param format its format
-     * @return its root value
      * @throws IOException when the file cannot be read
      * @throws DocumentException when the content is malformed
      */
@@ -103,8 +108,9 @@ public final class Documents {
     }
 
     /**
+     * {@return the document a JSON text holds}
+     *
      * @param json JSON text whose root is an object
-     * @return the document
      * @throws DocumentException when the text is malformed or not an object
      */
     public static Document parse(String json) {
@@ -112,10 +118,11 @@ public final class Documents {
     }
 
     /**
+     * {@return the value a JSON text holds}
+     *
      * @param json JSON text
      * @param codec the codec of its root
      * @param <T> the type
-     * @return the value
      * @throws DocumentException when the text is malformed or does not fit
      */
     public static <T> T parse(String json, Codec<T> codec) {
@@ -123,8 +130,9 @@ public final class Documents {
     }
 
     /**
+     * {@return the document a JSON text holds}
+     *
      * @param reader JSON text; not closed
-     * @return the document
      * @throws IOException when reading fails
      * @throws DocumentException when the text is malformed or not an object
      */
@@ -133,44 +141,49 @@ public final class Documents {
     }
 
     /**
+     * {@return a value as compact JSON}
+     *
      * @param node a value
-     * @return it as compact JSON
      */
     public static String toJson(Node node) {
         return JsonFormat.standard().write(node, Style.COMPACT);
     }
 
     /**
+     * {@return a value as JSON}
+     *
      * @param node a value
      * @param style the layout
-     * @return it as JSON
      */
     public static String toJson(Node node, Style style) {
         return JsonFormat.standard().write(node, style);
     }
 
     /**
+     * {@return a value as compact JSON}
+     *
      * @param value a value
      * @param codec its codec
      * @param <T> the type
-     * @return it as compact JSON
      */
     public static <T> String toJson(T value, Codec<T> codec) {
         return toJson(codec.encode(value));
     }
 
     /**
+     * {@return a value as UTF-8 JSON}
+     *
      * @param node a value
      * @param style the layout
-     * @return it as UTF-8 JSON
      */
     public static byte[] toBytes(Node node, Style style) {
         return toJson(node, style).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
+     * {@return the root value of JSON in UTF-8}
+     *
      * @param bytes UTF-8 JSON
-     * @return its root value
      * @throws DocumentException when the text is malformed
      */
     public static Node fromBytes(byte[] bytes) {

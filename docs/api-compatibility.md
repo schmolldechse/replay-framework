@@ -68,5 +68,4 @@ The document kit in `replay-document` is public and covered.
 
 ## Verification
 
-No tool compares releases yet, since there is no released baseline. A binary
-compatibility check belongs to the release pipeline.
+No tool compares releases yet, since there is no released baseline.

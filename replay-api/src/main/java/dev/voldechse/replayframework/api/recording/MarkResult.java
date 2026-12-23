@@ -11,7 +11,7 @@ public enum MarkResult {
     /** The data is longer than {@link dev.voldechse.replayframework.api.marker.ReplayMarkers#MAX_DATA_LENGTH}. */
     TOO_LARGE;
 
-    /** @return whether the marker was kept */
+    /** {@return whether the marker was kept} */
     public boolean kept() {
         return this == KEPT;
     }

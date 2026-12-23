@@ -58,7 +58,7 @@ public final class JsonFormat implements DocumentFormat {
         this.options = options;
     }
 
-    /** @return JSON with {@link ParseOptions#DEFAULT} */
+    /** {@return JSON with {@link ParseOptions#DEFAULT}} */
     public static JsonFormat standard() {
         return STANDARD;
     }

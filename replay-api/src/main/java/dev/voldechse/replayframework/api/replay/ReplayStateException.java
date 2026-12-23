@@ -13,9 +13,12 @@ import java.util.Objects;
  */
 public final class ReplayStateException extends ReplayException {
     private final transient ReplayId replayId;
+    /** The status the operation needs. */
     private final RecordingStatus requiredStatus;
 
     /**
+     * Creates the failure of an operation that needs another status.
+     *
      * @param replayId the replay
      * @param requiredStatus the status the operation needs it to have
      */
@@ -25,12 +28,12 @@ public final class ReplayStateException extends ReplayException {
         this.requiredStatus = Objects.requireNonNull(requiredStatus, "requiredStatus");
     }
 
-    /** @return the replay */
+    /** {@return the replay} */
     public ReplayId replayId() {
         return replayId;
     }
 
-    /** @return the status the operation needs */
+    /** {@return the status the operation needs} */
     public RecordingStatus requiredStatus() {
         return requiredStatus;
     }

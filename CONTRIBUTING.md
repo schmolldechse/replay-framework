@@ -59,6 +59,8 @@ Refs #<issue>
   Pull requests are squash merged, and the title becomes the commit on
   their base: `master`, or the epic branch for a phase. Only an epic is
   merged with a merge commit (see [Epics](#epics)).
+- The title is also the entry in the [changelog](#releases). What breaks goes
+  into a `BREAKING CHANGE:` footer at the end of the description.
 - The description says what changes and why, how it was verified, and
   links the issue (`Refs #17`, or `Closes #17` for the last part of it).
 - Documentation in `docs/` changes in the same pull request as the behavior
@@ -145,11 +147,28 @@ bun run build
 ```
 
 `.github/workflows/build.yml` runs both on Linux for every pull request, as the
-jobs `gradle` and `viewer`; `master` takes only what passed them.
+jobs `gradle` and `viewer`, and builds what a [release](#releases) consists of;
+`master` takes only what passed them.
 
 The Gradle version is defined by `gradle/wrapper/gradle-wrapper.properties`.
 Update it with `./gradlew wrapper --gradle-version <version>` and commit the
 wrapper files together.
+
+## Releases
+
+Everything in the repository has one version, in `gradle.properties`, and nobody
+changes it by hand. [Release Please](https://github.com/googleapis/release-please)
+reads the commits on `master` and keeps a pull request open with the next version
+and its changelog: `fix` raises the patch, `feat` the minor and `!` the major
+version. Other types make no release.
+
+1. Approve the workflows of the release pull request; GitHub does not run them by
+   itself there. To test the release, build its branch with `./gradlew release`:
+   the plugins, the agent and the pack are byte for byte those that will be published.
+2. Merge it. The workflow `Release` tags the commit, fills the release and makes it
+   public at the end. When it fails, run the failed job again.
+3. Merge the pull request that follows. It sets the next `-SNAPSHOT` version, so that
+   no later build passes for the release.
 
 ## License
 

@@ -15,6 +15,8 @@ public final class RecordingFailedException extends ReplayFailureException {
     private final transient ReplayId replayId;
 
     /**
+     * Creates the failure of a recording.
+     *
      * @param replayId the replay of the recording
      * @param code the classification
      * @param stage the step that failed
@@ -25,7 +27,7 @@ public final class RecordingFailedException extends ReplayFailureException {
         this.replayId = Objects.requireNonNull(replayId, "replayId");
     }
 
-    /** @return the replay of the recording */
+    /** {@return the replay of the recording} */
     public ReplayId replayId() {
         return replayId;
     }

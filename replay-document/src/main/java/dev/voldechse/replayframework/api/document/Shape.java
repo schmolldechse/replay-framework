@@ -22,12 +22,16 @@ import java.util.function.Supplier;
  */
 public sealed interface Shape {
 
-    /** @return a shape that says nothing */
+    /** {@return a shape that says nothing} */
     static Shape any() {
         return new Any();
     }
 
-    /** @return the shape of a string with a format */
+    /**
+     * {@return the shape of a string with a format}
+     *
+     * @param format what the string holds
+     */
     static Shape text(Format format) {
         return new Text(format);
     }
@@ -60,6 +64,7 @@ public sealed interface Shape {
      * @param format what it holds
      */
     record Text(Format format) implements Shape {
+        /** Validates that a format is present. */
         public Text {
             Objects.requireNonNull(format, "format");
         }
@@ -83,6 +88,7 @@ public sealed interface Shape {
      * @param values the strings, in order
      */
     record Choice(List<String> values) implements Shape {
+        /** Copies the strings. */
         public Choice {
             values = List.copyOf(values);
         }
@@ -95,6 +101,7 @@ public sealed interface Shape {
      * @param unique whether an element may occur only once
      */
     record Sequence(Shape element, boolean unique) implements Shape {
+        /** Validates that the shape of the elements is present. */
         public Sequence {
             Objects.requireNonNull(element, "element");
         }
@@ -107,6 +114,7 @@ public sealed interface Shape {
      * @param value every value
      */
     record Dictionary(Shape key, Shape value) implements Shape {
+        /** Validates that both shapes are present. */
         public Dictionary {
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(value, "value");
@@ -121,6 +129,7 @@ public sealed interface Shape {
      * @param properties the properties in order, read on demand
      */
     record Structure(Object identity, String name, Supplier<List<Property>> properties) implements Shape {
+        /** Validates that every part is present. */
         public Structure {
             Objects.requireNonNull(identity, "identity");
             Objects.requireNonNull(name, "name");
@@ -137,6 +146,7 @@ public sealed interface Shape {
      * @param variants the shape of each variant, without the discriminator
      */
     record Union(Object identity, String name, String discriminator, Map<String, Shape> variants) implements Shape {
+        /** Validates the parts and copies the variants. */
         public Union {
             Objects.requireNonNull(identity, "identity");
             Objects.requireNonNull(name, "name");
@@ -153,6 +163,7 @@ public sealed interface Shape {
      * @param shape its value
      */
     record Property(String name, boolean required, Shape shape) {
+        /** Validates that every part is present. */
         public Property {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(shape, "shape");

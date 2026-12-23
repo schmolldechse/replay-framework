@@ -56,15 +56,16 @@ public final class ObjectCodec<T> implements Codec<T> {
     }
 
     /**
+     * {@return a builder}
+     *
      * @param description the type's name, for error messages
      * @param <T> the type
-     * @return a builder
      */
     public static <T> Builder<T> builder(String description) {
         return new Builder<>(description);
     }
 
-    /** @return the fields in write order */
+    /** {@return the fields in write order} */
     public List<Field<?>> fields() {
         List<Field<?>> fields = new ArrayList<>(bindings.size());
         for (Binding<T, ?> binding : bindings) {
@@ -146,10 +147,11 @@ public final class ObjectCodec<T> implements Codec<T> {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param field the field
          * @param getter reads the field's value from the object; {@code null} leaves the key out
          * @param <V> the field's type
-         * @return this builder
          */
         public <V> Builder<T> field(Field<V> field, Function<? super T, ? extends V> getter) {
             Objects.requireNonNull(field, "field");
@@ -161,16 +163,17 @@ public final class ObjectCodec<T> implements Codec<T> {
             return this;
         }
 
-        /** @return this builder, building a codec that rejects unknown keys */
+        /** {@return this builder, building a codec that rejects unknown keys} */
         public Builder<T> strict() {
             this.strict = true;
             return this;
         }
 
         /**
+         * {@return the codec}
+         *
          * @param decoder creates the object from the document, usually with
-         *        {@link Document#require(Field)}
-         * @return the codec
+         *     {@link Document#require(Field)}
          */
         public ObjectCodec<T> build(Function<Document, ? extends T> decoder) {
             return new ObjectCodec<>(description, bindings, Objects.requireNonNull(decoder, "decoder"), strict);

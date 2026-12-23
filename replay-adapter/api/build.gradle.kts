@@ -3,8 +3,6 @@ plugins {
     `java-test-fixtures`
 }
 
-group = "dev.voldechse.replayframework.adapter"
-
 dependencies {
     api(project(":replay-api"))
     api(project(":replay-format"))

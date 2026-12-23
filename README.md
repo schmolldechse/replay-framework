@@ -131,30 +131,19 @@ lifecycle-safe service discovery.
 ## Build
 
 The project is a Gradle Kotlin DSL multi-project build. The wrapper is
-committed, so a fresh clone needs no local Gradle installation. Build the
-Paper runtime with:
+committed, so a fresh clone needs no local Gradle installation.
 
 ```powershell
-.\gradlew.bat :replay-runtime-paper:jar
+.\gradlew.bat release
 ```
 
-The server also needs the framework's Java agent,
-`replay-adapter/server-hook/build/libs/replay-server-hook.jar`, and is started
-with `-javaagent:replay-server-hook.jar`.
+collects in `build/release/` what a [release](https://github.com/schmolldechse/replay-framework/releases)
+consists of: the runtime plugin, its Java agent, Replay Studio with its resource
+pack, the API and the compose file of the viewer. The files belong together; the
+plugins refuse an agent or a pack of another version.
 
-Use the artifact from `replay-runtime-paper/build/libs/` as the server
-plugin. It holds only the framework's own code; the libraries it uses are
-resolved by the server at startup ([libraries](docs/getting-started.md#libraries)). Build Replay Studio with:
-
-```powershell
-.\gradlew.bat :replay-studio:jar
-```
-
-Replay Studio's resource pack is downloaded from the release of its version.
-A development build has none: upload
-`replay-studio-resource-pack/build/libs/*.zip` and set `resource-pack.url`
-and `resource-pack.sha1` (the `.sha1` file beside it) in
-`plugins/ReplayStudio/config.yml`.
+Only a release has a published resource pack. For any other build, serve the ZIP
+yourself and set `resource-pack.url` in `plugins/ReplayStudio/config.yml`.
 
 The `runServer` task starts a local Paper development server; choose the
 version with `-PminecraftVersion=<version>` (see the

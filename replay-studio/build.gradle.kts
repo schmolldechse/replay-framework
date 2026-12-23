@@ -48,8 +48,8 @@ tasks.test { runAgainst("26.2") }
 val testNewest = tasks.register<Test>("test26_3") { runAgainst("26.3") }
 tasks.check { dependsOn(testNewest) }
 
-// Where the pack of this version is published, and what it must hash to. The release carries
-// the ZIP of the same build as the plugin.
+// The hash of the pack this build belongs to: no other pack has the glyphs the plugin writes. Only
+// a release is published, so only a release knows an address.
 val resourcePackProperties = tasks.register("resourcePackProperties") {
     val archive: FileCollection = resourcePack
     val packVersion = project.version.toString()
@@ -60,9 +60,10 @@ val resourcePackProperties = tasks.register("resourcePackProperties") {
     doLast {
         val sha1 = MessageDigest.getInstance("SHA-1").digest(archive.singleFile.readBytes())
             .joinToString("") { "%02x".format(it) }
-        target.get().file("resource-pack.properties").asFile.writeText(
+        val address = if (packVersion.endsWith("-SNAPSHOT")) "" else
             "url=https://github.com/schmolldechse/replay-framework/releases/download/" +
-                "v$packVersion/replay-studio-resource-pack-$packVersion.zip\nsha1=$sha1\n")
+                "v$packVersion/${archive.singleFile.name}\n"
+        target.get().file("resource-pack.properties").asFile.writeText("sha1=$sha1\n$address")
     }
 }
 
@@ -72,9 +73,9 @@ sourceSets.main {
 }
 
 tasks.processResources {
-    val frameworkVersion = project.version.toString()
-    inputs.property("frameworkVersion", frameworkVersion)
+    val version = project.version.toString()
+    inputs.property("version", version)
     filesMatching("paper-plugin.yml") {
-        expand("frameworkVersion" to frameworkVersion)
+        expand("version" to version)
     }
 }

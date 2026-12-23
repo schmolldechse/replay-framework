@@ -12,6 +12,8 @@ import dev.voldechse.replayframework.api.failure.ReplayFailureException;
  */
 public final class CorruptReplayException extends ReplayFailureException {
     /**
+     * Creates the failure of a replay whose stored data is damaged.
+     *
      * @param message what is wrong
      * @param cause the failed check, or {@code null}
      */

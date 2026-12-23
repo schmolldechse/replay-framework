@@ -28,24 +28,26 @@ import java.util.function.Supplier;
 public interface Codec<T> {
 
     /**
+     * {@return the value as a node}
+     *
      * @param value the value, never {@code null}
-     * @return the value as a node
      */
     Node encode(T value);
 
     /**
+     * {@return the value, never {@code null} unless the codec is {@link #nullable()}}
+     *
      * @param node the node, never {@code null}
-     * @return the value, never {@code null} unless the codec is {@link #nullable()}
      * @throws DocumentException when the node does not fit
      */
     T decode(Node node);
 
-    /** @return a short name of the expected value, used in error messages */
+    /** {@return a short name of the expected value, used in error messages} */
     default String describe() {
         return "value";
     }
 
-    /** @return what the nodes of this codec look like; {@link Shape#any()} when it cannot tell */
+    /** {@return what the nodes of this codec look like; {@link Shape#any()} when it cannot tell} */
     default Shape shape() {
         return Shape.any();
     }
@@ -281,8 +283,9 @@ public interface Codec<T> {
     }
 
     /**
+     * {@return a field of this codec under that key}
+     *
      * @param name the key in a document
-     * @return a field of this codec under that key
      */
     default Field<T> field(String name) {
         return Field.of(name, this);

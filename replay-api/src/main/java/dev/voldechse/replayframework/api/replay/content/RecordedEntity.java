@@ -42,6 +42,7 @@ public record RecordedEntity(
         Set<Flag> flags,
         Optional<RecordedSubject> subject) {
 
+    /** Validates the parts and copies the collections. */
     public RecordedEntity {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(type, "type");
@@ -57,7 +58,11 @@ public record RecordedEntity(
         Objects.requireNonNull(subject, "subject");
     }
 
-    /** Returns this entity with the given subject. */
+    /**
+     * {@return this entity with another subject}
+     *
+     * @param stateSubject the subject that holds its state, empty when it has none
+     */
     public RecordedEntity withSubject(Optional<RecordedSubject> stateSubject) {
         return new RecordedEntity(id, type, location, customName, health, maxHealth,
                 equipment, effects, flags, stateSubject);
@@ -65,12 +70,19 @@ public record RecordedEntity(
 
     /** States every client sees of an entity. */
     public enum Flag {
+        /** It burns. */
         ON_FIRE,
+        /** It sneaks. */
         SNEAKING,
+        /** It sprints. */
         SPRINTING,
+        /** It swims. */
         SWIMMING,
+        /** It is invisible. */
         INVISIBLE,
+        /** It has a glowing outline. */
         GLOWING,
+        /** It glides with an elytra. */
         GLIDING
     }
 }

@@ -48,6 +48,7 @@ public interface PlaybackScene {
      * the given ID, for example the entity a viewer clicked.
      *
      * @param clientEntityId the entity ID on the viewer's client
+     * @return the recorded entity, empty when the scene has none with this ID
      */
     Optional<RecordedEntity> entity(int clientEntityId);
 }

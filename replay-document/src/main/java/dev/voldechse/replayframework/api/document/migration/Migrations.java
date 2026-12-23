@@ -46,26 +46,28 @@ public final class Migrations {
     }
 
     /**
+     * {@return a builder}
+     *
      * @param current the version this code writes; at least 1
-     * @return a builder
      */
     public static Builder builder(int current) {
         return new Builder(current);
     }
 
-    /** @return the version key */
+    /** {@return the version key} */
     public String key() {
         return key;
     }
 
-    /** @return the version this code writes */
+    /** {@return the version this code writes} */
     public int current() {
         return current;
     }
 
     /**
+     * {@return the version of a document}
+     *
      * @param document a document
-     * @return its version
      * @throws DocumentException when it has none and none is assumed, or it is not a positive integer
      */
     public int versionOf(Document document) {
@@ -77,16 +79,18 @@ public final class Migrations {
     }
 
     /**
+     * {@return whether {@link #migrate(Document)} would change its version}
+     *
      * @param document a document
-     * @return whether {@link #migrate(Document)} would change its version
      */
     public boolean needsMigration(Document document) {
         return versionOf(document) < current;
     }
 
     /**
+     * {@return the document in the current version, version key first}
+     *
      * @param document a document of any supported version
-     * @return the document in the current version, version key first
      * @throws DocumentException when the version is unknown or a step fails
      */
     public Document migrate(Document document) {
@@ -114,8 +118,9 @@ public final class Migrations {
     }
 
     /**
+     * {@return the document with the current version as its first key}
+     *
      * @param document a document in the current version
-     * @return the document with the current version as its first key
      */
     public Document stamp(Document document) {
         return Document.builder().put(key, current).putAll(document.without(key)).build();
@@ -137,8 +142,9 @@ public final class Migrations {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the version key; {@value #DEFAULT_KEY} by default
-         * @return this builder
          */
         public Builder key(String key) {
             Objects.requireNonNull(key, "key");
@@ -150,8 +156,9 @@ public final class Migrations {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param version the version of documents written before versions existed
-         * @return this builder
          */
         public Builder assumeWhenAbsent(int version) {
             if (version < 1 || version > current) {
@@ -162,9 +169,10 @@ public final class Migrations {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param from the version the step reads; it writes {@code from + 1}
          * @param migration the step
-         * @return this builder
          */
         public Builder step(int from, Migration migration) {
             Objects.requireNonNull(migration, "migration");
@@ -178,7 +186,8 @@ public final class Migrations {
         }
 
         /**
-         * @return the migrations
+         * {@return the migrations}
+         *
          * @throws IllegalStateException when a step between the oldest one and the current version is missing
          */
         public Migrations build() {

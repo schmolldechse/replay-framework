@@ -37,19 +37,20 @@ public final class Document implements Node {
         this.entries = entries;
     }
 
-    /** @return the document without keys */
+    /** {@return the document without keys} */
     public static Document empty() {
         return EMPTY;
     }
 
-    /** @return a builder for a new document */
+    /** {@return a builder for a new document} */
     public static Builder builder() {
         return new Builder(new LinkedHashMap<>());
     }
 
     /**
+     * {@return a document with these keys}
+     *
      * @param entries the keys and nodes, in the map's iteration order
-     * @return the document
      */
     public static Document of(Map<String, ? extends Node> entries) {
         Builder builder = builder();
@@ -58,9 +59,10 @@ public final class Document implements Node {
     }
 
     /**
+     * {@return a document with one key}
+     *
      * @param key the key
      * @param value its node
-     * @return a document with one key
      */
     public static Document of(String key, Node value) {
         return builder().put(key, value).build();
@@ -71,46 +73,49 @@ public final class Document implements Node {
         return Kind.OBJECT;
     }
 
-    /** @return the number of keys */
+    /** {@return the number of keys} */
     public int size() {
         return entries.size();
     }
 
-    /** @return whether the document has no keys */
+    /** {@return whether the document has no keys} */
     public boolean isEmpty() {
         return entries.isEmpty();
     }
 
-    /** @return the keys in order */
+    /** {@return the keys in order} */
     public Set<String> keys() {
         return entries.keySet();
     }
 
-    /** @return the keys and nodes in order, unmodifiable */
+    /** {@return the keys and nodes in order, unmodifiable} */
     public Map<String, Node> entries() {
         return entries;
     }
 
     /**
+     * {@return whether the key is present, also when its value is null}
+     *
      * @param key the key
-     * @return whether the key is present, also when its value is null
      */
     public boolean contains(String key) {
         return entries.containsKey(key);
     }
 
     /**
+     * {@return its node, if present}
+     *
      * @param key the key
-     * @return its node, if present
      */
     public Optional<Node> node(String key) {
         return Optional.ofNullable(entries.get(key));
     }
 
     /**
+     * {@return the value, the field's default, or empty when absent or null}
+     *
      * @param field the field
      * @param <T> its type
-     * @return the value, the field's default, or empty when absent or null
      * @throws DocumentException when the value does not fit the field
      */
     public <T> Optional<T> get(Field<T> field) {
@@ -118,9 +123,10 @@ public final class Document implements Node {
     }
 
     /**
+     * {@return the value or the field's default}
+     *
      * @param field the field
      * @param <T> its type
-     * @return the value or the field's default
      * @throws DocumentException when absent without default, or when the value does not fit
      */
     public <T> T require(Field<T> field) {
@@ -128,10 +134,11 @@ public final class Document implements Node {
     }
 
     /**
+     * {@return the value, or empty when absent or null}
+     *
      * @param key the key
      * @param codec the codec of the value
      * @param <T> the type
-     * @return the value, or empty when absent or null
      * @throws DocumentException when the value does not fit
      */
     public <T> Optional<T> get(String key, Codec<T> codec) {
@@ -139,10 +146,11 @@ public final class Document implements Node {
     }
 
     /**
+     * {@return the value of a key}
+     *
      * @param key the key
      * @param codec the codec of the value
      * @param <T> the type
-     * @return the value
      * @throws DocumentException when absent or when the value does not fit
      */
     public <T> T require(String key, Codec<T> codec) {
@@ -180,27 +188,30 @@ public final class Document implements Node {
     }
 
     /**
+     * {@return a copy with the key set; an existing key keeps its position}
+     *
      * @param key the key
      * @param value its node
-     * @return a copy with the key set; an existing key keeps its position
      */
     public Document with(String key, Node value) {
         return toBuilder().put(key, value).build();
     }
 
     /**
+     * {@return a copy with the field set}
+     *
      * @param field the field
      * @param value the value
      * @param <T> its type
-     * @return a copy with the field set
      */
     public <T> Document with(Field<T> field, T value) {
         return toBuilder().put(field, value).build();
     }
 
     /**
+     * {@return a copy without the key}
+     *
      * @param key the key
-     * @return a copy without the key
      */
     public Document without(String key) {
         if (!entries.containsKey(key)) {
@@ -230,7 +241,7 @@ public final class Document implements Node {
         return merged.build();
     }
 
-    /** @return a builder starting with this document's entries */
+    /** {@return a builder starting with this document's entries} */
     public Builder toBuilder() {
         return new Builder(new LinkedHashMap<>(entries));
     }
@@ -245,7 +256,7 @@ public final class Document implements Node {
         return entries.hashCode();
     }
 
-    /** @return the document as compact JSON, for debugging */
+    /** {@return the document as compact JSON, for debugging} */
     @Override
     public String toString() {
         return NodePrinter.print(this);
@@ -261,9 +272,10 @@ public final class Document implements Node {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
          * @param value its node
-         * @return this builder
          */
         public Builder put(String key, Node value) {
             entries.put(Objects.requireNonNull(key, "key"), Objects.requireNonNull(value, "value"));
@@ -271,10 +283,11 @@ public final class Document implements Node {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param field the field
          * @param value its value; {@code null} removes the key
          * @param <T> its type
-         * @return this builder
          */
         public <T> Builder put(Field<T> field, T value) {
             if (value == null) {
@@ -284,46 +297,51 @@ public final class Document implements Node {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
          * @param value a string
-         * @return this builder
          */
         public Builder put(String key, String value) {
             return put(key, value == null ? NullNode.INSTANCE : StringNode.of(value));
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
          * @param value a whole number
-         * @return this builder
          */
         public Builder put(String key, long value) {
             return put(key, NumberNode.of(value));
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
          * @param value a finite number
-         * @return this builder
          */
         public Builder put(String key, double value) {
             return put(key, NumberNode.of(value));
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
          * @param value a boolean
-         * @return this builder
          */
         public Builder put(String key, boolean value) {
             return put(key, BooleanNode.of(value));
         }
 
         /**
+         * {@return this builder, unchanged when the key is already present}
+         *
          * @param field the field
          * @param value its value
          * @param <T> its type
-         * @return this builder, unchanged when the key is already present
          */
         public <T> Builder putIfAbsent(Field<T> field, T value) {
             if (!entries.containsKey(field.name())) {
@@ -333,8 +351,9 @@ public final class Document implements Node {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param document the document whose entries are copied over
-         * @return this builder
          */
         public Builder putAll(Document document) {
             entries.putAll(document.entries);
@@ -342,20 +361,25 @@ public final class Document implements Node {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key
-         * @return this builder
          */
         public Builder remove(String key) {
             entries.remove(key);
             return this;
         }
 
-        /** @return whether the key is set */
+        /**
+         * {@return whether the key is set}
+         *
+         * @param key the key
+         */
         public boolean contains(String key) {
             return entries.containsKey(key);
         }
 
-        /** @return the document */
+        /** {@return the document} */
         public Document build() {
             if (entries.isEmpty()) {
                 return EMPTY;

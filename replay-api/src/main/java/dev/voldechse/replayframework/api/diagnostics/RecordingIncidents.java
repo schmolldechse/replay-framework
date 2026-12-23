@@ -29,9 +29,13 @@ public record RecordingIncidents(
 
     /** The kind of an incident. */
     public enum Kind {
+        /** The lease of a recording could not be renewed and is tried again. */
         LEASE_RENEWAL_RETRY,
+        /** The markers of a running recording could not be written and are tried again. */
         MARKER_WRITE_RETRY,
+        /** A recording could not be published and is tried again. */
         PUBLICATION_RETRY,
+        /** A packet could not be captured, which failed the recordings running at that moment. */
         CAPTURE_FAILURE
     }
 

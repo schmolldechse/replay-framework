@@ -127,6 +127,7 @@ public interface PlaybackSession {
      *
      * @param world a recorded world of the replay
      * @param move moves the viewer, for example by teleporting it
+     * @return stage completed with the snapshot in the other world
      * @throws IllegalArgumentException (in the returned stage) when the replay
      *         has no such world
      */

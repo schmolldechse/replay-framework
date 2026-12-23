@@ -19,7 +19,7 @@
 # authentication, and the reports need neither route.
 services:
   viewer:
-    build: .
+    image: ghcr.io/schmolldechse/replay-viewer:1.0.0-SNAPSHOT # x-release-please-version
     restart: unless-stopped
     environment:
       BYTEBIN_URL: http://bytebin:8080

@@ -18,18 +18,19 @@ import java.io.Writer;
  */
 public interface DocumentFormat {
 
-    /** @return the format's name, such as {@code json} */
+    /** {@return the format's name, such as {@code json}} */
     String name();
 
-    /** @return the usual file extension without dot, such as {@code json} */
+    /** {@return the usual file extension without dot, such as {@code json}} */
     String fileExtension();
 
-    /** @return the options used for reading */
+    /** {@return the options used for reading} */
     ParseOptions options();
 
     /**
+     * {@return a copy of this format with those options}
+     *
      * @param options the options used for reading
-     * @return a copy of this format with those options
      */
     DocumentFormat withOptions(ParseOptions options);
 
@@ -44,6 +45,8 @@ public interface DocumentFormat {
     Node read(Reader reader) throws IOException;
 
     /**
+     * Writes a value.
+     *
      * @param node the value
      * @param style the layout
      * @param writer the target; flushed, not closed
@@ -52,8 +55,9 @@ public interface DocumentFormat {
     void write(Node node, Style style, Writer writer) throws IOException;
 
     /**
+     * {@return the value a text holds}
+     *
      * @param text the text
-     * @return the value
      * @throws DocumentException when the text is malformed or exceeds a limit
      */
     default Node read(String text) {
@@ -65,9 +69,10 @@ public interface DocumentFormat {
     }
 
     /**
+     * {@return the text}
+     *
      * @param node the value
      * @param style the layout
-     * @return the text
      */
     default String write(Node node, Style style) {
         StringWriter text = new StringWriter();

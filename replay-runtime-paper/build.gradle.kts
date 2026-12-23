@@ -28,7 +28,7 @@ dependencies {
 }
 
 // Each adapter compiles against one Paper dev bundle; the development server
-// runs the same build (D9 in CLAUDE.md).
+// runs the same build.
 val serverMinecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.2").get()
 val pinnedPaperBuilds = mapOf(
     "26.2" to libs.versions.paper262.get(),
@@ -68,9 +68,15 @@ tasks.runServer {
     }
 }
 
+tasks.test {
+    inputs.files(serverHook)
+    systemProperty("replay.version", project.version)
+    doFirst { systemProperty("replay.agent", serverHook.singleFile.absolutePath) }
+}
+
 tasks.processResources {
     filesMatching("paper-plugin.yml") {
-        expand("frameworkVersion" to project.version)
+        expand("version" to project.version)
     }
 }
 
@@ -167,7 +173,7 @@ val mergeRuntimeServices = tasks.register("mergeRuntimeServices") {
         providersByService.forEach { (serviceName, providers) ->
             val output = outputRoot.resolve("META-INF/services/$serviceName")
             output.parentFile.mkdirs()
-            output.writeText(providers.joinToString(System.lineSeparator()) + System.lineSeparator())
+            output.writeText(providers.joinToString("\n", postfix = "\n"))
         }
     }
 }

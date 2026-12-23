@@ -45,18 +45,20 @@ public final class Field<T> {
     }
 
     /**
+     * {@return the field, without default}
+     *
      * @param name the key
      * @param codec the codec of the value
      * @param <T> the type
-     * @return the field, without default
      */
     public static <T> Field<T> of(String name, Codec<T> codec) {
         return new Field<>(name, codec, List.of(), null);
     }
 
     /**
+     * {@return a copy with that default}
+     *
      * @param value the value used when the key is absent or null
-     * @return a copy with that default
      */
     public Field<T> withDefault(T value) {
         Objects.requireNonNull(value, "value");
@@ -64,9 +66,10 @@ public final class Field<T> {
     }
 
     /**
+     * {@return a copy with that default}
+     *
      * @param value creates the value used when the key is absent or null;
-     *        called on every read that needs it
-     * @return a copy with that default
+     *     called on every read that needs it
      */
     public Field<T> withDefault(Supplier<? extends T> value) {
         Objects.requireNonNull(value, "value");
@@ -89,9 +92,10 @@ public final class Field<T> {
     }
 
     /**
+     * {@return a copy whose codec checks the value}
+     *
      * @param check the condition every value must meet
      * @param message why a value fails
-     * @return a copy whose codec checks the value
      */
     public Field<T> validate(Predicate<? super T> check, String message) {
         return new Field<>(name, codec.validate(check, message), aliases, defaultValue);
@@ -111,34 +115,35 @@ public final class Field<T> {
                 upstream == null ? null : () -> read.apply(upstream.get()));
     }
 
-    /** @return the key */
+    /** {@return the key} */
     public String name() {
         return name;
     }
 
-    /** @return the former keys, in the order they are tried */
+    /** {@return the former keys, in the order they are tried} */
     public List<String> aliases() {
         return aliases;
     }
 
-    /** @return the codec */
+    /** {@return the codec} */
     public Codec<T> codec() {
         return codec;
     }
 
-    /** @return whether a default is set */
+    /** {@return whether a default is set} */
     public boolean hasDefault() {
         return defaultValue != null;
     }
 
-    /** @return the default, if one is set */
+    /** {@return the default, if one is set} */
     public Optional<T> defaultValue() {
         return defaultValue == null ? Optional.empty() : Optional.of(defaultValue.get());
     }
 
     /**
+     * {@return the node stored under the name or a former name, if any and not null}
+     *
      * @param document the document
-     * @return the node stored under the name or a former name, if any and not null
      */
     public Optional<Node> nodeIn(Document document) {
         Optional<Node> node = document.node(name).filter(found -> !found.isNull());
@@ -149,8 +154,9 @@ public final class Field<T> {
     }
 
     /**
+     * {@return the value, the default, or empty}
+     *
      * @param document the document
-     * @return the value, the default, or empty
      * @throws DocumentException when the stored value does not fit
      */
     public Optional<T> readFrom(Document document) {
@@ -162,8 +168,9 @@ public final class Field<T> {
     }
 
     /**
+     * {@return the value or the default}
+     *
      * @param document the document
-     * @return the value or the default
      * @throws DocumentException when the value is absent without default, or does not fit
      */
     public T requireFrom(Document document) {
@@ -171,8 +178,9 @@ public final class Field<T> {
     }
 
     /**
+     * {@return the value as a node}
+     *
      * @param value the value
-     * @return the value as a node
      * @throws DocumentException when the codec rejects it
      */
     public Node encode(T value) {

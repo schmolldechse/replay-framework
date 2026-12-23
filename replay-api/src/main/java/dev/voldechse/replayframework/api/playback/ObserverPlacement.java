@@ -12,6 +12,9 @@ public sealed interface ObserverPlacement
     /**
      * Uses a replay-derived position in the viewer world the supplier returns
      * for the recorded world the playback shows first.
+     *
+     * @param worlds names the viewer world of a recorded world
+     * @return the placement
      */
     static ObserverPlacement automatic(ViewerWorlds worlds) {
         return new Automatic(worlds);
@@ -21,19 +24,32 @@ public sealed interface ObserverPlacement
      * Uses a replay-derived position in one world. The playback shows the
      * recorded world of the best position and fails before it sends anything
      * when the world's dimension does not fit that recorded world.
+     *
+     * @param targetWorld the viewer world
+     * @return the placement
      */
     static ObserverPlacement automatic(World targetWorld) {
         Objects.requireNonNull(targetWorld, "targetWorld");
         return new Automatic(recorded -> CompletableFuture.completedFuture(targetWorld));
     }
 
-    /** Uses an exact developer-supplied location after safety validation. */
+    /**
+     * Uses an exact developer-supplied location after safety validation.
+     *
+     * @param target where the viewer is placed
+     * @return the placement
+     */
     static ObserverPlacement fixed(Location target) {
         return new Fixed(target);
     }
 
-    /** Automatic replay-anchor placement in the world the supplier returns. */
+    /**
+     * Automatic replay-anchor placement in the world the supplier returns.
+     *
+     * @param worlds names the viewer world of a recorded world
+     */
     record Automatic(ViewerWorlds worlds) implements ObserverPlacement {
+        /** Validates that a supplier is present. */
         public Automatic {
             Objects.requireNonNull(worlds, "worlds");
         }
@@ -47,6 +63,7 @@ public sealed interface ObserverPlacement
             this.target = validate(Objects.requireNonNull(target, "target").clone());
         }
 
+        /** {@return a copy of the location} */
         public Location target() {
             return target.clone();
         }

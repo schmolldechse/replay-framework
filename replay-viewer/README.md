@@ -71,17 +71,20 @@ report and nowhere else.
 ## Run it
 
 ```
-RELAY_TOKEN=<random secret> docker compose up -d --build
+RELAY_TOKEN=<random secret> docker compose up -d
 ```
 
-starts the viewer on `127.0.0.1:8080` and a bytebin store on `127.0.0.1:8081`,
-where the Minecraft server uploads to it. `openssl rand -base64 32` makes a
-token; the Minecraft server reads the same one from its `secrets/relay-token`.
-Without a token there are reports, but no inspector and no editor. Configure the
-Minecraft server under
-[diagnostics](../docs/configuration.md#diagnostics-reports) and
-[viewer and relay](../docs/configuration.md#viewer-and-relay). Pin the images to
-versions you have tested.
+with the `docker-compose.yml` of a
+[release](https://github.com/schmolldechse/replay-framework/releases) starts the
+viewer on `127.0.0.1:8080` and a bytebin store on `127.0.0.1:8081`, where the
+Minecraft server uploads to it. `openssl rand -base64 32` makes a token; the
+Minecraft server reads the same one from its `secrets/relay-token`. Without a
+token there are reports, but no inspector and no editor. Configure the Minecraft
+server under [diagnostics](../docs/configuration.md#diagnostics-reports) and
+[viewer and relay](../docs/configuration.md#viewer-and-relay).
+
+Between releases the compose file names an image that is not published. Build it
+under that name: `docker build -t ghcr.io/schmolldechse/replay-viewer:<version> .`
 
 ### https
 

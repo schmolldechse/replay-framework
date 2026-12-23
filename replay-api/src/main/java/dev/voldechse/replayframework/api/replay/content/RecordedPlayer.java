@@ -15,13 +15,14 @@ import net.kyori.adventure.key.Key;
  */
 public record RecordedPlayer(UUID id, String name, Optional<Location> location) {
 
+    /** Validates that every part is present. */
     public RecordedPlayer {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(location, "location");
     }
 
-    /** Whether the player is part of the scene at the position. */
+    /** {@return whether the player is part of the scene at the position} */
     public boolean inScene() {
         return location.isPresent();
     }
@@ -38,6 +39,7 @@ public record RecordedPlayer(UUID id, String name, Optional<Location> location) 
      */
     public record Location(Key world, double x, double y, double z, float yaw, float pitch) {
 
+        /** Validates that the world is present and the numbers are finite. */
         public Location {
             Objects.requireNonNull(world, "world");
             if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)

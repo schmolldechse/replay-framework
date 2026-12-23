@@ -30,18 +30,19 @@ import dev.voldechse.replayframework.core.recording.recovery.RecordingRecoverySe
 import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManager;
 import dev.voldechse.replayframework.core.replay.removal.ReplayRemoval;
 import dev.voldechse.replayframework.database.postgresql.connection.Database;
-import dev.voldechse.replayframework.hook.ServerHook;
 import dev.voldechse.replayframework.runtime.adapter.AdapterLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
 import dev.voldechse.replayframework.runtime.listener.PluginOwnershipListener;
 import dev.voldechse.replayframework.runtime.listener.ViewerDisconnectListener;
+import dev.voldechse.replayframework.runtime.server.ServerAgent;
 import dev.voldechse.replayframework.runtime.storage.StorageProviders;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
@@ -65,7 +66,10 @@ public final class ReplayPaperPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        if (!serverIsHooked()) {
+        Optional<String> agentProblem = ServerAgent.problem(
+                getPluginMeta().getVersion(), getServer().getClass().getClassLoader());
+        if (agentProblem.isPresent()) {
+            getLogger().severe(agentProblem.get());
             disableAfterBootstrapFailure();
             return;
         }
@@ -100,24 +104,6 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         bootstrapFuture.whenComplete((state, failure) -> getServer().getScheduler().runTask(
                 this,
                 () -> completeBootstrap(state, failure)));
-    }
-
-    /**
-     * The server hook is the only source of sounds, level events and
-     * block-breaking progress, so the framework does not run without it.
-     */
-    private boolean serverIsHooked() {
-        try {
-            ServerHook.requireHooked(getServer().getClass().getClassLoader());
-            return true;
-        } catch (NoClassDefFoundError absent) {
-            getLogger().severe("Replay Framework needs its Java agent. Start the server with"
-                    + " -javaagent:replay-server-hook.jar before -jar");
-        } catch (IllegalStateException unhooked) {
-            getLogger().severe("Replay Framework does not fit this server: "
-                    + safeFailureSummary(unhooked));
-        }
-        return false;
     }
 
     @Override

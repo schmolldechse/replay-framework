@@ -11,9 +11,12 @@ import java.util.Objects;
  * @since 1.0
  */
 public abstract class ReplayFailureException extends ReplayException {
+    /** The classification of this failure. */
     private final ReplayFailureCode code;
 
     /**
+     * Creates a classified failure of a recording or a replay.
+     *
      * @param code the classification
      * @param message what happened
      * @param cause the underlying failure, or {@code null}
@@ -23,7 +26,7 @@ public abstract class ReplayFailureException extends ReplayException {
         this.code = Objects.requireNonNull(code, "code");
     }
 
-    /** @return the classification of this failure */
+    /** {@return the classification of this failure} */
     public ReplayFailureCode code() {
         return code;
     }

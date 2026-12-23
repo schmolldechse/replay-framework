@@ -19,9 +19,9 @@ import java.lang.annotation.Target;
 @Target({ElementType.RECORD_COMPONENT})
 public @interface DocumentName {
 
-    /** @return the key */
+    /** {@return the key} */
     String value();
 
-    /** @return former keys, tried in order when the key is absent */
+    /** {@return former keys, tried in order when the key is absent} */
     String[] aliases() default {};
 }

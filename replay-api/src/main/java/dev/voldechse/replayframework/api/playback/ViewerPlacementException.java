@@ -9,7 +9,11 @@ import dev.voldechse.replayframework.api.failure.ReplayException;
  * @since 1.0
  */
 public final class ViewerPlacementException extends ReplayException {
-    /** @param message why the viewer cannot be placed */
+    /**
+     * Creates the failure to place a viewer.
+     *
+     * @param message why the viewer cannot be placed
+     */
     public ViewerPlacementException(String message) {
         super(message, null);
     }

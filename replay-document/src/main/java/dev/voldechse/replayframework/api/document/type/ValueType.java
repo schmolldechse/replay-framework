@@ -58,9 +58,10 @@ public abstract class ValueType<T> {
     }
 
     /**
+     * {@return the value type of a class}
+     *
      * @param type a class without type arguments; primitives are boxed
      * @param <T> the type
-     * @return its value type
      */
     @SuppressWarnings("unchecked")
     public static <T> ValueType<T> of(Class<T> type) {
@@ -70,12 +71,12 @@ public abstract class ValueType<T> {
         };
     }
 
-    /** @return the full type, such as {@code java.util.List<Round>} */
+    /** {@return the full type, such as {@code java.util.List<Round>}} */
     public Type type() {
         return type;
     }
 
-    /** @return the class without type arguments, such as {@code List} */
+    /** {@return the class without type arguments, such as {@code List}} */
     public Class<?> rawType() {
         return rawType;
     }

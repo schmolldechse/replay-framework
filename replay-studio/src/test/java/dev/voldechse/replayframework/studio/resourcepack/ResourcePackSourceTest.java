@@ -4,38 +4,44 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 class ResourcePackSourceTest {
 
-    @Test
-    void theBuildNamesThePublishedPack() {
-        ResourcePackSource source = ResourcePackSource.resolve(null, " ", builtIn());
+    private static final String SHA1 = "ab".repeat(20);
+    private static final String RELEASE = "sha1=" + SHA1 + "\nurl=https://example.invalid/release.zip\n";
+    private static final String SNAPSHOT = "sha1=" + SHA1 + "\n";
 
-        assertTrue(source.published());
-        assertEquals("https", source.uri().getScheme());
-        assertTrue(source.uri().getPath().endsWith(".zip"));
-        assertTrue(source.sha1().matches("[0-9a-f]{40}"));
+    @Test
+    void aReleaseKnowsWhereItsPackIs() {
+        assertEquals(new ResourcePackSource(URI.create("https://example.invalid/release.zip"), SHA1),
+                ResourcePackSource.resolve(" ", properties(RELEASE)));
     }
 
     @Test
-    void aConfiguredPackReplacesIt() {
-        ResourcePackSource source = ResourcePackSource.resolve(
-                "https://example.invalid/pack.zip", "AB".repeat(20), builtIn());
-
-        assertEquals(URI.create("https://example.invalid/pack.zip"), source.uri());
-        assertEquals("ab".repeat(20), source.sha1());
+    void aConfiguredAddressDoesNotChangeWhichPackItIs() {
+        assertEquals(new ResourcePackSource(URI.create("https://example.invalid/own.zip"), SHA1),
+                ResourcePackSource.resolve("https://example.invalid/own.zip", properties(RELEASE)));
     }
 
     @Test
-    void anAddressWithoutItsHashIsRefused() {
-        assertThrows(IllegalArgumentException.class,
-                () -> ResourcePackSource.resolve("https://example.invalid/pack.zip", null, builtIn()));
+    void aBuildThatWasNotReleasedNeedsAnAddress() {
+        assertThrows(IllegalStateException.class, () -> ResourcePackSource.resolve(null, properties(SNAPSHOT)));
+        assertEquals(SHA1, ResourcePackSource.resolve("http://localhost/own.zip", properties(SNAPSHOT)).sha1());
     }
 
-    private static InputStream builtIn() {
-        return ResourcePackSourceTest.class.getResourceAsStream("/resource-pack.properties");
+    @Test
+    void theBuildWritesTheHashOfItsPack() {
+        InputStream built = ResourcePackSourceTest.class.getResourceAsStream("/resource-pack.properties");
+
+        assertTrue(ResourcePackSource.resolve("http://localhost/own.zip", built).sha1().matches("[0-9a-f]{40}"));
+    }
+
+    private static InputStream properties(String content) {
+        return new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8));
     }
 }

@@ -20,6 +20,7 @@ public record Marker(Duration at, Key type, Document data, Optional<String> styl
     /** The longest style. */
     public static final int MAX_STYLE_LENGTH = 256;
 
+    /** Validates the position, the data and the length of the style. */
     public Marker {
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(type, "type");
@@ -39,12 +40,13 @@ public record Marker(Duration at, Key type, Document data, Optional<String> styl
     }
 
     /**
+     * {@return the marker}
+     *
      * @param at the time
      * @param key the kind
      * @param value what the kind carries
      * @param style how it looks, or {@code null} for the default
      * @param <T> the type of the data
-     * @return the marker
      */
     public static <T> Marker of(Duration at, MarkerKey<T> key, T value, @Nullable String style) {
         Objects.requireNonNull(key, "key");
@@ -55,9 +57,10 @@ public record Marker(Duration at, Key type, Document data, Optional<String> styl
     }
 
     /**
+     * {@return the data, empty when the marker is of another kind}
+     *
      * @param key the kind this marker should have
      * @param <T> the type of the data
-     * @return the data, empty when the marker is of another kind
      */
     public <T> Optional<T> data(MarkerKey<T> key) {
         Objects.requireNonNull(key, "key");

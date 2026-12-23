@@ -29,32 +29,36 @@ public record ParseOptions(DuplicateKeys duplicateKeys, boolean allowTrailingDat
     }
 
     /**
+     * {@return a copy}
+     *
      * @param value what a repeated key does
-     * @return a copy
      */
     public ParseOptions withDuplicateKeys(DuplicateKeys value) {
         return new ParseOptions(value, allowTrailingData, maxDepth, maxLength);
     }
 
     /**
+     * {@return a copy}
+     *
      * @param value whether text after the first value is ignored
-     * @return a copy
      */
     public ParseOptions withTrailingData(boolean value) {
         return new ParseOptions(duplicateKeys, value, maxDepth, maxLength);
     }
 
     /**
+     * {@return a copy}
+     *
      * @param value how deeply objects and arrays may nest
-     * @return a copy
      */
     public ParseOptions withMaxDepth(int value) {
         return new ParseOptions(duplicateKeys, allowTrailingData, value, maxLength);
     }
 
     /**
+     * {@return a copy}
+     *
      * @param value how many characters may be read, for untrusted input
-     * @return a copy
      */
     public ParseOptions withMaxLength(long value) {
         return new ParseOptions(duplicateKeys, allowTrailingData, maxDepth, value);

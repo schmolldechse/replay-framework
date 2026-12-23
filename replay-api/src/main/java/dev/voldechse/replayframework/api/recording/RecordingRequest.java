@@ -187,7 +187,12 @@ public final class RecordingRequest {
             return this;
         }
 
-        /** Sets the immutable non-budget recording options. */
+        /**
+         * Sets the immutable non-budget recording options.
+         *
+         * @param options the options
+         * @return this builder
+         */
         public Builder options(RecordingOptions options) {
             this.options = Objects.requireNonNull(options, "options");
             return this;

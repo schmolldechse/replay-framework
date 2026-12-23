@@ -8,14 +8,15 @@ public enum BooleanNode implements ValueNode {
     FALSE;
 
     /**
+     * {@return the node}
+     *
      * @param value the boolean
-     * @return the node
      */
     public static BooleanNode of(boolean value) {
         return value ? TRUE : FALSE;
     }
 
-    /** @return the boolean */
+    /** {@return the boolean} */
     public boolean value() {
         return this == TRUE;
     }

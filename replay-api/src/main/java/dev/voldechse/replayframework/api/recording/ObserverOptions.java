@@ -30,35 +30,36 @@ public final class ObserverOptions {
         this.maxViewDistance = builder.maxViewDistance;
     }
 
+    /** {@return a builder that starts from the defaults} */
     public static Builder builder() {
         return new Builder();
     }
 
-    /** Returns the defaults: 30 seconds grace, no budget, view distance 8. */
+    /** {@return the defaults: 30 seconds grace, no budget, view distance 8} */
     public static ObserverOptions defaults() {
         return DEFAULT;
     }
 
     /**
-     * How long a companion keeps observing after its player logged out or
-     * left the recorded worlds. Zero closes it at once.
+     * {@return how long a companion keeps observing after its player logged out or
+     * left the recorded worlds} Zero closes it at once.
      */
     public Duration gracePeriod() {
         return gracePeriod;
     }
 
-    /** The most fixed observers one region may use; empty means unlimited. */
+    /** {@return the most fixed observers one region may use; empty means unlimited} */
     public OptionalInt maxEyesPerRegion() {
         return maxEyesPerRegion;
     }
 
-    /** The most players followed at once; empty means unlimited. */
+    /** {@return the most players followed at once; empty means unlimited} */
     public OptionalInt maxCompanions() {
         return maxCompanions;
     }
 
     /**
-     * The largest chunk radius one fixed observer loads. A larger radius
+     * {@return the largest chunk radius one fixed observer loads} A larger radius
      * means fewer observers for a region and more chunks around it.
      */
     public int maxViewDistance() {
@@ -75,7 +76,12 @@ public final class ObserverOptions {
         private Builder() {
         }
 
-        /** Sets the non-negative grace period after a followed player is gone. */
+        /**
+         * Sets the grace period after a followed player is gone.
+         *
+         * @param gracePeriod how long the companion stays, not negative
+         * @return this builder
+         */
         public Builder gracePeriod(Duration gracePeriod) {
             Objects.requireNonNull(gracePeriod, "gracePeriod");
             if (gracePeriod.isNegative()) {
@@ -85,7 +91,12 @@ public final class ObserverOptions {
             return this;
         }
 
-        /** Limits the fixed observers of one region; the recording fails to start above it. */
+        /**
+         * Limits the fixed observers of one region; the recording fails to start above it.
+         *
+         * @param maxEyes the limit, at least 1
+         * @return this builder
+         */
         public Builder maxEyesPerRegion(int maxEyes) {
             if (maxEyes < 1) {
                 throw new IllegalArgumentException("maxEyesPerRegion must be positive");
@@ -94,13 +105,22 @@ public final class ObserverOptions {
             return this;
         }
 
-        /** Removes the limit of fixed observers per region. */
+        /**
+         * Removes the limit of fixed observers per region.
+         *
+         * @return this builder
+         */
         public Builder unlimitedEyesPerRegion() {
             this.maxEyesPerRegion = OptionalInt.empty();
             return this;
         }
 
-        /** Limits the players followed at once; further players are not followed. */
+        /**
+         * Limits the players followed at once; further players are not followed.
+         *
+         * @param maxCompanions the limit; 0 follows nobody
+         * @return this builder
+         */
         public Builder maxCompanions(int maxCompanions) {
             if (maxCompanions < 0) {
                 throw new IllegalArgumentException("maxCompanions must not be negative");
@@ -109,13 +129,22 @@ public final class ObserverOptions {
             return this;
         }
 
-        /** Removes the limit of followed players. */
+        /**
+         * Removes the limit of followed players.
+         *
+         * @return this builder
+         */
         public Builder unlimitedCompanions() {
             this.maxCompanions = OptionalInt.empty();
             return this;
         }
 
-        /** Sets the largest chunk radius of one fixed observer, from 3 to 32. */
+        /**
+         * Sets the largest chunk radius of one fixed observer.
+         *
+         * @param maxViewDistance the radius in chunks, from 3 to 32
+         * @return this builder
+         */
         public Builder maxViewDistance(int maxViewDistance) {
             if (maxViewDistance < 3 || maxViewDistance > 32) {
                 throw new IllegalArgumentException("maxViewDistance must be between 3 and 32");
@@ -124,6 +153,7 @@ public final class ObserverOptions {
             return this;
         }
 
+        /** {@return the options} */
         public ObserverOptions build() {
             return new ObserverOptions(this);
         }

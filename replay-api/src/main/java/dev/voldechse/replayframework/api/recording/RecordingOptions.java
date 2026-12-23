@@ -24,17 +24,17 @@ public final class RecordingOptions {
         this.scoreboard = scoreboard;
     }
 
-    /** Returns a builder initialized with the framework defaults. */
+    /** {@return a builder initialized with the framework defaults} */
     public static Builder builder() {
         return new Builder();
     }
 
-    /** Returns the interval between regular checkpoints. */
+    /** {@return the interval between regular checkpoints} */
     public Duration checkpointInterval() {
         return checkpointInterval;
     }
 
-    /** Returns how the recording's virtual observers behave. */
+    /** {@return how the recording's virtual observers behave} */
     public ObserverOptions observers() {
         return observers;
     }
@@ -49,7 +49,7 @@ public final class RecordingOptions {
         return scoreboard;
     }
 
-    /** Returns the immutable default option snapshot. */
+    /** {@return the immutable default option snapshot} */
     public static RecordingOptions defaults() {
         return DEFAULT;
     }
@@ -63,19 +63,28 @@ public final class RecordingOptions {
         private Builder() {
         }
 
-        /** Sets the positive, nanosecond-representable checkpoint interval. */
+        /**
+         * Sets the checkpoint interval.
+         *
+         * @param interval positive and at most what nanoseconds in a {@code long} can hold
+         * @return this builder
+         */
         public Builder checkpointInterval(Duration interval) {
             this.checkpointInterval = Objects.requireNonNull(interval, "checkpointInterval");
             return this;
         }
 
-        /** Sets how the recording's virtual observers behave. */
+        /**
+         * Sets how the recording's virtual observers behave.
+         *
+         * @param observers their options
+         * @return this builder
+         */
         public Builder observers(ObserverOptions observers) {
             this.observers = Objects.requireNonNull(observers, "observers");
             return this;
         }
 
-        /** Validates and creates an immutable option snapshot. */
         /**
          * Sets the scoreboard of the scene.
          *
@@ -88,6 +97,11 @@ public final class RecordingOptions {
             return this;
         }
 
+        /**
+         * Validates and creates an immutable option snapshot.
+         *
+         * @return the options
+         */
         public RecordingOptions build() {
             Duration interval = Objects.requireNonNull(checkpointInterval, "checkpointInterval");
             if (interval.isZero() || interval.isNegative()) {

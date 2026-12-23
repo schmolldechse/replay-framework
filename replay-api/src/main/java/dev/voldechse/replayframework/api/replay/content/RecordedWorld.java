@@ -38,7 +38,11 @@ public record RecordedWorld(Key key, String dimensionType, int minY, int height)
                 && viewerWorld.getMaxHeight() - viewerWorld.getMinHeight() == height;
     }
 
-    /** Describes why a world does not fit, for error messages. */
+    /**
+     * {@return why a world does not fit, for error messages}
+     *
+     * @param viewerWorld the world that should show this one
+     */
     public String describeMismatch(World viewerWorld) {
         Objects.requireNonNull(viewerWorld, "viewerWorld");
         return "world " + viewerWorld.getName() + " (y " + viewerWorld.getMinHeight() + ".."

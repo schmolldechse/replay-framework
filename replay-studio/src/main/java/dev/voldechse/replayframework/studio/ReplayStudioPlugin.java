@@ -201,12 +201,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
         try {
             ResourcePackSource pack = ResourcePackSource.resolve(
                     configuration.getString("resource-pack.url"),
-                    configuration.getString("resource-pack.sha1"),
                     getResource("resource-pack.properties"));
-            if (pack.published() && getPluginMeta().getVersion().endsWith("-SNAPSHOT")) {
-                getLogger().warning("This development build has no published resource pack."
-                        + " Set resource-pack.url and resource-pack.sha1 in config.yml.");
-            }
             Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
             packService = new StudioResourcePackService(
                     this,

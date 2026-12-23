@@ -22,6 +22,6 @@ public interface MarkerService {
      */
     void register(Plugin owner, MarkerKey<?> key);
 
-    /** @return the registered kinds, ordered by their name */
+    /** {@return the registered kinds, ordered by their name} */
     List<MarkerKey<?>> keys();
 }

@@ -397,8 +397,8 @@ java -javaagent:replay-server-hook.jar -jar paper.jar nogui
 The agent changes the methods while the server loads their classes, so
 nothing is attached to a running server. The jar names itself on the bootstrap
 class path: keep the file name `replay-server-hook.jar`, otherwise Java stops
-at startup. Without the agent, or when a method does not have the expected
-signature, the plugin says so and disables itself. There is no other way to
+at startup. Without the agent, with the one of another release, or when a method
+does not have the expected signature, the plugin says so and disables itself. There is no other way to
 load the hook, and there is no recording without it.
 
 **Source.** The hook is the only source of these packets. The bridge publishes

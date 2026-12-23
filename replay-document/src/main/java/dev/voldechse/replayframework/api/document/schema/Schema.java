@@ -46,22 +46,22 @@ public final class Schema {
         this.strict = strict;
     }
 
-    /** @return a builder of a tolerant schema */
+    /** {@return a builder of a tolerant schema} */
     public static Builder builder() {
         return new Builder();
     }
 
-    /** @return the fields in order */
+    /** {@return the fields in order} */
     public List<Field<?>> fields() {
         return fields;
     }
 
-    /** @return the sections by key, in order */
+    /** {@return the sections by key, in order} */
     public Map<String, Schema> sections() {
         return sections;
     }
 
-    /** @return whether unknown keys are reported */
+    /** {@return whether unknown keys are reported} */
     public boolean isStrict() {
         return strict;
     }
@@ -79,8 +79,9 @@ public final class Schema {
     }
 
     /**
+     * {@return the document, unchanged}
+     *
      * @param document the document
-     * @return the document, unchanged
      * @throws DocumentException the first problem, with the others attached as suppressed
      */
     public Document check(Document document) {
@@ -131,7 +132,7 @@ public final class Schema {
         return result.build();
     }
 
-    /** @return a document of all defaults, as a template for a new file */
+    /** {@return a document of all defaults, as a template for a new file} */
     public Document defaults() {
         return withDefaults(Document.empty());
     }
@@ -198,8 +199,9 @@ public final class Schema {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param field a field; required unless it has a default
-         * @return this builder
          */
         public Builder field(Field<?> field) {
             claim(Objects.requireNonNull(field, "field").name());
@@ -208,8 +210,9 @@ public final class Schema {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param fields fields to add in order
-         * @return this builder
          */
         public Builder fields(List<? extends Field<?>> fields) {
             fields.forEach(this::field);
@@ -217,9 +220,10 @@ public final class Schema {
         }
 
         /**
+         * {@return this builder}
+         *
          * @param key the key of the nested object
          * @param schema its schema
-         * @return this builder
          */
         public Builder section(String key, Schema schema) {
             claim(Objects.requireNonNull(key, "key"));
@@ -227,13 +231,13 @@ public final class Schema {
             return this;
         }
 
-        /** @return this builder, reporting unknown keys at this level */
+        /** {@return this builder, reporting unknown keys at this level} */
         public Builder strict() {
             this.strict = true;
             return this;
         }
 
-        /** @return the schema */
+        /** {@return the schema} */
         public Schema build() {
             return new Schema(fields, sections, strict);
         }

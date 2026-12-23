@@ -15,8 +15,9 @@ public record StringNode(String value) implements ValueNode {
     }
 
     /**
+     * {@return the node}
+     *
      * @param value the text
-     * @return the node
      */
     public static StringNode of(String value) {
         return new StringNode(value);

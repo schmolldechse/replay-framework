@@ -15,6 +15,8 @@ public final class IncompatibleReplayException extends ReplayFailureException {
     private final transient ReplayCompatibility compatibility;
 
     /**
+     * Creates the failure of a replay this server cannot use.
+     *
      * @param replayId the replay
      * @param compatibility why it cannot be played; never {@code Playable}
      */
@@ -38,12 +40,12 @@ public final class IncompatibleReplayException extends ReplayFailureException {
         };
     }
 
-    /** @return the replay */
+    /** {@return the replay} */
     public ReplayId replayId() {
         return replayId;
     }
 
-    /** @return why the replay cannot be played */
+    /** {@return why the replay cannot be played} */
     public ReplayCompatibility compatibility() {
         return compatibility;
     }

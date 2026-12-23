@@ -11,10 +11,13 @@ import java.util.UUID;
  * @since 1.0
  */
 public final class ViewerBusyException extends ReplayException {
+    /** The viewer who already watches a replay. */
     private final UUID viewerId;
     private final transient PlaybackSessionId activeSession;
 
     /**
+     * Creates the failure to open a second playback for a viewer.
+     *
      * @param viewerId the viewer
      * @param activeSession the session the viewer watches
      */
@@ -24,12 +27,12 @@ public final class ViewerBusyException extends ReplayException {
         this.activeSession = Objects.requireNonNull(activeSession, "activeSession");
     }
 
-    /** @return the viewer */
+    /** {@return the viewer} */
     public UUID viewerId() {
         return viewerId;
     }
 
-    /** @return the session the viewer watches */
+    /** {@return the session the viewer watches} */
     public PlaybackSessionId activeSession() {
         return activeSession;
     }

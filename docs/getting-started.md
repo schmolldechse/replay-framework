@@ -20,15 +20,14 @@ needs the `CREATE` permission on the database.
 
 ## Install the runtime
 
-1. Build the runtime with `.\gradlew.bat :replay-runtime-paper:jar` or obtain
-   its corresponding runtime JAR.
-2. Copy the JAR from `replay-runtime-paper/build/libs/` into the server's
-   `plugins/` directory.
-3. Copy `replay-adapter/server-hook/build/libs/replay-server-hook.jar` (built by
-   `.\gradlew.bat :replay-adapter:server-hook:jar`) next to the server JAR and
-   start the server with it as its Java agent:
+1. Take the files from a [release](https://github.com/schmolldechse/replay-framework/releases),
+   or build them with `.\gradlew.bat release`, which puts them into `build/release/`.
+2. Copy `replay-runtime-paper-<version>.jar` into the server's `plugins/` directory.
+3. Copy `replay-server-hook.jar` next to the server JAR and start the server with
+   it as its Java agent:
    `java -javaagent:replay-server-hook.jar -jar paper.jar nogui`. Keep the file
-   name. Without the agent the plugin disables itself, also on a server that
+   name, and replace it together with the plugin: the plugin disables itself
+   without the agent and with the one of another release, also on a server that
    only plays replays ([server sends](virtual-observer.md#server-sends)).
 4. Start the server once. The runtime creates
    `plugins/ReplayFramework/config.json` when it is missing.
@@ -61,20 +60,26 @@ version catalog when the plugin is built (`replay-libraries.txt` in the JAR).
 
 ## Add the API to a plugin project
 
-`replay-api` is the integration boundary. When developing within this source
-tree, declare it as a compile-only dependency:
+`replay-api` is the integration boundary; `replay-document` holds the types its
+metadata and markers are written with. Gradle takes both from the files of a release:
 
 ```kotlin
+repositories {
+    ivy("https://github.com/schmolldechse/replay-framework/releases/download") {
+        patternLayout { artifact("v[revision]/[module]-[revision](-[classifier]).[ext]") }
+        metadataSources { artifact() }
+        content { includeGroup("io.github.schmolldechse") }
+    }
+}
+
 dependencies {
-    compileOnly(project(":replay-api"))
-    compileOnly(libs.paper.api)
+    compileOnly("io.github.schmolldechse:replay-api:<version>")
+    compileOnly("io.github.schmolldechse:replay-document:<version>")
 }
 ```
 
-For a separately built plugin, compile against the matching API JAR supplied
-with the framework distribution. Do not shade or bundle a second copy of the
-API into the consuming plugin: Paper's shared dependency classpath should
-provide the same API classes as the runtime.
+Your project declares the Paper API itself, as every plugin does. Do not shade or
+bundle the two: at run time they come from the installed runtime.
 
 Declare the runtime as a Paper dependency in `paper-plugin.yml`:
 

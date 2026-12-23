@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  */
 public abstract class ReplayException extends RuntimeException {
     /**
+     * Creates a failure an integration may have to handle.
+     *
      * @param message what happened, without payloads, credentials or paths
      * @param cause the underlying failure, or {@code null}
      */

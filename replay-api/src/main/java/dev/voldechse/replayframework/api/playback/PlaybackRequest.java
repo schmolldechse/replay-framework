@@ -21,22 +21,22 @@ public final class PlaybackRequest {
         this.observerPlacement = builder.observerPlacement;
     }
 
-    /** @return the replay to open */
+    /** {@return the replay to open} */
     public ReplayId replayId() {
         return replayId;
     }
 
-    /** @return the Paper viewer */
+    /** {@return the Paper viewer} */
     public Player viewer() {
         return viewer;
     }
 
-    /** @return the session-local buffering options */
+    /** {@return the session-local buffering options} */
     public PlaybackBufferOptions bufferOptions() {
         return bufferOptions;
     }
 
-    /** @return the exact or replay-derived initial placement, if one was chosen */
+    /** {@return the exact or replay-derived initial placement, if one was chosen} */
     public Optional<ObserverPlacement> observerPlacement() {
         return observerPlacement;
     }
@@ -97,7 +97,12 @@ public final class PlaybackRequest {
             return this;
         }
 
-        /** Selects an exact or replay-derived observer placement. */
+        /**
+         * Selects an exact or replay-derived observer placement.
+         *
+         * @param observerPlacement where the viewer is placed
+         * @return this builder
+         */
         public Builder observerPlacement(ObserverPlacement observerPlacement) {
             this.observerPlacement = Optional.of(
                     Objects.requireNonNull(observerPlacement, "observerPlacement"));

@@ -1,5 +1,5 @@
 name: ReplayStudio
-version: '${frameworkVersion}'
+version: '${version}'
 main: dev.voldechse.replayframework.studio.ReplayStudioPlugin
 api-version: '26.2'
 dependencies:

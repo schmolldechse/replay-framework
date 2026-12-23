@@ -21,16 +21,18 @@ public record NumberNode(BigDecimal value) implements ValueNode {
     }
 
     /**
+     * {@return the node}
+     *
      * @param value a whole number
-     * @return the node
      */
     public static NumberNode of(long value) {
         return new NumberNode(BigDecimal.valueOf(value));
     }
 
     /**
+     * {@return the node, written as {@link Double#toString(double)} would}
+     *
      * @param value a finite floating point number
-     * @return the node, written as {@link Double#toString(double)} would
      * @throws IllegalArgumentException when the value is NaN or infinite
      */
     public static NumberNode of(double value) {
@@ -41,16 +43,18 @@ public record NumberNode(BigDecimal value) implements ValueNode {
     }
 
     /**
+     * {@return the node}
+     *
      * @param value the number
-     * @return the node
      */
     public static NumberNode of(BigDecimal value) {
         return new NumberNode(value);
     }
 
     /**
+     * {@return the node}
+     *
      * @param value the number
-     * @return the node
      */
     public static NumberNode of(BigInteger value) {
         return new NumberNode(new BigDecimal(value));
@@ -62,7 +66,8 @@ public record NumberNode(BigDecimal value) implements ValueNode {
     }
 
     /**
-     * @return the value as an int
+     * {@return the value as an int}
+     *
      * @throws ArithmeticException when it has a fraction or does not fit
      */
     public int intValueExact() {
@@ -70,19 +75,20 @@ public record NumberNode(BigDecimal value) implements ValueNode {
     }
 
     /**
-     * @return the value as a long
+     * {@return the value as a long}
+     *
      * @throws ArithmeticException when it has a fraction or does not fit
      */
     public long longValueExact() {
         return value.longValueExact();
     }
 
-    /** @return the value as a double, rounded to the nearest double */
+    /** {@return the value as a double, rounded to the nearest double} */
     public double doubleValue() {
         return value.doubleValue();
     }
 
-    /** @return whether the value has no fraction */
+    /** {@return whether the value has no fraction} */
     public boolean isWhole() {
         return value.signum() == 0 || value.stripTrailingZeros().scale() <= 0;
     }
