@@ -191,7 +191,3 @@ tasks.named<Jar>("jar") {
         }
     }
 }
-
-tasks.test {
-    useJUnitPlatform()
-}

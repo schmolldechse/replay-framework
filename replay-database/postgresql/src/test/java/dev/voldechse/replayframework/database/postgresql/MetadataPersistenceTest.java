@@ -40,7 +40,6 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.key.Key;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -48,12 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Focused PostgreSQL contract test for native enums, atomic metadata revisions and JSONB queries.
- *
- * <p>Set {@code REPLAY_POSTGRES_JDBC_URL}, {@code REPLAY_POSTGRES_USERNAME} and
- * {@code REPLAY_POSTGRES_PASSWORD} to run it against a disposable PostgreSQL database.</p>
- */
+/** Focused PostgreSQL contract test for native enums, atomic metadata revisions and JSONB queries. */
 class MetadataPersistenceTest {
     private Injector injector;
     private HibernateSessionFactory sessionFactory;
@@ -62,30 +56,10 @@ class MetadataPersistenceTest {
     private MetadataRepository metadataRepository;
     private DefaultReplayMetadataService metadataService;
     private ReplayId replayId;
-    private final List<ReplayId> searched = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        String jdbcUrl = System.getenv("REPLAY_POSTGRES_JDBC_URL");
-        Assumptions.assumeTrue(
-                jdbcUrl != null && !jdbcUrl.isBlank(),
-                "REPLAY_POSTGRES_JDBC_URL is not configured");
-
-        String username = System.getenv().getOrDefault("REPLAY_POSTGRES_USERNAME", "postgres");
-        String password = System.getenv().getOrDefault("REPLAY_POSTGRES_PASSWORD", "postgres");
-        PostgresModule.Configuration configuration = new PostgresModule.Configuration(
-                jdbcUrl,
-                username,
-                password,
-                0,
-                4,
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(5),
-                Duration.ofMinutes(5),
-                Duration.ofMinutes(30),
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(20));
-        injector = Guice.createInjector(new PostgresModule(configuration));
+        injector = Guice.createInjector(new PostgresModule(TestDatabase.create()));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
         replayRepository = injector.getInstance(ReplayRepository.class);
@@ -95,20 +69,12 @@ class MetadataPersistenceTest {
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        if (replayId != null && dataSource != null) {
-            try (Connection connection = dataSource.getConnection();
-                    PreparedStatement statement = connection.prepareStatement(
-                            "delete from replay where id = ?")) {
-                statement.setObject(1, replayId.value());
-                statement.executeUpdate();
-            }
-        }
-        for (ReplayId created : searched) {
-            execute("delete from replay where id = ?", created.value());
-        }
+    void tearDown() {
         if (sessionFactory != null) {
             sessionFactory.close();
+        }
+        if (dataSource != null) {
+            dataSource.close();
         }
     }
 
@@ -318,21 +284,18 @@ class MetadataPersistenceTest {
 
     @Test
     void searchesByTextAndDurationCountsAndListsValues() throws Exception {
-        // a marker of its own keeps other rows of the database out
-        String marker = UUID.randomUUID().toString().substring(0, 8);
-        long prefix = UUID.randomUUID().getMostSignificantBits();
-        ReplayId first = available(new UUID(prefix, 1), marker + " Finale", "", 30, "duel-" + marker);
-        ReplayId second = available(new UUID(prefix, 2), "Round", "the " + marker + " FINALE", 30, "duel-" + marker);
-        ReplayId third = available(new UUID(prefix, 3), marker + " 100% win", "", 30, "ffa-" + marker);
+        String marker = "cup";
+        ReplayId first = available(new UUID(0, 1), marker + " Finale", "", 30, "duel-" + marker);
+        ReplayId second = available(new UUID(0, 2), "Round", "the " + marker + " FINALE", 30, "duel-" + marker);
+        ReplayId third = available(new UUID(0, 3), marker + " 100% win", "", 30, "ffa-" + marker);
         // same duration and a later id, but it does not match the search
-        available(new UUID(prefix, 4), "unrelated", "", 30, "ffa-" + marker);
+        available(new UUID(0, 4), "unrelated", "", 30, "ffa-" + marker);
 
         var all = page(ReplayQuery.builder().textContains(marker.toUpperCase()).countTotal());
         assertEquals(3L, all.totalCount().orElseThrow());
         assertEquals(List.of(first, second), ids(page(ReplayQuery.builder()
                 .textContains("finale").durationBelow(Duration.ofSeconds(31))
-                .orderBy(ReplayQuery.SortField.DURATION, ReplayQuery.SortDirection.ASCENDING))).stream()
-                .filter(searched::contains).toList());
+                .orderBy(ReplayQuery.SortField.DURATION, ReplayQuery.SortDirection.ASCENDING))));
         assertEquals(List.of(third), ids(page(ReplayQuery.builder().textContains(marker + " 100%"))));
         assertEquals(List.of(), ids(page(ReplayQuery.builder().textContains(marker + "_"))));
         assertEquals(List.of(), ids(page(ReplayQuery.builder()
@@ -352,8 +315,7 @@ class MetadataPersistenceTest {
         assertEquals(List.of(first, second, third), walked);
 
         assertEquals(List.of("duel-" + marker, "ffa-" + marker),
-                replayRepository.metadataValues(Key.key("example:category"), 1000)
-                        .stream().filter(value -> value.endsWith(marker)).toList());
+                replayRepository.metadataValues(Key.key("example:category"), 1000));
     }
 
     private ReplayId available(UUID id, String title, String description, int seconds, String category)
@@ -362,7 +324,6 @@ class MetadataPersistenceTest {
         replayRepository.create(new ReplayRepository.ReplayCreate(
                 created, title, description, "paper-26_2", 774, 1, 1,
                 Instant.parse("2026-12-08T12:00:00Z"), dev.voldechse.replayframework.api.document.node.Document.empty()));
-        searched.add(created);
         execute("update replay set status = 'AVAILABLE', completion_reason = 'MANUAL', completed_at = now(),"
                         + " manifest_sha256 = repeat('0', 64), store_id = gen_random_uuid(), duration_nanos = ?, metadata = jsonb_build_object('example:category', ?::text) where id = ?",
                 Duration.ofSeconds(seconds).toNanos(), category, id);
@@ -460,7 +421,6 @@ class MetadataPersistenceTest {
     private <T> List<ReplayId> ids(MetadataPredicate<T> predicate, ReplayMetadataKey<T> key) {
         return replayRepository.page(ReplayQuery.builder().where(key, predicate).build()).items().stream()
                 .map(ReplayRepository.ReplayRow::replayId)
-                .filter(replayId::equals)
                 .toList();
     }
 

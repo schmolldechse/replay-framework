@@ -17,10 +17,13 @@ dependencies {
     testImplementation(project(":replay-format"))
     testImplementation(project(":replay-storage:local"))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.embedded.postgres)
+    testImplementation(platform(libs.embedded.postgres.binaries))
     testRuntimeOnly(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.test {
-    useJUnitPlatform()
+    // Where the tests unpack PostgreSQL and keep its data; a clean build removes it.
+    systemProperty("ot.epg.working-dir", layout.buildDirectory.dir("embedded-postgres").get().asFile.path)
 }

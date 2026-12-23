@@ -122,8 +122,28 @@ starts from the epic branch even if it comes later in the plan.
 ./gradlew build
 ```
 
-builds every module and runs all tests. A pull request is ready when this
-passes and the documentation is updated.
+builds every module and runs all tests, on every machine the same ones. A pull
+request is ready when this passes and the documentation is updated.
+
+- The tests start the servers they talk to: PostgreSQL, S3 and SFTP. They need
+  no Docker and no settings. PostgreSQL refuses to run as root.
+- The adapters are tested against their own Paper version, and Replay Studio
+  against each supported one (`test` and `test26_3`).
+- A skipped test fails the build. A test that cannot run on some machine needs
+  another design, not an assumption.
+
+The viewer is built with Bun, in `replay-viewer`:
+
+```
+bun install --frozen-lockfile
+bun run check
+bun test
+bun run lint
+bun run build
+```
+
+`.github/workflows/build.yml` runs both on Linux for every pull request, as the
+jobs `gradle` and `viewer`; `master` takes only what passed them.
 
 The Gradle version is defined by `gradle/wrapper/gradle-wrapper.properties`.
 Update it with `./gradlew wrapper --gradle-version <version>` and commit the

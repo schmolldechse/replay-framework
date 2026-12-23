@@ -21,7 +21,3 @@ tasks.jar {
         )
     }
 }
-
-tasks.test {
-    useJUnitPlatform()
-}

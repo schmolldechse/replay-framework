@@ -118,10 +118,6 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 // The graphics are drawn by art/ (`bun run render`) into generated/, which is committed. This task
 // cuts them into the pack's fonts and writes the manifest the plugin reads; it needs no Bun.
 val guiOutput = layout.buildDirectory.dir("generated/gui")

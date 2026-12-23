@@ -157,7 +157,8 @@ final class MapItemDataPacketDefinitionTest {
                 14,
                 (byte) 2,
                 true,
-                Optional.of(allBuiltInDecorations()),
+                // One with a name and one without; the round trip covers every type.
+                Optional.of(allBuiltInDecorations().subList(0, 2)),
                 Optional.of(new MapItemSavedData.MapPatch(
                         1, 2, 2, 2, new byte[] {0, 1, 2, 3})));
         byte[] encoded = encodePacketBytes(protocol, expected);

@@ -20,21 +20,33 @@ dependencies {
     compileOnly(libs.paper.api)
     testCompileOnly(libs.paper.api)
     testImplementation(libs.junit.jupiter)
-    when (providers.gradleProperty("testMinecraftVersion").orElse("26.2").get()) {
-        "26.2" -> testImplementation(libs.mockbukkit262)
-        "26.3" -> {
-            testImplementation(libs.mockbukkit263)
-            testImplementation(libs.paper.api263)
-        }
-        else -> error("testMinecraftVersion must be 26.2 or 26.3")
-    }
-    testRuntimeOnly(libs.paper.api)
+    testCompileOnly(libs.mockbukkit262)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.test {
-    useJUnitPlatform()
+// One plugin serves every version. Its tests are compiled once, like the plugin itself, and run
+// against each of them.
+val mockServers = mapOf(
+    "26.2" to listOf(libs.paper.api, libs.mockbukkit262),
+    "26.3" to listOf(libs.paper.api263, libs.mockbukkit263),
+).mapValues { (version, server) ->
+    configurations.create("mockServer-$version") {
+        isCanBeConsumed = false
+        extendsFrom(configurations.testRuntimeClasspath.get())
+        server.forEach { dependencies.addLater(it) }
+    }
 }
+
+fun Test.runAgainst(version: String) {
+    description = "Runs the tests against Minecraft $version."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = files(sourceSets.test.get().output, sourceSets.main.get().output, mockServers.getValue(version))
+}
+
+tasks.test { runAgainst("26.2") }
+val testNewest = tasks.register<Test>("test26_3") { runAgainst("26.3") }
+tasks.check { dependsOn(testNewest) }
 
 // Where the pack of this version is published, and what it must hash to. The release carries
 // the ZIP of the same build as the plugin.

@@ -1,10 +1,11 @@
 package dev.voldechse.replayframework.storage.s3;
 
+import com.adobe.testing.s3mock.junit5.S3MockExtension;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.ReplayStorageContract;
 import org.junit.jupiter.api.AfterAll;
-
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URI;
@@ -20,26 +21,31 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 class S3ReplayStorageTest extends ReplayStorageContract {
 
+    private static final String BUCKET = "replays";
     private static final List<S3ReplayStorage> backends = new CopyOnWriteArrayList<>();
+    private static S3MockExtension server;
     private S3StorageConfiguration configuration;
     private Path forbiddenRoot;
-    private String accessKey;
-    private String secretKey;
+
+    @BeforeAll
+    static void startServer(@TempDir Path objects) {
+        server = S3MockExtension.builder()
+                .silent()
+                .withSecureConnection(false)
+                .withInitialBuckets(BUCKET)
+                .withRootFolder(objects.toString())
+                .build();
+        server.start();
+    }
 
     @Override
     protected ReplayStorage createStorage(Path root) {
-        String endpoint = requiredProperty("replay.s3.test.endpoint");
-        String bucket = requiredProperty("replay.s3.test.bucket");
-        String region = requiredProperty("replay.s3.test.region");
-        accessKey = requiredProperty("replay.s3.test.access-key");
-        secretKey = requiredProperty("replay.s3.test.secret-key");
-
         forbiddenRoot = root;
         configuration = S3StorageConfiguration.builder()
-                .bucket(bucket)
+                .bucket(BUCKET)
                 .prefix("contract-" + System.nanoTime())
-                .region(Region.of(region))
-                .endpointOverride(URI.create(endpoint))
+                .region(Region.US_EAST_1)
+                .endpointOverride(URI.create(server.getServiceEndpoint()))
                 .pathStyleAccessEnabled(true)
                 .maxAttempts(1)
                 .baseBackoff(Duration.ofMillis(1))
@@ -51,14 +57,14 @@ class S3ReplayStorageTest extends ReplayStorageContract {
     @Override
     protected ReplayStorage reopenStorage() {
         S3Client client = S3StorageProvider.client(configuration, StaticCredentialsProvider.create(
-                AwsBasicCredentials.create(accessKey, secretKey)));
+                AwsBasicCredentials.create("access", "secret")));
         S3ReplayStorage backend = new S3ReplayStorage(client, configuration, forbiddenRoot);
         backends.add(backend);
         return backend;
     }
 
     @AfterAll
-    static void closeBackends() throws IOException {
+    static void closeBackendsAndStopServer() throws IOException {
         IOException failure = null;
         for (S3ReplayStorage current : backends) {
             try {
@@ -72,15 +78,9 @@ class S3ReplayStorageTest extends ReplayStorageContract {
             }
         }
         backends.clear();
+        server.stop();
         if (failure != null) {
             throw failure;
         }
-    }
-
-    private static String requiredProperty(String name) {
-        String value = System.getProperty(name);
-        assumeTrue(value != null && !value.isBlank(),
-                "S3 contract test requires system property " + name);
-        return value;
     }
 }

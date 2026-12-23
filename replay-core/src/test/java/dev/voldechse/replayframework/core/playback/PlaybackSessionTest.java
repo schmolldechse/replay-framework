@@ -165,6 +165,8 @@ class PlaybackSessionTest {
             assertEquals(PlaybackEndReason.REPLAY_DELETED, join(session.completion()).reason());
             assertEquals(PlaybackStatus.CLOSED, session.snapshot().status());
             eventually(() -> viewer.closes == 1 && coordinator.replays().isEmpty());
+            // As ReplayRemoval does, for what was fetched while the replay went.
+            cache.drop(replayId);
             eventually(() -> !Files.exists(directory.resolve("cache/segments").resolve(replayId.toString())));
         }
     }

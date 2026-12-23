@@ -26,8 +26,6 @@ import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.storage.identity.StoreId;
 import dev.voldechse.replayframework.storage.local.LocalReplayStorage;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,17 +35,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/**
- * PostgreSQL contract test for startup recovery of an expired recording lease.
- *
- * <p>Set {@code REPLAY_POSTGRES_JDBC_URL}, {@code REPLAY_POSTGRES_USERNAME} and
- * {@code REPLAY_POSTGRES_PASSWORD} to run it against a disposable database.</p>
- */
+/** PostgreSQL contract test for startup recovery of an expired recording lease. */
 class RecordingRecoveryPersistenceTest {
     private static final Instant NOW = Instant.parse("2026-08-25T10:00:00Z");
 
@@ -60,26 +52,7 @@ class RecordingRecoveryPersistenceTest {
 
     @BeforeEach
     void setUp() {
-        String jdbcUrl = System.getenv("REPLAY_POSTGRES_JDBC_URL");
-        Assumptions.assumeTrue(
-                jdbcUrl != null && !jdbcUrl.isBlank(),
-                "REPLAY_POSTGRES_JDBC_URL is not configured");
-
-        String username = System.getenv().getOrDefault("REPLAY_POSTGRES_USERNAME", "postgres");
-        String password = System.getenv().getOrDefault("REPLAY_POSTGRES_PASSWORD", "postgres");
-        PostgresModule.Configuration configuration = new PostgresModule.Configuration(
-                jdbcUrl,
-                username,
-                password,
-                0,
-                4,
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(5),
-                Duration.ofMinutes(5),
-                Duration.ofMinutes(30),
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(20));
-        injector = Guice.createInjector(new PostgresModule(configuration));
+        injector = Guice.createInjector(new PostgresModule(TestDatabase.create()));
         sessionFactory = injector.getInstance(HibernateSessionFactory.class);
         dataSource = injector.getInstance(HikariDataSource.class);
         replayRepository = injector.getInstance(ReplayRepository.class);
@@ -87,15 +60,7 @@ class RecordingRecoveryPersistenceTest {
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        if (created != null && dataSource != null) {
-            try (Connection connection = dataSource.getConnection();
-                    PreparedStatement statement = connection.prepareStatement(
-                            "delete from replay where id = ?")) {
-                statement.setObject(1, created.value());
-                statement.executeUpdate();
-            }
-        }
+    void tearDown() {
         if (sessionFactory != null) {
             sessionFactory.close();
         }

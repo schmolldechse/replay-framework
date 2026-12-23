@@ -33,6 +33,26 @@ subprojects {
         tasks.withType<Javadoc>().configureEach {
             options.encoding = "UTF-8"
         }
+        tasks.withType<Test>().configureEach {
+            useJUnitPlatform()
+            // A test that did not run has proven nothing, so the build does not pass.
+            val skipped = mutableListOf<String>()
+            addTestListener(object : TestListener {
+                override fun beforeSuite(suite: TestDescriptor) = Unit
+                override fun afterSuite(suite: TestDescriptor, result: TestResult) = Unit
+                override fun beforeTest(test: TestDescriptor) = Unit
+                override fun afterTest(test: TestDescriptor, result: TestResult) {
+                    if (result.resultType == TestResult.ResultType.SKIPPED) {
+                        skipped += "${test.className} > ${test.displayName}"
+                    }
+                }
+            })
+            doLast {
+                if (skipped.isNotEmpty()) {
+                    throw GradleException("Skipped tests count as failed:\n  " + skipped.joinToString("\n  "))
+                }
+            }
+        }
         // The license and the notices travel with every artifact.
         tasks.withType<Jar>().configureEach {
             from(rootProject.file("LICENSE")) { into("META-INF") }

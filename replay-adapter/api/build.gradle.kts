@@ -14,7 +14,3 @@ dependencies {
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
-
-tasks.test {
-    useJUnitPlatform()
-}

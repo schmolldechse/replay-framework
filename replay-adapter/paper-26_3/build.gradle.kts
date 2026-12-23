@@ -55,9 +55,5 @@ tasks.named<Jar>("sourcesJar") {
     from(nmsSourcePath)
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 paperweight.reobfArtifactConfiguration =
     io.papermc.paperweight.userdev.ReobfArtifactConfiguration.MOJANG_PRODUCTION

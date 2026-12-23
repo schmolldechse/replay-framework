@@ -14,7 +14,3 @@ dependencies {
     testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
-
-tasks.test {
-    useJUnitPlatform()
-}

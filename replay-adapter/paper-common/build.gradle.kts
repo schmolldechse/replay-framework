@@ -18,7 +18,6 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform()
     systemProperty("replay.projectDir", rootProject.projectDir.absolutePath)
     // The packet drift check reads the packet classes of the version modules.
     inputs.files(rootProject.fileTree("replay-adapter") {

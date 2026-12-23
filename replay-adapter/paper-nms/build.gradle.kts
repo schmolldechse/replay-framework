@@ -36,7 +36,6 @@ dependencies {
 // run only when somebody asks for them, such as an IDE for a single test.
 val asked = gradle.startParameter.taskNames.any { it.endsWith("paper-nms:test") }
 tasks.test {
-    useJUnitPlatform()
     onlyIf("the version modules run the shared tests") { asked }
 }
 

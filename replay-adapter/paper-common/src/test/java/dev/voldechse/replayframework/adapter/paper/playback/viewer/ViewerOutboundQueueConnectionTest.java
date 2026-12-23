@@ -60,6 +60,8 @@ class ViewerOutboundQueueConnectionTest {
         clientGroup = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
         CompletableFuture<Channel> accepted = new CompletableFuture<>();
         server = new ServerBootstrap().group(group).channel(NioServerSocketChannel.class)
+                // What the system buffers is out of the queue's reach; Linux would take the whole view.
+                .childOption(ChannelOption.SO_SNDBUF, 32 * 1024)
                 .childHandler(new ChannelInitializer<SocketChannel>() {
                     @Override
                     protected void initChannel(SocketChannel channel) {
@@ -132,17 +134,23 @@ class ViewerOutboundQueueConnectionTest {
         queue.clear(new IllegalStateException("superseded"));
         queue.enqueue(view());
         queue.awaitIdle().toCompletableFuture().get(30, TimeUnit.SECONDS);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (pendingBytes() > 0L && System.nanoTime() < deadline) {
-            Thread.sleep(10L);
-        }
-        Thread.sleep(100L);
-
         long view = (long) PACKETS * (PACKET_BYTES + 1);
+        awaitReceived(view);
+
         assertTrue(received.get() >= view, "the second view arrived in full");
         assertTrue(received.get() < view + view / 2,
                 "most of the superseded view never reached the client: " + received.get() + " bytes");
         assertEquals(List.of(), failures);
+    }
+
+    /** Waits until the client has at least these bytes and nothing more follows. */
+    private void awaitReceived(long bytes) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        long before = -1L;
+        while ((received.get() < bytes || received.get() != before) && System.nanoTime() < deadline) {
+            before = received.get();
+            Thread.sleep(300L);
+        }
     }
 
     private List<Runnable> view() {

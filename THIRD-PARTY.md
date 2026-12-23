@@ -128,7 +128,11 @@ for completeness only.
 | Paperweight Userdev | 2.0.0-beta.24 | LGPLv2.1 |
 | run-paper | 3.1.0 | Apache-2.0 |
 | JUnit Jupiter | 6.1.3 | EPL-2.0 |
-| MockBukkit | 4.117.0 / 4.119.0 | MIT |
+| MockBukkit | 4.117.0 / 4.134.1 | MIT |
+| Embedded PostgreSQL (Zonky) | 2.2.3 | Apache-2.0 |
+| PostgreSQL | 18.7 | PostgreSQL License |
+| S3Mock | 5.2.3 | Apache-2.0 |
+| Apache MINA SSHD | 2.21.0 | Apache-2.0 |
 | json-schema-validator | 1.5.9 | Apache-2.0 |
 | Netty | 4.2.15.Final | Apache-2.0 |
 | Bun | 1.5 | MIT |
