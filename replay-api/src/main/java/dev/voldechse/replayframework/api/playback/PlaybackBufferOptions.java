@@ -8,12 +8,10 @@ import java.util.Objects;
  *
  * @param preloadAhead desired forward prefetch window
  * @param retainBehind desired backward retention window
- * @param minimumResumeBuffer data required before automatic resume
- * @param maximumOutboundDelay longest time a packet may wait for the viewer's
- *        connection while playing; when it waits longer, the playback
- *        buffers until the viewer received what was sent
+ * @param minimumResumeBuffer data required before the playback continues
+ * @param maximumOutboundDelay longest time a packet may wait for the viewer's connection. After that the
+ *        playback waits until the viewer has received everything
  * @param memoryBudgetBytes maximum decoded in-memory buffer size of the whole session, shared by its tracks
- * @param diskBudgetBytes maximum shared disk-cache size allocated to this session
  * @param maxParallelFetches maximum concurrent segment fetches
  */
 public record PlaybackBufferOptions(
@@ -22,7 +20,6 @@ public record PlaybackBufferOptions(
         Duration minimumResumeBuffer,
         Duration maximumOutboundDelay,
         long memoryBudgetBytes,
-        long diskBudgetBytes,
         int maxParallelFetches) {
 
     private static final Duration DEFAULT_PRELOAD_AHEAD = Duration.ofSeconds(30);
@@ -30,7 +27,6 @@ public record PlaybackBufferOptions(
     private static final Duration DEFAULT_MINIMUM_RESUME_BUFFER = Duration.ofSeconds(3);
     private static final Duration DEFAULT_MAXIMUM_OUTBOUND_DELAY = Duration.ofSeconds(1);
     private static final long DEFAULT_MEMORY_BUDGET_BYTES = 512L * 1024L * 1024L;
-    private static final long DEFAULT_DISK_BUDGET_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final int DEFAULT_MAX_PARALLEL_FETCHES = 4;
 
     /** Validates strict positive durations and resource budgets. */
@@ -41,9 +37,6 @@ public record PlaybackBufferOptions(
         requirePositive(maximumOutboundDelay, "maximumOutboundDelay");
         if (memoryBudgetBytes <= 0) {
             throw new IllegalArgumentException("memoryBudgetBytes must be positive");
-        }
-        if (diskBudgetBytes <= 0) {
-            throw new IllegalArgumentException("diskBudgetBytes must be positive");
         }
         if (maxParallelFetches <= 0) {
             throw new IllegalArgumentException("maxParallelFetches must be positive");
@@ -85,7 +78,6 @@ public record PlaybackBufferOptions(
         private Duration minimumResumeBuffer = DEFAULT_MINIMUM_RESUME_BUFFER;
         private Duration maximumOutboundDelay = DEFAULT_MAXIMUM_OUTBOUND_DELAY;
         private long memoryBudgetBytes = DEFAULT_MEMORY_BUDGET_BYTES;
-        private long diskBudgetBytes = DEFAULT_DISK_BUDGET_BYTES;
         private int maxParallelFetches = DEFAULT_MAX_PARALLEL_FETCHES;
 
         private Builder() {
@@ -150,17 +142,6 @@ public record PlaybackBufferOptions(
         }
 
         /**
-         * Sets the shared disk-cache budget.
-         *
-         * @param value positive byte count
-         * @return this builder
-         */
-        public Builder diskBudgetBytes(long value) {
-            this.diskBudgetBytes = value;
-            return this;
-        }
-
-        /**
          * Sets the maximum number of concurrent fetches.
          *
          * @param value positive fetch count
@@ -183,7 +164,6 @@ public record PlaybackBufferOptions(
                     minimumResumeBuffer,
                     maximumOutboundDelay,
                     memoryBudgetBytes,
-                    diskBudgetBytes,
                     maxParallelFetches);
         }
     }

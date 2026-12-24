@@ -8,6 +8,7 @@ import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.ReplayFramework;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayException;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
@@ -31,6 +32,7 @@ import dev.voldechse.replayframework.core.recording.session.RecordingLeaseManage
 import dev.voldechse.replayframework.core.replay.removal.ReplayRemoval;
 import dev.voldechse.replayframework.database.postgresql.connection.Database;
 import dev.voldechse.replayframework.runtime.adapter.AdapterLoader;
+import dev.voldechse.replayframework.runtime.config.ConfigurationException;
 import dev.voldechse.replayframework.runtime.config.ReplayConfigurationLoader;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.di.ReplayRuntimeModule;
@@ -49,7 +51,9 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.logging.Level;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -91,8 +95,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             } catch (Throwable closeFailure) {
                 failure.addSuppressed(closeFailure);
             }
-            getLogger().severe("Replay Framework adapter bootstrap failed: "
-                    + safeFailureSummary(failure));
+            reportStartFailure(failure);
             disableAfterBootstrapFailure();
             return;
         }
@@ -168,7 +171,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     module,
                     this::closeAdapterHandle,
                     configuration.shutdown().timeout(),
-                    getLogger()::warning);
+                    this::warn);
         } catch (Throwable failure) {
             module.discard();
             throw failure;
@@ -183,10 +186,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             return;
         }
         if (failure != null) {
-            Throwable cause = unwrap(failure);
             closeAdapterHandle();
-            getLogger().severe("Replay Framework bootstrap failed: "
-                    + safeFailureSummary(cause));
+            reportStartFailure(unwrap(failure));
             disableAfterBootstrapFailure();
             return;
         }
@@ -194,9 +195,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         try {
             maintenance = state.injector().getInstance(RecordingMaintenance.class);
         } catch (Throwable bootstrapFailure) {
-            state.close(getLogger()::warning);
-            getLogger().severe("Replay Framework recovery wiring failed: "
-                    + safeFailureSummary(bootstrapFailure));
+            state.close(this::warn);
+            reportStartFailure(bootstrapFailure);
             disableAfterBootstrapFailure();
             return;
         }
@@ -221,12 +221,11 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             RecordingRecoveryService.RecoveryReport report,
             Throwable recoveryFailure) {
         if (shutdownRequested.get()) {
-            state.close(getLogger()::warning);
+            state.close(this::warn);
             return;
         }
         if (recoveryFailure != null) {
-            getLogger().warning("Recording recovery failed; the periodic pass will retry: "
-                    + safeFailureSummary(recoveryFailure));
+            warn("Recording recovery failed and is repeated periodically", recoveryFailure);
         } else if (report != null) {
             getLogger().info("Recording recovery completed");
         }
@@ -273,9 +272,8 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             getLogger().info("Replay Framework enabled on Java "
                     + Runtime.version().feature());
         } catch (Throwable bootstrapFailure) {
-            state.close(getLogger()::warning);
-            getLogger().severe("Replay Framework publication failed: "
-                    + safeFailureSummary(bootstrapFailure));
+            state.close(this::warn);
+            reportStartFailure(bootstrapFailure);
             disableAfterBootstrapFailure();
         }
     }
@@ -298,7 +296,6 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                         .minimumResumeBuffer(playback.minimumResumeBuffer())
                         .maximumOutboundDelay(playback.maximumOutboundDelay())
                         .memoryBudgetBytes(playback.memoryBudgetBytes())
-                        .diskBudgetBytes(playback.diskBudgetBytes())
                         .maxParallelFetches(playback.maxParallelFetches())
                         .build());
     }
@@ -326,13 +323,13 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         }
         ExecutorService executor = bootstrapExecutor;
         if (executor == null || executor.isShutdown()) {
-            state.close(getLogger()::warning);
+            state.close(this::warn);
             return;
         }
         try {
-            executor.execute(() -> state.close(getLogger()::warning));
+            executor.execute(() -> state.close(this::warn));
         } catch (RuntimeException rejected) {
-            state.close(getLogger()::warning);
+            state.close(this::warn);
         }
     }
 
@@ -352,19 +349,17 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         return failure;
     }
 
-    private static String safeFailureSummary(Throwable failure) {
-        String message = failure.getMessage();
-        if (message == null || message.isBlank()) {
-            return failure.getClass().getSimpleName();
+    /** Says why the framework does not start. A mistake of the operator needs no stack trace. */
+    private void reportStartFailure(Throwable failure) {
+        if (failure instanceof ConfigurationException || failure instanceof ReplayException) {
+            getLogger().severe("Replay Framework does not start:\n" + failure.getMessage());
+        } else {
+            getLogger().log(Level.SEVERE, "Replay Framework does not start", failure);
         }
-        String sanitized = message
-                .replaceAll("(?i)(password|token|secret)(\\s*[=:]\\s*)[^,\\]\\r\\n]+",
-                        "$1$2<redacted>")
-                .replaceAll("\\r?\\n", " | ");
-        if (sanitized.length() > 2000) {
-            sanitized = sanitized.substring(0, 2000) + "â€¦";
-        }
-        return failure.getClass().getSimpleName() + ": " + sanitized;
+    }
+
+    private void warn(String message, Throwable failure) {
+        getLogger().log(Level.WARNING, message, failure);
     }
 
     private static final class RuntimeState {
@@ -372,7 +367,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
         private final ReplayRuntimeModule module;
         private final Runnable adapterResourcesCloser;
         private final Duration shutdownTimeout;
-        private final Consumer<String> logger;
+        private final BiConsumer<String, Throwable> logger;
         private final AtomicBoolean closed = new AtomicBoolean();
         private final AtomicBoolean sharedResourcesClosed = new AtomicBoolean();
         private volatile DefaultReplayFramework framework;
@@ -383,7 +378,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                 ReplayRuntimeModule module,
                 Runnable adapterResourcesCloser,
                 Duration shutdownTimeout,
-                Consumer<String> logger) {
+                BiConsumer<String, Throwable> logger) {
             this.injector = Objects.requireNonNull(injector, "injector");
             this.module = Objects.requireNonNull(module, "module");
             this.adapterResourcesCloser = Objects.requireNonNull(
@@ -398,7 +393,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                 ReplayRuntimeModule module,
                 Runnable adapterResourcesCloser,
                 Duration shutdownTimeout,
-                Consumer<String> logger) {
+                BiConsumer<String, Throwable> logger) {
             return new RuntimeState(
                     injector,
                     module,
@@ -455,13 +450,12 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                     diagnostics::snapshot);
         }
 
-        /** Starts closing every playback; the shutdown coordinator later awaits the same stage. */
+        /** Starts closing every playback. The shutdown coordinator later awaits the same stage. */
         private void closePlaybacksNow() {
             try {
                 injector.getInstance(PlaybackRuntimeLifecycle.class).shutdownForRuntime();
             } catch (RuntimeException failure) {
-                logger.accept("Replay Framework could not close playbacks: "
-                        + safeFailureSummary(failure));
+                logger.accept("Replay Framework could not close playbacks", failure);
             }
         }
 
@@ -476,8 +470,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                 return;
             }
             coordinator.shutdown().exceptionally(failure -> {
-                logger.accept("Replay Framework shutdown failed: "
-                        + safeFailureSummary(failure));
+                logger.accept("Replay Framework shutdown failed", failure);
                 return null;
             });
         }
@@ -493,14 +486,14 @@ public final class ReplayPaperPlugin extends JavaPlugin {
                             + result.completedWithinTimeout()
                             + ", forcedRecordings=" + result.forcedRecordingFailures()
                             + ", elapsed=" + result.elapsed()),
-                    () -> logger.accept("Replay Framework shutdown did not end in time"));
+                    () -> logger.accept("Replay Framework shutdown did not end in time", null));
         }
 
-        private void close(Consumer<String> logger) {
+        private void close(BiConsumer<String, Throwable> logger) {
             if (!closed.compareAndSet(false, true)) {
                 return;
             }
-            // Session owners close first; shared executors and external clients
+            // Session owners close first. Shared executors and external clients
             // remain alive until no component can submit new work.
             closeStep("playback", () -> injector.getInstance(PlaybackRuntimeLifecycle.class).close(), logger);
             closeStep("recording", () -> injector.getInstance(RecordingRuntimeLifecycle.class).shutdownForServer(), logger);
@@ -508,7 +501,7 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeSharedResources(logger);
         }
 
-        private void closeSharedResources(Consumer<String> logger) {
+        private void closeSharedResources(BiConsumer<String, Throwable> logger) {
             if (!sharedResourcesClosed.compareAndSet(false, true)) {
                 return;
             }
@@ -523,12 +516,11 @@ public final class ReplayPaperPlugin extends JavaPlugin {
             closeStep("runtime executor", module::close, logger);
         }
 
-        private static void closeStep(String name, CloseStep action, Consumer<String> logger) {
+        private static void closeStep(String name, CloseStep action, BiConsumer<String, Throwable> logger) {
             try {
                 action.run();
             } catch (Throwable failure) {
-                logger.accept("Replay Framework " + name + " shutdown failed: "
-                        + safeFailureSummary(failure));
+                logger.accept("Replay Framework " + name + " shutdown failed", failure);
             }
         }
 

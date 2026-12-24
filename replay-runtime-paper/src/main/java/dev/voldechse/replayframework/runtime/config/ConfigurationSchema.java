@@ -5,6 +5,8 @@ import dev.voldechse.replayframework.api.document.codec.Codecs;
 import dev.voldechse.replayframework.api.document.migration.Migrations;
 import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.document.schema.Schema;
+import dev.voldechse.replayframework.api.playback.PlaybackBufferOptions;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
 import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
 import dev.voldechse.replayframework.storage.provider.Secret;
 import java.net.URI;
@@ -21,64 +23,56 @@ import static dev.voldechse.replayframework.storage.provider.SettingCodecs.RELAT
 import static dev.voldechse.replayframework.storage.provider.SettingCodecs.SECRET;
 
 /**
- * The shape of {@code config.json}: one schema per section, the defaults of
- * optional values, and the example values of required ones that only the
- * generated file contains.
+ * The schema of {@code config.json}.
  *
- * <p>What a store can be configured with is known to its storage provider and
- * not listed here.</p>
+ * <p>Only values the operator has to decide are required, and only those are
+ * written into a new file. Every other value has its default here. A default
+ * changed by a later version then also applies to servers that already have a
+ * file, and a new value never stops one from starting.
+ *
+ * <p>The settings of a store are defined by its storage provider.
  */
 final class ConfigurationSchema {
 
     /** The version key: managed by the server, never set by hand. */
     static final String VERSION_KEY = "_version";
 
-    /** Versions of the file; a file without version is version 1. */
+    /** Versions of the file. A file without version is version 1. */
     static final Migrations VERSIONS = Migrations.builder(1).key(VERSION_KEY).assumeWhenAbsent(1).build();
 
     private ConfigurationSchema() {
     }
 
-    /** {@code postgresql}; every value is required. */
     static final class Postgres {
         static final Field<String> JDBC_URL = Codecs.STRING.field("jdbcUrl");
         static final Field<String> USERNAME = Codecs.STRING.field("username");
         static final Field<Secret> PASSWORD = SECRET.field("password");
-        static final Field<Integer> MINIMUM_IDLE = Codecs.INT.field("minimumIdle");
-        static final Field<Integer> MAXIMUM_POOL_SIZE = Codecs.INT.field("maximumPoolSize");
-        static final Field<Duration> CONNECTION_TIMEOUT = POSITIVE_DURATION.field("connectionTimeout");
-        static final Field<Duration> VALIDATION_TIMEOUT = POSITIVE_DURATION.field("validationTimeout");
-        static final Field<Duration> IDLE_TIMEOUT = POSITIVE_DURATION.field("idleTimeout");
-        static final Field<Duration> MAX_LIFETIME = POSITIVE_DURATION.field("maxLifetime");
-        static final Field<Duration> SOCKET_TIMEOUT = POSITIVE_DURATION.field("socketTimeout");
-        static final Field<Duration> STATEMENT_TIMEOUT = POSITIVE_DURATION.field("statementTimeout");
+        static final Field<Integer> MINIMUM_IDLE =
+                Codecs.INT.field("minimumIdle").withDefault(1);
+        static final Field<Integer> MAXIMUM_POOL_SIZE =
+                Codecs.INT.field("maximumPoolSize").withDefault(8);
+        static final Field<Duration> CONNECTION_TIMEOUT =
+                POSITIVE_DURATION.field("connectionTimeout").withDefault(Duration.ofSeconds(10));
+        static final Field<Duration> VALIDATION_TIMEOUT =
+                POSITIVE_DURATION.field("validationTimeout").withDefault(Duration.ofSeconds(5));
+        static final Field<Duration> IDLE_TIMEOUT =
+                POSITIVE_DURATION.field("idleTimeout").withDefault(Duration.ofMinutes(5));
+        static final Field<Duration> MAX_LIFETIME =
+                POSITIVE_DURATION.field("maxLifetime").withDefault(Duration.ofMinutes(30));
+        static final Field<Duration> SOCKET_TIMEOUT =
+                POSITIVE_DURATION.field("socketTimeout").withDefault(Duration.ofSeconds(30));
+        static final Field<Duration> STATEMENT_TIMEOUT =
+                POSITIVE_DURATION.field("statementTimeout").withDefault(Duration.ofSeconds(20));
 
         static final Schema SCHEMA = Schema.builder().strict().fields(List.of(
                 JDBC_URL, USERNAME, PASSWORD, MINIMUM_IDLE, MAXIMUM_POOL_SIZE, CONNECTION_TIMEOUT,
                 VALIDATION_TIMEOUT, IDLE_TIMEOUT, MAX_LIFETIME, SOCKET_TIMEOUT, STATEMENT_TIMEOUT)).build();
 
-        static final Document EXAMPLE = Document.builder()
-                .put(JDBC_URL, "jdbc:postgresql://127.0.0.1:5432/replay")
-                .put(USERNAME, "replay")
-                .put(PASSWORD, new Secret.InFile(Path.of("secrets", "postgresql-password")))
-                .put(MINIMUM_IDLE, 1)
-                .put(MAXIMUM_POOL_SIZE, 8)
-                .put(CONNECTION_TIMEOUT, Duration.ofSeconds(10))
-                .put(VALIDATION_TIMEOUT, Duration.ofSeconds(5))
-                .put(IDLE_TIMEOUT, Duration.ofMinutes(5))
-                .put(MAX_LIFETIME, Duration.ofMinutes(30))
-                .put(SOCKET_TIMEOUT, Duration.ofSeconds(30))
-                .put(STATEMENT_TIMEOUT, Duration.ofSeconds(20))
-                .build();
-
         private Postgres() {
         }
     }
 
-    /**
-     * {@code storage}. A store is a plain object here; the loader checks it
-     * against the schema of the provider its {@code type} selects.
-     */
+    /** {@code storage}. The loader checks each store against the schema of the provider its {@code type} selects. */
     static final class Storage {
         static final String TYPE = "type";
 
@@ -87,25 +81,19 @@ final class ConfigurationSchema {
 
         static final Schema SCHEMA = Schema.builder().strict().fields(List.of(ACTIVE, STORES)).build();
 
-        static final Document EXAMPLE = Document.builder()
-                .put(ACTIVE, "main")
-                .put(STORES, Map.of("main", Document.builder()
-                        .put(TYPE, "local")
-                        .put("root", "replay-storage")
-                        .build()))
-                .build();
-
         private Storage() {
         }
     }
 
-    /** {@code recording}; every value is required. */
     static final class Recording {
-        static final Field<Path> WORKSPACE_ROOT = RELATIVE_PATH.field("workspaceRoot");
-        static final Field<Long> MAX_SEGMENT_BYTES = Codecs.LONG.field("maxSegmentBytes");
-        static final Field<Duration> MAX_SEGMENT_DURATION = POSITIVE_DURATION.field("maxSegmentDuration");
-        static final Field<Duration> CHECKPOINT_INTERVAL = POSITIVE_DURATION.field("checkpointInterval");
-        static final Field<Long> MAX_QUEUE_BYTES = Codecs.LONG.field("maxQueueBytes");
+        static final Field<Path> WORKSPACE_ROOT =
+                RELATIVE_PATH.field("workspaceRoot").withDefault(Path.of("replay-work"));
+        static final Field<Long> MAX_SEGMENT_BYTES = Codecs.LONG.field("maxSegmentBytes").withDefault(67_108_864L);
+        static final Field<Duration> MAX_SEGMENT_DURATION =
+                POSITIVE_DURATION.field("maxSegmentDuration").withDefault(Duration.ofSeconds(30));
+        static final Field<Duration> CHECKPOINT_INTERVAL = POSITIVE_DURATION.field("checkpointInterval")
+                .withDefault(RecordingOptions.defaults().checkpointInterval());
+        static final Field<Long> MAX_QUEUE_BYTES = Codecs.LONG.field("maxQueueBytes").withDefault(33_554_432L);
         static final Field<Duration> CHECKPOINT_TICK_BUDGET =
                 POSITIVE_DURATION.field("checkpointTickBudget").withDefault(Duration.ofMillis(2));
         static final Field<Duration> KEEP_FAILED_WORK =
@@ -117,22 +105,10 @@ final class ConfigurationSchema {
                 WORKSPACE_ROOT, MAX_SEGMENT_BYTES, MAX_SEGMENT_DURATION, CHECKPOINT_INTERVAL,
                 CHECKPOINT_TICK_BUDGET, MAX_QUEUE_BYTES, KEEP_FAILED_WORK, PUBLISH_RETRY_WINDOW)).build();
 
-        static final Document EXAMPLE = Document.builder()
-                .put(WORKSPACE_ROOT, Path.of("replay-work"))
-                .put(MAX_SEGMENT_BYTES, 67_108_864L)
-                .put(MAX_SEGMENT_DURATION, Duration.ofSeconds(30))
-                .put(CHECKPOINT_INTERVAL, Duration.ofSeconds(30))
-                .put(CHECKPOINT_TICK_BUDGET, Duration.ofMillis(2))
-                .put(MAX_QUEUE_BYTES, 33_554_432L)
-                .put(KEEP_FAILED_WORK, Duration.ofDays(7))
-                .put(PUBLISH_RETRY_WINDOW, Duration.ofHours(24))
-                .build();
-
         private Recording() {
         }
     }
 
-    /** {@code playback.diagnostics}; every value is optional. */
     static final class PlaybackDiagnostics {
         private static final PlaybackDiagnosticsSettings DEFAULTS = PlaybackDiagnosticsSettings.DEFAULTS;
 
@@ -154,43 +130,37 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code playback}; every value except the diagnostics is required. */
     static final class Playback {
-        static final Field<Path> WORK_DIRECTORY = RELATIVE_PATH.field("workDirectory");
-        static final Field<Path> CACHE_ROOT = RELATIVE_PATH.field("cacheRoot");
-        static final Field<Long> CACHE_MAX_BYTES = Codecs.LONG.field("cacheMaxBytes");
-        static final Field<Duration> PRELOAD_AHEAD = POSITIVE_DURATION.field("preloadAhead");
-        static final Field<Duration> RETAIN_BEHIND = POSITIVE_DURATION.field("retainBehind");
-        static final Field<Duration> MINIMUM_RESUME_BUFFER = POSITIVE_DURATION.field("minimumResumeBuffer");
-        static final Field<Duration> MAXIMUM_OUTBOUND_DELAY = POSITIVE_DURATION.field("maximumOutboundDelay");
-        static final Field<Long> MEMORY_BUDGET_BYTES = Codecs.LONG.field("memoryBudgetBytes");
-        static final Field<Long> DISK_BUDGET_BYTES = Codecs.LONG.field("diskBudgetBytes");
-        static final Field<Integer> MAX_PARALLEL_FETCHES = Codecs.INT.field("maxParallelFetches");
+        private static final PlaybackBufferOptions DEFAULTS = PlaybackBufferOptions.builder().build();
+
+        static final Field<Path> WORK_DIRECTORY =
+                RELATIVE_PATH.field("workDirectory").withDefault(Path.of("playback-work"));
+        static final Field<Path> CACHE_ROOT =
+                RELATIVE_PATH.field("cacheRoot").withDefault(Path.of("playback-cache"));
+        static final Field<Long> CACHE_MAX_BYTES = Codecs.LONG.field("cacheMaxBytes").withDefault(2_147_483_648L);
+        static final Field<Duration> PRELOAD_AHEAD =
+                POSITIVE_DURATION.field("preloadAhead").withDefault(DEFAULTS.preloadAhead());
+        static final Field<Duration> RETAIN_BEHIND =
+                POSITIVE_DURATION.field("retainBehind").withDefault(DEFAULTS.retainBehind());
+        static final Field<Duration> MINIMUM_RESUME_BUFFER =
+                POSITIVE_DURATION.field("minimumResumeBuffer").withDefault(DEFAULTS.minimumResumeBuffer());
+        static final Field<Duration> MAXIMUM_OUTBOUND_DELAY =
+                POSITIVE_DURATION.field("maximumOutboundDelay").withDefault(DEFAULTS.maximumOutboundDelay());
+        static final Field<Long> MEMORY_BUDGET_BYTES =
+                Codecs.LONG.field("memoryBudgetBytes").withDefault(DEFAULTS.memoryBudgetBytes());
+        static final Field<Integer> MAX_PARALLEL_FETCHES =
+                Codecs.INT.field("maxParallelFetches").withDefault(DEFAULTS.maxParallelFetches());
 
         static final Schema SCHEMA = Schema.builder().strict()
                 .fields(List.of(WORK_DIRECTORY, CACHE_ROOT, CACHE_MAX_BYTES, PRELOAD_AHEAD, RETAIN_BEHIND,
-                        MINIMUM_RESUME_BUFFER, MAXIMUM_OUTBOUND_DELAY, MEMORY_BUDGET_BYTES, DISK_BUDGET_BYTES, MAX_PARALLEL_FETCHES))
+                        MINIMUM_RESUME_BUFFER, MAXIMUM_OUTBOUND_DELAY, MEMORY_BUDGET_BYTES, MAX_PARALLEL_FETCHES))
                 .section("diagnostics", PlaybackDiagnostics.SCHEMA)
-                .build();
-
-        static final Document EXAMPLE = Document.builder()
-                .put(WORK_DIRECTORY, Path.of("playback-work"))
-                .put(CACHE_ROOT, Path.of("playback-cache"))
-                .put(CACHE_MAX_BYTES, 2_147_483_648L)
-                .put(PRELOAD_AHEAD, Duration.ofSeconds(30))
-                .put(RETAIN_BEHIND, Duration.ofSeconds(30))
-                .put(MINIMUM_RESUME_BUFFER, Duration.ofSeconds(3))
-                .put(MAXIMUM_OUTBOUND_DELAY, Duration.ofSeconds(1))
-                .put(MEMORY_BUDGET_BYTES, 536_870_912L)
-                .put(DISK_BUDGET_BYTES, 2_147_483_648L)
-                .put(MAX_PARALLEL_FETCHES, 4)
                 .build();
 
         private Playback() {
         }
     }
 
-    /** {@code shutdown}; optional. */
     static final class Shutdown {
         static final Field<Duration> TIMEOUT = POSITIVE_DURATION.field("timeout").withDefault(Duration.ofSeconds(30));
 
@@ -200,7 +170,6 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code diagnostics.inspector}; optional. */
     static final class Inspector {
         static final Field<Boolean> ENABLED = Codecs.BOOLEAN.field("enabled")
                 .withDefault(ReplayRuntimeConfiguration.InspectorSettings.OFF.enabled());
@@ -213,7 +182,7 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code diagnostics}: publishing of reports; optional. */
+    /** {@code diagnostics}: publishing of reports. */
     static final class Diagnostics {
         static final Field<ReplayRuntimeConfiguration.ReportPublisherType> PUBLISHER =
                 Codecs.enumOf(ReplayRuntimeConfiguration.ReportPublisherType.class).field("publisher")
@@ -229,7 +198,6 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code relay}; optional. */
     static final class Relay {
         static final Field<Optional<URI>> URL = OPTIONAL_URI.field("url").withDefault(Optional.empty());
         static final Field<Optional<Secret>> TOKEN = OPTIONAL_SECRET.field("token").withDefault(Optional.empty());
@@ -240,7 +208,7 @@ final class ConfigurationSchema {
         }
     }
 
-    /** {@code editor}: editing metadata from a browser; optional. */
+    /** {@code editor}: editing metadata from a browser. */
     static final class Editor {
         static final Field<Boolean> ENABLED = Codecs.BOOLEAN.field("enabled")
                 .withDefault(ReplayRuntimeConfiguration.EditorSettings.OFF.enabled());
@@ -270,26 +238,26 @@ final class ConfigurationSchema {
                 .section("editor", Editor.SCHEMA)
                 .build();
 
-        /** Keys in the order of the generated file. */
-        private static final List<String> ORDER = List.of(VERSION_KEY, "postgresql", "storage", "recording",
-                "playback", "shutdown", "diagnostics", "viewerUrl", "relay", "editor");
-
         private Root() {
         }
     }
 
-    /** @return the file written when none exists: every default plus the example values */
+    /** {@return the file written when none exists, with the values the operator has to decide} */
     static Document template() {
-        Document filled = Root.SCHEMA.withDefaults(Document.builder()
-                .put("postgresql", Postgres.EXAMPLE)
-                .put("storage", Storage.EXAMPLE)
-                .put("recording", Recording.EXAMPLE)
-                .put("playback", Playback.EXAMPLE)
-                .build());
-        Document.Builder ordered = Document.builder();
-        for (String key : Root.ORDER) {
-            filled.node(key).ifPresent(node -> ordered.put(key, node));
-        }
-        return ordered.build();
+        return Document.builder()
+                .put(Root.VERSION, VERSIONS.current())
+                .put("postgresql", Document.builder()
+                        .put(Postgres.JDBC_URL, "jdbc:postgresql://127.0.0.1:5432/replay")
+                        .put(Postgres.USERNAME, "replay")
+                        .put(Postgres.PASSWORD, new Secret.InFile(Path.of("secrets", "postgresql-password")))
+                        .build())
+                .put("storage", Document.builder()
+                        .put(Storage.ACTIVE, "main")
+                        .put(Storage.STORES, Map.of("main", Document.builder()
+                                .put(Storage.TYPE, "local")
+                                .put("root", "replay-storage")
+                                .build()))
+                        .build())
+                .build();
     }
 }

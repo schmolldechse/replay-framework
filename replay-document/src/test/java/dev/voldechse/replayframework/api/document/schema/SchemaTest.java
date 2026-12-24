@@ -37,14 +37,6 @@ class SchemaTest {
     }
 
     @Test
-    void fillsDefaultsAndMovesFormerNames() {
-        assertEquals("{\"size\":16,\"storage\":{\"host\":\"localhost\"}}", schema.defaults().toString());
-        assertEquals("{\"name\":\"a\",\"size\":16,\"storage\":{\"port\":1,\"host\":\"localhost\"},\"own\":true}",
-                schema.withDefaults(Documents.parse("{\"own\":true,\"name\":\"a\",\"storage\":{\"db-port\":1}}"))
-                        .toString());
-    }
-
-    @Test
     void checkThrowsTheFirstProblemWithTheOthersSuppressed() {
         DocumentException first = assertThrows(DocumentException.class, () -> schema.check(Document.empty()));
 

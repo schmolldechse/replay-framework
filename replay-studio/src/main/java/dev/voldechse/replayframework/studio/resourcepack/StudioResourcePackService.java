@@ -42,7 +42,7 @@ public final class StudioResourcePackService implements AutoCloseable {
     /**
      * Immutable configuration for one Studio resource-pack artifact.
      *
-     * @param uri externally hosted HTTPS resource-pack URI
+     * @param uri where clients download the pack
      * @param sha1 lowercase SHA-1 digest of the complete ZIP artifact
      * @param handshakeTimeout maximum time allowed for the client handshake
      * @param prompt optional client prompt shown with the required request
@@ -59,32 +59,12 @@ public final class StudioResourcePackService implements AutoCloseable {
             Objects.requireNonNull(sha1, "sha1");
             Objects.requireNonNull(handshakeTimeout, "handshakeTimeout");
             Objects.requireNonNull(prompt, "prompt");
-            if (!uri.isAbsolute()
-                    || !secure(uri)
-                    || uri.getHost() == null
-                    || uri.getHost().isBlank()
-                    || uri.getUserInfo() != null
-                    || uri.getFragment() != null) {
-                throw new IllegalArgumentException("Resource-pack URI must be an absolute HTTPS URI (HTTP only for localhost)"
-                        + " without credentials or fragments");
-            }
             if (!sha1.matches("[0-9a-f]{40}")) {
                 throw new IllegalArgumentException("Resource-pack SHA-1 must be lowercase hexadecimal with 40 characters");
             }
             if (handshakeTimeout.isZero() || handshakeTimeout.isNegative()) {
                 throw new IllegalArgumentException("handshakeTimeout must be positive");
             }
-        }
-
-        /** HTTPS, or plain HTTP to this machine, where a local server serves the pack while developing. */
-        private static boolean secure(URI uri) {
-            if ("https".equalsIgnoreCase(uri.getScheme())) {
-                return true;
-            }
-            String host = uri.getHost();
-            return "http".equalsIgnoreCase(uri.getScheme())
-                    && host != null
-                    && (host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1") || host.equals("[::1]"));
         }
 
         /**
@@ -158,7 +138,7 @@ public final class StudioResourcePackService implements AutoCloseable {
         }
 
         /**
-         * Returns what to tell the viewer.
+         * Returns the message for the viewer.
          *
          * @return the translatable message
          */
@@ -170,7 +150,7 @@ public final class StudioResourcePackService implements AutoCloseable {
     }
 
     private enum State {
-        // Intermediate states remain retryable; READY, FAILED and CLOSED are terminal.
+        // Intermediate states remain retryable. READY, FAILED and CLOSED are terminal.
         REQUESTED,
         ACCEPTED,
         DOWNLOADED,

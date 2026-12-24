@@ -18,6 +18,7 @@ import dev.voldechse.replayframework.studio.gui.Theme;
 import dev.voldechse.replayframework.studio.gui.layout.Layouts;
 import dev.voldechse.replayframework.studio.menu.ReplayMenus;
 import dev.voldechse.replayframework.studio.permission.StudioPermission;
+import dev.voldechse.replayframework.studio.settings.StudioSettings;
 import dev.voldechse.replayframework.studio.ui.ReplayOpener;
 import dev.voldechse.replayframework.studio.ui.ReplayViewerListener;
 import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
@@ -33,7 +34,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.GameMode;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Paper entry point for the Studio integration. */
@@ -47,6 +47,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             new AtomicReference<>(Optional.empty());
     private final AtomicReference<Optional<ReplayMenus>> menusReference =
             new AtomicReference<>(Optional.empty());
+    private StudioSettings settings;
     private ReplayCommand replayCommand;
     private StudioResourcePackService resourcePackService;
     private ViewerLifecycle viewerEnvironment;
@@ -61,6 +62,13 @@ public final class ReplayStudioPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        try {
+            settings = StudioSettings.load(getDataFolder().toPath());
+        } catch (IllegalArgumentException mistakes) {
+            getLogger().severe("Replay Studio does not start:\n" + mistakes.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         StudioPermission.register(getServer().getPluginManager());
         translations = StudioTranslations.register();
         // Players left in playback state by a crash are restored first, even
@@ -163,7 +171,7 @@ public final class ReplayStudioPlugin extends JavaPlugin {
             PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
                     this, framework.events(), createdEnvironment, hotbar, layouts,
                     new PlaybackMarkers(framework.metadata()),
-                    getConfig().getBoolean("playback.markers-in-overlay", true));
+                    settings.markersInOverlay());
             statusRenderer = renderer;
             ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
             replayOpener = opener;
@@ -196,12 +204,10 @@ public final class ReplayStudioPlugin extends JavaPlugin {
     private ViewerLifecycle createViewerEnvironment(
             ReplayFramework framework,
             StudioItemModels models) {
-        FileConfiguration configuration = getConfig();
         StudioResourcePackService packService = null;
         try {
             ResourcePackSource pack = ResourcePackSource.resolve(
-                    configuration.getString("resource-pack.url"),
-                    getResource("resource-pack.properties"));
+                    settings.packUrl(), getResource("resource-pack.properties"));
             Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
             packService = new StudioResourcePackService(
                     this,

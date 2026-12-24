@@ -35,12 +35,11 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Loads and validates {@code config.json}, the one configuration file of the
- * Paper runtime.
+ * Loads {@code config.json}.
  *
- * <p>A missing file is created with every option and safe local defaults.
- * An existing file is only read, never rewritten. Every problem in it is
- * reported at once, each with its path, so a file can be fixed in one go.</p>
+ * <p>A missing file is created with the values the operator has to decide. An
+ * existing file is never rewritten. All problems in it are reported at once,
+ * each with its path.
  */
 public final class ReplayConfigurationLoader {
     private static final String CONFIG_FILE = "config.json";
@@ -59,44 +58,44 @@ public final class ReplayConfigurationLoader {
     }
 
     /**
-     * Loads {@code config.json}, creating it with defaults when absent.
+     * Loads {@code config.json} and creates it when it is missing.
      *
      * @param dataDirectory the plugin data directory
      * @return the validated configuration
-     * @throws IllegalArgumentException listing every problem of the file
+     * @throws ConfigurationException listing every problem of the file
      */
     public ReplayRuntimeConfiguration load(Path dataDirectory) {
+        try {
+            return loadChecked(dataDirectory);
+        } catch (IllegalArgumentException | DocumentException problem) {
+            throw new ConfigurationException(problem.getMessage(), problem);
+        } catch (IOException failure) {
+            throw new ConfigurationException("config.json cannot be read or created: " + failure.getMessage(), failure);
+        }
+    }
+
+    private ReplayRuntimeConfiguration loadChecked(Path dataDirectory) throws IOException {
         Path root = normalizeDataDirectory(dataDirectory);
         Path configFile = root.resolve(CONFIG_FILE);
-        Document document;
+        Files.createDirectories(root);
+        if (Files.notExists(configFile, LinkOption.NOFOLLOW_LINKS)) {
+            Documents.write(configFile, ConfigurationSchema.template());
+        }
+        if (!Files.isRegularFile(configFile, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(configFile)) {
+            throw new IllegalArgumentException("config.json must be a regular file");
+        }
+        Document file;
         try {
-            Files.createDirectories(root);
-            if (Files.notExists(configFile, LinkOption.NOFOLLOW_LINKS)) {
-                Documents.write(configFile, ConfigurationSchema.template());
-            }
-            if (!Files.isRegularFile(configFile, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(configFile)) {
-                throw new IllegalArgumentException("config.json must be a regular file");
-            }
-            document = Documents.read(configFile);
-        } catch (IOException failure) {
-            throw new IllegalArgumentException("could not load " + configFile, failure);
+            file = Documents.read(configFile);
         } catch (DocumentException failure) {
             throw new IllegalArgumentException("config.json is not valid JSON: " + failure.getMessage(), failure);
         }
-        try {
-            document = ConfigurationSchema.VERSIONS.migrate(document);
-        } catch (DocumentException failure) {
-            throw new IllegalArgumentException(failure.getMessage(), failure);
-        }
+        Document document = ConfigurationSchema.VERSIONS.migrate(file);
         List<DocumentException> problems = validate(document, root);
         if (!problems.isEmpty()) {
             throw new IllegalArgumentException(describe(problems));
         }
-        try {
-            return read(document, root);
-        } catch (DocumentException failure) {
-            throw new IllegalArgumentException(failure.getMessage(), failure);
-        }
+        return read(document, root);
     }
 
     /**
@@ -150,7 +149,7 @@ public final class ReplayConfigurationLoader {
         return problems;
     }
 
-    /** The secret under a field; empty for every other field and for one the schema already reported. */
+    /** The secret of a field. Empty for other fields and for values the schema has already reported. */
     private static Optional<Secret> secret(Field<?> field, Document document) {
         Object value;
         try {
@@ -257,7 +256,6 @@ public final class ReplayConfigurationLoader {
                 playback.require(Playback.MINIMUM_RESUME_BUFFER),
                 playback.require(Playback.MAXIMUM_OUTBOUND_DELAY),
                 playback.require(Playback.MEMORY_BUDGET_BYTES),
-                playback.require(Playback.DISK_BUDGET_BYTES),
                 playback.require(Playback.MAX_PARALLEL_FETCHES),
                 new PlaybackDiagnosticsSettings(
                         diagnostics.require(PlaybackDiagnostics.STALL_THRESHOLD),

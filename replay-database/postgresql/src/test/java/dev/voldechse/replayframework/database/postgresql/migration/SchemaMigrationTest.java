@@ -210,7 +210,7 @@ class SchemaMigrationTest {
     }
 
     private static Server start(ConnectionSettings settings) {
-        Injector injector = Guice.createInjector(new PostgresModule(settings));
+        Injector injector = Guice.createInjector(new PostgresModule(Database.open(settings)));
         return new Server(injector.getInstance(ReplayRepository.class), injector.getInstance(Database.class));
     }
 

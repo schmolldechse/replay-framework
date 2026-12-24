@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+<title id="t">The parts of an installation</title>
+<desc id="d">The Paper server is started with replay-server-hook.jar and holds the plugins ReplayFramework and ReplayStudio. ReplayFramework connects to PostgreSQL on port 5432 and to the store. Players need no mod and load the resource pack. The optional web viewer runs on port 8080 and is connected to the server through its relay.</desc>
+<style>text{font-family:'Source Sans 3','Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif;font-size:18px;fill:#f0efec}.m{font-family:'IBM Plex Mono',ui-monospace,Consolas,Menlo,monospace}.s{fill:#c3c2b7}.q{fill:#98968f}.b{font-weight:600}</style>
+<rect width="1200" height="560" rx="10" fill="#0e0e10"/>
+<rect x="330" y="40" width="400" height="330" rx="10" fill="#18181b" stroke="#3a3a37" stroke-width="1"/>
+<text x="350" y="74" class="b" style="font-size:20px;">Paper server</text>
+<rect x="350" y="94" width="360" height="58" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="366" y="118" class="m" style="font-size:16px;">replay-server-hook.jar</text>
+<text x="366" y="140" class="s" style="font-size:16px;">Java agent, next to the server JAR</text>
+<rect x="350" y="164" width="360" height="58" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="366" y="188" class="m" style="font-size:16px;">replay-runtime-paper.jar</text>
+<text x="366" y="210" class="s" style="font-size:16px;">plugin: records, stores, plays</text>
+<rect x="350" y="234" width="360" height="58" rx="6" fill="#09090b" stroke="#3a3a37" stroke-width="1"/>
+<text x="366" y="258" class="m" style="font-size:16px;">replay-studio.jar</text>
+<text x="366" y="280" class="s" style="font-size:16px;">plugin: commands, menus, overlay</text>
+<text x="350" y="324" class="m s" style="font-size:15px;">plugins/ReplayFramework/config.json</text>
+<text x="350" y="350" class="m s" style="font-size:15px;">plugins/ReplayFramework/secrets/</text>
+<rect x="40" y="164" width="200" height="128" rx="10" fill="#18181b" stroke="#3a3a37" stroke-width="1"/>
+<text x="60" y="198" class="b" style="font-size:20px;">Players</text>
+<text x="60" y="226" class="s">Minecraft client,</text>
+<text x="60" y="250" class="s">no mod needed</text>
+<path d="M240 228L328 228" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="328.0,228.0 318.1,223.2 318.1,232.8" fill="#6b6a64"/>
+<polygon points="240.0,228.0 249.9,232.8 249.9,223.2" fill="#6b6a64"/>
+<rect x="860" y="40" width="300" height="118" rx="10" fill="#18181b" stroke="#3a3a37" stroke-width="1"/>
+<text x="880" y="74" class="b" style="font-size:20px;">PostgreSQL</text>
+<text x="880" y="102" class="s">list of replays, metadata,</text>
+<text x="880" y="126" class="s">running recordings</text>
+<path d="M730 193L795 193L795 99L858 99" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="858.0,99.0 848.1,94.2 848.1,103.8" fill="#6b6a64"/>
+<text x="806" y="90" class="m q" style="font-size:15px;">5432</text>
+<rect x="860" y="186" width="300" height="184" rx="10" fill="#18181b" stroke="#3a3a37" stroke-width="1"/>
+<text x="880" y="220" class="b" style="font-size:20px;">Store</text>
+<text x="880" y="248" class="s">files of the replays</text>
+<rect x="880" y="272" width="92" height="32" rx="6" fill="#26244a"/>
+<text x="926" y="293" text-anchor="middle" style="font-size:16px;">directory</text>
+<rect x="980" y="272" width="92" height="32" rx="6" fill="#26244a"/>
+<text x="1026" y="293" text-anchor="middle" style="font-size:16px;">Amazon S3</text>
+<rect x="1080" y="272" width="60" height="32" rx="6" fill="#26244a"/>
+<text x="1110" y="293" text-anchor="middle" style="font-size:16px;">SFTP</text>
+<text x="880" y="338" class="q" style="font-size:16px;">one or several</text>
+<path d="M730 193L795 193L795 278L858 278" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="858.0,278.0 848.1,273.2 848.1,282.8" fill="#6b6a64"/>
+<rect x="330" y="430" width="400" height="96" rx="10" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="350" y="464" class="b" style="font-size:20px;">Web viewer with relay</text>
+<text x="350" y="492" class="s">optional, started with docker compose</text>
+<path d="M530 370L530 428" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="530.0,428.0 534.8,418.1 525.2,418.1" fill="#6b6a64"/>
+<polygon points="530.0,370.0 525.2,379.9 534.8,379.9" fill="#6b6a64"/>
+<text x="546" y="406" class="m q" style="font-size:15px;">8080</text>
+<rect x="860" y="430" width="300" height="96" rx="10" fill="none" stroke="#6b6a64" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="880" y="464" class="b" style="font-size:20px;">Browser</text>
+<text x="880" y="492" class="s">reports, packets, metadata</text>
+<path d="M858 478L732 478" fill="none" stroke="#6b6a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="732.0,478.0 741.9,482.8 741.9,473.2" fill="#6b6a64"/>
+<text x="795" y="466" class="m q" text-anchor="middle" style="font-size:15px;">https</text>
+</svg>

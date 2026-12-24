@@ -1,26 +1,31 @@
 package dev.voldechse.replayframework.database.postgresql.connection;
 
-import com.google.inject.Inject;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.voldechse.replayframework.api.failure.ReplayStorageException;
+import dev.voldechse.replayframework.database.postgresql.migration.SchemaMigration;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Function;
+import org.flywaydb.core.api.FlywayException;
 import org.jooq.DSLContext;
+import org.jooq.Log;
 import org.jooq.SQLDialect;
 import org.jooq.conf.RenderQuotedNames;
 import org.jooq.conf.Settings;
 import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
+import org.jooq.tools.JooqLogger;
 
 /**
  * Runs units of work in transactions.
  *
  * <p>This is the only place that knows jOOQ's configuration. It is shared by
- * all threads and never changed after the start; a unit of work gets a context
+ * all threads and never changed after the start. A unit of work gets a context
  * of its own and must not keep it.</p>
  *
  * <p>A transaction blocks its caller, which must be a virtual thread and never
@@ -30,6 +35,13 @@ import org.jooq.impl.DSL;
 public final class Database implements AutoCloseable {
 
     private static final Duration CLOSE_TIMEOUT = Duration.ofSeconds(30);
+    /** SQL state classes of a refused connection: network, login, unknown database, server starting or stopping. */
+    private static final Set<String> NO_CONNECTION = Set.of("08", "28", "3D", "57");
+
+    static {
+        // jOOQ logs a banner when it is loaded and warns about every PostgreSQL older than its newest one.
+        JooqLogger.globalThreshold(Log.Level.ERROR);
+    }
 
     private final HikariDataSource connections;
     private final DSLContext context;
@@ -37,9 +49,28 @@ public final class Database implements AutoCloseable {
     private final ReentrantReadWriteLock transactions = new ReentrantReadWriteLock();
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    /** Uses the connections of a migrated database. */
-    @Inject
-    public Database(HikariDataSource connections) {
+    /**
+     * Brings the schema up to date and opens the connections.
+     *
+     * @throws ReplayStorageException when the server cannot be reached or refuses the login
+     */
+    public static Database open(ConnectionSettings settings) {
+        try {
+            new SchemaMigration(settings).migrate();
+        } catch (FlywayException failure) {
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SQLException refused && refused.getSQLState() != null
+                        && NO_CONNECTION.contains(refused.getSQLState().substring(0, 2))) {
+                    throw ReplayStorageException.database("No connection to " + settings.jdbcUrl() + " as user "
+                            + settings.username() + ": " + refused.getMessage(), failure);
+                }
+            }
+            throw failure;
+        }
+        return new Database(ConnectionPool.open(settings));
+    }
+
+    private Database(HikariDataSource connections) {
         this.connections = Objects.requireNonNull(connections, "connections");
         this.context = DSL.using(connections, SQLDialect.POSTGRES, new Settings()
                 .withRenderQuotedNames(RenderQuotedNames.EXPLICIT_DEFAULT_UNQUOTED)

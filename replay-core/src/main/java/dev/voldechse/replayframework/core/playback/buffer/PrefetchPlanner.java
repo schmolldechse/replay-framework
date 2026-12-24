@@ -14,7 +14,7 @@ final class PrefetchPlanner {
 
     /**
      * The segment that is played, or the last one before quiet time, and those
-     * that follow within the preload window, as far as the disk budget allows.
+     * that follow within the preload window.
      *
      * @param positionNanos the playback position
      * @param speed the speed, which stretches the window
@@ -26,19 +26,15 @@ final class PrefetchPlanner {
             long positionNanos, PlaybackSpeed speed, List<SegmentRef> segments, PlaybackBufferOptions options) {
         long endNanos = saturatingAdd(positionNanos, preloadNanos(options, speed));
         List<SegmentRef> planned = new ArrayList<>();
-        long budget = options.diskBudgetBytes();
         for (int index = 0; index < segments.size(); index++) {
             SegmentRef segment = segments.get(index);
             if (segment.endNanos() < positionNanos
                     && index + 1 < segments.size() && segments.get(index + 1).startNanos() <= positionNanos) {
                 continue;
             }
-            // The first is needed whatever it costs.
-            if (!planned.isEmpty()
-                    && (segment.startNanos() > endNanos || segment.artifact().sizeBytes() > budget)) {
+            if (!planned.isEmpty() && segment.startNanos() > endNanos) {
                 break;
             }
-            budget -= Math.min(budget, segment.artifact().sizeBytes());
             planned.add(segment);
         }
         return planned;

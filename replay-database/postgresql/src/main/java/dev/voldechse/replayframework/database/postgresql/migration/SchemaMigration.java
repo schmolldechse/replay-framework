@@ -1,6 +1,5 @@
 package dev.voldechse.replayframework.database.postgresql.migration;
 
-import com.google.inject.Inject;
 import dev.voldechse.replayframework.database.postgresql.connection.ConnectionSettings;
 import dev.voldechse.replayframework.database.postgresql.schema.ReplayFramework;
 import java.math.BigInteger;
@@ -20,10 +19,10 @@ import org.flywaydb.core.api.MigrationState;
  * <p>Servers that share a database are updated one after the other, so older
  * and newer plugins use it at the same time. These rules make that safe:</p>
  * <ul>
- *   <li>A released migration never changes; a change is a new one.</li>
+ *   <li>A released migration never changes. A change is a new one.</li>
  *   <li>The version of a migration begins with the major version of the plugin
  *       that brings it: {@code V1.3__what_it_does.sql}.</li>
- *   <li>Within a major version, migrations only add. Older servers work on.</li>
+ * <li>Within a major version, migrations only add, so older servers continue to work.</li>
  *   <li>A server older than the major version of the database does not start.</li>
  * </ul>
  */
@@ -31,17 +30,16 @@ public final class SchemaMigration {
 
     private static final String MIGRATIONS = "classpath:db/migration";
 
-    /** SQL that Flyway runs by its name; {@code afterConnect.sql} sets what a migration may take. */
+    /** SQL that Flyway runs by its file name. {@code afterConnect.sql} sets the time limits of migrations. */
     private static final String CALLBACKS = "classpath:db/callback";
 
-    /** How long a server waits for another one that migrates; Flyway asks once a second. */
+    /** How long a server waits for another one that migrates. Flyway asks once a second. */
     private static final Duration WAIT_FOR_OTHERS = Duration.ofMinutes(30);
 
     private final ConnectionSettings settings;
     private final String[] locations;
 
     /** Uses the migrations of the plugin. */
-    @Inject
     public SchemaMigration(ConnectionSettings settings) {
         this(settings, List.of(MIGRATIONS));
     }

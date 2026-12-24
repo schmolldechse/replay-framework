@@ -38,6 +38,7 @@ val mockServers = mapOf(
 }
 
 fun Test.runAgainst(version: String) {
+    inputs.file(rootProject.file("docs/installation.md"))
     description = "Runs the tests against Minecraft $version."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = sourceSets.test.get().output.classesDirs

@@ -47,7 +47,7 @@ public abstract class PersistenceTest {
     @BeforeEach
     void start() {
         database = TestDatabase.create();
-        Injector injector = Guice.createInjector(new PostgresModule(database.settings()));
+        Injector injector = Guice.createInjector(new PostgresModule(Database.open(database.settings())));
         replays = injector.getInstance(ReplayRepository.class);
         metadata = injector.getInstance(MetadataRepository.class);
         leases = injector.getInstance(LeaseRepository.class);

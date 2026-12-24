@@ -3,12 +3,16 @@ package dev.voldechse.replayframework.runtime.config;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voldechse.replayframework.api.document.Field;
 import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.api.document.schema.Schema;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
@@ -72,7 +76,7 @@ class ReplayConfigurationLoaderTest {
 
     private static ReplayRuntimeConfiguration loadStores(String active, String stores) throws Exception {
         Path dataDirectory = Files.createTempDirectory("replay-config-loader-stores-");
-        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(LEAST).getAsJsonObject();
         JsonObject storage = root.getAsJsonObject("storage");
         storage.addProperty("active", active);
         storage.add("stores", JsonParser.parseString(stores));
@@ -80,131 +84,67 @@ class ReplayConfigurationLoaderTest {
         return newLoader().load(dataDirectory);
     }
 
-    /** The default file without a version; its password is one every machine has. */
-    private static final String FILE_BEFORE_VERSIONS = """
+    /** The least a server needs. Its password is a variable every machine has. */
+    private static final String LEAST = """
             {
               "postgresql": {
                 "jdbcUrl": "jdbc:postgresql://127.0.0.1:5432/replay",
                 "username": "replay",
-                "password": {"env": "PATH"},
-                "minimumIdle": 1,
-                "maximumPoolSize": 8,
-                "connectionTimeout": "PT10S",
-                "validationTimeout": "PT5S",
-                "idleTimeout": "PT5M",
-                "maxLifetime": "PT30M",
-                "socketTimeout": "PT30S",
-                "statementTimeout": "PT20S"
+                "password": {"env": "PATH"}
               },
               "storage": {
                 "active": "main",
-                "stores": {
-                  "main": {
-                    "type": "local",
-                    "root": "replay-storage"
-                  }
-                }
-              },
-              "recording": {
-                "workspaceRoot": "replay-work",
-                "maxSegmentBytes": 67108864,
-                "maxSegmentDuration": "PT30S",
-                "checkpointInterval": "PT30S",
-                "checkpointTickBudget": "PT0.002S",
-                "maxQueueBytes": 33554432,
-                "keepFailedWork": "PT168H",
-                "publishRetryWindow": "PT24H"
-              },
-              "playback": {
-                "workDirectory": "playback-work",
-                "cacheRoot": "playback-cache",
-                "cacheMaxBytes": 2147483648,
-                "preloadAhead": "PT30S",
-                "retainBehind": "PT30S",
-                "minimumResumeBuffer": "PT3S",
-                "maximumOutboundDelay": "PT1S",
-                "memoryBudgetBytes": 536870912,
-                "diskBudgetBytes": 2147483648,
-                "maxParallelFetches": 4,
-                "diagnostics": {
-                  "stallThreshold": "PT1S",
-                  "slowLoadThreshold": "PT0.25S",
-                  "reloadWindow": "PT5S",
-                  "logAlerts": false,
-                  "logOnClose": false
-                }
-              },
-              "shutdown": {
-                "timeout": "PT30S"
-              },
-              "diagnostics": {
-                "publisher": "FILE",
-                "bytebinUrl": "",
-                "inspector": {
-                  "enabled": false,
-                  "idleTimeout": "PT30M"
-                }
-              },
-              "viewerUrl": "",
-              "relay": {
-                "url": "",
-                "token": {}
-              },
-              "editor": {
-                "enabled": false,
-                "idleTimeout": "PT30M"
+                "stores": {"main": {"type": "local"}}
               }
             }
             """;
 
     @Test
-    void readsAFileWrittenBeforeVersionsWithoutTouchingIt() throws Exception {
-        Path dataDirectory = Files.createTempDirectory("replay-config-loader-old-");
+    void onlyTheOperatorsDecisionsAreRequired() throws Exception {
+        List<String> required = List.of("postgresql.jdbcUrl", "postgresql.username", "postgresql.password",
+                "storage.active", "storage.stores");
+        List<String> withoutDefault = new ArrayList<>();
+        eachField(ConfigurationSchema.Root.SCHEMA, "", (path, field) -> {
+            if (!field.hasDefault()) {
+                withoutDefault.add(path);
+            }
+        });
+        assertEquals(required, withoutDefault);
+
+        Path dataDirectory = Files.createTempDirectory("replay-config-loader-least-");
         Path configFile = dataDirectory.resolve("config.json");
-        Files.writeString(configFile, FILE_BEFORE_VERSIONS);
-
+        Files.writeString(configFile, LEAST);
         ReplayRuntimeConfiguration configuration = newLoader().load(dataDirectory);
-
-        assertEquals("main", configuration.storage().active());
         assertEquals(Duration.ofSeconds(1), configuration.playback().maximumOutboundDelay());
-        assertEquals(Duration.ofMillis(250), configuration.playback().diagnostics().slowLoadThreshold());
         assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
-        assertEquals(FILE_BEFORE_VERSIONS, Files.readString(configFile));
+        assertEquals(LEAST, Files.readString(configFile));
     }
 
     @Test
-    void defaultsKeepFailedWorkWhenTheFieldIsMissing() throws Exception {
-        Path dataDirectory = Files.createTempDirectory("replay-config-loader-default-");
-        Path configFile = dataDirectory.resolve("config.json");
-        Files.writeString(configFile, FILE_BEFORE_VERSIONS.replace(
-                ",\n                \"keepFailedWork\": \"PT168H\"", ""));
-
-        ReplayRuntimeConfiguration configuration = newLoader().load(dataDirectory);
-
-        assertEquals(Duration.ofDays(7), configuration.recording().keepFailedWork());
-        assertEquals(Duration.ofHours(24), configuration.recording().publishRetryWindow());
-    }
-
-    @Test
-    void writesTheSameDefaultsAsBeforeWithAVersionFirst() throws Exception {
+    void aNewFileHoldsOnlyTheOperatorsDecisions() throws Exception {
         Path dataDirectory = Files.createTempDirectory("replay-config-loader-template-");
-        assertThrows(IllegalArgumentException.class, () -> newLoader().load(dataDirectory));
+        assertThrows(ConfigurationException.class, () -> newLoader().load(dataDirectory));
 
-        JsonObject written = JsonParser.parseString(
-                Files.readString(dataDirectory.resolve("config.json"))).getAsJsonObject();
-        assertEquals("_version", written.keySet().iterator().next());
-        assertEquals(1, written.remove("_version").getAsInt());
-        JsonObject before = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
-        before.getAsJsonObject("postgresql").add(
-                "password", JsonParser.parseString("{\"file\": \"secrets/postgresql-password\"}"));
-        assertEquals(new GsonBuilder().create().toJson(before), new GsonBuilder().create().toJson(written));
+        assertEquals(JsonParser.parseString("""
+                {
+                  "_version": 1,
+                  "postgresql": {
+                    "jdbcUrl": "jdbc:postgresql://127.0.0.1:5432/replay",
+                    "username": "replay",
+                    "password": {"file": "secrets/postgresql-password"}
+                  },
+                  "storage": {
+                    "active": "main",
+                    "stores": {"main": {"type": "local", "root": "replay-storage"}}
+                  }
+                }"""), JsonParser.parseString(Files.readString(dataDirectory.resolve("config.json"))));
     }
 
     @Test
     void refusesAFileOfANewerVersion() throws Exception {
         Path dataDirectory = Files.createTempDirectory("replay-config-loader-newer-");
         Path configFile = dataDirectory.resolve("config.json");
-        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(LEAST).getAsJsonObject();
         root.addProperty("_version", 1);
         Files.writeString(configFile, root.toString());
         assertEquals("main", newLoader().load(dataDirectory).storage().active());
@@ -221,14 +161,14 @@ class ReplayConfigurationLoaderTest {
     void reportsEveryProblemAtOnce() throws Exception {
         Path dataDirectory = Files.createTempDirectory("replay-config-loader-problems-");
         Path configFile = dataDirectory.resolve("config.json");
-        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(LEAST).getAsJsonObject();
         root.getAsJsonObject("postgresql").addProperty("maximumPoolSize", "eight");
-        root.getAsJsonObject("recording").addProperty("maxSegmentDuration", "PT0S");
-        root.getAsJsonObject("playback").addProperty("workDirectory", "../outside");
+        section(root, "recording").addProperty("maxSegmentDuration", "PT0S");
+        section(root, "playback").addProperty("workDirectory", "../outside");
         root.getAsJsonObject("storage").getAsJsonObject("stores").add("remote", JsonParser.parseString("""
                 {"type": "sftp", "host": "storage.example.net", "username": "replay", "basePath": "/srv",
                  "knownHostsFile": "known_hosts", "password": {"env": "not a name"}}"""));
-        root.getAsJsonObject("relay").add("token", secretIn("relay-token"));
+        section(root, "relay").add("token", secretIn("relay-token"));
         root.addProperty("colour", "purple");
         Files.writeString(configFile, root.toString());
 
@@ -246,7 +186,7 @@ class ReplayConfigurationLoaderTest {
     }
 
     @Test
-    void loadsConfiguredShutdownTimeoutAndUsesDefaultForOlderFiles() throws Exception {
+    void loadsTheConfiguredShutdownTimeout() throws Exception {
         Path dataDirectory = dev.voldechse.replayframework.runtime.ConfiguredRuntimeFixture.create("replay-config-loader-shutdown-");
         ReplayConfigurationLoader loader = newLoader();
 
@@ -255,12 +195,7 @@ class ReplayConfigurationLoaderTest {
 
         Path configFile = dataDirectory.resolve("config.json");
         JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
-        root.remove("shutdown");
-        Files.writeString(configFile, new GsonBuilder().setPrettyPrinting().create().toJson(root));
-        assertEquals(Duration.ofSeconds(30), loader.load(dataDirectory).shutdown().timeout());
-
-        root.add("shutdown", new JsonObject());
-        root.getAsJsonObject("shutdown").addProperty("timeout", "PT2S");
+        section(root, "shutdown").addProperty("timeout", "PT2S");
         Files.writeString(configFile, new GsonBuilder().setPrettyPrinting().create().toJson(root));
         assertEquals(Duration.ofSeconds(2), loader.load(dataDirectory).shutdown().timeout());
     }
@@ -272,7 +207,7 @@ class ReplayConfigurationLoaderTest {
         loader.load(dataDirectory);
         Path configFile = dataDirectory.resolve("config.json");
         JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
-        JsonObject shutdown = root.getAsJsonObject("shutdown");
+        JsonObject shutdown = section(root, "shutdown");
 
         shutdown.addProperty("timeout", "PT0S");
         Files.writeString(configFile, new GsonBuilder().setPrettyPrinting().create().toJson(root));
@@ -296,10 +231,6 @@ class ReplayConfigurationLoaderTest {
 
         Path configFile = dataDirectory.resolve("config.json");
         JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
-        root.remove("diagnostics");
-        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
-        assertEquals(ReplayRuntimeConfiguration.DiagnosticsSettings.FILES, loader.load(dataDirectory).diagnostics());
-
         JsonObject reports = new JsonObject();
         reports.addProperty("publisher", "BYTEBIN");
         root.add("diagnostics", reports);
@@ -359,10 +290,6 @@ class ReplayConfigurationLoaderTest {
         Path configFile = dataDirectory.resolve("config.json");
         JsonObject root = JsonParser.parseString(Files.readString(configFile)).getAsJsonObject();
 
-        root.remove("editor");
-        Files.writeString(configFile, new GsonBuilder().create().toJson(root));
-        assertFalse(loader.load(dataDirectory).editor().enabled());
-
         JsonObject editor = new JsonObject();
         editor.addProperty("enabled", true);
         editor.addProperty("idleTimeout", "PT5M");
@@ -401,6 +328,19 @@ class ReplayConfigurationLoaderTest {
         }
     }
 
+    /** Every field of a schema and its sections, with its path. */
+    static void eachField(Schema schema, String parent, BiConsumer<String, Field<?>> visitor) {
+        schema.fields().forEach(field -> visitor.accept(parent + field.name(), field));
+        schema.sections().forEach((name, section) -> eachField(section, parent + name + ".", visitor));
+    }
+
+    private static JsonObject section(JsonObject parent, String name) {
+        if (!parent.has(name)) {
+            parent.add(name, new JsonObject());
+        }
+        return parent.getAsJsonObject(name);
+    }
+
     private static JsonObject secretIn(String file) {
         JsonObject secret = new JsonObject();
         secret.addProperty("file", "secrets/" + file);
@@ -413,7 +353,7 @@ class ReplayConfigurationLoaderTest {
 
     private static ReplayRuntimeConfiguration load(Consumer<JsonObject> change) throws Exception {
         Path dataDirectory = Files.createTempDirectory("replay-config-loader-change-");
-        JsonObject root = JsonParser.parseString(FILE_BEFORE_VERSIONS).getAsJsonObject();
+        JsonObject root = JsonParser.parseString(LEAST).getAsJsonObject();
         change.accept(root);
         Files.writeString(dataDirectory.resolve("config.json"), root.toString());
         return newLoader().load(dataDirectory);

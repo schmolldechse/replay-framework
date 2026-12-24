@@ -26,12 +26,11 @@ import java.util.Set;
  *
  * Document file = Documents.readIfExists(path).orElse(Document.empty());
  * List<DocumentException> problems = CONFIG.validate(file);
- * Document complete = CONFIG.withDefaults(file);   // write back so users see every option
  * }</pre>
  *
  * <p>A field without default is required. In a strict schema keys that are
  * neither a field nor a section are reported as
- * {@link DocumentException.Kind#UNKNOWN_FIELD}; a tolerant schema ignores
+ * {@link DocumentException.Kind#UNKNOWN_FIELD}. A tolerant schema ignores
  * them.</p>
  */
 public final class Schema {
@@ -70,7 +69,7 @@ public final class Schema {
      * Checks a document and collects every problem.
      *
      * @param document the document
-     * @return the problems in document order, each with its full path; empty when valid
+     * @return the problems in document order, each with its full path, empty when valid
      */
     public List<DocumentException> validate(Document document) {
         List<DocumentException> problems = new ArrayList<>();
@@ -94,58 +93,6 @@ public final class Schema {
             throw first;
         }
         return document;
-    }
-
-    /**
-     * Adds every default the document lacks, in schema order, keeping its
-     * own values and unknown keys. A value found under a former name moves to
-     * the current name. Absent sections are created when they hold defaults.
-     *
-     * @param document the document
-     * @return the completed document
-     */
-    public Document withDefaults(Document document) {
-        Document.Builder result = Document.builder();
-        for (Field<?> field : fields) {
-            copyOrDefault(document, field, result);
-        }
-        sections.forEach((key, schema) -> {
-            Optional<Node> existing = document.node(key);
-            if (existing.isPresent() && !(existing.get() instanceof Document)) {
-                result.put(key, existing.get());
-                return;
-            }
-            Document section = schema.withDefaults((Document) existing.orElse(Document.empty()));
-            if (!section.isEmpty() || existing.isPresent()) {
-                result.put(key, section);
-            }
-        });
-        Set<String> aliases = new LinkedHashSet<>();
-        for (Field<?> field : fields) {
-            aliases.addAll(field.aliases());
-        }
-        document.entries().forEach((key, value) -> {
-            if (!result.contains(key) && !aliases.contains(key)) {
-                result.put(key, value);
-            }
-        });
-        return result.build();
-    }
-
-    /** {@return a document of all defaults, as a template for a new file} */
-    public Document defaults() {
-        return withDefaults(Document.empty());
-    }
-
-    private static <T> void copyOrDefault(Document document, Field<T> field, Document.Builder result) {
-        Optional<Node> present = field.nodeIn(document);
-        if (present.isPresent()) {
-            result.put(field.name(), present.get());
-        } else if (field.hasDefault()) {
-            result.put(field.name(), field.encode(field.defaultValue().orElseThrow()));
-        } else if (document.contains(field.name())) {
-            result.put(field.name(), document.node(field.name()).orElseThrow());
-        }
     }
 
     private void collect(Document document, List<DocumentException> problems) {
@@ -201,7 +148,7 @@ public final class Schema {
         /**
          * {@return this builder}
          *
-         * @param field a field; required unless it has a default
+         * @param field a field, required unless it has a default
          */
         public Builder field(Field<?> field) {
             claim(Objects.requireNonNull(field, "field").name());

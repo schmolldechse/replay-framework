@@ -16,27 +16,20 @@ class PrefetchPlannerTest {
 
     @Test
     void loadsWhatIsPlayedAndWhatFollowsWithinTheWindow() {
-        assertEquals(List.of(1, 2), plan(2L * SECOND, PlaybackSpeed.NORMAL, 100L));
-        assertEquals(List.of(1, 2, 3, 4, 5), plan(2L * SECOND, PlaybackSpeed.QUADRUPLE, 100L));
-        assertEquals(List.of(1), plan(2L * SECOND, PlaybackSpeed.QUARTER, 100L));
+        assertEquals(List.of(1, 2), plan(2L * SECOND, PlaybackSpeed.NORMAL));
+        assertEquals(List.of(1, 2, 3, 4, 5), plan(2L * SECOND, PlaybackSpeed.QUADRUPLE));
+        assertEquals(List.of(1), plan(2L * SECOND, PlaybackSpeed.QUARTER));
     }
 
     @Test
     void inQuietTimeTheLastSegmentBeforeItIsTheFirst() {
-        assertEquals(List.of(1, 2), plan(3_500_000_000L, PlaybackSpeed.HALF, 100L));
-        assertEquals(List.of(5), plan(20L * SECOND, PlaybackSpeed.NORMAL, 100L), "the last one reaches to the end");
+        assertEquals(List.of(1, 2), plan(3_500_000_000L, PlaybackSpeed.HALF));
+        assertEquals(List.of(5), plan(20L * SECOND, PlaybackSpeed.NORMAL), "the last one reaches to the end");
     }
 
-    @Test
-    void theDiskBudgetLimitsWhatIsLoadedAheadButNotWhatIsPlayed() {
-        assertEquals(List.of(1, 2), plan(2L * SECOND, PlaybackSpeed.QUADRUPLE, 20L));
-        assertEquals(List.of(1), plan(2L * SECOND, PlaybackSpeed.QUADRUPLE, 5L));
-    }
-
-    private static List<Integer> plan(long positionNanos, PlaybackSpeed speed, long diskBudgetBytes) {
+    private static List<Integer> plan(long positionNanos, PlaybackSpeed speed) {
         return PrefetchPlanner.plan(positionNanos, speed, SEGMENTS, PlaybackBufferOptions.builder()
                 .preloadAhead(Duration.ofSeconds(3L))
-                .diskBudgetBytes(diskBudgetBytes)
                 .build()).stream().map(SegmentRef::ordinal).toList();
     }
 }

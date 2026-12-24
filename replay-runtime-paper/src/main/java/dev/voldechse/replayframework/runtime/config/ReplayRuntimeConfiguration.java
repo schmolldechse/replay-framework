@@ -113,7 +113,7 @@ public final class ReplayRuntimeConfiguration {
 
     /** Where published diagnostics reports go. */
     public enum ReportPublisherType {
-        /** A report file in the plugin directory; nothing leaves the server. */
+        /** A report file in the plugin directory. Nothing leaves the server. */
         FILE,
         /** A bytebin store, opened by a link to the viewer. */
         BYTEBIN
@@ -169,9 +169,9 @@ public final class ReplayRuntimeConfiguration {
      * The viewer and its relay, which links and browser sessions need.
      *
      * @param url address of the viewer, as browsers reach it
-     * @param relayUrl address of the relay as this server reaches it; empty
+     * @param relayUrl address of the relay as this server reaches it, empty
      *                 means the address of the viewer
-     * @param relayToken where the token of the relay is kept; without it no
+     * @param relayToken where the token of the relay is kept, without it no
      *                   browser session can be opened
      */
     public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<Secret> relayToken) {
@@ -207,8 +207,8 @@ public final class ReplayRuntimeConfiguration {
     }
 
     /**
-     * Browsers decrypt on https and on the machine they run on, and nowhere
-     * else; a link to any other address could never be opened.
+     * Browsers only decrypt on https and on localhost, so links to other addresses could not be
+     * opened.
      */
     private static void requireDecryptingBrowsers(URI url) {
         String host = url.getHost().toLowerCase(Locale.ROOT);
@@ -365,13 +365,12 @@ public final class ReplayRuntimeConfiguration {
      * @param values its settings, which fit the schema of the provider
      */
     public record StoreSettings(StorageProvider provider, Document values) {
-        /** Validates the store. */
         public StoreSettings {
             Objects.requireNonNull(provider, "provider");
             Objects.requireNonNull(values, "values");
         }
 
-        /** Names the type only; the values may tell where the store lies. */
+        /** Only names the type, because the values can reveal where the store is. */
         @Override
         public String toString() {
             return "StoreSettings[type=" + provider.type() + ']';
@@ -432,7 +431,6 @@ public final class ReplayRuntimeConfiguration {
         private final Duration minimumResumeBuffer;
         private final Duration maximumOutboundDelay;
         private final long memoryBudgetBytes;
-        private final long diskBudgetBytes;
         private final int maxParallelFetches;
         private final PlaybackDiagnosticsSettings diagnostics;
 
@@ -445,7 +443,6 @@ public final class ReplayRuntimeConfiguration {
                 Duration minimumResumeBuffer,
                 Duration maximumOutboundDelay,
                 long memoryBudgetBytes,
-                long diskBudgetBytes,
                 int maxParallelFetches,
                 PlaybackDiagnosticsSettings diagnostics) {
             this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
@@ -458,7 +455,6 @@ public final class ReplayRuntimeConfiguration {
                     minimumResumeBuffer, "minimumResumeBuffer");
             this.maximumOutboundDelay = requirePositive(maximumOutboundDelay, "maximumOutboundDelay");
             this.memoryBudgetBytes = positive(memoryBudgetBytes, "memoryBudgetBytes");
-            this.diskBudgetBytes = positive(diskBudgetBytes, "diskBudgetBytes");
             if (maxParallelFetches <= 0) {
                 throw new IllegalArgumentException("maxParallelFetches must be positive");
             }
@@ -473,7 +469,6 @@ public final class ReplayRuntimeConfiguration {
         public Duration minimumResumeBuffer() { return minimumResumeBuffer; }
         public Duration maximumOutboundDelay() { return maximumOutboundDelay; }
         public long memoryBudgetBytes() { return memoryBudgetBytes; }
-        public long diskBudgetBytes() { return diskBudgetBytes; }
         public int maxParallelFetches() { return maxParallelFetches; }
         public PlaybackDiagnosticsSettings diagnostics() { return diagnostics; }
 

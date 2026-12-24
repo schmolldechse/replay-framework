@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.runtime.storage;
 
 import dev.voldechse.replayframework.core.artifact.ReplayStores;
+import dev.voldechse.replayframework.runtime.config.ConfigurationException;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.provider.StorageProvider;
@@ -53,7 +54,7 @@ public final class StorageProviders {
      *
      * @param settings the stores of the configuration
      * @param dataDirectory the plugin data directory
-     * @throws IllegalArgumentException naming the store whose settings do not fit together
+     * @throws ConfigurationException naming the store whose settings do not fit together
      */
     public static ReplayStores open(ReplayRuntimeConfiguration.StorageSettings settings, Path dataDirectory) {
         Map<String, ReplayStorage> opened = new LinkedHashMap<>();
@@ -77,7 +78,7 @@ public final class StorageProviders {
         try {
             return store.provider().open(store.values(), dataDirectory);
         } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("storage.stores." + name + ": " + invalid.getMessage(), invalid);
+            throw new ConfigurationException("storage.stores." + name + ": " + invalid.getMessage(), invalid);
         }
     }
 }

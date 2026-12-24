@@ -7,6 +7,7 @@ import com.google.inject.multibindings.OptionalBinder;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
 import dev.voldechse.replayframework.api.diagnostics.ReplayDiagnosticsService;
 import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayStorageException;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataService;
 import dev.voldechse.replayframework.api.metadata.editor.MetadataEditorService;
 import dev.voldechse.replayframework.api.replay.ReplayService;
@@ -55,10 +56,12 @@ import dev.voldechse.replayframework.core.report.ReportStore;
 import dev.voldechse.replayframework.core.report.SessionReportCodec;
 import dev.voldechse.replayframework.database.postgresql.PostgresModule;
 import dev.voldechse.replayframework.database.postgresql.connection.ConnectionSettings;
+import dev.voldechse.replayframework.database.postgresql.connection.Database;
 import dev.voldechse.replayframework.format.checkpoint.ReplayCheckpointReader;
 import dev.voldechse.replayframework.format.index.ReplayIndexReader;
 import dev.voldechse.replayframework.format.manifest.ReplayManifestCodec;
 import dev.voldechse.replayframework.format.segment.ReplaySegmentReader;
+import dev.voldechse.replayframework.runtime.config.ConfigurationException;
 import dev.voldechse.replayframework.runtime.config.ReplayRuntimeConfiguration;
 import dev.voldechse.replayframework.runtime.server.PaperObserverPlacementService;
 import dev.voldechse.replayframework.runtime.server.PaperServerProbe;
@@ -90,8 +93,15 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
     private final JavaPlugin plugin;
     private final RelaySessions relaySessions;
     private final ReplayStores stores;
+    private final Database database;
     private volatile DefaultReplayDiagnosticsService diagnosticsService;
 
+    /**
+     * Opens the stores and the database.
+     *
+     * @throws ConfigurationException when the settings of a store do not fit together
+     * @throws ReplayStorageException when the database cannot be reached
+     */
     public ReplayRuntimeModule(
             JavaPlugin plugin,
             ReplayRuntimeConfiguration configuration,
@@ -102,6 +112,12 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         this.adapter = Objects.requireNonNull(adapter, "adapter");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.stores = StorageProviders.open(configuration.storage(), plugin.getDataFolder().toPath());
+        try {
+            this.database = Database.open(connectionSettings());
+        } catch (RuntimeException failure) {
+            closeStores();
+            throw failure;
+        }
         this.runtimeExecutor = newRuntimeExecutor();
         this.relaySessions = new RelaySessions(
                 relayAccess(configuration.viewer(), plugin.getDataFolder().toPath()), runtimeExecutor);
@@ -139,7 +155,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         bind(ReplayMetadataService.class).to(DefaultReplayMetadataService.class).in(Singleton.class);
         bind(ReplayEventPublisher.class).to(ReplayEventDispatcher.class).in(Singleton.class);
 
-        install(new PostgresModule(connectionSettings()));
+        install(new PostgresModule(database));
         install(new RecordingRuntimeModule(
                 adapter,
                 configuration.recording().workspaceRoot(),
@@ -242,7 +258,7 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
                 configuration.recording().keepFailedWork());
     }
 
-    /** Everything this server keeps of replays; whatever is added to it goes with a deleted replay. */
+    /** Everything this server keeps of replays. It is removed when a replay is deleted. */
     @Provides
     @Singleton
     LocalReplays provideLocalReplays(
@@ -399,10 +415,14 @@ public final class ReplayRuntimeModule extends AbstractModule implements AutoClo
         return new ReplaySegmentReader();
     }
 
-    /** Stops the runtime executor; backend-specific resources are closed by the plugin. */
-    /** Closes everything the module opened, when no runtime came of it that would close its stores. */
+    /** Closes everything the module opened. For a start that failed before a runtime took it over. */
     public void discard() {
         close();
+        closeStores();
+        database.close();
+    }
+
+    private void closeStores() {
         try {
             stores.close();
         } catch (IOException failure) {

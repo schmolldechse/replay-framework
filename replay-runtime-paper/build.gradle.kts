@@ -27,7 +27,7 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// Each adapter compiles against one Paper dev bundle; the development server
+// Each adapter compiles against one Paper dev bundle. The development server
 // runs the same build.
 val serverMinecraftVersion = providers.gradleProperty("minecraftVersion").orElse("26.2").get()
 val pinnedPaperBuilds = mapOf(
@@ -36,7 +36,7 @@ val pinnedPaperBuilds = mapOf(
 )
 
 // The adapters of all versions have the same class names, so each lies in a
-// directory of its own in the plugin jar; AdapterLoader reads the one it needs.
+// directory of its own in the plugin jar. AdapterLoader reads the one it needs.
 val adapters = mapOf("26.2" to ":replay-adapter:paper-26_2", "26.3" to ":replay-adapter:paper-26_3")
     .mapValues { (version, module) ->
         val adapter = configurations.create("adapter-$version") {
@@ -69,7 +69,7 @@ tasks.runServer {
 }
 
 tasks.test {
-    inputs.files(serverHook)
+    inputs.files(serverHook, rootProject.file("docs/configuration.md"))
     systemProperty("replay.version", project.version)
     doFirst { systemProperty("replay.agent", serverHook.singleFile.absolutePath) }
 }
@@ -96,7 +96,7 @@ configurations.runtimeClasspath {
 }
 
 // Paper resolves these from Maven at startup, see ReplayPluginLoader. They
-// are the dependencies the modules declare; their own dependencies follow.
+// are the dependencies the modules declare. Their own dependencies follow.
 val pluginLibraries = listOf(
     libs.guice,
     libs.hikari,
@@ -117,8 +117,8 @@ val loadedByPaper = configurations.create("loadedByPaper") {
     pluginLibraries.forEach { dependencies.add(project.dependencies.create(it.toString())) }
     providedByPaper.forEach { exclude(group = it) }
 }
-// What stays in the jar: the project's modules and whatever no library of
-// the loader brings along.
+// What is put into the jar: the modules of the project and all libraries that the loader does not
+// load.
 val bundledFiles = provider {
     val loaded = loadedByPaper.resolvedConfiguration.resolvedArtifacts
         .map { it.moduleVersion.id.module }.toSet()
@@ -193,7 +193,7 @@ tasks.named<Jar>("jar") {
         dependsOn(adapter)
         from(adapter.elements.map { jars -> jars.map { zipTree(it) } }) {
             into("adapters/$version")
-            exclude("META-INF/MANIFEST.MF", "META-INF/LICENSE", "META-INF/NOTICE", "META-INF/THIRD-PARTY.md")
+            exclude("META-INF/MANIFEST.MF", "META-INF/LICENSE", "META-INF/NOTICE")
         }
     }
 }
