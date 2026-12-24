@@ -17,8 +17,8 @@ public final class SftpStorageConfiguration {
     private final Path knownHostsFile;
     private final AuthenticationMethod authenticationMethod;
     private final Optional<Path> privateKeyFile;
-    private final Optional<SecretSource> secretSource;
-    private final Optional<SecretSource> privateKeyPassphrase;
+    private final Optional<String> password;
+    private final Optional<String> privateKeyPassphrase;
     private final int poolSize;
     private final Duration acquireTimeout;
     private final Duration connectTimeout;
@@ -41,7 +41,7 @@ public final class SftpStorageConfiguration {
                 builder.authenticationMethod, "authenticationMethod");
         privateKeyFile = Optional.ofNullable(builder.privateKeyFile)
                 .map(path -> requireRegularFile(path, "privateKeyFile"));
-        secretSource = Optional.ofNullable(builder.secretSource);
+        password = Optional.ofNullable(builder.password);
         privateKeyPassphrase = Optional.ofNullable(builder.privateKeyPassphrase);
         poolSize = positive(builder.poolSize, "poolSize");
         acquireTimeout = positive(builder.acquireTimeout, "acquireTimeout");
@@ -89,11 +89,11 @@ public final class SftpStorageConfiguration {
         return privateKeyFile;
     }
 
-    Optional<SecretSource> secretSource() {
-        return secretSource;
+    Optional<String> password() {
+        return password;
     }
 
-    Optional<SecretSource> privateKeyPassphrase() {
+    Optional<String> privateKeyPassphrase() {
         return privateKeyPassphrase;
     }
 
@@ -146,9 +146,9 @@ public final class SftpStorageConfiguration {
     private void validateAuthentication() {
         switch (authenticationMethod) {
             case PASSWORD -> {
-                if (secretSource.isEmpty() || privateKeyFile.isPresent()) {
+                if (password.isEmpty() || privateKeyFile.isPresent()) {
                     throw new IllegalArgumentException(
-                            "PASSWORD requires a secret and no private key");
+                            "PASSWORD requires a password and no private key");
                 }
                 if (privateKeyPassphrase.isPresent()) {
                     throw new IllegalArgumentException(
@@ -159,14 +159,14 @@ public final class SftpStorageConfiguration {
                 if (privateKeyFile.isEmpty()) {
                     throw new IllegalArgumentException("PRIVATE_KEY requires privateKeyFile");
                 }
-                if (secretSource.isPresent()) {
+                if (password.isPresent()) {
                     throw new IllegalArgumentException(
                             "PRIVATE_KEY uses privateKeyPassphrase for key decryption");
                 }
             }
             case SSH_AGENT -> {
                 if (privateKeyFile.isPresent()
-                        || secretSource.isPresent()
+                        || password.isPresent()
                         || privateKeyPassphrase.isPresent()) {
                     throw new IllegalArgumentException(
                             "SSH_AGENT does not accept password or private key values");
@@ -239,11 +239,6 @@ public final class SftpStorageConfiguration {
         SSH_AGENT
     }
 
-    @FunctionalInterface
-    public interface SecretSource {
-        char[] read();
-    }
-
     public static final class Builder {
         private String host;
         private int port = 22;
@@ -252,8 +247,8 @@ public final class SftpStorageConfiguration {
         private Path knownHostsFile;
         private AuthenticationMethod authenticationMethod;
         private Path privateKeyFile;
-        private SecretSource secretSource;
-        private SecretSource privateKeyPassphrase;
+        private String password;
+        private String privateKeyPassphrase;
         private int poolSize = 4;
         private Duration acquireTimeout = Duration.ofSeconds(5);
         private Duration connectTimeout = Duration.ofSeconds(10);
@@ -291,9 +286,9 @@ public final class SftpStorageConfiguration {
             return this;
         }
 
-        public Builder password(SecretSource secretSource) {
+        public Builder password(String password) {
             authenticationMethod = AuthenticationMethod.PASSWORD;
-            this.secretSource = secretSource;
+            this.password = password;
             privateKeyFile = null;
             privateKeyPassphrase = null;
             return this;
@@ -303,10 +298,10 @@ public final class SftpStorageConfiguration {
             return privateKey(privateKeyFile, null);
         }
 
-        public Builder privateKey(Path privateKeyFile, SecretSource passphrase) {
+        public Builder privateKey(Path privateKeyFile, String passphrase) {
             authenticationMethod = AuthenticationMethod.PRIVATE_KEY;
             this.privateKeyFile = privateKeyFile;
-            secretSource = null;
+            password = null;
             privateKeyPassphrase = passphrase;
             return this;
         }
@@ -314,7 +309,7 @@ public final class SftpStorageConfiguration {
         public Builder sshAgent() {
             authenticationMethod = AuthenticationMethod.SSH_AGENT;
             privateKeyFile = null;
-            secretSource = null;
+            password = null;
             privateKeyPassphrase = null;
             return this;
         }

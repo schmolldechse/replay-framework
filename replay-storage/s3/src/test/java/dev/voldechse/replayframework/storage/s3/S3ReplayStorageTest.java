@@ -1,10 +1,11 @@
 package dev.voldechse.replayframework.storage.s3;
 
+import com.adobe.testing.s3mock.junit5.S3MockExtension;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.ReplayStorageContract;
 import org.junit.jupiter.api.AfterAll;
-
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.URI;
@@ -12,51 +13,58 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executor;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.S3Client;
 
 class S3ReplayStorageTest extends ReplayStorageContract {
 
+    private static final String BUCKET = "replays";
     private static final List<S3ReplayStorage> backends = new CopyOnWriteArrayList<>();
-    private S3ReplayStorage backend;
+    private static S3MockExtension server;
+    private S3StorageConfiguration configuration;
+    private Path forbiddenRoot;
+
+    @BeforeAll
+    static void startServer(@TempDir Path objects) {
+        server = S3MockExtension.builder()
+                .silent()
+                .withSecureConnection(false)
+                .withInitialBuckets(BUCKET)
+                .withRootFolder(objects.toString())
+                .build();
+        server.start();
+    }
 
     @Override
-    protected ReplayStorage createStorage(Path root, Executor executor) {
-        String endpoint = requiredProperty("replay.s3.test.endpoint");
-        String bucket = requiredProperty("replay.s3.test.bucket");
-        String region = requiredProperty("replay.s3.test.region");
-        String accessKey = requiredProperty("replay.s3.test.access-key");
-        String secretKey = requiredProperty("replay.s3.test.secret-key");
-
-        S3StorageConfiguration configuration = S3StorageConfiguration.builder()
-                .bucket(bucket)
+    protected ReplayStorage createStorage(Path root) {
+        forbiddenRoot = root;
+        configuration = S3StorageConfiguration.builder()
+                .bucket(BUCKET)
                 .prefix("contract-" + System.nanoTime())
-                .region(Region.of(region))
-                .endpointOverride(URI.create(endpoint))
+                .region(Region.US_EAST_1)
+                .endpointOverride(URI.create(server.getServiceEndpoint()))
                 .pathStyleAccessEnabled(true)
                 .maxAttempts(1)
                 .baseBackoff(Duration.ofMillis(1))
                 .maxBackoff(Duration.ofMillis(1))
                 .build();
+        return reopenStorage();
+    }
 
-        S3AsyncClient client = S3AsyncClient.builder()
-                .region(configuration.region())
-                .endpointOverride(configuration.endpointOverride().orElseThrow())
-                .forcePathStyle(configuration.pathStyleAccessEnabled())
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(accessKey, secretKey)))
-                .build();
-        backend = new S3ReplayStorage(client, configuration, executor, root);
+    @Override
+    protected ReplayStorage reopenStorage() {
+        S3Client client = S3StorageProvider.client(configuration, StaticCredentialsProvider.create(
+                AwsBasicCredentials.create("access", "secret")));
+        S3ReplayStorage backend = new S3ReplayStorage(client, configuration, forbiddenRoot);
         backends.add(backend);
         return backend;
     }
 
     @AfterAll
-    static void closeBackends() throws IOException {
+    static void closeBackendsAndStopServer() throws IOException {
         IOException failure = null;
         for (S3ReplayStorage current : backends) {
             try {
@@ -70,15 +78,9 @@ class S3ReplayStorageTest extends ReplayStorageContract {
             }
         }
         backends.clear();
+        server.stop();
         if (failure != null) {
             throw failure;
         }
-    }
-
-    private static String requiredProperty(String name) {
-        String value = System.getProperty(name);
-        assumeTrue(value != null && !value.isBlank(),
-                "S3 contract test requires system property " + name);
-        return value;
     }
 }

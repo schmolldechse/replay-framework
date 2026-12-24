@@ -1,0 +1,19 @@
+# Text is stored as LF and checked out as LF on every platform.
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF for cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary content is checked out byte for byte.
+*.jar binary
+*.zip binary
+*.png binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.replayreport binary
+
+# The files of a golden replay are the format, byte for byte.
+replay-format/src/testFixtures/resources/golden/*/replay/** binary

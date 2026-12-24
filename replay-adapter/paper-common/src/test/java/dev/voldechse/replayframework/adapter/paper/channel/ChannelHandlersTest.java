@@ -5,8 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -26,6 +27,18 @@ class ChannelHandlersTest {
     private final List<String> passed = new ArrayList<>();
     private final List<Object> tapped = new ArrayList<>();
     private final List<Throwable> failures = new ArrayList<>();
+    private final List<String> reported = new ArrayList<>();
+    private final ReplayChannelWriter.ConnectionListener connection = new ReplayChannelWriter.ConnectionListener() {
+        @Override
+        public void writabilityChanged() {
+            reported.add("writability");
+        }
+
+        @Override
+        public void closed() {
+            reported.add("closed");
+        }
+    };
 
     @Test
     void theTapSeesEveryPacketObjectAndPassesItOn() {
@@ -72,11 +85,11 @@ class ChannelHandlersTest {
     void replayBytesSkipTheEncoderAndEverythingBehindIt() {
         EmbeddedChannel channel = connection(true);
         ClientboundTap.install(channel.pipeline(), tap());
-        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
-                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 300, new byte[] {7, 8}));
+                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 300, PacketPayload.copyOf(new byte[] {7, 8})));
         writer.flush();
 
         List<String> names = channel.pipeline().names();
@@ -92,11 +105,11 @@ class ChannelHandlersTest {
     @Test
     void withoutCompressionTheAnchorFollowsTheLengthPrepender() {
         EmbeddedChannel channel = connection(false);
-        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
 
         writer.install();
         writer.write(new PacketCodec.EncodedPacket(
-                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1, new byte[0]));
+                PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, 1, PacketPayload.copyOf(new byte[0])));
         writer.flush();
         writer.uninstall();
 
@@ -104,6 +117,29 @@ class ChannelHandlersTest {
         assertTrue(!names.contains(PipelineNames.WRITE_ANCHOR));
         assertEquals(List.of("prepender"), passed);
         ((ByteBuf) channel.readOutbound()).release();
+    }
+
+    @Test
+    void theAnchorReportsWritabilityAndTheClose() {
+        EmbeddedChannel channel = connection(false);
+        ReplayChannelWriter writer = new ReplayChannelWriter(channel, failures::add, connection);
+        writer.install();
+        assertTrue(writer.writable());
+
+        channel.unsafe().outboundBuffer().setUserDefinedWritability(1, false);
+        channel.runPendingTasks();
+        assertEquals(List.of("writability"), reported);
+        assertTrue(!writer.writable());
+
+        channel.unsafe().outboundBuffer().setUserDefinedWritability(1, true);
+        channel.runPendingTasks();
+        assertEquals(List.of("writability", "writability"), reported);
+        assertTrue(writer.writable());
+
+        channel.close();
+        channel.runPendingTasks();
+        assertEquals(List.of("writability", "writability", "closed"), reported);
+        assertTrue(failures.isEmpty());
     }
 
     private ClientboundTap tap() {

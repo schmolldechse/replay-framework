@@ -1,0 +1,271 @@
+package dev.voldechse.replayframework.studio;
+
+import org.bukkit.entity.Player;
+import dev.voldechse.replayframework.studio.i18n.StudioTranslations;
+import dev.voldechse.replayframework.api.ReplayFramework;
+import dev.voldechse.replayframework.studio.command.ReplayCommand;
+import dev.voldechse.replayframework.studio.framework.FrameworkWatch;
+import dev.voldechse.replayframework.studio.resourcepack.ResourcePackSource;
+import dev.voldechse.replayframework.studio.resourcepack.StudioResourcePackService;
+import dev.voldechse.replayframework.studio.ui.StudioItemModels;
+import dev.voldechse.replayframework.studio.ui.PlaybackHotbar;
+import dev.voldechse.replayframework.studio.ui.RecordedPlayerMenu;
+import dev.voldechse.replayframework.studio.ui.SubjectMenu;
+import dev.voldechse.replayframework.studio.ui.PlaybackMarkers;
+import dev.voldechse.replayframework.studio.ui.PlaybackStatusRenderer;
+import dev.voldechse.replayframework.studio.gui.Screens;
+import dev.voldechse.replayframework.studio.gui.Theme;
+import dev.voldechse.replayframework.studio.gui.layout.Layouts;
+import dev.voldechse.replayframework.studio.menu.ReplayMenus;
+import dev.voldechse.replayframework.studio.permission.StudioPermission;
+import dev.voldechse.replayframework.studio.settings.StudioSettings;
+import dev.voldechse.replayframework.studio.ui.ReplayOpener;
+import dev.voldechse.replayframework.studio.ui.ReplayViewerListener;
+import dev.voldechse.replayframework.studio.viewer.ViewerLifecycle;
+import dev.voldechse.replayframework.studio.viewer.ViewerRecovery;
+import dev.voldechse.replayframework.studio.viewer.snapshot.ItemCodec;
+import dev.voldechse.replayframework.studio.viewer.snapshot.PlayerSnapshots;
+import dev.voldechse.replayframework.studio.viewer.snapshot.SnapshotStore;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
+import org.bukkit.GameMode;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Paper entry point for the Studio integration. */
+public final class ReplayStudioPlugin extends JavaPlugin {
+
+    /** How long a client has to accept, download and load the resource pack. */
+    private static final Duration PACK_TIMEOUT = Duration.ofSeconds(15);
+
+    private final AtomicReference<ReplayCommand.Context> commandContext = new AtomicReference<>();
+    private final AtomicReference<Optional<ReplayOpener>> openerReference =
+            new AtomicReference<>(Optional.empty());
+    private final AtomicReference<Optional<ReplayMenus>> menusReference =
+            new AtomicReference<>(Optional.empty());
+    private StudioSettings settings;
+    private ReplayCommand replayCommand;
+    private StudioResourcePackService resourcePackService;
+    private ViewerLifecycle viewerEnvironment;
+    private ViewerRecovery recovery;
+    private PlaybackHotbar playbackHotbar;
+    private PlaybackStatusRenderer statusRenderer;
+    private SubjectMenu subjectMenu;
+    private ReplayOpener replayOpener;
+    private ReplayViewerListener viewerListener;
+    private Screens screens;
+    private StudioTranslations translations;
+
+    @Override
+    public void onEnable() {
+        try {
+            settings = StudioSettings.load(getDataFolder().toPath());
+        } catch (IllegalArgumentException mistakes) {
+            getLogger().severe("Replay Studio does not start:\n" + mistakes.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        StudioPermission.register(getServer().getPluginManager());
+        translations = StudioTranslations.register();
+        // Players left in playback state by a crash are restored first, even
+        // before the framework is available.
+        recovery = new ViewerRecovery(
+                new SnapshotStore(getDataFolder().toPath().resolve("viewer-snapshots")),
+                PlayerSnapshots.standard(ItemCodec.paper()),
+                getLogger());
+        recovery.start(this);
+        replayCommand = new ReplayCommand(this, commandContext::get, openerReference::get, menusReference::get);
+        replayCommand.listeners()
+                .forEach(listener -> getServer().getPluginManager().registerEvents(listener, this));
+        getLifecycleManager().registerEventHandler(
+                LifecycleEvents.COMMANDS,
+                event -> event.registrar().register(replayCommand.buildTree(), "replay"));
+        new FrameworkWatch(this, this::startServices, this::disableWithFramework).start();
+    }
+
+    @Override
+    public void onDisable() {
+        commandContext.set(null);
+        openerReference.set(Optional.empty());
+        menusReference.set(Optional.empty());
+        ReplayViewerListener listener = viewerListener;
+        viewerListener = null;
+        if (listener != null) {
+            listener.close();
+        }
+        if (screens != null) {
+            screens.close();
+            screens = null;
+        }
+        PlaybackStatusRenderer renderer = statusRenderer;
+        statusRenderer = null;
+        if (renderer != null) {
+            renderer.close();
+        }
+        SubjectMenu menu = subjectMenu;
+        subjectMenu = null;
+        if (menu != null) {
+            menu.close();
+        }
+        ReplayOpener opener = replayOpener;
+        replayOpener = null;
+        if (opener != null) {
+            opener.close();
+        }
+        PlaybackHotbar hotbar = playbackHotbar;
+        playbackHotbar = null;
+        if (hotbar != null) {
+            hotbar.close();
+        }
+        if (replayCommand != null) {
+            replayCommand.close();
+        }
+        ViewerLifecycle environment = viewerEnvironment;
+        viewerEnvironment = null;
+        if (environment != null) {
+            environment.close(); // restores every viewer before Paper saves them
+        }
+        ViewerRecovery currentRecovery = recovery;
+        recovery = null;
+        if (currentRecovery != null) {
+            currentRecovery.stop();
+        }
+        StudioResourcePackService packService = resourcePackService;
+        resourcePackService = null;
+        if (packService != null) {
+            packService.close();
+        }
+        if (translations != null) {
+            translations.close();
+            translations = null;
+        }
+        if (!getServer().isStopping()) {
+            // The clients still offer the commands they were sent.
+            getServer().getOnlinePlayers().forEach(Player::updateCommands);
+        }
+    }
+
+    /** Studio cannot do anything without the framework, not even keep its commands. */
+    private void disableWithFramework() {
+        getLogger().severe("Replay Framework is not running, so Replay Studio is disabled with it."
+                + " If the framework did not start, its own message says why.");
+        getServer().getPluginManager().disablePlugin(this);
+    }
+
+    private void startServices(ReplayFramework framework) {
+        Optional<ViewerLifecycle> environment = Optional.empty();
+        try {
+            StudioItemModels models = StudioItemModels.create();
+            ViewerLifecycle createdEnvironment = createViewerEnvironment(framework, models);
+            SubjectMenu createdSubjectMenu = new SubjectMenu(this, createdEnvironment, framework.events());
+            subjectMenu = createdSubjectMenu;
+            RecordedPlayerMenu playerMenu = new RecordedPlayerMenu(
+                    this, createdEnvironment, models, createdSubjectMenu);
+            PlaybackHotbar hotbar = new PlaybackHotbar(this, createdEnvironment, models, playerMenu);
+            playbackHotbar = hotbar;
+            Layouts layouts = Layouts.load(getResource("gui-layout.properties"));
+            PlaybackStatusRenderer renderer = new PlaybackStatusRenderer(
+                    this, framework.events(), createdEnvironment, hotbar, layouts,
+                    new PlaybackMarkers(framework.metadata()),
+                    settings.markersInOverlay());
+            statusRenderer = renderer;
+            ReplayOpener opener = new ReplayOpener(this, createdEnvironment, hotbar, renderer);
+            replayOpener = opener;
+            ReplayViewerListener listener = new ReplayViewerListener(
+                    this, hotbar, renderer, createdEnvironment, models, playerMenu, createdSubjectMenu);
+            viewerListener = listener;
+            listener.register();
+            Screens createdScreens = new Screens(
+                    this,
+                    layouts,
+                    new Theme(TextColor.color(0xF0EFEC), TextColor.color(0xC3C2B7)));
+            screens = createdScreens;
+            ReplayMenus menus = new ReplayMenus(
+                    this, createdScreens, framework.replays(), opener::open, resourcePackService);
+
+            environment = Optional.of(createdEnvironment);
+            openerReference.set(Optional.of(opener));
+            menusReference.set(Optional.of(menus));
+        } catch (RuntimeException failure) {
+            closeUiAfterSetupFailure();
+            environment = Optional.empty();
+            getLogger().log(java.util.logging.Level.SEVERE, "Studio viewer commands remain unavailable", failure);
+        }
+        commandContext.set(new ReplayCommand.Context(framework, environment));
+        if (environment.isPresent()) {
+            getLogger().info("Replay Studio services are ready");
+        }
+    }
+
+    private ViewerLifecycle createViewerEnvironment(
+            ReplayFramework framework,
+            StudioItemModels models) {
+        StudioResourcePackService packService = null;
+        try {
+            ResourcePackSource pack = ResourcePackSource.resolve(
+                    settings.packUrl(), getResource("resource-pack.properties"));
+            Component prompt = Component.translatable("replay-studio.resource-pack.required.message");
+            packService = new StudioResourcePackService(
+                    this,
+                    new StudioResourcePackService.Configuration(pack.uri(), pack.sha1(), PACK_TIMEOUT, prompt));
+
+            ViewerLifecycle environment = new ViewerLifecycle(
+                    this,
+                    framework.playbacks(),
+                    packService,
+                    recovery,
+                    new ViewerLifecycle.Configuration(
+                            GameMode.ADVENTURE,
+                            framework.defaults(),
+                            models::isControlItem));
+            resourcePackService = packService;
+            viewerEnvironment = environment;
+            return environment;
+        } catch (RuntimeException failure) {
+            if (packService != null) {
+                packService.close();
+            }
+            throw failure;
+        }
+    }
+
+    private void closeUiAfterSetupFailure() {
+        openerReference.set(Optional.empty());
+        menusReference.set(Optional.empty());
+        if (viewerListener != null) {
+            viewerListener.close();
+            viewerListener = null;
+        }
+        if (screens != null) {
+            screens.close();
+            screens = null;
+        }
+        if (statusRenderer != null) {
+            statusRenderer.close();
+            statusRenderer = null;
+        }
+        if (subjectMenu != null) {
+            subjectMenu.close();
+            subjectMenu = null;
+        }
+        if (replayOpener != null) {
+            replayOpener.close();
+            replayOpener = null;
+        }
+        if (playbackHotbar != null) {
+            playbackHotbar.close();
+            playbackHotbar = null;
+        }
+        if (viewerEnvironment != null) {
+            viewerEnvironment.close();
+            viewerEnvironment = null;
+        }
+        if (resourcePackService != null) {
+            resourcePackService.close();
+            resourcePackService = null;
+        }
+    }
+}

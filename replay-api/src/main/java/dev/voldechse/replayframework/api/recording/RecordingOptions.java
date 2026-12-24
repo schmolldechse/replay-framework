@@ -10,32 +10,46 @@ import java.util.Objects;
 public final class RecordingOptions {
     private static final Duration DEFAULT_CHECKPOINT_INTERVAL = Duration.ofSeconds(30);
     private static final RecordingOptions DEFAULT =
-            new RecordingOptions(DEFAULT_CHECKPOINT_INTERVAL, ObserverOptions.defaults());
+            new RecordingOptions(
+                    DEFAULT_CHECKPOINT_INTERVAL, ObserverOptions.defaults(), ScoreboardSource.mainBoard());
 
     private final Duration checkpointInterval;
     private final ObserverOptions observers;
+    private final ScoreboardSource scoreboard;
 
-    private RecordingOptions(Duration checkpointInterval, ObserverOptions observers) {
+    private RecordingOptions(
+            Duration checkpointInterval, ObserverOptions observers, ScoreboardSource scoreboard) {
         this.checkpointInterval = checkpointInterval;
         this.observers = observers;
+        this.scoreboard = scoreboard;
     }
 
-    /** Returns a builder initialized with the framework defaults. */
+    /** {@return a builder initialized with the framework defaults} */
     public static Builder builder() {
         return new Builder();
     }
 
-    /** Returns the interval between regular checkpoints. */
+    /** {@return the interval between regular checkpoints} */
     public Duration checkpointInterval() {
         return checkpointInterval;
     }
 
-    /** Returns how the recording's virtual observers behave. */
+    /** {@return how the recording's virtual observers behave} */
     public ObserverOptions observers() {
         return observers;
     }
 
-    /** Returns the immutable default option snapshot. */
+    /**
+     * The scoreboard whose sidebar, display objectives and teams belong to the scene.
+     *
+     * @return the source
+     * @since 1.0
+     */
+    public ScoreboardSource scoreboard() {
+        return scoreboard;
+    }
+
+    /** {@return the immutable default option snapshot} */
     public static RecordingOptions defaults() {
         return DEFAULT;
     }
@@ -44,23 +58,50 @@ public final class RecordingOptions {
     public static final class Builder {
         private Duration checkpointInterval = DEFAULT_CHECKPOINT_INTERVAL;
         private ObserverOptions observers = ObserverOptions.defaults();
+        private ScoreboardSource scoreboard = ScoreboardSource.mainBoard();
 
         private Builder() {
         }
 
-        /** Sets the positive, nanosecond-representable checkpoint interval. */
+        /**
+         * Sets the checkpoint interval.
+         *
+         * @param interval positive and at most what nanoseconds in a {@code long} can hold
+         * @return this builder
+         */
         public Builder checkpointInterval(Duration interval) {
             this.checkpointInterval = Objects.requireNonNull(interval, "checkpointInterval");
             return this;
         }
 
-        /** Sets how the recording's virtual observers behave. */
+        /**
+         * Sets how the recording's virtual observers behave.
+         *
+         * @param observers their options
+         * @return this builder
+         */
         public Builder observers(ObserverOptions observers) {
             this.observers = Objects.requireNonNull(observers, "observers");
             return this;
         }
 
-        /** Validates and creates an immutable option snapshot. */
+        /**
+         * Sets the scoreboard of the scene.
+         *
+         * @param scoreboard the source
+         * @return this builder
+         * @since 1.0
+         */
+        public Builder scoreboard(ScoreboardSource scoreboard) {
+            this.scoreboard = Objects.requireNonNull(scoreboard, "scoreboard");
+            return this;
+        }
+
+        /**
+         * Validates and creates an immutable option snapshot.
+         *
+         * @return the options
+         */
         public RecordingOptions build() {
             Duration interval = Objects.requireNonNull(checkpointInterval, "checkpointInterval");
             if (interval.isZero() || interval.isNegative()) {
@@ -74,7 +115,7 @@ public final class RecordingOptions {
                 throw new IllegalArgumentException(
                         "checkpointInterval must be representable in nanoseconds", overflow);
             }
-            return new RecordingOptions(interval, observers);
+            return new RecordingOptions(interval, observers, scoreboard);
         }
     }
 }

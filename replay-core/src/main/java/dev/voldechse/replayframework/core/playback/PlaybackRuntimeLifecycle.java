@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.core.playback;
 
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,6 +41,19 @@ public final class PlaybackRuntimeLifecycle implements AutoCloseable {
             created.completeExceptionally(failure);
         }
         return created;
+    }
+
+    /**
+     * Ends the playback of a viewer who left the server. Call on the server
+     * thread while the player is still online: the completion reaches
+     * listeners before this method returns.
+     *
+     * @param viewerId the viewer who left
+     */
+    public void viewerDisconnected(UUID viewerId) {
+        if (!closed.get()) {
+            service.viewerDisconnected(viewerId);
+        }
     }
 
     @Override

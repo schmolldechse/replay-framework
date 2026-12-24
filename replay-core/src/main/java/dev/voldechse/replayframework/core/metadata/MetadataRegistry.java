@@ -1,42 +1,58 @@
 package dev.voldechse.replayframework.core.metadata;
 
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import dev.voldechse.replayframework.api.marker.ReplayMarkers;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
+import dev.voldechse.replayframework.core.marker.MarkerRegistry;
+import dev.voldechse.replayframework.core.ownership.Owned;
+import dev.voldechse.replayframework.core.ownership.OwnedRegistry;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import net.kyori.adventure.key.Key;
+import org.bukkit.plugin.Plugin;
 
 /**
- * Thread-safe registry of the metadata definitions known to the runtime.
+ * The metadata definitions known to the runtime, each owned by the plugin that
+ * registered it.
  *
- * <p>A definition is immutable from the registry's perspective. Re-registering the same
- * definition is idempotent, while replacing a codec or type is rejected so persisted JSON cannot
- * be decoded with a different contract later in the process.</p>
+ * <p>The codec of the registration is the one that reads and writes the stored
+ * values. A caller's key only has to describe the same type and query
+ * operations.</p>
  */
-public final class MetadataRegistry {
-    private final ConcurrentMap<Key, RegisteredKey<?>> definitions = new ConcurrentHashMap<>();
+@Singleton
+public final class MetadataRegistry implements Owned {
+    private final OwnedRegistry<RegisteredKey<?>> definitions = new OwnedRegistry<>("metadata key");
 
     /**
-     * Registers one metadata key or verifies an identical existing definition.
+     * Creates the registry with the key of the framework, the markers.
      *
+     * @param markers the marker kinds the editor offers
+     */
+    @Inject
+    public MetadataRegistry(MarkerRegistry markers) {
+        Objects.requireNonNull(markers, "markers");
+        ReplayMetadataKey<?> key = ReplayMarkers.key(markers::keys);
+        definitions.builtIn(key.key(), new RegisteredKey<>(key));
+    }
+
+    /**
+     * Registers one metadata key of a plugin.
+     *
+     * @param owner the plugin
      * @param key metadata definition
      * @param <T> metadata value type
-     * @throws IllegalArgumentException if the canonical key has a conflicting definition
+     * @throws IllegalArgumentException when the name is taken
+     * @throws IllegalStateException when the plugin is not enabled
      */
-    public <T> void register(ReplayMetadataKey<T> key) {
+    public <T> void register(Plugin owner, ReplayMetadataKey<T> key) {
         Objects.requireNonNull(key, "key");
-        RegisteredKey<T> candidate = new RegisteredKey<>(key);
-        definitions.compute(key.key(), (canonicalKey, existing) -> {
-            if (existing == null) {
-                return candidate;
-            }
-            if (compatible(existing.definition(), key)) {
-                return existing;
-            }
-            throw new IllegalArgumentException(
-                    "metadata key conflicts with existing definition: " + canonicalKey.asString());
-        });
+        // The handle is what the registry compares, so keep it per key instance.
+        RegisteredKey<?> handle = definitions.find(key.key())
+                .filter(existing -> existing.definition() == key)
+                .orElseGet(() -> new RegisteredKey<>(key));
+        definitions.register(owner, key.key(), handle);
     }
 
     /**
@@ -46,7 +62,14 @@ public final class MetadataRegistry {
      * @return registered definition when present
      */
     public Optional<RegisteredKey<?>> find(Key key) {
-        return Optional.ofNullable(definitions.get(Objects.requireNonNull(key, "key")));
+        return definitions.find(key);
+    }
+
+    /** Returns the registered definitions, ordered by their key. */
+    public List<ReplayMetadataKey<?>> keys() {
+        return definitions.values().stream()
+                .<ReplayMetadataKey<?>>map(RegisteredKey::definition)
+                .toList();
     }
 
     /**
@@ -64,31 +87,36 @@ public final class MetadataRegistry {
     }
 
     /**
-     * Resolves a typed definition and verifies that the supplied contract matches registration.
+     * Resolves a typed definition and verifies that the supplied key describes
+     * the registered one.
      *
      * @param key typed metadata definition
      * @param <T> metadata value type
      * @return registered definition with the same type
-     * @throws IllegalArgumentException when the supplied definition conflicts with registration
+     * @throws IllegalArgumentException when type or query operations differ
      */
     @SuppressWarnings("unchecked")
     public <T> RegisteredKey<T> require(ReplayMetadataKey<T> key) {
         ReplayMetadataKey<T> requested = Objects.requireNonNull(key, "key");
         RegisteredKey<?> registered = require(requested.key());
-        if (!compatible(registered.definition(), requested)) {
+        ReplayMetadataKey<?> definition = registered.definition();
+        if (!definition.type().equals(requested.type())
+                || !definition.queryCapabilities().operations()
+                        .equals(requested.queryCapabilities().operations())) {
             throw new IllegalArgumentException(
                     "metadata key conflicts with existing definition: " + requested.key().asString());
         }
         return (RegisteredKey<T>) registered;
     }
 
-    private static boolean compatible(
-            ReplayMetadataKey<?> existing,
-            ReplayMetadataKey<?> candidate) {
-        return existing.type().equals(candidate.type())
-                && existing.queryCapabilities().operations()
-                        .equals(candidate.queryCapabilities().operations())
-                && existing.codec() == candidate.codec();
+    @Override
+    public void retire(Plugin owner) {
+        definitions.retire(owner);
+    }
+
+    @Override
+    public void purge() {
+        definitions.purge();
     }
 
     /** Immutable handle used by core and database adapters without exposing the registry map. */

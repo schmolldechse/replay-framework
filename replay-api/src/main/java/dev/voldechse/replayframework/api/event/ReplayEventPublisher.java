@@ -1,20 +1,22 @@
 package dev.voldechse.replayframework.api.event;
 
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Read-only publisher for framework lifecycle events.
@@ -24,33 +26,61 @@ import java.util.function.Consumer;
  */
 public interface ReplayEventPublisher {
     /**
-     * Subscribes a listener to future events.
+     * Subscribes a listener to future events. The subscription ends when its
+     * plugin has finished disabling.
      *
-     * <p>Implementations must isolate listener failures from framework
-     * operations and may invoke listeners off the Paper server thread.</p>
+     * <p>A listener receives one event after the other, in the order they
+     * were published, and off the Paper server thread. Its failures change
+     * nothing for the framework and for other listeners. The exception are
+     * playback completions whose reason is
+     * {@linkplain PlaybackEndReason#deliveredSynchronously() delivered
+     * synchronously}: those run on the server thread and do not wait for the
+     * events before them.</p>
      *
+     * @param owner the plugin the listener belongs to
      * @param listener event listener
      * @return idempotent subscription handle
+     * @throws IllegalStateException when the plugin is not enabled
      */
-    Subscription subscribe(Consumer<? super ReplayEvent> listener);
+    Subscription subscribe(Plugin owner, Consumer<? super ReplayEvent> listener);
 
     /** Common immutable event contract. */
     sealed interface ReplayEvent
-            permits RecordingStatusChanged,
+            permits ReplayDeleted,
+                    RecordingStatusChanged,
                     PlaybackStatusChanged,
                     PlaybackSpeedChanged,
                     PlaybackSeeked,
                     PlaybackBufferChanged,
                     RecordingCompleted,
+                    PlaybackOpened,
                     PlaybackCompleted,
                     PlaybackEntityInteracted,
-                    PlaybackBlockInteracted {
+                    PlaybackBlockInteracted,
+                    PlaybackDiagnostic {
         /**
          * Returns the event creation instant.
          *
          * @return event timestamp
          */
         Instant occurredAt();
+    }
+
+    /**
+     * A replay is gone: its files, its catalog entry and its metadata. Raised
+     * once, on the server that finished the deletion, so that an integration
+     * can forget what it keeps about the replay.
+     *
+     * @param replayId replay identifier
+     * @param occurredAt event timestamp
+     * @since 1.0
+     */
+    record ReplayDeleted(ReplayId replayId, Instant occurredAt) implements ReplayEvent {
+        /** Validates the event. */
+        public ReplayDeleted {
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
     }
 
     /**
@@ -216,6 +246,59 @@ public interface ReplayEventPublisher {
     }
 
     /**
+     * A playback session crossed a diagnostic threshold: a stall for replay
+     * data, a stall for the viewer's connection, a slow segment load or a
+     * segment loaded again shortly after it was evicted.
+     * Raised once per occurrence, for monitoring and for finding the cause
+     * of slow playback. The kind says what happened. The session's
+     * {@link dev.voldechse.replayframework.api.playback.PlaybackSession#metrics()}
+     * give the measurements around it.
+     *
+     * @param sessionId playback session identifier
+     * @param replayId replay identifier
+     * @param viewerId viewer UUID
+     * @param kind what happened
+     * @param duration how long it took
+     * @param occurredAt event timestamp
+     */
+    record PlaybackDiagnostic(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            Kind kind,
+            Duration duration,
+            Instant occurredAt) implements ReplayEvent {
+        /** Validates the event. */
+        public PlaybackDiagnostic {
+            Objects.requireNonNull(sessionId, "sessionId");
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(viewerId, "viewerId");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(duration, "duration");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
+
+        /** What crossed a threshold. */
+        public enum Kind {
+            /** Playing waited for replay data longer than the stall threshold. */
+            STALL,
+            /**
+             * Playing waited for the viewer's connection longer than the stall
+             * threshold: the connection did not accept what was sent for longer
+             * than the session's maximum outbound delay, so the playback paused
+             * until the viewer received it.
+             *
+             * @since 1.0
+             */
+            VIEWER_STALL,
+            /** A segment took longer than the slow-load threshold to reach memory. */
+            SLOW_SEGMENT_LOAD,
+            /** A segment was loaded again less than five seconds after it was evicted. */
+            RELOAD_AFTER_EVICTION
+        }
+    }
+
+    /**
      * Event for terminal recording completion.
      *
      * @param sessionId recording session identifier
@@ -259,12 +342,48 @@ public interface ReplayEventPublisher {
     }
 
     /**
-     * Event for terminal playback completion or closure.
+     * A playback session opened: its scene is built and it accepts commands.
+     * Raised once per session when its open stage completes. The session is
+     * then paused at the start.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier
      * @param viewerId viewer UUID
-     * @param finalStatus terminal playback status
+     * @param snapshot playback snapshot when the session opened
+     * @param occurredAt event timestamp
+     */
+    record PlaybackOpened(
+            PlaybackSessionId sessionId,
+            ReplayId replayId,
+            UUID viewerId,
+            PlaybackSnapshot snapshot,
+            Instant occurredAt) implements ReplayEvent {
+        /** Validates event identity and snapshot. */
+        public PlaybackOpened {
+            Objects.requireNonNull(sessionId, "sessionId");
+            Objects.requireNonNull(replayId, "replayId");
+            Objects.requireNonNull(viewerId, "viewerId");
+            Objects.requireNonNull(snapshot, "snapshot");
+            Objects.requireNonNull(occurredAt, "occurredAt");
+        }
+    }
+
+    /**
+     * A playback session ended and released its viewer. Raised once per
+     * session. Reaching the end of the recording is not a completion. It is a
+     * {@link PlaybackStatusChanged} to {@link PlaybackStatus#ENDED}.
+     *
+     * <p>When {@link PlaybackEndReason#deliveredSynchronously()} is true for
+     * the reason, listeners run on the server thread that ended the session:
+     * for {@link PlaybackEndReason#VIEWER_DISCONNECTED} while the viewer is
+     * still online and before Paper saves it, so an integration can restore
+     * the player in the same tick. Such listeners must not block.</p>
+     *
+     * @param sessionId playback session identifier
+     * @param replayId replay identifier
+     * @param viewerId viewer UUID
+     * @param finalStatus terminal playback status, CLOSED or FAILED
+     * @param reason why the session ended
      * @param snapshot resulting playback snapshot
      * @param failureCode failure classification, when failed
      * @param occurredAt event timestamp
@@ -274,26 +393,28 @@ public interface ReplayEventPublisher {
             ReplayId replayId,
             UUID viewerId,
             PlaybackStatus finalStatus,
+            PlaybackEndReason reason,
             PlaybackSnapshot snapshot,
             Optional<ReplayFailureCode> failureCode,
             Instant occurredAt) implements ReplayEvent {
-        /** Validates terminal status, snapshot and failure-code consistency. */
+        /** Validates terminal status, reason, snapshot and failure-code consistency. */
         public PlaybackCompleted {
             Objects.requireNonNull(sessionId, "sessionId");
             Objects.requireNonNull(replayId, "replayId");
             Objects.requireNonNull(viewerId, "viewerId");
             Objects.requireNonNull(finalStatus, "finalStatus");
+            Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(snapshot, "snapshot");
             Objects.requireNonNull(failureCode, "failureCode");
             Objects.requireNonNull(occurredAt, "occurredAt");
-            if (finalStatus != PlaybackStatus.ENDED
-                    && finalStatus != PlaybackStatus.FAILED
-                    && finalStatus != PlaybackStatus.CLOSED) {
-                throw new IllegalArgumentException(
-                        "playback completion must be ENDED, FAILED or CLOSED");
+            if (finalStatus != PlaybackStatus.FAILED && finalStatus != PlaybackStatus.CLOSED) {
+                throw new IllegalArgumentException("playback completion must be FAILED or CLOSED");
             }
             if (snapshot.status() != finalStatus) {
                 throw new IllegalArgumentException("snapshot status must match final status");
+            }
+            if ((finalStatus == PlaybackStatus.FAILED) != (reason == PlaybackEndReason.FAILED)) {
+                throw new IllegalArgumentException("only FAILED playback ends for reason FAILED");
             }
             if (finalStatus == PlaybackStatus.FAILED && failureCode.isEmpty()) {
                 throw new IllegalArgumentException("FAILED playback requires a failure code");
@@ -320,7 +441,7 @@ public interface ReplayEventPublisher {
             PlaybackSessionId sessionId,
             ReplayId replayId,
             UUID viewerId,
-            dev.voldechse.replayframework.api.playback.RecordedEntity entity,
+            dev.voldechse.replayframework.api.replay.content.RecordedEntity entity,
             boolean attack,
             org.bukkit.inventory.EquipmentSlot hand,
             Instant occurredAt) implements ReplayEvent {
@@ -338,7 +459,7 @@ public interface ReplayEventPublisher {
     /**
      * Event for a viewer clicking a block of the replay with recorded state,
      * such as a chest. Query its contents with
-     * {@link dev.voldechse.replayframework.api.playback.PlaybackSession#container}.
+     * {@link dev.voldechse.replayframework.api.replay.content.ReplayMoment#container(net.kyori.adventure.key.Key, dev.voldechse.replayframework.api.recording.BlockPosition)}.
      *
      * @param sessionId playback session identifier
      * @param replayId replay identifier

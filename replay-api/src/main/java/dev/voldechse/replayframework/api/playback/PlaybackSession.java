@@ -1,8 +1,11 @@
 package dev.voldechse.replayframework.api.playback;
 
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.replay.content.MissingEntry;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 
@@ -37,6 +40,25 @@ public interface PlaybackSession {
      * @return current snapshot
      */
     PlaybackSnapshot snapshot();
+
+    /**
+     * Returns the measurements of this session: buffering, segment loads,
+     * memory, frame queries and emission.
+     *
+     * @return current measurements
+     */
+    PlaybackMetrics metrics();
+
+    /**
+     * Returns what the replay refers to and this server does not have, such as
+     * the enchantment of a data pack that was removed since the recording. The
+     * replay is shown without it. An entry is known once a packet that
+     * refers to it was read, so the answer can grow.
+     *
+     * @return the entries found so far
+     * @since 1.0
+     */
+    Set<MissingEntry> missingEntries();
 
     /**
      * Requests playback. The call is non-blocking and thread-safe.
@@ -81,62 +103,35 @@ public interface PlaybackSession {
     CompletionStage<PlaybackSnapshot> seekBy(Duration delta);
 
     /**
-     * Returns every player of the replay with its location at the current
-     * playback position, across all recorded worlds. Players in worlds the
-     * viewer does not watch are read from those worlds' recordings, so the
-     * result is asynchronous.
+     * Returns what the playback showed its viewer, as one consistent copy.
+     * The shown entities and the {@linkplain PlaybackScene#moment() moment} of
+     * the replay belong to the same position.
+     *
+     * @return the scene shown now
      */
-    CompletionStage<java.util.List<RecordedPlayer>> recordedPlayers();
-
-    /**
-     * Returns the recorded world the viewer watches. A replay can span several
-     * worlds; the viewer's client shows one of them at a time.
-     */
-    net.kyori.adventure.key.Key viewedWorld();
+    PlaybackScene scene();
 
     /**
      * Switches the viewer to another recorded world and builds its scene at
-     * the current position, as a seek does. The viewer is not moved: the
-     * caller places the viewer in a world whose dimension matches the
-     * recorded one before switching, because the client applies chunks with
-     * the height of its own dimension.
+     * the current position, as a seek does. The switch is one operation:
+     * the playback holds back every replay packet, lets {@code move} bring the
+     * viewer into a live world that fits the recorded world, checks that
+     * world, and only then sends the scene of the new world. Frames of the old
+     * world never reach the viewer after it moved, and frames of the new one
+     * never before.
      *
-     * @param world a recorded world
-     */
-    CompletionStage<PlaybackSnapshot> viewWorld(net.kyori.adventure.key.Key world);
-
-    /**
-     * Returns the state of a subject at the current position, such as a
-     * player's inventory or the content of a chested llama. Empty when the
-     * subject is not part of the replay at this position.
+     * <p>When {@code move} fails, the viewer stays in the old world, the old
+     * scene is built again and the returned stage fails with that failure.
+     * When the viewer is in a world that does not fit after {@code move}, the
+     * client can no longer be shown any scene and the session fails.</p>
      *
-     * @param subject a player or an entity of the replay
+     * @param world a recorded world of the replay
+     * @param move moves the viewer, for example by teleporting it
+     * @return stage completed with the snapshot in the other world
+     * @throws IllegalArgumentException (in the returned stage) when the replay
+     *         has no such world
      */
-    CompletionStage<java.util.Optional<SubjectState>> state(RecordedSubject subject);
-
-    /**
-     * Returns the state of a block at the current position, such as the
-     * contents of a chest, barrel, furnace or hopper, as a {@link SubjectState}
-     * with a {@link SubjectState#CONTAINER} section. Both halves of a double
-     * chest are returned as one container of 54 slots. Empty when the
-     * recording has no such block at this position.
-     *
-     * @param world the recorded world
-     * @param position the block's position
-     */
-    CompletionStage<java.util.Optional<SubjectState>> container(
-            net.kyori.adventure.key.Key world, dev.voldechse.replayframework.api.recording.BlockPosition position);
-
-    /**
-     * Returns what the scene shows of an entity the viewer's client knows by
-     * the given ID, for example the entity a viewer clicked.
-     *
-     * @param clientEntityId the entity ID on the viewer's client
-     */
-    java.util.Optional<RecordedEntity> entity(int clientEntityId);
-
-    /** Returns every entity of the viewed world at the current position. */
-    java.util.List<RecordedEntity> entities();
+    CompletionStage<PlaybackSnapshot> switchWorld(net.kyori.adventure.key.Key world, WorldMove move);
 
     /**
      * Closes this session and releases internal playback resources. Repeated
@@ -145,4 +140,14 @@ public interface PlaybackSession {
      * @return stage completed with a closed snapshot
      */
     CompletionStage<PlaybackSnapshot> close();
+
+    /**
+     * Completes when this session has ended for any reason. The value is the event that {@link
+     * ReplayEventPublisher} reports for this session. For the reasons that are delivered
+     * synchronously, dependent actions that were added before run on the delivering thread.
+     *
+     * @return a stage that completes when the session ends, and never exceptionally
+     * @since 1.0
+     */
+    CompletionStage<ReplayEventPublisher.PlaybackCompleted> completion();
 }

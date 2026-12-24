@@ -1,0 +1,81 @@
+package dev.voldechse.replayframework.adapter.paper.nms.packet.clientbound.definition.world.border;
+
+import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.nms.playback.rewrite.NmsReplayPacketRewriter;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketClassification;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.RebuildingPacketDefinition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.ValueRewriteResult;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ClientboundSetBorderCenterPacket;
+
+/**
+ * Complete read/rewrite/rebuild contract for {@code minecraft:set_border_center}.
+ *
+ * <p>The packet updates shared world-border state with the center coordinates
+ * X and Z. It has no playback identities, so finite coordinates are preserved
+ * unchanged and remain eligible for global-state checkpoints.</p>
+ */
+final class SetBorderCenterPacketDefinition extends RebuildingPacketDefinition<
+        NmsReplayPacketRewriter,
+        ClientboundSetBorderCenterPacket,
+        SetBorderCenterPacketDefinition.Value> {
+
+    static final String IDENTIFIER = "minecraft:set_border_center";
+
+    SetBorderCenterPacketDefinition() {
+        super(
+                IDENTIFIER,
+                PacketClassification.stateful(PacketDescriptor.PlaybackScope.SAFE).deltaOnly(),
+                ClientboundSetBorderCenterPacket.class);
+    }
+
+    @Override
+    protected Value read(ClientboundSetBorderCenterPacket packet) {
+        return new Value(packet.getNewCenterX(), packet.getNewCenterZ());
+    }
+
+    @Override
+    protected ValueRewriteResult<Value> rewrite(
+            Value value,
+            NmsReplayPacketRewriter context) {
+        return ValueRewriteResult.send(value);
+    }
+
+    @Override
+    protected ClientboundSetBorderCenterPacket rebuild(Value value) {
+        // Paper exposes only a WorldBorder constructor. Decode the exact
+        // two-double wire shape instead of sourcing unrelated border state.
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buffer.writeDouble(value.centerX());
+            buffer.writeDouble(value.centerZ());
+            return ClientboundSetBorderCenterPacket.STREAM_CODEC.decode(buffer);
+        } finally {
+            buffer.release();
+        }
+    }
+
+    record Value(double centerX, double centerZ) {
+
+        Value {
+            requireFinite(centerX, "centerX");
+            requireFinite(centerZ, "centerZ");
+        }
+
+        private static void requireFinite(double value, String field) {
+            if (!Double.isFinite(value)) {
+                throw new IncompatibleAdapterException(
+                        "set_border_center contains a non-finite " + field);
+            }
+        }
+    }
+
+    /** The border is sampled by the scene. */
+    @Override
+    public RecipientCopies recipientCopies() {
+        return RecipientCopies.deliveredByScene();
+    }
+}

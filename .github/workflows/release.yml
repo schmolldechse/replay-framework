@@ -1,0 +1,65 @@
+# Release Please keeps a pull request open that raises the version and writes the
+# changelog. Merging it makes the release: a draft first, which goes public once
+# every file is in it.
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+permissions: {}
+
+# One after the other: the next push must not start while a release is being filled.
+concurrency:
+  group: release
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          config-file: .github/release-please/config.json
+          manifest-file: .github/release-please/manifest.json
+
+  # Can be run again when it fails; until then the release stays a draft.
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/schmolldechse/replay-viewer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 26
+          cache: gradle
+      - run: ./gradlew release
+      - name: Push the viewer image
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --push --platform linux/amd64,linux/arm64 --tag "$IMAGE:${TAG#v}" replay-viewer
+      - name: Fill the release and make it public
+        run: |
+          gh release upload "$TAG" build/release/* --clobber
+          gh release edit "$TAG" --draft=false

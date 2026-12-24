@@ -1,6 +1,9 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.ValueRewriteResult;
 import java.util.Objects;
 
 /**
@@ -12,15 +15,14 @@ public abstract class RebuildingPacketDefinition<C, P, V> extends ClientboundPac
     private final Class<P> nativeType;
 
     protected RebuildingPacketDefinition(
-            int packetId,
             String identifier,
             PacketClassification classification,
             Class<P> nativeType) {
-        super(packetId, identifier, classification);
+        super(identifier, classification);
         this.nativeType = Objects.requireNonNull(nativeType, "nativeType");
         var scope = classification.playbackScope();
-        if (scope != dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.SAFE
-                && scope != dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES) {
+        if (scope != PacketDescriptor.PlaybackScope.SAFE
+                && scope != PacketDescriptor.PlaybackScope.REWRITE_IDENTITIES) {
             throw new IllegalArgumentException(
                     "rebuilding packet definitions must be safe or identity-bearing");
         }

@@ -1,57 +1,66 @@
 package dev.voldechse.replayframework.api.playback;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.ReplayDefaults;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.bukkit.entity.Player;
 
-/**
- * Immutable request to open one replay for one Paper viewer.
- *
- * @param replayId replay to open
- * @param viewer Paper viewer at the integration boundary
- * @param bufferOptions session-local buffering options
- * @param observerPlacement optional exact or replay-derived initial placement
- */
-public record PlaybackRequest(
-        ReplayId replayId,
-        Player viewer,
-        PlaybackBufferOptions bufferOptions,
-        Optional<ObserverPlacement> observerPlacement) {
+/** Immutable request to open one replay for one Paper viewer. */
+public final class PlaybackRequest {
+    private final ReplayId replayId;
+    private final Player viewer;
+    private final PlaybackBufferOptions bufferOptions;
+    private final Optional<ObserverPlacement> observerPlacement;
 
-    /** Compatibility constructor using automatic placement in the viewer's current world. */
-    public PlaybackRequest(
-            ReplayId replayId,
-            Player viewer,
-            PlaybackBufferOptions bufferOptions) {
-        this(replayId, viewer, bufferOptions, Optional.empty());
+    private PlaybackRequest(Builder builder) {
+        this.replayId = Objects.requireNonNull(builder.replayId, "replayId");
+        this.viewer = Objects.requireNonNull(builder.viewer, "viewer");
+        this.bufferOptions = builder.bufferOptions;
+        this.observerPlacement = builder.observerPlacement;
     }
 
-    /** Validates required request values. */
-    public PlaybackRequest {
-        Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(viewer, "viewer");
-        Objects.requireNonNull(bufferOptions, "bufferOptions");
-        Objects.requireNonNull(observerPlacement, "observerPlacement");
+    /** {@return the replay to open} */
+    public ReplayId replayId() {
+        return replayId;
+    }
+
+    /** {@return the Paper viewer} */
+    public Player viewer() {
+        return viewer;
+    }
+
+    /** {@return the session-local buffering options} */
+    public PlaybackBufferOptions bufferOptions() {
+        return bufferOptions;
+    }
+
+    /** {@return the exact or replay-derived initial placement, if one was chosen} */
+    public Optional<ObserverPlacement> observerPlacement() {
+        return observerPlacement;
     }
 
     /**
-     * Creates a request builder with the default buffer options.
+     * Creates a request builder with the buffer options of the server.
      *
+     * @param defaults {@link dev.voldechse.replayframework.api.ReplayFramework#defaults()}
      * @return request builder
+     * @since 1.0
      */
-    public static Builder builder() {
-        return new Builder();
+    public static Builder builder(ReplayDefaults defaults) {
+        return new Builder(Objects.requireNonNull(defaults, "defaults").playbackBufferOptions());
     }
 
     /** Builder for an immutable playback request. */
     public static final class Builder {
-        private ReplayId replayId;
-        private Player viewer;
-        private PlaybackBufferOptions bufferOptions = PlaybackBufferOptions.builder().build();
+        private @Nullable ReplayId replayId;
+        private @Nullable Player viewer;
+        private PlaybackBufferOptions bufferOptions;
         private Optional<ObserverPlacement> observerPlacement = Optional.empty();
 
-        private Builder() {
+        private Builder(PlaybackBufferOptions bufferOptions) {
+            this.bufferOptions = bufferOptions;
         }
 
         /**
@@ -88,7 +97,12 @@ public record PlaybackRequest(
             return this;
         }
 
-        /** Selects an exact or replay-derived observer placement. */
+        /**
+         * Selects an exact or replay-derived observer placement.
+         *
+         * @param observerPlacement where the viewer is placed
+         * @return this builder
+         */
         public Builder observerPlacement(ObserverPlacement observerPlacement) {
             this.observerPlacement = Optional.of(
                     Objects.requireNonNull(observerPlacement, "observerPlacement"));
@@ -101,7 +115,7 @@ public record PlaybackRequest(
          * @return playback request
          */
         public PlaybackRequest build() {
-            return new PlaybackRequest(replayId, viewer, bufferOptions, observerPlacement);
+            return new PlaybackRequest(this);
         }
     }
 }

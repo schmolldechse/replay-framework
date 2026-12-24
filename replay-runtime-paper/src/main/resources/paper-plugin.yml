@@ -1,4 +1,5 @@
 name: ReplayFramework
-version: '${frameworkVersion}'
+version: '${version}'
 main: dev.voldechse.replayframework.runtime.ReplayPaperPlugin
 api-version: '26.2'
+loader: dev.voldechse.replayframework.runtime.ReplayPluginLoader

@@ -1,35 +1,33 @@
 package dev.voldechse.replayframework.core.playback;
 
-import dev.voldechse.replayframework.adapter.AdapterDescriptor;
-import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
 import dev.voldechse.replayframework.adapter.ReplayAdapter;
+import dev.voldechse.replayframework.api.event.ReplayEventPublisher;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.playback.PlaybackEndReason;
 import dev.voldechse.replayframework.api.playback.PlaybackRequest;
 import dev.voldechse.replayframework.api.playback.PlaybackService;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
-import dev.voldechse.replayframework.api.recording.RecordingStatus;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
-import dev.voldechse.replayframework.core.artifact.ReplayArtifactReader;
+import dev.voldechse.replayframework.core.async.Background;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnostics;
-import dev.voldechse.replayframework.core.playback.cache.SegmentCache;
-import dev.voldechse.replayframework.core.port.ReplayRepository;
-import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.CorruptReplaySegmentException;
-import dev.voldechse.replayframework.format.ReplayCheckpointReader;
-import dev.voldechse.replayframework.format.ReplayIndexReader;
-import dev.voldechse.replayframework.format.ReplayManifest;
-import dev.voldechse.replayframework.format.ReplaySegmentReader;
-import java.io.IOException;
+import dev.voldechse.replayframework.core.failure.FailureTranslator;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.core.playback.session.PlaybackCoordinator;
+import dev.voldechse.replayframework.core.playback.session.PlaybackEventDispatcher;
+import dev.voldechse.replayframework.core.playback.session.SessionAssembly;
+import dev.voldechse.replayframework.core.playback.timeline.PlaybackTimeline;
+import dev.voldechse.replayframework.core.playback.viewer.ObserverPlacementService;
+import dev.voldechse.replayframework.core.reading.ReplayOpener;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import org.bukkit.entity.Player;
@@ -37,45 +35,35 @@ import org.bukkit.entity.Player;
 /** Opens and manages one isolated playback graph per viewer. */
 final class DefaultPlaybackService implements PlaybackService {
 
-    private final ReplayRepository replayRepository;
-    private final ReplayArtifactReader artifactReader;
-    private final ReplayAdapter adapter;
-    private final Executor ioExecutor;
+    private final ReplayOpener opener;
+    private final Executor executor;
     private final PlaybackCoordinator coordinator;
     private final PlaybackEventDispatcher eventDispatcher;
     private final ReplayDiagnostics diagnostics;
     private final SessionAssembly.Services assemblyServices;
 
     DefaultPlaybackService(
-            ReplayRepository replayRepository,
-            ReplayArtifactReader artifactReader,
+            ReplayOpener opener,
             ReplayAdapter adapter,
-            SegmentCache sharedSegmentCache,
-            ReplayIndexReader indexReader,
-            ReplayCheckpointReader checkpointReader,
-            ReplaySegmentReader segmentReader,
-            Executor ioExecutor,
-            Executor commandExecutor,
+            Executor executor,
             PlaybackCoordinator coordinator,
             PlaybackEventDispatcher eventDispatcher,
             ReplayDiagnostics diagnostics,
-            ObserverPlacementService observerPlacementService) {
-        this.replayRepository = Objects.requireNonNull(replayRepository, "replayRepository");
-        this.artifactReader = Objects.requireNonNull(artifactReader, "artifactReader");
-        this.adapter = Objects.requireNonNull(adapter, "adapter");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
+            ObserverPlacementService observerPlacementService,
+            PlaybackDiagnosticsSettings diagnosticsSettings) {
+        this.opener = Objects.requireNonNull(opener, "opener");
+        this.executor = Objects.requireNonNull(executor, "executor");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.eventDispatcher = Objects.requireNonNull(eventDispatcher, "eventDispatcher");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.assemblyServices = new SessionAssembly.Services(
                 adapter,
-                new TrackOpener(
-                        artifactReader, sharedSegmentCache, indexReader, checkpointReader, segmentReader, ioExecutor),
-                commandExecutor,
+                executor,
                 coordinator,
                 eventDispatcher,
                 diagnostics,
-                observerPlacementService);
+                observerPlacementService,
+                diagnosticsSettings);
     }
 
     @Override
@@ -92,26 +80,37 @@ final class DefaultPlaybackService implements PlaybackService {
             return CompletableFuture.failedFuture(exception);
         }
 
+        CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion = new CompletableFuture<>();
         SessionAssembly assembly = new SessionAssembly(
                 assemblyServices,
                 sessionId,
                 viewerId,
                 validatedRequest,
-                timelineListener(sessionId, validatedRequest.replayId(), viewerId));
-        CompletionStage<PlaybackSession> opening;
-        try {
-            opening = loadReplay(validatedRequest).thenCompose(assembly::assemble);
-        } catch (RuntimeException exception) {
-            coordinator.release(sessionId, viewerId);
-            return CompletableFuture.failedFuture(exception);
-        }
-
-        return opening.whenComplete((ignored, failure) -> {
-            if (failure != null) {
-                assembly.closeAfterFailure();
-                coordinator.release(sessionId, viewerId);
+                timelineListener(sessionId, validatedRequest.replayId(), viewerId, completion),
+                completion);
+        return Background.supply(executor, validatedRequest.replayId(), () -> {
+            boolean opened = false;
+            try {
+                PlaybackSession session = assembly.assemble(opener.open(validatedRequest.replayId()));
+                opened = true;
+                eventDispatcher.opened(sessionId, validatedRequest.replayId(), viewerId, session.snapshot());
+                return session;
+            } finally {
+                if (!opened) {
+                    assembly.closeAfterFailure();
+                    coordinator.release(sessionId, viewerId);
+                }
             }
         });
+    }
+
+    /**
+     * Closes the session of a viewer who left the server and reports its
+     * completion on the calling thread. A session still opening fails to
+     * register and its open stage fails.
+     */
+    void viewerDisconnected(UUID viewerId) {
+        coordinator.viewerDisconnected(Objects.requireNonNull(viewerId, "viewerId"));
     }
 
     @Override
@@ -125,56 +124,11 @@ final class DefaultPlaybackService implements PlaybackService {
         return coordinator.closeAll();
     }
 
-    private CompletionStage<ReplayArtifactReader.VerifiedReplay> loadReplay(
-            PlaybackRequest request) {
-        return CompletableFuture.supplyAsync(
-                        () -> replayRepository.find(request.replayId()),
-                        ioExecutor)
-                .thenCompose(DefaultPlaybackService::requireStage)
-                .thenCompose(optional -> {
-                    ReplayRepository.ReplayRow row = optional.orElseThrow(
-                            () -> new ReplayRepository.ReplayNotFoundException(request.replayId()));
-                    if (row.status() != RecordingStatus.AVAILABLE) {
-                        return CompletableFuture.failedFuture(new IllegalStateException(
-                                "replay is not available for playback: " + request.replayId()));
-                    }
-                    return artifactReader.openVerified(request.replayId())
-                            .thenApply(verified -> {
-                                validateCatalogAndManifest(row, verified.manifest());
-                                validateAdapter(verified.manifest());
-                                return verified;
-                            });
-                });
-    }
-
-    private void validateCatalogAndManifest(
-            ReplayRepository.ReplayRow row,
-            ReplayManifest manifest) {
-        if (!row.replayId().equals(ReplayId.parse(manifest.replayId()))
-                || !row.adapterId().equals(manifest.adapterId())
-                || row.protocolVersion() != manifest.protocolVersion()
-                || row.formatRevision() != manifest.formatRevision()
-                || row.durationNanos() != manifest.durationNanos()) {
-            throw corrupt("catalog and replay manifest are inconsistent");
-        }
-    }
-
-    private void validateAdapter(ReplayManifest manifest) {
-        adapter.verifyDescriptorAndRegistry();
-        AdapterDescriptor descriptor = Objects.requireNonNull(adapter.descriptor(), "adapter.descriptor");
-        if (!descriptor.adapterId().equals(manifest.adapterId())
-                || descriptor.protocolVersion() != manifest.protocolVersion()
-                || descriptor.adapterFormatRevision() != manifest.formatRevision()
-                || !descriptor.registryFingerprint().equals(manifest.registryFingerprint())) {
-            throw new IncompatibleAdapterException(
-                    "active adapter is incompatible with replay " + manifest.replayId());
-        }
-    }
-
     private PlaybackTimeline.Listener timelineListener(
             PlaybackSessionId sessionId,
             ReplayId replayId,
-            UUID viewerId) {
+            UUID viewerId,
+            CompletableFuture<ReplayEventPublisher.PlaybackCompleted> completion) {
         return new PlaybackTimeline.Listener() {
             @Override
             public void onStatusChanged(
@@ -225,13 +179,29 @@ final class DefaultPlaybackService implements PlaybackService {
             }
 
             @Override
-            public void onCompleted(PlaybackSnapshot snapshot, Throwable failure) {
-                eventDispatcher.completed(
+            public void onCompleted(PlaybackSnapshot snapshot, PlaybackEndReason reason, Throwable failure) {
+                // A close may race a failure: the final status decides, and
+                // only a FAILED session carries a reason FAILED and a code.
+                boolean failed = snapshot.status() == PlaybackStatus.FAILED;
+                PlaybackEndReason endReason = failed
+                        ? PlaybackEndReason.FAILED
+                        : reason == PlaybackEndReason.FAILED ? PlaybackEndReason.CLOSED : reason;
+                ReplayEventPublisher.PlaybackCompleted completed = new ReplayEventPublisher.PlaybackCompleted(
                         sessionId,
                         replayId,
                         viewerId,
+                        snapshot.status(),
+                        endReason,
                         snapshot,
-                        failureCode(failure));
+                        failed
+                                ? Optional.of(failure == null
+                                        ? ReplayFailureCode.INTERNAL_ERROR
+                                        : FailureTranslator.codeOf(replayId, failure))
+                                : Optional.empty(),
+                        Instant.now());
+                // The session's own stage first: its owner acts before general listeners.
+                completion.complete(completed);
+                eventDispatcher.completed(completed);
                 coordinator.release(sessionId, viewerId);
                 diagnostics.playbackFinished(sessionId);
             }
@@ -241,41 +211,4 @@ final class DefaultPlaybackService implements PlaybackService {
     private void updateDiagnostics(PlaybackSessionId sessionId) {
         coordinator.registered(sessionId).ifPresent(diagnostics::playbackUpdated);
     }
-
-    private static Optional<ReplayFailureCode> failureCode(Throwable failure) {
-        if (failure == null) {
-            return Optional.empty();
-        }
-        Throwable cause = unwrap(failure);
-        if (cause instanceof IncompatibleAdapterException) {
-            return Optional.of(ReplayFailureCode.INCOMPATIBLE_ADAPTER);
-        }
-        if (cause instanceof CorruptReplayArtifactException
-                || cause instanceof CorruptReplaySegmentException) {
-            return Optional.of(ReplayFailureCode.CORRUPT_DATA);
-        }
-        if (cause instanceof IOException) {
-            return Optional.of(ReplayFailureCode.STORAGE_ERROR);
-        }
-        return Optional.of(ReplayFailureCode.INTERNAL_ERROR);
-    }
-
-    private static CompletionException corrupt(String message) {
-        return new CompletionException(new CorruptReplayArtifactException(message));
-    }
-
-    private static Throwable unwrap(Throwable failure) {
-        Throwable current = failure;
-        while ((current instanceof CompletionException
-                || current instanceof java.util.concurrent.ExecutionException)
-                && current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current;
-    }
-
-    private static <T> CompletionStage<T> requireStage(CompletionStage<T> stage) {
-        return Objects.requireNonNull(stage, "completion stage");
-    }
-
 }

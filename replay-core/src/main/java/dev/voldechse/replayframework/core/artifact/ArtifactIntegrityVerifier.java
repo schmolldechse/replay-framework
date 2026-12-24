@@ -1,7 +1,7 @@
 package dev.voldechse.replayframework.core.artifact;
 
 import dev.voldechse.replayframework.format.CorruptReplayArtifactException;
-import dev.voldechse.replayframework.format.ReplayManifest;
+import dev.voldechse.replayframework.format.manifest.ReplayManifest;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,7 +19,7 @@ import java.util.Objects;
  * Computes and verifies replay artifact metadata without buffering complete files in memory.
  *
  * <p>The verifier deliberately rejects symbolic links. A replay artifact must be a stable,
- * regular file in the local hand-off directory; following a link would make the bytes being
+ * regular file in the local hand-off directory. Following a link would make the bytes being
  * described dependent on a path outside that boundary.</p>
  */
 public final class ArtifactIntegrityVerifier {
@@ -40,10 +40,40 @@ public final class ArtifactIntegrityVerifier {
             ReplayManifest.ArtifactType type,
             String artifactPath,
             Path source) throws IOException {
+        return describe(type, artifactPath, source, java.util.Optional.empty());
+    }
+
+    /**
+     * Describes the bytes of a local artifact that may belong to a feature.
+     *
+     * @param type manifest artifact type
+     * @param artifactPath canonical manifest/storage path
+     * @param source local regular file
+     * @param feature the feature of a {@code FEATURE} artifact, empty otherwise
+     * @return size and lowercase SHA-256 metadata for the source
+     * @throws IOException when the source is missing, unsafe or cannot be read
+     */
+    public ReplayManifest.ArtifactFile describe(
+            ReplayManifest.ArtifactType type,
+            String artifactPath,
+            Path source,
+            java.util.Optional<String> feature) throws IOException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(artifactPath, "artifactPath");
         Digest digest = digest(source);
-        return new ReplayManifest.ArtifactFile(type, artifactPath, digest.sizeBytes(), digest.sha256());
+        return new ReplayManifest.ArtifactFile(
+                type, artifactPath, digest.sizeBytes(), digest.sha256(), feature);
+    }
+
+    /**
+     * Computes the SHA-256 digest of a local regular file.
+     *
+     * @param source local regular file
+     * @return the lowercase hex digest
+     * @throws IOException when the source is missing, unsafe or cannot be read
+     */
+    public String sha256(Path source) throws IOException {
+        return digest(source).sha256();
     }
 
     /**

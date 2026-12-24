@@ -1,0 +1,49 @@
+package dev.voldechse.replayframework.format.diagnostics;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class RecordingDiagnosticsCodecTest {
+
+    private final RecordingDiagnosticsCodec codec = new RecordingDiagnosticsCodec();
+
+    @Test
+    void readsAbsentOptionalValuesAsNull() throws Exception {
+        RecordingDiagnostics diagnostics = diagnostics();
+        String json = new String(codec.encode(diagnostics), StandardCharsets.UTF_8)
+                .replace("\"queueLimitBytes\":67108864,", "")
+                .replace("\"msptMin\":0.05,", "")
+                .replace(",\"capturedFromTraffic\":true", "");
+
+        RecordingDiagnostics read = codec.decode(json.getBytes(StandardCharsets.UTF_8));
+
+        assertNull(read.health().queueLimitBytes());
+        assertNull(read.timeline().getFirst().msptMin());
+        assertNull(read.packets().getFirst().capturedFromTraffic());
+        assertEquals(diagnostics.packets().getFirst().id(), read.packets().getFirst().id());
+        assertEquals(diagnostics.packets().getFirst().disposition(), read.packets().getFirst().disposition());
+    }
+
+    private static RecordingDiagnostics diagnostics() {
+        return new RecordingDiagnostics(
+                RecordingDiagnostics.SCHEMA,
+                new RecordingDiagnostics.Environment("1.0.0 <dev> \"x\" ü", "paper", 772, 3, "1.21.11", "Paper", "25.0.1", "Windows 11"),
+                new RecordingDiagnostics.Limits(16_777_216L, 60_000_000_000L, null, 1L << 40, null, null,
+                        67_108_864L, 30_000_000_000L),
+                List.of(new RecordingDiagnostics.PacketType(1, "RECORDED", true)),
+                List.of(new RecordingDiagnostics.TrackStatistics(0, "GLOBAL", "global", 1200, 98_304, 7, 2,
+                        List.of(new RecordingDiagnostics.SegmentStatistics(0, 0, 50_000_000_000L, 1200, 98_304,
+                                20_480, 1000, 7)),
+                        List.of(new RecordingDiagnostics.PacketCount(1, 600, 49_152)))),
+                new RecordingDiagnostics.Health(1_048_576, 67_108_864L, 3),
+                List.of(
+                        new RecordingDiagnostics.Window(0, 1_000_000_000L, 20, 1024, 20,
+                                0.05, 12.5, 49.999999, 1.0E-5, 12, 400, 3),
+                        new RecordingDiagnostics.Window(1_000_000_000L, 2_000_000_000L, 0, 0, 20,
+                                null, null, null, 1.0E10, null, null, null)));
+    }
+}

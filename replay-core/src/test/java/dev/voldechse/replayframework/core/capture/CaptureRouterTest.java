@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voldechse.replayframework.adapter.TestContexts;
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketDisposition;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CaptureSubject;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.capture.TestEvents;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
+import dev.voldechse.replayframework.format.track.subject.TrackSubject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -36,8 +39,7 @@ final class CaptureRouterTest {
                 PacketDisposition.STATEFUL,
                 true,
                 true,
-                true,
-                "paper-26.2/test_state");
+                true);
         PacketDescriptor control = new PacketDescriptor(
                 "play.clientbound.test_control",
                 PacketPhase.PLAY,
@@ -46,18 +48,26 @@ final class CaptureRouterTest {
                 PacketDisposition.CONTROL,
                 false,
                 false,
+                false);
+        PacketDescriptor sampledOnly = new PacketDescriptor(
+                "play.clientbound.test_inventory",
+                PacketPhase.PLAY,
+                PacketDescriptor.Direction.CLIENTBOUND,
+                3,
+                PacketDisposition.STATEFUL,
                 false,
-                "paper-26.2/test_control");
+                true,
+                false);
         router = new CaptureRouter(
-                PacketRegistry.of(List.of(stateful, control)),
+                PacketRegistry.of(List.of(stateful, control, sampledOnly)),
                 adapterFailures::add,
                 sinkFailures::put);
     }
 
     @Test
     void fansOutOneImmutablePacketOnlyToAcceptingSinks() {
-        List<CapturedPacket> accepted = new ArrayList<>();
-        List<CapturedPacket> rejected = new ArrayList<>();
+        List<CaptureEvent> accepted = new ArrayList<>();
+        List<CaptureEvent> rejected = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, accepted, null));
         router.register(sink(RecordingSessionId.random(), false, rejected, null));
 
@@ -67,14 +77,27 @@ final class CaptureRouterTest {
 
         assertEquals(1, accepted.size());
         assertTrue(rejected.isEmpty());
-        assertArrayEquals(new byte[] {1, 2, 3}, accepted.get(0).payload());
+        assertArrayEquals(new byte[] {1, 2, 3}, ((CapturedPacket) accepted.get(0)).payload().toByteArray());
+        assertTrue(adapterFailures.isEmpty());
+    }
+
+    @Test
+    void aPresenceEventCarriesNoPacketAndNeedsNoRegisteredOne() {
+        List<CaptureEvent> accepted = new ArrayList<>();
+        router.register(sink(RecordingSessionId.random(), true, accepted, null));
+        CaptureSubject alex = new CaptureSubject(
+                TrackSubject.player(java.util.UUID.randomUUID()), "Alex");
+
+        router.accept(TestEvents.presence(1L, 1L, 0, alex, true));
+
+        assertEquals(1, accepted.size());
         assertTrue(adapterFailures.isEmpty());
     }
 
     @Test
     void failingSinkIsRemovedAndDoesNotBlockOtherSinks() {
         RecordingSessionId failingId = RecordingSessionId.random();
-        List<CapturedPacket> healthyPackets = new ArrayList<>();
+        List<CaptureEvent> healthyPackets = new ArrayList<>();
         router.register(sink(failingId, true, new ArrayList<>(),
                 new IllegalStateException("queue failed")));
         router.register(sink(RecordingSessionId.random(), true, healthyPackets, null));
@@ -97,7 +120,7 @@ final class CaptureRouterTest {
 
     @Test
     void controlAndUnknownPacketsNeverEnterRecordingSinks() {
-        List<CapturedPacket> received = new ArrayList<>();
+        List<CaptureEvent> received = new ArrayList<>();
         router.register(sink(RecordingSessionId.random(), true, received, null));
 
         router.accept(packet(2, new byte[] {6}));
@@ -107,9 +130,21 @@ final class CaptureRouterTest {
         assertEquals(1, adapterFailures.size());
     }
 
+    /** An adapter records state it read itself as packets no traffic source takes. */
+    @Test
+    void aPacketTypeNotTakenFromTrafficReachesTheSinks() {
+        List<CaptureEvent> received = new ArrayList<>();
+        router.register(sink(RecordingSessionId.random(), true, received, null));
+
+        router.accept(packet(3, new byte[] {9}));
+
+        assertEquals(1, received.size());
+        assertTrue(adapterFailures.isEmpty());
+    }
+
     @Test
     void closedRouterRejectsNewRegistrationAndDoesNotEnqueue() {
-        List<CapturedPacket> received = new ArrayList<>();
+        List<CaptureEvent> received = new ArrayList<>();
         router.close();
 
         assertThrows(IllegalStateException.class,
@@ -121,7 +156,7 @@ final class CaptureRouterTest {
     private static CaptureSink sink(
             RecordingSessionId id,
             boolean accepts,
-            List<CapturedPacket> received,
+            List<CaptureEvent> received,
             RuntimeException failure) {
         return new CaptureSink() {
             @Override
@@ -130,12 +165,12 @@ final class CaptureRouterTest {
             }
 
             @Override
-            public boolean accepts(CapturedPacket packet) {
+            public boolean accepts(CaptureEvent packet) {
                 return accepts;
             }
 
             @Override
-            public void enqueue(CapturedPacket packet) {
+            public void enqueue(CaptureEvent packet) {
                 if (failure != null) {
                     throw failure;
                 }
@@ -144,14 +179,7 @@ final class CaptureRouterTest {
         };
     }
 
-    private static CaptureBridge.CapturePacket packet(int packetId, byte[] payload) {
-        return new CaptureBridge.CapturePacket(
-                100L,
-                20L,
-                0,
-                PacketPhase.PLAY,
-                packetId,
-                payload,
-                TestContexts.plain());
+    private static CapturedPacket packet(int packetId, byte[] payload) {
+        return TestEvents.packet(100L, 20L, 0, packetId, payload);
     }
 }

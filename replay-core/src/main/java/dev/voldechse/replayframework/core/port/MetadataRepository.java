@@ -1,25 +1,59 @@
 package dev.voldechse.replayframework.core.port;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.metadata.MetadataConflictException;
 import dev.voldechse.replayframework.api.metadata.MetadataRevisionOperation;
+import dev.voldechse.replayframework.api.replay.ReplayNotFoundException;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
+import java.util.OptionalLong;
+import java.util.function.UnaryOperator;
 
-/** Internal asynchronous persistence port for current metadata and its mutation history. */
+/**
+ * Internal persistence port for current metadata and its mutation history.
+ *
+ * <p>Only the current state is stored as such. A revision is stored as the
+ * change that made it, with the state it replaced, so no state is stored
+ * twice and the one the recording left stays in the history.</p>
+ */
 public interface MetadataRepository {
 
-    /** Loads the current snapshot, including revision zero when no mutation exists. */
-    CompletionStage<Optional<MetadataSnapshot>> current(ReplayId replayId);
+    /** Loads the current snapshot. It has revision zero as long as no mutation exists. */
+    Optional<MetadataSnapshot> current(ReplayId replayId);
 
-    /** Loads only persisted mutation revisions in ascending order. */
-    CompletionStage<List<MetadataRevisionRow>> history(ReplayId replayId);
+    /**
+     * Loads revisions with the state each left, newest first. The last one is
+     * revision zero, the state the recording left.
+     *
+     * @param replayId the replay
+     * @param before only revisions below this one, empty to begin with the current
+     * @param limit how many at most
+     * @throws ReplayNotFoundException when the replay does not exist
+     */
+    List<MetadataRevisionRow> history(ReplayId replayId, OptionalLong before, int limit);
 
-    /** Applies a complete next snapshot and its revision in one transaction. */
-    CompletionStage<MetadataSnapshot> apply(MetadataWrite command);
+    /**
+     * Creates the next revision in one transaction. The change is computed from the state that the
+     * transaction has locked. If it changes nothing, no revision is created.
+     *
+     * @return the state afterwards
+     * @throws MetadataConflictException when the replay is not at the expected revision
+     */
+    MetadataSnapshot apply(MetadataWrite command);
+
+    /**
+     * Changes the values of a replay that is still recorded. This creates no revision, because the
+     * values belong to the recording. Repeating a change that is there already changes nothing.
+     *
+     * @param replayId the replay
+     * @param change computes the values from those stored when it is applied
+     * @throws ReplayStateException when the recording has ended
+     */
+    void record(ReplayId replayId, UnaryOperator<Document> change);
 
     /** Immutable current metadata read model used between core and the database adapter. */
     record MetadataSnapshot(
@@ -27,9 +61,9 @@ public interface MetadataRepository {
             String title,
             String description,
             long revision,
-            JsonObject values) {
+            Document values) {
 
-        /** Validates and defensively copies the custom-value JSON object. */
+        /** Validates the values. */
         public MetadataSnapshot {
             Objects.requireNonNull(replayId, "replayId");
             requireNonBlank(title, "title");
@@ -37,27 +71,21 @@ public interface MetadataRepository {
             if (revision < 0) {
                 throw new IllegalArgumentException("revision must not be negative");
             }
-            values = Objects.requireNonNull(values, "values").deepCopy();
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject values() {
-            return values.deepCopy();
+            Objects.requireNonNull(values, "values");
         }
     }
 
-    /** Immutable persisted revision row. */
+    /** Immutable revision with the state it left. */
     record MetadataRevisionRow(
             long revision,
             Instant timestamp,
             MetadataRevisionOperation operation,
             MetadataSnapshot snapshot) {
 
-        /** Validates append-only revision numbering and snapshot consistency. */
+        /** Validates revision numbering and snapshot consistency. */
         public MetadataRevisionRow {
-            if (revision < 1) {
-                throw new IllegalArgumentException("revision must be positive");
+            if (revision < 0) {
+                throw new IllegalArgumentException("revision must not be negative");
             }
             Objects.requireNonNull(timestamp, "timestamp");
             Objects.requireNonNull(operation, "operation");
@@ -65,46 +93,61 @@ public interface MetadataRepository {
             if (snapshot.revision() != revision) {
                 throw new IllegalArgumentException("snapshot revision must match revision");
             }
+            if ((operation == MetadataRevisionOperation.RECORDED) != (revision == 0)) {
+                throw new IllegalArgumentException("exactly revision zero is RECORDED");
+            }
         }
     }
 
-    /** Immutable atomic metadata write request. */
+    /**
+     * Immutable atomic metadata write request.
+     *
+     * @param replayId the replay
+     * @param expectedRevision the revision the change was made for
+     * @param operation what kind of change it is
+     * @param committedAt when it is made
+     * @param change computes the next snapshot from the current one, returns
+     *               the current one when nothing changes
+     */
     record MetadataWrite(
             ReplayId replayId,
             long expectedRevision,
-            MetadataSnapshot nextSnapshot,
             MetadataRevisionOperation operation,
-            Instant committedAt) {
+            Instant committedAt,
+            UnaryOperator<MetadataSnapshot> change) {
 
-        /** Validates optimistic revision progression before opening a transaction. */
+        /** Validates the values. */
         public MetadataWrite {
             Objects.requireNonNull(replayId, "replayId");
             if (expectedRevision < 0) {
                 throw new IllegalArgumentException("expectedRevision must not be negative");
             }
-            Objects.requireNonNull(nextSnapshot, "nextSnapshot");
-            if (!replayId.equals(nextSnapshot.replayId())) {
-                throw new IllegalArgumentException("snapshot replayId must match write replayId");
-            }
-            if (nextSnapshot.revision() != expectedRevision + 1) {
-                throw new IllegalArgumentException("nextSnapshot revision must be expectedRevision + 1");
-            }
             Objects.requireNonNull(operation, "operation");
+            if (operation == MetadataRevisionOperation.RECORDED) {
+                throw new IllegalArgumentException("a change is not RECORDED");
+            }
             Objects.requireNonNull(committedAt, "committedAt");
+            Objects.requireNonNull(change, "change");
         }
-    }
 
-    /** Indicates that a replay does not exist for a metadata operation. */
-    final class MetadataNotFoundException extends RuntimeException {
-        public MetadataNotFoundException(ReplayId replayId) {
-            super("metadata replay not found: " + replayId);
-        }
-    }
-
-    /** Indicates that the observed metadata revision is stale. */
-    final class MetadataRevisionConflictException extends RuntimeException {
-        public MetadataRevisionConflictException(ReplayId replayId, long expectedRevision) {
-            super("metadata revision conflict for " + replayId + "; expected " + expectedRevision);
+        /**
+         * The snapshot this write makes of the current one, which is returned
+         * itself when nothing changes.
+         *
+         * @throws MetadataConflictException when it has another revision than expected
+         */
+        public MetadataSnapshot applyTo(MetadataSnapshot current) {
+            if (current.revision() != expectedRevision) {
+                throw new MetadataConflictException(replayId, expectedRevision, current.revision());
+            }
+            MetadataSnapshot next = change.apply(current);
+            if (next.equals(current)) {
+                return current;
+            }
+            if (!next.replayId().equals(replayId) || next.revision() != expectedRevision + 1) {
+                throw new IllegalStateException("a metadata change must make the next revision of its replay");
+            }
+            return next;
         }
     }
 

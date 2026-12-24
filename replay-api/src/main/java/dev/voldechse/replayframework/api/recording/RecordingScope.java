@@ -8,11 +8,11 @@ import java.util.Set;
 import net.kyori.adventure.key.Key;
 
 /**
- * Immutable criteria describing which loaded world areas a recording covers.
+ * Immutable criteria describing which part of the server a recording covers.
  *
- * <p>An empty world and region selection deliberately remains valid. The core
- * resolves it later as all currently loaded worlds; this API object never
- * touches Paper worlds or chunks.</p>
+ * <p>Regions are recorded whether anybody is there or not. A scope with worlds, or an empty scope,
+ * follows its players. The recording contains their surroundings, and nothing of a world without
+ * one of these players. This object never touches Paper worlds or chunks.</p>
  */
 public final class RecordingScope {
     private final Set<Key> worlds;

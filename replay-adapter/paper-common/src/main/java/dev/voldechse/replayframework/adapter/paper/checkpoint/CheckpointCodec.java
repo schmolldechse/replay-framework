@@ -1,6 +1,7 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
+import dev.voldechse.replayframework.format.PacketPayload;
 import java.util.Objects;
 
 /** The version's encoder for the native packets of a checkpoint. */
@@ -33,17 +34,12 @@ public interface CheckpointCodec {
      * @param packetId the wire ID
      * @param payload the packet body without its ID
      */
-    record StatePacket(int packetId, byte[] payload) {
+    record StatePacket(int packetId, PacketPayload payload) {
         public StatePacket {
             if (packetId < 0) {
                 throw new IllegalArgumentException("packetId must not be negative");
             }
-            payload = Objects.requireNonNull(payload, "payload").clone();
-        }
-
-        @Override
-        public byte[] payload() {
-            return payload.clone();
+            Objects.requireNonNull(payload, "payload");
         }
     }
 }

@@ -5,22 +5,21 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CompletionStage;
 
-/** Internal asynchronous persistence port for exclusive recording leases. */
+/** Internal persistence port for exclusive recording leases. */
 public interface LeaseRepository {
 
     /** Acquires a lease or fails when another active owner holds it. */
-    CompletionStage<LeaseRow> acquire(LeaseAcquire command);
+    LeaseRow acquire(LeaseAcquire command);
 
     /** Renews a lease only when the supplied runtime is its owner. */
-    CompletionStage<Boolean> renew(LeaseRenew command);
+    boolean renew(LeaseRenew command);
 
     /** Releases a lease only when the supplied runtime is its owner. */
-    CompletionStage<Boolean> release(ReplayId replayId, UUID runtimeInstanceId);
+    boolean release(ReplayId replayId, UUID runtimeInstanceId);
 
     /** Finds expired leases without mutating them. */
-    CompletionStage<List<LeaseRow>> findExpired(Instant now);
+    List<LeaseRow> findExpired(Instant now);
 
     /** Immutable acquire request. */
     record LeaseAcquire(
@@ -66,8 +65,7 @@ public interface LeaseRepository {
             UUID runtimeInstanceId,
             Instant acquiredAt,
             Instant heartbeatAt,
-            Instant expiresAt,
-            long entityVersion) {
+            Instant expiresAt) {
 
         /** Validates persisted lease invariants before returning to core. */
         public LeaseRow {
@@ -77,9 +75,6 @@ public interface LeaseRepository {
             Objects.requireNonNull(heartbeatAt, "heartbeatAt");
             Objects.requireNonNull(expiresAt, "expiresAt");
             requireTimeOrder(acquiredAt, heartbeatAt, expiresAt);
-            if (entityVersion < 0) {
-                throw new IllegalArgumentException("entityVersion must not be negative");
-            }
         }
     }
 

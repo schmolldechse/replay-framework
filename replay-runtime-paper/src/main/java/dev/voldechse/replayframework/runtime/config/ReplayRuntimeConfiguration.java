@@ -1,10 +1,20 @@
 package dev.voldechse.replayframework.runtime.config;
 
+import dev.voldechse.replayframework.api.document.node.Document;
+import dev.voldechse.replayframework.core.playback.metrics.PlaybackDiagnosticsSettings;
+import dev.voldechse.replayframework.storage.provider.Secret;
+import dev.voldechse.replayframework.storage.provider.StorageProvider;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Immutable, validated configuration consumed by the Paper runtime modules. */
 public final class ReplayRuntimeConfiguration {
@@ -13,31 +23,30 @@ public final class ReplayRuntimeConfiguration {
     private final RecordingSettings recording;
     private final PlaybackSettings playback;
     private final ShutdownSettings shutdown;
-
-    /**
-     * Compatibility constructor for callers created before shutdown timeout
-     * became part of the runtime configuration.
-     */
-    public ReplayRuntimeConfiguration(
-            PostgresSettings postgresql,
-            StorageSettings storage,
-            RecordingSettings recording,
-            PlaybackSettings playback) {
-        this(postgresql, storage, recording, playback,
-                new ShutdownSettings(Duration.ofSeconds(30)));
-    }
+    private final DiagnosticsSettings diagnostics;
+    private final ViewerSettings viewer;
+    private final EditorSettings editor;
 
     public ReplayRuntimeConfiguration(
             PostgresSettings postgresql,
             StorageSettings storage,
             RecordingSettings recording,
             PlaybackSettings playback,
-            ShutdownSettings shutdown) {
+            ShutdownSettings shutdown,
+            DiagnosticsSettings diagnostics,
+            ViewerSettings viewer,
+            EditorSettings editor) {
+        this.editor = Objects.requireNonNull(editor, "editor");
+        this.viewer = Objects.requireNonNull(viewer, "viewer");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.postgresql = Objects.requireNonNull(postgresql, "postgresql");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.recording = Objects.requireNonNull(recording, "recording");
         this.playback = Objects.requireNonNull(playback, "playback");
         this.shutdown = Objects.requireNonNull(shutdown, "shutdown");
+        if (diagnostics.publisher() == ReportPublisherType.BYTEBIN && viewer.url().isEmpty()) {
+            throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs viewerUrl");
+        }
     }
 
     public PostgresSettings postgresql() {
@@ -60,6 +69,37 @@ public final class ReplayRuntimeConfiguration {
         return shutdown;
     }
 
+    public DiagnosticsSettings diagnostics() {
+        return diagnostics;
+    }
+
+    public ViewerSettings viewer() {
+        return viewer;
+    }
+
+    public EditorSettings editor() {
+        return editor;
+    }
+
+    /**
+     * Editing metadata from a browser.
+     *
+     * @param enabled whether editors may be opened
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record EditorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final EditorSettings OFF = new EditorSettings(false, Duration.ofMinutes(30));
+
+        public EditorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("editor.idleTimeout must be positive");
+            }
+        }
+    }
+
     @Override
     public String toString() {
         return "ReplayRuntimeConfiguration["
@@ -71,44 +111,163 @@ public final class ReplayRuntimeConfiguration {
                 + ']';
     }
 
-    public enum StorageType {
-        LOCAL,
-        S3,
-        SFTP
+    /** Where published diagnostics reports go. */
+    public enum ReportPublisherType {
+        /** A report file in the plugin directory. Nothing leaves the server. */
+        FILE,
+        /** A bytebin store, opened by a link to the viewer. */
+        BYTEBIN
     }
 
-    /** PostgreSQL connection values, including the configured password. */
+    /**
+     * Publishing of diagnostics reports.
+     *
+     * @param publisher where reports go
+     * @param bytebinUrl address of the bytebin store as this server reaches it
+     * @param inspector who may look at packet contents
+     */
+    public record DiagnosticsSettings(
+            ReportPublisherType publisher,
+            Optional<URI> bytebinUrl,
+            InspectorSettings inspector) {
+
+        /** Report files only. */
+        public static final DiagnosticsSettings FILES =
+                new DiagnosticsSettings(ReportPublisherType.FILE, Optional.empty(), InspectorSettings.OFF);
+
+        public DiagnosticsSettings {
+            Objects.requireNonNull(publisher, "publisher");
+            Objects.requireNonNull(bytebinUrl, "bytebinUrl");
+            Objects.requireNonNull(inspector, "inspector");
+            bytebinUrl.ifPresent(url -> requireWebAddress(url, "diagnostics.bytebinUrl"));
+            if (publisher == ReportPublisherType.BYTEBIN && bytebinUrl.isEmpty()) {
+                throw new IllegalArgumentException("diagnostics.publisher BYTEBIN needs diagnostics.bytebinUrl");
+            }
+        }
+    }
+
+    /**
+     * The packet inspector.
+     *
+     * @param enabled whether packet contents may be inspected
+     * @param idleTimeout how long connected browsers may ask for nothing
+     */
+    public record InspectorSettings(boolean enabled, Duration idleTimeout) {
+
+        /** Switched off. */
+        public static final InspectorSettings OFF = new InspectorSettings(false, Duration.ofMinutes(30));
+
+        public InspectorSettings {
+            Objects.requireNonNull(idleTimeout, "idleTimeout");
+            if (idleTimeout.isZero() || idleTimeout.isNegative()) {
+                throw new IllegalArgumentException("diagnostics.inspector.idleTimeout must be positive");
+            }
+        }
+    }
+
+    /**
+     * The viewer and its relay, which links and browser sessions need.
+     *
+     * @param url address of the viewer, as browsers reach it
+     * @param relayUrl address of the relay as this server reaches it, empty
+     *                 means the address of the viewer
+     * @param relayToken where the token of the relay is kept, without it no
+     *                   browser session can be opened
+     */
+    public record ViewerSettings(Optional<URI> url, Optional<URI> relayUrl, Optional<Secret> relayToken) {
+
+        /** No viewer. */
+        public static final ViewerSettings NONE =
+                new ViewerSettings(Optional.empty(), Optional.empty(), Optional.empty());
+
+        public ViewerSettings {
+            Objects.requireNonNull(url, "url");
+            Objects.requireNonNull(relayUrl, "relayUrl");
+            Objects.requireNonNull(relayToken, "relayToken");
+            url.ifPresent(address -> {
+                requireWebAddress(address, "viewerUrl");
+                requireDecryptingBrowsers(address);
+            });
+            relayUrl.ifPresent(address -> {
+                String scheme = String.valueOf(address.getScheme()).toLowerCase(Locale.ROOT);
+                if (!Set.of("http", "https", "ws", "wss").contains(scheme) || address.getHost() == null
+                        || address.getUserInfo() != null || address.getQuery() != null
+                        || address.getFragment() != null) {
+                    throw new IllegalArgumentException("relay.url must be an http, https, ws or wss address "
+                            + "without credentials, query or fragment");
+                }
+            });
+            if (relayUrl.isPresent() && relayToken.isEmpty()) {
+                throw new IllegalArgumentException("relay.url needs relay.token");
+            }
+            if (relayToken.isPresent() && url.isEmpty()) {
+                throw new IllegalArgumentException("relay.token needs viewerUrl");
+            }
+        }
+    }
+
+    /**
+     * Browsers only decrypt on https and on localhost, so links to other addresses could not be
+     * opened.
+     */
+    private static void requireDecryptingBrowsers(URI url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        boolean here = host.equals("localhost") || host.endsWith(".localhost")
+                || host.equals("[::1]") || host.matches("127(\\.\\d{1,3}){3}");
+        if (!"https".equalsIgnoreCase(url.getScheme()) && !here) {
+            throw new IllegalArgumentException("viewerUrl must be an https address; "
+                    + "over http, browsers decrypt on localhost only");
+        }
+    }
+
+    private static void requireWebAddress(URI url, String path) {
+        boolean web = "https".equalsIgnoreCase(url.getScheme()) || "http".equalsIgnoreCase(url.getScheme());
+        if (!web || url.getHost() == null || url.getUserInfo() != null
+                || url.getQuery() != null || url.getFragment() != null) {
+            throw new IllegalArgumentException(
+                    path + " must be an http or https address without credentials, query or fragment");
+        }
+    }
+
+    /** PostgreSQL connection values and where the password is kept. */
     public static final class PostgresSettings {
+        /** The parameters of the driver that carry one, such as {@code password} and {@code sslpassword}. */
+        private static final Pattern PASSWORD_PARAMETER =
+                Pattern.compile("[?&][^=&]*password=", Pattern.CASE_INSENSITIVE);
+
         private final String jdbcUrl;
         private final String username;
-        private final String password;
+        private final Secret password;
         private final int minimumIdle;
         private final int maximumPoolSize;
         private final Duration connectionTimeout;
         private final Duration validationTimeout;
         private final Duration idleTimeout;
         private final Duration maxLifetime;
-        private final int databaseParallelism;
-        private final int databaseQueueCapacity;
+        private final Duration socketTimeout;
+        private final Duration statementTimeout;
 
         public PostgresSettings(
                 String jdbcUrl,
                 String username,
-                String password,
+                Secret password,
                 int minimumIdle,
                 int maximumPoolSize,
                 Duration connectionTimeout,
                 Duration validationTimeout,
                 Duration idleTimeout,
                 Duration maxLifetime,
-                int databaseParallelism,
-                int databaseQueueCapacity) {
+                Duration socketTimeout,
+                Duration statementTimeout) {
             this.jdbcUrl = requireNonBlank(jdbcUrl, "jdbcUrl");
             if (!this.jdbcUrl.startsWith("jdbc:postgresql:")) {
                 throw new IllegalArgumentException("jdbcUrl must use the PostgreSQL JDBC scheme");
             }
+            if (PASSWORD_PARAMETER.matcher(this.jdbcUrl).find()) {
+                throw new IllegalArgumentException("jdbcUrl must not contain a password");
+            }
             this.username = requireNonBlank(username, "username");
-            this.password = requireNonBlank(password, "password");
+            this.password = Objects.requireNonNull(password, "password");
             if (minimumIdle < 0) {
                 throw new IllegalArgumentException("minimumIdle must not be negative");
             }
@@ -122,14 +281,8 @@ public final class ReplayRuntimeConfiguration {
             this.validationTimeout = requirePositive(validationTimeout, "validationTimeout");
             this.idleTimeout = requirePositive(idleTimeout, "idleTimeout");
             this.maxLifetime = requirePositive(maxLifetime, "maxLifetime");
-            if (databaseParallelism <= 0) {
-                throw new IllegalArgumentException("databaseParallelism must be positive");
-            }
-            if (databaseQueueCapacity <= 0) {
-                throw new IllegalArgumentException("databaseQueueCapacity must be positive");
-            }
-            this.databaseParallelism = databaseParallelism;
-            this.databaseQueueCapacity = databaseQueueCapacity;
+            this.socketTimeout = requirePositive(socketTimeout, "socketTimeout");
+            this.statementTimeout = requirePositive(statementTimeout, "statementTimeout");
         }
 
         public String jdbcUrl() {
@@ -140,7 +293,7 @@ public final class ReplayRuntimeConfiguration {
             return username;
         }
 
-        public String password() {
+        public Secret password() {
             return password;
         }
 
@@ -164,205 +317,63 @@ public final class ReplayRuntimeConfiguration {
             return idleTimeout;
         }
 
+        public Duration socketTimeout() {
+            return socketTimeout;
+        }
+
+        public Duration statementTimeout() {
+            return statementTimeout;
+        }
+
         public Duration maxLifetime() {
             return maxLifetime;
-        }
-
-        public int databaseParallelism() {
-            return databaseParallelism;
-        }
-
-        public int databaseQueueCapacity() {
-            return databaseQueueCapacity;
         }
 
         @Override
         public String toString() {
             return "PostgresSettings["
                     + "jdbcUrl=" + jdbcUrl
-                    + ", username=<configured>"
-                    + ", password=<redacted>"
+                    + ", username=" + username
+                    + ", password=" + password
                     + ", pool=" + maximumPoolSize
-                    + ", databaseParallelism=" + databaseParallelism
                     + ']';
         }
     }
 
-    /** Storage selection and the backend values needed by the selected module. */
-    public static final class StorageSettings {
-        private final StorageType backend;
-        private final Path localRoot;
-        private final Optional<S3Settings> s3;
-        private final Optional<SftpSettings> sftp;
-
-        public StorageSettings(
-                StorageType backend,
-                Path localRoot,
-                Optional<S3Settings> s3,
-                Optional<SftpSettings> sftp) {
-            this.backend = Objects.requireNonNull(backend, "backend");
-            this.localRoot = Objects.requireNonNull(localRoot, "localRoot")
-                    .toAbsolutePath().normalize();
-            this.s3 = Objects.requireNonNull(s3, "s3");
-            this.sftp = Objects.requireNonNull(sftp, "sftp");
-        }
-
-        public StorageType backend() {
-            return backend;
-        }
-
-        public Path localRoot() {
-            return localRoot;
-        }
-
-        public Optional<S3Settings> s3() {
-            return s3;
-        }
-
-        public Optional<SftpSettings> sftp() {
-            return sftp;
-        }
-
-        @Override
-        public String toString() {
-            return "StorageSettings[backend=" + backend + ", localRoot=<configured>]";
+    /**
+     * The stores of this server.
+     *
+     * @param active the name of the store that receives new recordings
+     * @param stores every store by its name, in the order of the file
+     */
+    public record StorageSettings(String active, Map<String, StoreSettings> stores) {
+        /** Validates that new recordings have a store. */
+        public StorageSettings {
+            Objects.requireNonNull(active, "active");
+            stores = Collections.unmodifiableMap(new LinkedHashMap<>(stores));
+            if (!stores.containsKey(active)) {
+                throw new IllegalArgumentException(
+                        "active must name one of the stores " + stores.keySet() + ", got \"" + active + "\"");
+            }
         }
     }
 
-    /** Raw S3 values; the S3 module performs its established backend validation. */
-    public static final class S3Settings {
-        private final String bucket;
-        private final String prefix;
-        private final String region;
-        private final Optional<URI> endpointOverride;
-        private final boolean pathStyleAccessEnabled;
-        private final String credentialProvider;
-        private final Optional<String> profileName;
-        private final int maxAttempts;
-        private final Duration baseBackoff;
-        private final Duration maxBackoff;
-
-        public S3Settings(
-                String bucket,
-                String prefix,
-                String region,
-                Optional<URI> endpointOverride,
-                boolean pathStyleAccessEnabled,
-                String credentialProvider,
-                Optional<String> profileName,
-                int maxAttempts,
-                Duration baseBackoff,
-                Duration maxBackoff) {
-            this.bucket = Objects.requireNonNull(bucket, "bucket");
-            this.prefix = Objects.requireNonNull(prefix, "prefix");
-            this.region = requireNonBlank(region, "region");
-            this.endpointOverride = Objects.requireNonNull(endpointOverride, "endpointOverride");
-            this.pathStyleAccessEnabled = pathStyleAccessEnabled;
-            this.credentialProvider = requireNonBlank(credentialProvider, "credentialProvider");
-            this.profileName = Objects.requireNonNull(profileName, "profileName");
-            this.maxAttempts = maxAttempts;
-            this.baseBackoff = Objects.requireNonNull(baseBackoff, "baseBackoff");
-            this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
+    /**
+     * One store.
+     *
+     * @param provider opens stores of its type
+     * @param values its settings, which fit the schema of the provider
+     */
+    public record StoreSettings(StorageProvider provider, Document values) {
+        public StoreSettings {
+            Objects.requireNonNull(provider, "provider");
+            Objects.requireNonNull(values, "values");
         }
 
-        public String bucket() { return bucket; }
-        public String prefix() { return prefix; }
-        public String region() { return region; }
-        public Optional<URI> endpointOverride() { return endpointOverride; }
-        public boolean pathStyleAccessEnabled() { return pathStyleAccessEnabled; }
-        public String credentialProvider() { return credentialProvider; }
-        public Optional<String> profileName() { return profileName; }
-        public int maxAttempts() { return maxAttempts; }
-        public Duration baseBackoff() { return baseBackoff; }
-        public Duration maxBackoff() { return maxBackoff; }
-
+        /** Only names the type, because the values can reveal where the store is. */
         @Override
         public String toString() {
-            return "S3Settings[bucket=<configured>, region=" + region
-                    + ", credentialProvider=" + credentialProvider + ']';
-        }
-    }
-
-    /** Raw SFTP values; authentication secrets are kept as environment references. */
-    public static final class SftpSettings {
-        private final String host;
-        private final int port;
-        private final String username;
-        private final String basePath;
-        private final Optional<Path> knownHostsFile;
-        private final String authentication;
-        private final Optional<Path> privateKeyFile;
-        private final Optional<String> passwordEnv;
-        private final Optional<String> privateKeyPassphraseEnv;
-        private final int poolSize;
-        private final Duration acquireTimeout;
-        private final Duration connectTimeout;
-        private final Duration operationTimeout;
-        private final Duration closeTimeout;
-        private final int maxAttempts;
-        private final Duration baseBackoff;
-        private final Duration maxBackoff;
-
-        public SftpSettings(
-                String host,
-                int port,
-                String username,
-                String basePath,
-                Optional<Path> knownHostsFile,
-                String authentication,
-                Optional<Path> privateKeyFile,
-                Optional<String> passwordEnv,
-                Optional<String> privateKeyPassphraseEnv,
-                int poolSize,
-                Duration acquireTimeout,
-                Duration connectTimeout,
-                Duration operationTimeout,
-                Duration closeTimeout,
-                int maxAttempts,
-                Duration baseBackoff,
-                Duration maxBackoff) {
-            this.host = Objects.requireNonNull(host, "host");
-            this.port = port;
-            this.username = Objects.requireNonNull(username, "username");
-            this.basePath = Objects.requireNonNull(basePath, "basePath");
-            this.knownHostsFile = Objects.requireNonNull(knownHostsFile, "knownHostsFile");
-            this.authentication = requireNonBlank(authentication, "authentication");
-            this.privateKeyFile = Objects.requireNonNull(privateKeyFile, "privateKeyFile");
-            this.passwordEnv = Objects.requireNonNull(passwordEnv, "passwordEnv");
-            this.privateKeyPassphraseEnv = Objects.requireNonNull(
-                    privateKeyPassphraseEnv, "privateKeyPassphraseEnv");
-            this.poolSize = poolSize;
-            this.acquireTimeout = Objects.requireNonNull(acquireTimeout, "acquireTimeout");
-            this.connectTimeout = Objects.requireNonNull(connectTimeout, "connectTimeout");
-            this.operationTimeout = Objects.requireNonNull(operationTimeout, "operationTimeout");
-            this.closeTimeout = Objects.requireNonNull(closeTimeout, "closeTimeout");
-            this.maxAttempts = maxAttempts;
-            this.baseBackoff = Objects.requireNonNull(baseBackoff, "baseBackoff");
-            this.maxBackoff = Objects.requireNonNull(maxBackoff, "maxBackoff");
-        }
-
-        public String host() { return host; }
-        public int port() { return port; }
-        public String username() { return username; }
-        public String basePath() { return basePath; }
-        public Optional<Path> knownHostsFile() { return knownHostsFile; }
-        public String authentication() { return authentication; }
-        public Optional<Path> privateKeyFile() { return privateKeyFile; }
-        public Optional<String> passwordEnv() { return passwordEnv; }
-        public Optional<String> privateKeyPassphraseEnv() { return privateKeyPassphraseEnv; }
-        public int poolSize() { return poolSize; }
-        public Duration acquireTimeout() { return acquireTimeout; }
-        public Duration connectTimeout() { return connectTimeout; }
-        public Duration operationTimeout() { return operationTimeout; }
-        public Duration closeTimeout() { return closeTimeout; }
-        public int maxAttempts() { return maxAttempts; }
-        public Duration baseBackoff() { return baseBackoff; }
-        public Duration maxBackoff() { return maxBackoff; }
-
-        @Override
-        public String toString() {
-            return "SftpSettings[host=<configured>, username=<configured>, authentication="
-                    + authentication + ']';
+            return "StoreSettings[type=" + provider.type() + ']';
         }
     }
 
@@ -371,26 +382,38 @@ public final class ReplayRuntimeConfiguration {
         private final long maxSegmentBytes;
         private final Duration maxSegmentDuration;
         private final Duration checkpointInterval;
+        private final Duration checkpointTickBudget;
         private final long maxQueueBytes;
+        private final Duration keepFailedWork;
+        private final Duration publishRetryWindow;
 
         public RecordingSettings(
                 Path workspaceRoot,
                 long maxSegmentBytes,
                 Duration maxSegmentDuration,
                 Duration checkpointInterval,
-                long maxQueueBytes) {
+                Duration checkpointTickBudget,
+                long maxQueueBytes,
+                Duration keepFailedWork,
+                Duration publishRetryWindow) {
             this.workspaceRoot = absolute(workspaceRoot, "workspaceRoot");
             this.maxSegmentBytes = positive(maxSegmentBytes, "maxSegmentBytes");
             this.maxSegmentDuration = requirePositive(maxSegmentDuration, "maxSegmentDuration");
             this.checkpointInterval = requirePositive(checkpointInterval, "checkpointInterval");
+            this.checkpointTickBudget = requirePositive(checkpointTickBudget, "checkpointTickBudget");
             this.maxQueueBytes = positive(maxQueueBytes, "maxQueueBytes");
+            this.keepFailedWork = requirePositive(keepFailedWork, "keepFailedWork");
+            this.publishRetryWindow = requirePositive(publishRetryWindow, "publishRetryWindow");
         }
 
         public Path workspaceRoot() { return workspaceRoot; }
         public long maxSegmentBytes() { return maxSegmentBytes; }
         public Duration maxSegmentDuration() { return maxSegmentDuration; }
         public Duration checkpointInterval() { return checkpointInterval; }
+        public Duration checkpointTickBudget() { return checkpointTickBudget; }
         public long maxQueueBytes() { return maxQueueBytes; }
+        public Duration keepFailedWork() { return keepFailedWork; }
+        public Duration publishRetryWindow() { return publishRetryWindow; }
 
         @Override
         public String toString() {
@@ -406,9 +429,10 @@ public final class ReplayRuntimeConfiguration {
         private final Duration preloadAhead;
         private final Duration retainBehind;
         private final Duration minimumResumeBuffer;
+        private final Duration maximumOutboundDelay;
         private final long memoryBudgetBytes;
-        private final long diskBudgetBytes;
         private final int maxParallelFetches;
+        private final PlaybackDiagnosticsSettings diagnostics;
 
         public PlaybackSettings(
                 Path workDirectory,
@@ -417,9 +441,11 @@ public final class ReplayRuntimeConfiguration {
                 Duration preloadAhead,
                 Duration retainBehind,
                 Duration minimumResumeBuffer,
+                Duration maximumOutboundDelay,
                 long memoryBudgetBytes,
-                long diskBudgetBytes,
-                int maxParallelFetches) {
+                int maxParallelFetches,
+                PlaybackDiagnosticsSettings diagnostics) {
+            this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
             this.workDirectory = absolute(workDirectory, "workDirectory");
             this.cacheRoot = absolute(cacheRoot, "cacheRoot");
             this.cacheMaxBytes = positive(cacheMaxBytes, "cacheMaxBytes");
@@ -427,8 +453,8 @@ public final class ReplayRuntimeConfiguration {
             this.retainBehind = requirePositive(retainBehind, "retainBehind");
             this.minimumResumeBuffer = requirePositive(
                     minimumResumeBuffer, "minimumResumeBuffer");
+            this.maximumOutboundDelay = requirePositive(maximumOutboundDelay, "maximumOutboundDelay");
             this.memoryBudgetBytes = positive(memoryBudgetBytes, "memoryBudgetBytes");
-            this.diskBudgetBytes = positive(diskBudgetBytes, "diskBudgetBytes");
             if (maxParallelFetches <= 0) {
                 throw new IllegalArgumentException("maxParallelFetches must be positive");
             }
@@ -441,9 +467,10 @@ public final class ReplayRuntimeConfiguration {
         public Duration preloadAhead() { return preloadAhead; }
         public Duration retainBehind() { return retainBehind; }
         public Duration minimumResumeBuffer() { return minimumResumeBuffer; }
+        public Duration maximumOutboundDelay() { return maximumOutboundDelay; }
         public long memoryBudgetBytes() { return memoryBudgetBytes; }
-        public long diskBudgetBytes() { return diskBudgetBytes; }
         public int maxParallelFetches() { return maxParallelFetches; }
+        public PlaybackDiagnosticsSettings diagnostics() { return diagnostics; }
 
         @Override
         public String toString() {
@@ -474,14 +501,6 @@ public final class ReplayRuntimeConfiguration {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return value;
-    }
-
-    private static String requireOptionalName(String value, String name) {
-        Objects.requireNonNull(value, name);
-        if (!value.isEmpty() && !value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            throw new IllegalArgumentException(name + " must be a valid environment name");
         }
         return value;
     }

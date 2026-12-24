@@ -1,0 +1,19 @@
+/* LayerChart reads these. */
+.lc-root-container,
+.lc-tooltip-root {
+	--color-primary: var(--accent);
+	--color-surface-100: var(--surface-raised);
+	--color-surface-200: var(--surface-sunken);
+	--color-surface-300: var(--line-strong);
+	--color-surface-content: var(--ink);
+}
+
+/* Chart tooltips: a solid raised surface. */
+.lc-tooltip-container[data-variant="default"] {
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	padding: 8px 10px;
+	box-shadow: var(--overlay-shadow);
+	font-variant-numeric: tabular-nums;
+}

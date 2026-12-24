@@ -1,11 +1,11 @@
 package dev.voldechse.replayframework.adapter.paper.capture;
 
-import dev.voldechse.replayframework.adapter.PacketRegistry;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
-import dev.voldechse.replayframework.adapter.paper.actor.ActorEffects;
-import dev.voldechse.replayframework.adapter.paper.argus.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
+import dev.voldechse.replayframework.adapter.paper.argus.platform.ArgusPlatform;
+import dev.voldechse.replayframework.adapter.paper.argus.value.BossBarRegistry;
 import dev.voldechse.replayframework.adapter.paper.packet.clientbound.ClientboundPacketDefinitionCatalog;
-import dev.voldechse.replayframework.adapter.paper.packet.serverbound.ServerboundPacketDefinitionCatalog;
+import dev.voldechse.replayframework.hook.event.ServerEvent;
 import io.netty.channel.Channel;
 import java.util.List;
 import java.util.Optional;
@@ -27,9 +27,8 @@ public interface CaptureHooks {
     ClientboundPacketDefinitionCatalog<?> definitions();
 
     /** The eyes, sampled state and platform queries of this version. */
-    ArgusPlatform argus();
+    ArgusPlatform argus(BossBarRegistry bossBars);
 
-    /** The current server tick. */
     long serverTick();
 
     /** The open connection of an online player. */
@@ -62,18 +61,12 @@ public interface CaptureHooks {
     /** Stops calling the action of {@link #watchConnections}. */
     void stopWatchingConnections();
 
-    /** One definition per serverbound PLAY packet of this version. */
-    ServerboundPacketDefinitionCatalog serverboundDefinitions();
-
     /**
-     * The PLAY packet identifier of a message a connection received, such as
-     * {@code minecraft:use_item_on}. Empty when the message is not a PLAY
-     * packet of this version or the connection is not in game.
+     * The packets a recording keeps of a server event. Empty if a recording does not need the
+     * event. Called on the thread on which the server reports it, for example for every block set
+     * in a world.
      */
-    Optional<String> serverboundIdentifier(Channel channel, Object message);
-
-    /** Builds the effects of block actions; capture calls it once. */
-    ActorEffects actorEffects(CaptureCallbacks callbacks);
+    List<ServerReport> reports(ServerEvent event);
 
     /**
      * The player of a connection.
@@ -83,23 +76,5 @@ public interface CaptureHooks {
      */
     record ConnectionPlayer(UUID id, String name) {
     }
-
-    /** What the actor effects may ask of capture. */
-    interface CaptureCallbacks {
-
-        /** Whether a recording is active, so derived packets are worth building. */
-        boolean recording();
-
-        /**
-         * Publishes a packet the server sent everyone except the acting
-         * player, rebuilt for the recording; see the capture source policy.
-         *
-         * @param packet the native packet
-         * @param actor the acting player's connection
-         */
-        void publishActorEffect(Object packet, UUID actor);
-
-        /** Reports a failure that breaks capture integrity. */
-        void fail(Throwable failure);
-    }
 }
+

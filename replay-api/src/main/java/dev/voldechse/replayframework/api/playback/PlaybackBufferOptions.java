@@ -8,24 +8,25 @@ import java.util.Objects;
  *
  * @param preloadAhead desired forward prefetch window
  * @param retainBehind desired backward retention window
- * @param minimumResumeBuffer data required before automatic resume
- * @param memoryBudgetBytes maximum decoded in-memory buffer size
- * @param diskBudgetBytes maximum shared disk-cache size allocated to this session
+ * @param minimumResumeBuffer data required before the playback continues
+ * @param maximumOutboundDelay longest time a packet may wait for the viewer's connection. After that the
+ *        playback waits until the viewer has received everything
+ * @param memoryBudgetBytes maximum decoded in-memory buffer size of the whole session, shared by its tracks
  * @param maxParallelFetches maximum concurrent segment fetches
  */
 public record PlaybackBufferOptions(
         Duration preloadAhead,
         Duration retainBehind,
         Duration minimumResumeBuffer,
+        Duration maximumOutboundDelay,
         long memoryBudgetBytes,
-        long diskBudgetBytes,
         int maxParallelFetches) {
 
     private static final Duration DEFAULT_PRELOAD_AHEAD = Duration.ofSeconds(30);
     private static final Duration DEFAULT_RETAIN_BEHIND = Duration.ofSeconds(30);
     private static final Duration DEFAULT_MINIMUM_RESUME_BUFFER = Duration.ofSeconds(3);
-    private static final long DEFAULT_MEMORY_BUDGET_BYTES = 128L * 1024L * 1024L;
-    private static final long DEFAULT_DISK_BUDGET_BYTES = 2L * 1024L * 1024L * 1024L;
+    private static final Duration DEFAULT_MAXIMUM_OUTBOUND_DELAY = Duration.ofSeconds(1);
+    private static final long DEFAULT_MEMORY_BUDGET_BYTES = 512L * 1024L * 1024L;
     private static final int DEFAULT_MAX_PARALLEL_FETCHES = 4;
 
     /** Validates strict positive durations and resource budgets. */
@@ -33,15 +34,25 @@ public record PlaybackBufferOptions(
         requirePositive(preloadAhead, "preloadAhead");
         requirePositive(retainBehind, "retainBehind");
         requirePositive(minimumResumeBuffer, "minimumResumeBuffer");
+        requirePositive(maximumOutboundDelay, "maximumOutboundDelay");
         if (memoryBudgetBytes <= 0) {
             throw new IllegalArgumentException("memoryBudgetBytes must be positive");
-        }
-        if (diskBudgetBytes <= 0) {
-            throw new IllegalArgumentException("diskBudgetBytes must be positive");
         }
         if (maxParallelFetches <= 0) {
             throw new IllegalArgumentException("maxParallelFetches must be positive");
         }
+    }
+
+    /**
+     * Returns the longest time a packet may wait for the viewer's connection
+     * while playing before the playback buffers.
+     *
+     * @return the maximum outbound delay
+     * @since 1.0
+     */
+    @Override
+    public Duration maximumOutboundDelay() {
+        return maximumOutboundDelay;
     }
 
     /**
@@ -65,8 +76,8 @@ public record PlaybackBufferOptions(
         private Duration preloadAhead = DEFAULT_PRELOAD_AHEAD;
         private Duration retainBehind = DEFAULT_RETAIN_BEHIND;
         private Duration minimumResumeBuffer = DEFAULT_MINIMUM_RESUME_BUFFER;
+        private Duration maximumOutboundDelay = DEFAULT_MAXIMUM_OUTBOUND_DELAY;
         private long memoryBudgetBytes = DEFAULT_MEMORY_BUDGET_BYTES;
-        private long diskBudgetBytes = DEFAULT_DISK_BUDGET_BYTES;
         private int maxParallelFetches = DEFAULT_MAX_PARALLEL_FETCHES;
 
         private Builder() {
@@ -106,6 +117,20 @@ public record PlaybackBufferOptions(
         }
 
         /**
+         * Sets how long a packet may wait for the viewer's connection while
+         * playing before the playback buffers. A smaller value keeps the scene
+         * closer to the timeline on a slow connection but buffers more often.
+         *
+         * @param value positive duration
+         * @return this builder
+         * @since 1.0
+         */
+        public Builder maximumOutboundDelay(Duration value) {
+            this.maximumOutboundDelay = Objects.requireNonNull(value, "maximumOutboundDelay");
+            return this;
+        }
+
+        /**
          * Sets the decoded in-memory budget.
          *
          * @param value positive byte count
@@ -113,17 +138,6 @@ public record PlaybackBufferOptions(
          */
         public Builder memoryBudgetBytes(long value) {
             this.memoryBudgetBytes = value;
-            return this;
-        }
-
-        /**
-         * Sets the shared disk-cache budget.
-         *
-         * @param value positive byte count
-         * @return this builder
-         */
-        public Builder diskBudgetBytes(long value) {
-            this.diskBudgetBytes = value;
             return this;
         }
 
@@ -148,8 +162,8 @@ public record PlaybackBufferOptions(
                     preloadAhead,
                     retainBehind,
                     minimumResumeBuffer,
+                    maximumOutboundDelay,
                     memoryBudgetBytes,
-                    diskBudgetBytes,
                     maxParallelFetches);
         }
     }

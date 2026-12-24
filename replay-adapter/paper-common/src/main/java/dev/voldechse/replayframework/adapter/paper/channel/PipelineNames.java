@@ -5,7 +5,7 @@ package dev.voldechse.replayframework.adapter.paper.channel;
  *
  * <p>From head to tail the server builds {@code timeout, [decrypt], splitter,
  * [decompress], decoder, [bundler], [encrypt], prepender, [compress],
- * encoder, [unbundler], packet_handler}; bracketed handlers exist only once
+ * encoder, [unbundler], packet_handler}. Bracketed handlers exist only once
  * encryption, compression or bundling is active. Outbound messages travel
  * from the tail to the head. The framework adds its own handlers at fixed
  * points relative to these names.</p>
@@ -23,8 +23,6 @@ public final class PipelineNames {
 
     /** Sees every clientbound packet object a player is sent. */
     public static final String CLIENTBOUND_TAP = "replay_framework_clientbound";
-    /** Hands every serverbound packet object a player sends to its definition. */
-    public static final String SERVERBOUND_TAP = "replay_framework_serverbound";
     /** Writes encoded replay packets so that only compression, framing and encryption follow. */
     public static final String WRITE_ANCHOR = "replay_framework_write";
 

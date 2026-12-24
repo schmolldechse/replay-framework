@@ -1,7 +1,8 @@
 package dev.voldechse.replayframework.adapter.paper.checkpoint;
 
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.format.PacketPayload;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.Objects;
 
@@ -25,7 +26,7 @@ public record EncodedPacket(
         PacketCheckpointFamily family,
         String worldKey,
         String targetKey,
-        byte[] payload) {
+        PacketPayload payload) {
 
     public EncodedPacket {
         descriptorTypeName = StableText.require(descriptorTypeName, "descriptorTypeName");
@@ -37,11 +38,6 @@ public record EncodedPacket(
         Objects.requireNonNull(family, "family");
         worldKey = StableText.require(worldKey, "worldKey");
         targetKey = StableText.require(targetKey, "targetKey");
-        payload = Objects.requireNonNull(payload, "payload").clone();
-    }
-
-    @Override
-    public byte[] payload() {
-        return payload.clone();
+        Objects.requireNonNull(payload, "payload");
     }
 }

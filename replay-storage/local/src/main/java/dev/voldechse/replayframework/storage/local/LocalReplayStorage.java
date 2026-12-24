@@ -5,6 +5,8 @@ import dev.voldechse.replayframework.storage.ArtifactKey;
 import dev.voldechse.replayframework.storage.ByteRange;
 import dev.voldechse.replayframework.storage.ReplayStorage;
 import dev.voldechse.replayframework.storage.StagingReplay;
+import dev.voldechse.replayframework.storage.identity.StoreId;
+import dev.voldechse.replayframework.storage.identity.StoreMarker;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -23,30 +25,26 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executor;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * Local filesystem implementation of the replay storage contract.
  *
- * <p>All filesystem work runs on the supplied executor. Published replay directories are made
- * visible only by an atomic directory move from the staging namespace.</p>
+ * <p>Published replay directories are made visible only by an atomic directory move from the
+ * staging namespace.</p>
  */
 public final class LocalReplayStorage implements ReplayStorage {
 
     private static final ArtifactKey MANIFEST_KEY = ArtifactKey.of("manifest.json");
     private static final String UPLOAD_PART_PREFIX = ".replay-storage-upload-";
     private static final String FETCH_PART_PREFIX = ".replay-storage-fetch-";
+    private static final String PART_SUFFIX = ".part";
 
     private final Path root;
     private final Path stagingRoot;
     private final Path publishedRoot;
-    private final Executor ioExecutor;
+    private final Path marker;
     private final ConcurrentHashMap<ReplayId, ReplayHandle> activeHandles =
             new ConcurrentHashMap<>();
     private final ConcurrentHashMap<ReplayId, ReentrantReadWriteLock> lifecycleLocks =
@@ -56,92 +54,56 @@ public final class LocalReplayStorage implements ReplayStorage {
      * Creates a local backend.
      *
      * @param root trusted local storage root
-     * @param ioExecutor executor for all filesystem operations
      */
-    public LocalReplayStorage(Path root, Executor ioExecutor) {
+    public LocalReplayStorage(Path root) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.stagingRoot = this.root.resolve(".staging");
         this.publishedRoot = this.root.resolve("replays");
-        this.ioExecutor = Objects.requireNonNull(ioExecutor, "ioExecutor");
+        this.marker = this.root.resolve(StoreMarker.FILE);
     }
 
     @Override
-    public CompletionStage<StagingReplay> stage(ReplayId replayId) {
-        Objects.requireNonNull(replayId, "replayId");
-        return submit(() -> stageSynchronously(replayId));
+    public Optional<StoreId> identity() throws IOException {
+        if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("store identity is not a regular file: " + marker);
+        }
+        return Optional.of(StoreMarker.decode(Files.readAllBytes(marker)));
     }
 
     @Override
-    public CompletionStage<Void> put(StagingReplay staging, ArtifactKey key, Path source) {
-        Objects.requireNonNull(staging, "staging");
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(source, "source");
-        return submit(() -> {
-            ReplayHandle handle = requireHandle(staging);
-            ReentrantReadWriteLock lock = lockFor(handle.replayId);
-            lock.readLock().lock();
-            try {
-                ensureOpen(handle);
-                putSynchronously(handle, key, source);
-                return null;
-            } finally {
-                lock.readLock().unlock();
+    public StoreId establishIdentity() throws IOException {
+        Optional<StoreId> carried = identity();
+        if (carried.isPresent()) {
+            return carried.get();
+        }
+        ensureDirectory(root);
+        StoreId created = StoreId.random();
+        Path complete = root.resolve(StoreMarker.FILE + "." + created + PART_SUFFIX);
+        try {
+            try (FileChannel output = FileChannel.open(
+                    complete, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                ByteBuffer content = ByteBuffer.wrap(StoreMarker.encode(created));
+                while (content.hasRemaining()) {
+                    output.write(content);
+                }
+                output.force(true);
             }
-        });
+            // A link refuses a name that exists, so one server wins with a complete file.
+            Files.createLink(marker, complete);
+            return created;
+        } catch (FileAlreadyExistsException another) {
+            return identity().orElseThrow(() -> another);
+        } finally {
+            Files.deleteIfExists(complete);
+        }
     }
 
     @Override
-    public CompletionStage<Void> publish(StagingReplay staging) {
-        Objects.requireNonNull(staging, "staging");
-        return submit(() -> {
-            ReplayHandle handle = requireHandle(staging);
-            ReentrantReadWriteLock lock = lockFor(handle.replayId);
-            lock.writeLock().lock();
-            try {
-                publishSynchronously(handle);
-                return null;
-            } finally {
-                lock.writeLock().unlock();
-            }
-        });
-    }
-
-    @Override
-    public CompletionStage<Path> fetch(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<ByteRange> range,
-            Path target) {
+    public StagingReplay stage(ReplayId replayId) throws IOException {
         Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(key, "key");
-        Objects.requireNonNull(range, "range");
-        Objects.requireNonNull(target, "target");
-        return submit(() -> fetchSynchronously(replayId, key, range, target));
-    }
-
-    @Override
-    public CompletionStage<Boolean> exists(ReplayId replayId, ArtifactKey key) {
-        Objects.requireNonNull(replayId, "replayId");
-        Objects.requireNonNull(key, "key");
-        return submit(() -> existsSynchronously(replayId, key));
-    }
-
-    @Override
-    public CompletionStage<Void> delete(ReplayId replayId) {
-        Objects.requireNonNull(replayId, "replayId");
-        return submit(() -> {
-            ReentrantReadWriteLock lock = lockFor(replayId);
-            lock.writeLock().lock();
-            try {
-                deleteSynchronously(replayId);
-                return null;
-            } finally {
-                lock.writeLock().unlock();
-            }
-        });
-    }
-
-    private StagingReplay stageSynchronously(ReplayId replayId) throws IOException {
         ReentrantReadWriteLock lock = lockFor(replayId);
         lock.writeLock().lock();
         try {
@@ -172,7 +134,34 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private void putSynchronously(ReplayHandle handle, ArtifactKey key, Path source)
+    @Override
+    public void put(StagingReplay staging, ArtifactKey key, Path source) throws IOException {
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(source, "source");
+        ReplayHandle handle = requireHandle(staging);
+        ReentrantReadWriteLock lock = lockFor(handle.replayId);
+        lock.readLock().lock();
+        try {
+            ensureOpen(handle);
+            copyInto(handle, key, source);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    @Override
+    public void publish(StagingReplay staging) throws IOException {
+        ReplayHandle handle = requireHandle(staging);
+        ReentrantReadWriteLock lock = lockFor(handle.replayId);
+        lock.writeLock().lock();
+        try {
+            publish(handle);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private void copyInto(ReplayHandle handle, ArtifactKey key, Path source)
             throws IOException {
         Path normalizedSource = source.toAbsolutePath().normalize();
         if (Files.isSymbolicLink(normalizedSource)
@@ -197,7 +186,7 @@ public final class LocalReplayStorage implements ReplayStorage {
             }
 
             long expectedSize = Files.size(normalizedSource);
-            Path temporary = Files.createTempFile(parent, UPLOAD_PART_PREFIX, ".part");
+            Path temporary = Files.createTempFile(parent, UPLOAD_PART_PREFIX, PART_SUFFIX);
             try {
                 Files.copy(normalizedSource, temporary, StandardCopyOption.REPLACE_EXISTING);
                 if (Files.size(temporary) != expectedSize) {
@@ -217,7 +206,7 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private void publishSynchronously(ReplayHandle handle) throws IOException {
+    private void publish(ReplayHandle handle) throws IOException {
         ensureOpen(handle);
         handle.state = StorageState.PUBLISHING;
         try {
@@ -249,11 +238,12 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private Path fetchSynchronously(
-            ReplayId replayId,
-            ArtifactKey key,
-            Optional<ByteRange> range,
-            Path target) throws IOException {
+    @Override
+    public Path fetch(ReplayId replayId, ArtifactKey key, Optional<ByteRange> range, Path target)
+            throws IOException {
+        Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(range, "range");
         Path normalizedTarget = target.toAbsolutePath().normalize();
         if (normalizedTarget.startsWith(root)) {
             throw new IOException("fetch target must be outside local storage root");
@@ -282,7 +272,7 @@ public final class LocalReplayStorage implements ReplayStorage {
             length = byteRange.length();
         }
 
-        Path temporary = Files.createTempFile(parent, FETCH_PART_PREFIX, ".part");
+        Path temporary = Files.createTempFile(parent, FETCH_PART_PREFIX, PART_SUFFIX);
         try {
             try (FileChannel input = FileChannel.open(source, StandardOpenOption.READ);
                  FileChannel output = FileChannel.open(
@@ -308,7 +298,10 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private boolean existsSynchronously(ReplayId replayId, ArtifactKey key) throws IOException {
+    @Override
+    public boolean exists(ReplayId replayId, ArtifactKey key) throws IOException {
+        Objects.requireNonNull(replayId, "replayId");
+        Objects.requireNonNull(key, "key");
         try {
             ensureNoSymlinkComponents(root, publishedRoot);
         } catch (IOException exception) {
@@ -338,7 +331,18 @@ public final class LocalReplayStorage implements ReplayStorage {
         return Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS);
     }
 
-    private void deleteSynchronously(ReplayId replayId) throws IOException {
+    @Override
+    public void delete(ReplayId replayId) throws IOException {
+        ReentrantReadWriteLock lock = lockFor(Objects.requireNonNull(replayId, "replayId"));
+        lock.writeLock().lock();
+        try {
+            deleteTrees(replayId);
+        } finally {
+            lock.writeLock().unlock();
+        }
+    }
+
+    private void deleteTrees(ReplayId replayId) throws IOException {
         ReplayHandle handle = activeHandles.remove(replayId);
         if (handle != null) {
             handle.state = StorageState.DELETED;
@@ -520,7 +524,7 @@ public final class LocalReplayStorage implements ReplayStorage {
                     return false;
                 }
                 String value = name.toString();
-                return value.startsWith(UPLOAD_PART_PREFIX) && value.endsWith(".part");
+                return value.startsWith(UPLOAD_PART_PREFIX) && value.endsWith(PART_SUFFIX);
             });
         }
     }
@@ -555,8 +559,8 @@ public final class LocalReplayStorage implements ReplayStorage {
 
     private void deleteOwnedTree(Path namespaceRoot, Path replayPath) throws IOException {
         ensureNoSymlinkComponents(root, namespaceRoot);
-        // A symlink at the UUID leaf is deleted as a link, never traversed; only its parent
-        // namespace must be verified before the bounded visitor is allowed to run.
+        // A symbolic link at this place is deleted and not followed. Only the parent directory has
+        // to be verified before the visitor runs.
         ensureNoSymlinkComponents(namespaceRoot, replayPath.getParent());
         deleteTree(replayPath);
     }
@@ -572,26 +576,12 @@ public final class LocalReplayStorage implements ReplayStorage {
         }
     }
 
-    private <T> CompletionStage<T> submit(Callable<T> action) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return action.call();
-            } catch (CompletionException exception) {
-                throw exception;
-            } catch (RuntimeException exception) {
-                throw exception;
-            } catch (Exception exception) {
-                throw new CompletionException(exception);
-            }
-        }, ioExecutor);
-    }
-
     private enum StorageState {
-        /** Open staging accepts artifact puts; the replay is not published. */
+        /** Open staging accepts artifact puts. The replay is not published. */
         OPEN,
         /** Publish holds the per-replay write lock while moving the staging directory. */
         PUBLISHING,
-        /** The directory move succeeded; this handle cannot mutate the replay. */
+        /** The directory move succeeded. This handle cannot mutate the replay. */
         PUBLISHED,
         /** Delete invalidated this handle and removed the replay-owned paths. */
         DELETED

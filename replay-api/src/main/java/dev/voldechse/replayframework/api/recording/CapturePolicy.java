@@ -4,7 +4,6 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
-import net.kyori.adventure.key.Key;
 
 /**
  * Immutable per-recording packet capture policy.
@@ -28,19 +27,16 @@ public final class CapturePolicy {
 
     private final boolean includeChat;
     private final Predicate<String> chatFilter;
-    private final Set<Key> allowedCustomPayloadKeys;
     private final Set<PacketCategory> excludedPacketCategories;
 
     private CapturePolicy(Builder builder) {
         this.includeChat = builder.includeChat;
         this.chatFilter = builder.chatFilter;
-        this.allowedCustomPayloadKeys = Set.copyOf(builder.allowedCustomPayloadKeys);
         this.excludedPacketCategories = Set.copyOf(builder.excludedPacketCategories);
     }
 
     /**
-     * Creates a builder with chat enabled, an allow-all chat filter and closed
-     * custom-payload capture.
+     * Creates a builder with chat enabled and an allow-all chat filter.
      *
      * @return a new capture-policy builder
      */
@@ -67,15 +63,6 @@ public final class CapturePolicy {
     }
 
     /**
-     * Returns the exact custom-payload channels allowed by this policy.
-     *
-     * @return immutable allowlist
-     */
-    public Set<Key> allowedCustomPayloadKeys() {
-        return allowedCustomPayloadKeys;
-    }
-
-    /**
      * Returns the semantic packet categories excluded by this policy.
      *
      * @return immutable exclusion set
@@ -88,7 +75,6 @@ public final class CapturePolicy {
     public static final class Builder {
         private boolean includeChat = true;
         private Predicate<String> chatFilter = ALLOW_ALL_CHAT;
-        private final Set<Key> allowedCustomPayloadKeys = new LinkedHashSet<>();
         private final Set<PacketCategory> excludedPacketCategories = new LinkedHashSet<>();
 
         private Builder() {
@@ -113,17 +99,6 @@ public final class CapturePolicy {
          */
         public Builder chatFilter(Predicate<String> chatFilter) {
             this.chatFilter = Objects.requireNonNull(chatFilter, "chatFilter");
-            return this;
-        }
-
-        /**
-         * Adds an exact custom-payload channel to the allowlist.
-         *
-         * @param channel channel key
-         * @return this builder
-         */
-        public Builder allowCustomPayload(Key channel) {
-            allowedCustomPayloadKeys.add(Objects.requireNonNull(channel, "channel"));
             return this;
         }
 

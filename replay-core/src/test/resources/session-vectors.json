@@ -1,0 +1,19 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "address": "_44KPnPniwVG3a6XE4cpxA",
+  "browserSalt": "AQEBAQEBAQEBAQEBAQEBAQ==",
+  "serverSalt": "AgICAgICAgICAgICAgICAg==",
+  "toServer": {
+    "text": "{\"type\":\"overview\",\"request\":1}",
+    "frame": "AQO5OdT9uqC2hz/7MrZr2Mm6qxb+Wh+EjndEAdBA6+le1V8mRo6bEB2GvuIIi6OJggxB//WKqkbngBvjB/9gmeEzIU6y"
+  },
+  "toBrowser": {
+    "text": "{\"type\":\"ended\",\"reason\":\"STOPPED\"}",
+    "frame": "AQM7XuOyuY6v1Oiv1NAFF37/NI9bjcU4b2yZpD+j7FGAQUrW25UIvTQEFa2OC17NUX6QE92NArRWJ8ZGuEUuN2a1mcybXU+/7A=="
+  },
+  "proof": {
+    "token": "a-token-of-the-servers",
+    "nonce": "a-question-of-the-relay",
+    "value": "ubcdB5vUB512cC8FYxnYlYirg6__gUNIVeuo8mOkTA8"
+  }
+}

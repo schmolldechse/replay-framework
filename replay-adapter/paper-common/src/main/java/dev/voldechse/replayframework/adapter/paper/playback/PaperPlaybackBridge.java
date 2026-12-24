@@ -1,26 +1,34 @@
 package dev.voldechse.replayframework.adapter.paper.playback;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
-import dev.voldechse.replayframework.adapter.PlaybackBridge;
-import dev.voldechse.replayframework.adapter.PlaybackEmissionMode;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.adapter.paper.channel.PipelineNames;
 import dev.voldechse.replayframework.adapter.paper.channel.ReplayChannelWriter;
-import dev.voldechse.replayframework.adapter.paper.packet.clientbound.PacketRewriteResult;
-import dev.voldechse.replayframework.adapter.playback.ObserverAnchor;
+import dev.voldechse.replayframework.adapter.paper.content.SceneModel;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewResetter;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerGate;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerOutboundQueue;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerParts;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerRewriter;
+import dev.voldechse.replayframework.adapter.paper.playback.viewer.ViewerSimulation;
+import dev.voldechse.replayframework.adapter.playback.PlaybackBridge;
 import dev.voldechse.replayframework.adapter.playback.PlaybackIdentityContext;
-import dev.voldechse.replayframework.api.playback.RecordedEntity;
-import dev.voldechse.replayframework.api.playback.RecordedPlayer;
-import dev.voldechse.replayframework.api.playback.RecordedSubject;
-import dev.voldechse.replayframework.api.playback.SubjectState;
+import dev.voldechse.replayframework.adapter.playback.viewer.OutboundBacklog;
+import dev.voldechse.replayframework.adapter.playback.viewer.PlaybackEmissionMode;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownPosition;
+import dev.voldechse.replayframework.adapter.playback.viewer.ShownScene;
+import dev.voldechse.replayframework.api.playback.PlaybackSpeed;
 import dev.voldechse.replayframework.api.recording.BlockPosition;
+import dev.voldechse.replayframework.api.replay.content.RecordedEntity;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import io.netty.channel.Channel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -42,8 +50,13 @@ import org.bukkit.inventory.EquipmentSlot;
  * worlds the viewer does not watch, the rewriter moves it into the session's
  * identity space, and the {@link ReplayChannelWriter} writes it past the
  * server's encoder. A {@link ViewerOutboundQueue} runs all of this on the
- * connection's event loop, and a {@link ViewerGate} keeps conflicting live
+ * connection's event loop while the connection is writable, so the viewer's
+ * connection sets the pace, and a {@link ViewerGate} keeps conflicting live
  * scene packets from the viewer.</p>
+ *
+ * <p>A playback ends once, by {@link #close()} or by a failure. Both run the
+ * same teardown, which takes back everything the bridge added to the
+ * viewer's client and connection.</p>
  *
  * <p>What depends on the Minecraft version comes from {@link ViewerParts}.</p>
  */
@@ -53,19 +66,23 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     private final int observerEntityId;
     private final PacketRegistry registry;
     private final ViewerParts parts;
-    private final ViewerScene scene;
+    /** Guards the shown model and position, which change together. */
+    private final Object shownLock = new Object();
     private final ViewResetter resetter;
     private final PacketCodec<Object> codec;
     private final ViewerGate gate;
     private final ReplayChannelWriter writer;
     private final ViewerOutboundQueue queue;
     private final AtomicReference<Consumer<Throwable>> failureHandler;
-    private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
-    private final AtomicBoolean failureReported = new AtomicBoolean();
+    /** Set once when the playback ends. */
+    private final AtomicReference<Teardown> teardown = new AtomicReference<>();
     private final AtomicReference<ViewerRewriter> rewriter = new AtomicReference<>();
-    /** The recorded world the viewer watches; only its frames are sent. */
+    /** The recorded world the viewer watches. The frames it is given are of this world or of none. */
     private final AtomicReference<String> viewedWorld = new AtomicReference<>();
     private volatile Consumer<BlockInteraction> blockInteractions;
+    private SceneModel model;
+    private volatile ShownPosition shownPosition = ShownPosition.START;
+    private String shownWorld;
 
     /**
      * Opens the playback boundary of one viewer and installs the gate and
@@ -93,16 +110,25 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 PaperPlaybackBridge.this.fail(failure);
             }
         });
-        this.scene = parts.scene();
+        this.model = parts.newScene();
         this.resetter = parts.resetter();
         this.codec = parts.codec();
-        this.writer = new ReplayChannelWriter(channel, this::fail);
-        this.queue = new ViewerOutboundQueue(channel, writer::flush, this::isTerminal, this::fail);
-        this.gate = new ViewerGate(registry, parts::classify, this::gateReady, this::fail);
-        state.set(State.INSTALLING);
+        this.writer = new ReplayChannelWriter(channel, this::fail, new ReplayChannelWriter.ConnectionListener() {
+            @Override
+            public void writabilityChanged() {
+                queue().connectionChanged();
+            }
+
+            @Override
+            public void closed() {
+                queue().connectionClosed();
+            }
+        });
+        this.queue = new ViewerOutboundQueue(
+                channel, writer::writable, writer::flush, this::isTerminal, this::fail, System::nanoTime);
+        this.gate = new ViewerGate(registry, parts::classify, this::fail);
         try {
-            channel.eventLoop().execute(this::installGate);
-            writer.install();
+            channel.eventLoop().execute(this::install);
         } catch (Throwable failure) {
             fail(failure);
             throw failure instanceof RuntimeException runtime
@@ -130,54 +156,127 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
-    public List<ObserverAnchor> observerAnchors(List<RawPacketFrame> checkpointFrames) {
-        return scene.observerAnchors(Objects.requireNonNull(checkpointFrames, "checkpointFrames"));
-    }
-
-    @Override
     public void activateReplayIsolation() {
         requireUsable("activateReplayIsolation");
         gate.activateIsolation();
+        // After the gate: a live change that comes first is in the board read.
+        parts.hideLiveScoreboard(packets -> {
+            if (!isTerminal()) {
+                queue.enqueue(List.of(() -> packets.forEach(this::writeNativePacket)));
+            }
+        });
     }
 
     @Override
-    public void send(RawPacketFrame frame) {
-        sendBatch(List.of(Objects.requireNonNull(frame, "frame")), PlaybackEmissionMode.LIVE);
-    }
-
-    @Override
-    public void sendBatch(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
+    public void show(List<RawPacketFrame> frames, PlaybackEmissionMode mode, ShownPosition through) {
         Objects.requireNonNull(frames, "frames");
         Objects.requireNonNull(mode, "mode");
-        requireUsable("sendBatch");
-        List<Runnable> operations = new ArrayList<>(frames.size());
-        for (RawPacketFrame frame : List.copyOf(frames)) {
-            if (shouldReplay(frame, mode, registry)) {
-                operations.add(() -> processFrame(frame));
-            }
+        Objects.requireNonNull(through, "through");
+        requireUsable("show");
+        List<RawPacketFrame> replayed = replayable(frames, mode);
+        String world;
+        synchronized (shownLock) {
+            world = shownWorld;
+            observe(model, world, replayed);
+            shownPosition = through;
         }
-        queue.enqueue(operations);
+        enqueue(world, replayed);
     }
 
     @Override
-    public void resetView() {
-        requireUsable("resetView");
-        state.updateAndGet(current -> switch (current) {
-            case NEW, INSTALLING, OPEN, RESETTING -> State.RESETTING;
-            case FAILED, CLOSING, CLOSED -> current;
-        });
+    public void rebuild(List<RawPacketFrame> frames, ShownPosition through) {
+        Objects.requireNonNull(frames, "frames");
+        Objects.requireNonNull(through, "through");
+        requireUsable("rebuild");
+        List<RawPacketFrame> replayed = replayable(frames, PlaybackEmissionMode.RECONSTRUCTION);
+        String world = viewedWorld.get();
+        // The new model is built aside. The old scene stays readable until it replaces it.
+        SceneModel rebuilt = parts.newScene();
+        observe(rebuilt, world, replayed);
+        synchronized (shownLock) {
+            model = rebuilt;
+            shownWorld = world;
+            shownPosition = through;
+        }
         queue.enqueue(List.of(() -> {
             // The rebuilt view replaces the live world the viewer may have
             // received after a world change.
             gate.resumeIsolation();
             resetter.reset();
-            scene.clear();
             ViewerRewriter current = rewriter.get();
             if (current != null) {
+                current.simulation().resetView();
                 current.resetView();
             }
-            state.compareAndSet(State.RESETTING, State.OPEN);
         }));
+        enqueue(world, replayed);
+    }
+
+    @Override
+    public ShownPosition shownPosition() {
+        return shownPosition;
+    }
+
+    @Override
+    public ShownScene shown() {
+        synchronized (shownLock) {
+            Map<Integer, RecordedEntity> views = model.views();
+            ViewerRewriter current = rewriter.get();
+            return new ShownScene(
+                    shownPosition,
+                    Optional.ofNullable(shownWorld),
+                    shownWorld == null ? List.of() : model.entities(shownWorld),
+                    clientEntityId -> {
+                        if (current == null) {
+                            return Optional.empty();
+                        }
+                        OptionalInt recorded = current.recordedEntityId(clientEntityId);
+                        return recorded.isPresent()
+                                ? Optional.ofNullable(views.get(recorded.getAsInt()))
+                                : Optional.empty();
+                    });
+        }
+    }
+
+    private List<RawPacketFrame> replayable(List<RawPacketFrame> frames, PlaybackEmissionMode mode) {
+        List<RawPacketFrame> replayed = new ArrayList<>(frames.size());
+        for (RawPacketFrame frame : List.copyOf(frames)) {
+            if (shouldReplay(frame, mode, registry)) {
+                replayed.add(frame);
+            }
+        }
+        return replayed;
+    }
+
+    private void observe(SceneModel target, String world, List<RawPacketFrame> frames) {
+        for (RawPacketFrame frame : frames) {
+            PacketDescriptor descriptor = registry.find(
+                            PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                    .orElseThrow(() -> incompatible("replay packet descriptor disappeared from the verified registry"));
+            target.observe(world, frame, descriptor.typeName());
+        }
+    }
+
+    /** @param world the recorded world the scene shows, which the frames are of */
+    private void enqueue(String world, List<RawPacketFrame> frames) {
+        List<Runnable> operations = new ArrayList<>(frames.size());
+        for (RawPacketFrame frame : frames) {
+            operations.add(() -> processFrame(world, frame));
+        }
+        queue.enqueue(operations);
+    }
+
+    @Override
+    public void simulate(boolean running, PlaybackSpeed speed) {
+        Objects.requireNonNull(speed, "speed");
+        ViewerRewriter current = rewriter.get();
+        if (current == null || isTerminal()) {
+            return;
+        }
+        ViewerSimulation simulation = current.simulation();
+        simulation.playback(running, speed.multiplier());
+        // Read when it is written: the state then is the newest, in order with the frames before.
+        queue.enqueue(List.of(() -> writeNativePacket(parts.tickingState(simulation.state()))));
     }
 
     @Override
@@ -186,32 +285,29 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
     }
 
     @Override
+    public OutboundBacklog outboundBacklog() {
+        return queue.backlog();
+    }
+
+    @Override
     public void discardQueuedReplayPackets() {
         requireUsable("discardQueuedReplayPackets");
         queue.clear(new CancellationException("playback outbound queue was superseded by a seek"));
     }
 
+    /**
+     * Ends the playback and returns when it is removed from the viewer's connection. Also works
+     * after a failure. An integration may move the viewer back right after.
+     */
     @Override
     public void close() {
-        State previous = state.getAndSet(State.CLOSING);
-        if (previous == State.CLOSED || previous == State.CLOSING) {
-            return;
+        terminate();
+        Teardown ending = teardown.get();
+        if (channel.eventLoop().inEventLoop()) {
+            tearDown(ending);
+        } else {
+            ending.done.join();
         }
-        queue.clear();
-        detachView();
-        gate.close();
-        ViewerRewriter current = rewriter.getAndSet(null);
-        if (current != null) {
-            current.clear();
-        }
-        try {
-            removeAndWait(ViewerGate.HANDLER_NAME);
-            runAndWait(() -> parts.uninstallInteractions(channel));
-            writer.uninstall();
-        } catch (Throwable ignored) {
-            // Channel teardown is best effort during quit and server shutdown.
-        }
-        state.set(State.CLOSED);
     }
 
     @Override
@@ -219,45 +315,18 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         viewedWorld.set(Objects.requireNonNull(recordedWorld, "recordedWorld"));
     }
 
-    @Override
-    public Optional<String> viewedWorld() {
-        return Optional.ofNullable(viewedWorld.get());
-    }
-
-    @Override
-    public List<RecordedPlayer> recordedPlayers() {
-        return scene.players();
-    }
-
-    @Override
-    public List<RecordedPlayer> players(List<RawPacketFrame> frames) {
-        return scene.players(frames);
-    }
-
-    @Override
-    public Optional<RecordedEntity> entity(int clientEntityId) {
+    private Optional<RecordedEntity> entity(int clientEntityId) {
         ViewerRewriter current = rewriter.get();
         if (current == null) {
             return Optional.empty();
         }
         OptionalInt recorded = current.recordedEntityId(clientEntityId);
-        return recorded.isPresent() ? scene.entity(recorded.getAsInt()) : Optional.empty();
-    }
-
-    @Override
-    public List<RecordedEntity> entities() {
-        String world = viewedWorld.get();
-        return world == null ? List.of() : scene.entities(world);
-    }
-
-    @Override
-    public Optional<SubjectState> decodeState(RecordedSubject subject, List<RawPacketFrame> frames) {
-        return scene.decodeState(subject, frames);
-    }
-
-    @Override
-    public Optional<SubjectState> decodeBlock(BlockPosition position, List<RawPacketFrame> frames) {
-        return scene.decodeBlock(position, frames);
+        if (!recorded.isPresent()) {
+            return Optional.empty();
+        }
+        synchronized (shownLock) {
+            return model.entity(recorded.getAsInt());
+        }
     }
 
     @Override
@@ -267,7 +336,7 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
 
     /**
      * Reads the viewer's use and attack packets aimed at replay entities, and
-     * its clicks on recorded containers, and hands them to the playback; the
+     * its clicks on recorded containers, and hands them to the playback. The
      * server never sees them.
      */
     @Override
@@ -302,7 +371,11 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 PaperPlaybackBridge.this.fail(failure);
             }
         };
-        channel.eventLoop().execute(() -> parts.installInteractions(channel, interactions));
+        channel.eventLoop().execute(() -> {
+            if (!isTerminal()) {
+                parts.installInteractions(channel, interactions);
+            }
+        });
     }
 
     /** The viewer's click on a recorded container of the viewed world, when there is one at the position. */
@@ -311,7 +384,11 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         if (world == null || blockInteractions == null) {
             return Optional.empty();
         }
-        return scene.container(world, position)
+        Optional<Key> container;
+        synchronized (shownLock) {
+            container = model.container(world, position);
+        }
+        return container
                 .map(block -> new BlockInteraction(Key.key(world), position, block, hand));
     }
 
@@ -320,33 +397,25 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         Objects.requireNonNull(frame, "frame");
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(registry, "registry");
-        if (frame.phase() != PacketPhase.PLAY) {
-            return false;
-        }
         PacketDescriptor descriptor = registry.find(
-                        frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElse(null);
         return descriptor != null
                 && descriptor.replayable()
                 && (mode == PlaybackEmissionMode.LIVE || descriptor.checkpointRelevant())
-                && registry.replayAllowed(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId());
+                && registry.replayAllowed(PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId());
     }
 
-    private void processFrame(RawPacketFrame frame) {
-        if (isTerminal()) {
+    private void processFrame(String world, RawPacketFrame frame) {
+        // A client can only apply packets of the world it is in. A chunk of
+        // another dimension has a different height and breaks the connection.
+        // What was queued before the viewer changed worlds is out of date.
+        if (isTerminal() || !Objects.equals(world, viewedWorld.get())) {
             return;
         }
         PacketDescriptor descriptor = registry.find(
-                        frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
+                        PacketPhase.PLAY, PacketDescriptor.Direction.CLIENTBOUND, frame.packetId())
                 .orElseThrow(() -> incompatible("replay packet descriptor disappeared from the verified registry"));
-        // Players are followed in every world, before the world filter.
-        scene.observe(frame, descriptor.typeName());
-        // A client can only apply packets of the world it is in; a chunk of
-        // another dimension has a different height and breaks the connection.
-        String world = viewedWorld.get();
-        if (world != null && !frame.appliesTo(world)) {
-            return;
-        }
         ViewerRewriter current = rewriter.get();
         if (current == null) {
             throw incompatible("playback identity context is not bound");
@@ -357,14 +426,16 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
             case DROP_LOCAL -> { }
             case SEND -> {
                 Object packet = result.packet().orElseThrow();
-                resetter.observe(packet);
-                PacketDescriptor output = result.outputPacketId()
-                        .map(packetId -> registry.find(frame.phase(), PacketDescriptor.Direction.CLIENTBOUND, packetId)
+                if (!resetter.observe(packet)) {
+                    return;
+                }
+                PacketDescriptor output = result.outputType()
+                        .map(typeName -> registry.find(typeName)
                                 .filter(PacketDescriptor::replayable)
                                 .filter(candidate -> registry.replayAllowed(
                                         candidate.phase(), candidate.direction(), candidate.packetId()))
                                 .orElseThrow(() -> incompatible(
-                                        "rewritten packet output ID is not permitted by the verified registry")))
+                                        "rewritten packet type is not permitted by the verified registry")))
                         .orElse(descriptor);
                 writer.write(current.encode(packet, output, codec));
             }
@@ -386,31 +457,11 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         writer.write(encoded);
     }
 
-    /**
-     * Removes what the replay added to the viewer's client. The removal runs
-     * on the connection's event loop, after the frame batch that may still be
-     * running there and before anything the integration sends after closing,
-     * such as moving the viewer back. Best effort: the viewer may be gone.
-     */
-    private void detachView() {
-        if (!channel.isActive()) {
+    /** Adds the gate and the replay writer. On the event loop, unless the playback already ended. */
+    private void install() {
+        if (isTerminal()) {
             return;
         }
-        try {
-            channel.eventLoop().execute(() -> {
-                try {
-                    resetter.detach();
-                    writer.flush();
-                } catch (Throwable ignored) {
-                    // The viewer disconnected while the playback closed.
-                }
-            });
-        } catch (Throwable ignored) {
-            // A closed event loop is an expected disconnect or shutdown path.
-        }
-    }
-
-    private void installGate() {
         try {
             if (channel.pipeline().get(ViewerGate.HANDLER_NAME) != null) {
                 throw incompatible("reserved playback handler name is already in use");
@@ -419,72 +470,98 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
                 throw incompatible("viewer connection has no packet encoder");
             }
             channel.pipeline().addAfter(PipelineNames.ENCODER, ViewerGate.HANDLER_NAME, gate);
+            writer.install();
         } catch (Throwable failure) {
             fail(failure);
         }
     }
 
-    private void gateReady() {
-        state.compareAndSet(State.INSTALLING, State.OPEN);
-    }
-
-    private void removeAndWait(String handlerName) {
-        runAndWait(() -> {
-            if (channel.pipeline().get(handlerName) != null) {
-                channel.pipeline().remove(handlerName);
-            }
-        });
-    }
-
-    private void runAndWait(Runnable action) {
-        if (channel.eventLoop().inEventLoop()) {
-            action.run();
-            return;
-        }
-        CompletableFuture<Void> done = new CompletableFuture<>();
-        channel.eventLoop().execute(() -> {
-            try {
-                action.run();
-                done.complete(null);
-            } catch (Throwable failure) {
-                done.completeExceptionally(failure);
-            }
-        });
-        done.join();
+    /** The queue. The writer's callbacks reach it only after the constructor installed the anchor. */
+    private ViewerOutboundQueue queue() {
+        return queue;
     }
 
     private void requireUsable(String operation) {
-        State current = state.get();
-        if (current == State.FAILED || current == State.CLOSING || current == State.CLOSED) {
-            throw new IllegalStateException("playback bridge cannot " + operation + " in state " + current);
+        if (isTerminal()) {
+            throw new IllegalStateException("playback bridge cannot " + operation + " after it ended");
         }
     }
 
     private boolean isTerminal() {
-        State current = state.get();
-        return current == State.FAILED || current == State.CLOSING || current == State.CLOSED;
+        return teardown.get() != null;
     }
 
     private void fail(Throwable failure) {
         Objects.requireNonNull(failure, "failure");
-        State current = state.getAndSet(State.FAILED);
-        if (current == State.CLOSED || current == State.CLOSING) {
+        if (!terminate()) {
             return;
+        }
+        try {
+            failureHandler.get().accept(failure);
+        } catch (Throwable ignored) {
+            // A diagnostic callback must not terminate the caller or loop.
+        }
+    }
+
+    /**
+     * Ends the playback and queues its teardown, so it never runs inside the
+     * frame or packet that led here. Returns whether this call ended it.
+     */
+    private boolean terminate() {
+        Teardown ending = new Teardown();
+        if (!teardown.compareAndSet(null, ending)) {
+            return false;
         }
         gate.close();
         try {
-            removeAndWait(ViewerGate.HANDLER_NAME);
-            writer.uninstall();
-        } catch (Throwable ignored) {
-            // Failure cleanup is best effort and must not escape Netty.
+            channel.eventLoop().execute(() -> tearDown(ending));
+        } catch (Throwable rejected) {
+            // A closed event loop takes the connection and its handlers with it.
+            ending.done.complete(null);
         }
-        state.set(State.CLOSED);
-        if (failureReported.compareAndSet(false, true)) {
-            try {
-                failureHandler.get().accept(failure);
-            } catch (Throwable ignored) {
-                // A diagnostic callback must not terminate the caller or loop.
+        return true;
+    }
+
+    /**
+     * Takes back what the replay added to the viewer's client and connection,
+     * once, on the event loop. Running there puts it after the frame batch
+     * that may still be running, and the removals are written while the replay
+     * writer is still installed. Best effort: the viewer may be gone.
+     */
+    private void tearDown(Teardown ending) {
+        if (!ending.started.compareAndSet(false, true)) {
+            return;
+        }
+        bestEffort(queue::clear);
+        bestEffort(() -> {
+            if (channel.pipeline().context(gate) != null) {
+                channel.pipeline().remove(gate);
             }
+        });
+        bestEffort(() -> parts.uninstallInteractions(channel));
+        if (channel.isActive()) {
+            bestEffort(() -> {
+                resetter.detach();
+                writer.flush();
+            });
+            // Only now can the live names appear again.
+            bestEffort(parts::restoreLiveScoreboard);
+        }
+        bestEffort(() -> {
+            ViewerRewriter current = rewriter.getAndSet(null);
+            if (current != null) {
+                current.clear();
+            }
+        });
+        bestEffort(writer::uninstall);
+        ending.done.complete(null);
+    }
+
+    private static void bestEffort(Runnable step) {
+        try {
+            step.run();
+        } catch (Throwable ignored) {
+            // The viewer disconnected or the server stops. The other steps still run.
         }
     }
 
@@ -492,14 +569,9 @@ public final class PaperPlaybackBridge implements PlaybackBridge {
         return new IncompatibleAdapterException(message);
     }
 
-    /** The bridge's trust and lifecycle. */
-    private enum State {
-        NEW,
-        INSTALLING,
-        OPEN,
-        RESETTING,
-        FAILED,
-        CLOSING,
-        CLOSED
+    /** The one teardown of a playback. */
+    private static final class Teardown {
+        private final AtomicBoolean started = new AtomicBoolean();
+        private final CompletableFuture<Void> done = new CompletableFuture<>();
     }
 }

@@ -21,11 +21,15 @@ dependencyResolutionManagement {
 rootProject.name = "replay-framework"
 
 include(
+    "replay-document",
     "replay-api",
     "replay-core",
     "replay-format",
+    "replay-analysis",
     "replay-adapter:api",
+    "replay-adapter:server-hook",
     "replay-adapter:paper-common",
+    "replay-adapter:paper-nms",
     "replay-adapter:paper-26_2",
     "replay-adapter:paper-26_3",
     "replay-storage:api",
@@ -34,6 +38,6 @@ include(
     "replay-storage:sftp",
     "replay-database:postgresql",
     "replay-runtime-paper",
-    "replay-example-plugin",
-    "replay-example-resource-pack"
+    "replay-studio",
+    "replay-studio-resource-pack"
 )

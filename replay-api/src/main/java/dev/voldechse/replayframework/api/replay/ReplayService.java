@@ -2,8 +2,11 @@ package dev.voldechse.replayframework.api.replay;
 
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.metadata.ReplayMetadata;
+import dev.voldechse.replayframework.api.metadata.ReplayMetadataKey;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
+import dev.voldechse.replayframework.api.replay.content.RecordedReplay;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -13,6 +16,11 @@ import java.util.concurrent.CompletionStage;
 public interface ReplayService {
     /**
      * Finds one replay by identifier.
+     *
+     * <p>The returned snapshot has the same typed values as
+     * {@link dev.voldechse.replayframework.api.metadata.ReplayMetadataService#get(ReplayId)}.
+     * Values this server cannot decode are available separately through
+     * {@link ReplayMetadata#unknownValues()}.</p>
      *
      * @param replayId replay identifier
      * @return stage completed with the replay metadata when present
@@ -36,10 +44,45 @@ public interface ReplayService {
     CompletionStage<ReplayPage<ReplaySummary>> querySummaries(ReplayQuery query);
 
     /**
-     * Deletes a replay and its artifacts asynchronously.
+     * Lists the different values a text metadata key has among available replays, for example
+     * the categories in use.
+     *
+     * @param key metadata key
+     * @param limit most values to return
+     * @return stage completed with the values in alphabetical order
+     */
+    CompletionStage<List<String>> metadataValues(ReplayMetadataKey<String> key, int limit);
+
+    /**
+     * Opens an available replay for reading, without a viewer. To show it to a
+     * player, open a playback instead.
+     *
+     * <p>The stage fails with {@link ReplayNotFoundException}, {@link
+     * ReplayStateException} or {@link CorruptReplayException}, and with {@link
+     * IncompatibleReplayException} when this server cannot read what was
+     * recorded, for example because the replay needs another adapter.</p>
      *
      * @param replayId replay identifier
-     * @return stage completed after deletion
+     * @return stage completed with the opened replay
+     * @since 1.0
+     */
+    CompletionStage<RecordedReplay> open(ReplayId replayId);
+
+    /**
+     * Deletes a replay with its files, its metadata and everything the servers have cached of it.
+     * Playbacks of the replay end, and an open {@link RecordedReplay} can no longer be read.
+     * Available and failed replays can be deleted. For a replay that is still recorded the stage
+     * fails with a status conflict. The stage also fails when the store with the files cannot be
+     * reached or is not configured on this server. The replay then stays as it is.
+     *
+     * <p>A deletion that began and could not finish makes the stage fail too. It is not undone: the
+     * replay can no longer be played, and a server that reaches the store finishes the deletion by
+     * itself. Calling this again tries it at once. The framework never deletes replays by
+     * itself.</p>
+     *
+     * @param replayId replay identifier
+     * @return stage completed after the deletion on this server. Other servers with the same
+     *     catalog remove their cached data shortly after
      */
     CompletionStage<Void> delete(ReplayId replayId);
 

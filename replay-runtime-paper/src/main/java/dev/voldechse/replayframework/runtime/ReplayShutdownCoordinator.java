@@ -3,182 +3,121 @@ package dev.voldechse.replayframework.runtime;
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnosticsSnapshot;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
-/** Coordinates the bounded, idempotent shutdown of one Paper runtime graph. */
+/**
+ * The shutdown of one Paper runtime graph, once and one step after the other:
+ * end the recordings and the playbacks, fail the recordings that did not
+ * finish in time, give the leases back and close what the runtime shares.
+ */
 public final class ReplayShutdownCoordinator {
+    private static final System.Logger LOGGER = System.getLogger(ReplayShutdownCoordinator.class.getName());
+    /** How long recording what did not finish may take once the time is up, and closing everything. */
+    private static final Duration CLEANUP = Duration.ofSeconds(5);
+
     private final Duration timeout;
-    private final ScheduledExecutorService scheduler;
     private final ShutdownActions actions;
     private final Supplier<ReplayDiagnosticsSnapshot> diagnostics;
-    private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
-    private final AtomicReference<CompletableFuture<ShutdownResult>> shutdownFuture =
-            new AtomicReference<>();
-    private final AtomicBoolean sharedResourcesClosed = new AtomicBoolean();
-    private final AtomicBoolean timeoutCleanupStarted = new AtomicBoolean();
-    private volatile int observedRecordings;
-    private volatile int observedPlaybacks;
-    private final long createdNanos = System.nanoTime();
+    private final AtomicBoolean started = new AtomicBoolean();
+    private final CompletableFuture<ShutdownResult> finished = new CompletableFuture<>();
 
+    /**
+     * @param timeout how long recordings and playbacks have to end
+     * @param actions the steps
+     * @param diagnostics tells what was running
+     */
     public ReplayShutdownCoordinator(
             Duration timeout,
-            ScheduledExecutorService scheduler,
             ShutdownActions actions,
             Supplier<ReplayDiagnosticsSnapshot> diagnostics) {
         this.timeout = requirePositive(timeout, "timeout");
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.actions = Objects.requireNonNull(actions, "actions");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
     }
 
-    /** Starts shutdown once and returns the shared completion stage. */
+    /** Starts the shutdown once, on a thread of its own, and returns the shared completion stage. */
     public CompletionStage<ShutdownResult> shutdown() {
-        CompletableFuture<ShutdownResult> existing = shutdownFuture.get();
-        if (existing != null) {
-            return existing;
+        if (started.compareAndSet(false, true)) {
+            Thread.ofPlatform().name("replay-shutdown").start(() -> {
+                try {
+                    finished.complete(run());
+                } catch (Throwable failure) {
+                    finished.completeExceptionally(failure);
+                }
+            });
         }
-
-        CompletableFuture<ShutdownResult> created = new CompletableFuture<>();
-        if (!shutdownFuture.compareAndSet(null, created)) {
-            return shutdownFuture.get();
-        }
-        state.compareAndSet(State.NEW, State.RUNNING);
-        try {
-            scheduler.execute(this::runShutdown);
-        } catch (RuntimeException schedulingFailure) {
-            runShutdown();
-        }
-        return created;
+        return finished;
     }
 
     /**
-     * Waits only for the supplied lifecycle-barrier duration. The runtime work
-     * itself remains asynchronous on the configured executors.
+     * Shuts down and waits for it.
+     *
+     * @return empty when not even the cleanup ended in time, or it failed
      */
-    public ShutdownResult await(Duration barrierTimeout) {
-        Duration bounded = requirePositive(barrierTimeout, "barrierTimeout");
-        CompletableFuture<ShutdownResult> future = shutdown().toCompletableFuture();
+    public Optional<ShutdownResult> await() {
         try {
-            return future.get(bounded.toNanos(), TimeUnit.NANOSECONDS);
-        } catch (TimeoutException timeoutFailure) {
-            triggerTimeout();
-            return result(false);
+            return Optional.of(shutdown().toCompletableFuture()
+                    .get(timeout.plus(CLEANUP.multipliedBy(2L)).toMillis(), TimeUnit.MILLISECONDS));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            triggerTimeout();
-            return result(false);
-        } catch (Exception failure) {
-            triggerTimeout();
-            return result(false);
+            return Optional.empty();
+        } catch (ExecutionException | TimeoutException failure) {
+            return Optional.empty();
         }
     }
 
-    private void runShutdown() {
-        state.compareAndSet(State.RUNNING, State.STOPPING);
+    private ShutdownResult run() {
         long startedNanos = System.nanoTime();
         ReplayDiagnosticsSnapshot before = snapshot();
-        observedRecordings = before.recordings().size();
-        observedPlaybacks = before.playbacks().size();
-        CompletionStage<Void> recording = invoke(actions::beginRecordingShutdown);
-        CompletionStage<Void> playback = invoke(actions::closePlaybacks);
-        CompletableFuture<Void> phases = CompletableFuture.allOf(
-                recording.toCompletableFuture(), playback.toCompletableFuture());
-        ScheduledFuture<?> timeoutTask;
-        try {
-            timeoutTask = scheduler.schedule(this::triggerTimeout,
-                    timeout.toNanos(), TimeUnit.NANOSECONDS);
-        } catch (RuntimeException schedulingFailure) {
-            timeoutTask = null;
+        boolean inTime = runWithin(timeout, actions::endRecordings, actions::endPlaybacks);
+        if (!inTime) {
+            runWithin(CLEANUP, actions::failOutstandingRecordings);
         }
-        ScheduledFuture<?> scheduledTimeout = timeoutTask;
-        phases.whenComplete((ignored, failure) -> {
-            if (scheduledTimeout != null) {
-                scheduledTimeout.cancel(false);
-            }
-            if (state.compareAndSet(State.STOPPING, State.TERMINATED)) {
-                finishNormally(startedNanos);
-            }
-        });
+        attempt(actions::releaseLeases);
+        attempt(actions::closeSharedResources);
+        return new ShutdownResult(
+                inTime,
+                inTime ? 0 : before.recordings().size(),
+                before.playbacks().size(),
+                Duration.ofNanos(System.nanoTime() - startedNanos),
+                snapshot());
     }
 
-    private void triggerTimeout() {
-        if (!state.compareAndSet(State.STOPPING, State.TIMED_OUT)) {
-            return;
-        }
-        CompletionStage<Void> failureStage = invoke(actions::failOutstandingRecordings);
-        failureStage.whenComplete((ignored, failure) -> finishAfterTimeout());
-        try {
-            scheduler.schedule(this::finishAfterTimeout,
-                    timeout.toNanos(), TimeUnit.NANOSECONDS);
-        } catch (RuntimeException ignored) {
-            // The completion callback remains the primary cleanup path.
-        }
-    }
-
-    private void finishNormally(long startedNanos) {
-        CompletionStage<Void> leases = invoke(actions::releaseLeases);
-        leases.whenComplete((ignored, leaseFailure) -> {
-            closeSharedResources();
-            complete(new ShutdownResult(
-                    true,
-                    0,
-                    observedPlaybacks,
-                    elapsedSince(startedNanos),
-                    snapshot()));
-        });
-    }
-
-    private void finishAfterTimeout() {
-        if (!timeoutCleanupStarted.compareAndSet(false, true)) {
-            return;
-        }
-        CompletionStage<Void> leases = invoke(actions::releaseLeases);
-        leases.whenComplete((ignored, leaseFailure) -> {
-            closeSharedResources();
-            complete(new ShutdownResult(
-                    false,
-                    observedRecordings,
-                    observedPlaybacks,
-                    elapsedSince(createdNanos),
-                    snapshot()));
-        });
-    }
-
-    private void closeSharedResources() {
-        if (sharedResourcesClosed.compareAndSet(false, true)) {
+    /** Runs steps at the same time. Returns whether all of them ended in the given time. */
+    private static boolean runWithin(Duration time, Step... steps) {
+        long deadline = System.nanoTime() + time.toNanos();
+        List<Thread> threads = Arrays.stream(steps)
+                .map(step -> Thread.startVirtualThread(() -> attempt(step)))
+                .toList();
+        boolean ended = true;
+        for (Thread thread : threads) {
             try {
-                actions.closeSharedResources();
-            } catch (RuntimeException ignored) {
-                // Resource cleanup is best effort; later lifecycle steps have already been isolated.
+                ended &= thread.join(Duration.ofNanos(Math.max(1L, deadline - System.nanoTime())));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                ended = false;
             }
         }
+        threads.forEach(Thread::interrupt);
+        return ended;
     }
 
-    private void complete(ShutdownResult result) {
-        CompletableFuture<ShutdownResult> future = shutdownFuture.get();
-        if (future != null) {
-            future.complete(result);
-        }
-    }
-
-    private CompletionStage<Void> invoke(StageSupplier supplier) {
+    /** The next steps also run when one fails. The failure was already reported. */
+    private static void attempt(Step step) {
         try {
-            CompletionStage<Void> stage = supplier.get();
-            return stage == null ? CompletableFuture.completedFuture(null) : stage;
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
+            step.run();
+        } catch (Exception failure) {
+            LOGGER.log(System.Logger.Level.DEBUG, "a step of the shutdown failed", failure);
         }
     }
 
@@ -192,19 +131,6 @@ public final class ReplayShutdownCoordinator {
         }
     }
 
-    private ShutdownResult result(boolean completedWithinTimeout) {
-        return new ShutdownResult(
-                completedWithinTimeout,
-                completedWithinTimeout ? 0 : observedRecordings,
-                observedPlaybacks,
-                Duration.ofNanos(Math.max(0L, System.nanoTime() - createdNanos)),
-                snapshot());
-    }
-
-    private static Duration elapsedSince(long startedNanos) {
-        return Duration.ofNanos(Math.max(0L, System.nanoTime() - startedNanos));
-    }
-
     private static Duration requirePositive(Duration value, String name) {
         Objects.requireNonNull(value, name);
         if (value.isZero() || value.isNegative()) {
@@ -213,17 +139,17 @@ public final class ReplayShutdownCoordinator {
         return value;
     }
 
-    /** Internal actions keep the coordinator independent from Bukkit and Guice. */
+    /** The steps, each of which blocks until it is done. They keep the coordinator independent from Bukkit and Guice. */
     public interface ShutdownActions {
-        CompletionStage<Void> beginRecordingShutdown();
+        void endRecordings() throws Exception;
 
-        CompletionStage<Void> failOutstandingRecordings();
+        void failOutstandingRecordings() throws Exception;
 
-        CompletionStage<Void> closePlaybacks();
+        void endPlaybacks() throws Exception;
 
-        CompletionStage<Void> releaseLeases();
+        void releaseLeases() throws Exception;
 
-        void closeSharedResources();
+        void closeSharedResources() throws Exception;
     }
 
     /** Immutable result of one coordinated shutdown attempt. */
@@ -246,15 +172,7 @@ public final class ReplayShutdownCoordinator {
     }
 
     @FunctionalInterface
-    private interface StageSupplier {
-        CompletionStage<Void> get();
-    }
-
-    private enum State {
-        NEW,
-        RUNNING,
-        STOPPING,
-        TIMED_OUT,
-        TERMINATED
+    private interface Step {
+        void run() throws Exception;
     }
 }

@@ -1,20 +1,22 @@
 package dev.voldechse.replayframework.core.port;
 
-import com.google.gson.JsonObject;
+import dev.voldechse.replayframework.api.document.node.Document;
 import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.query.ReplayPage;
 import dev.voldechse.replayframework.api.query.ReplayQuery;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
 import dev.voldechse.replayframework.api.recording.ReplayCompletionReason;
-import dev.voldechse.replayframework.api.recording.ReplayFailureCode;
-import dev.voldechse.replayframework.api.replay.ReplayStorageBackend;
+import dev.voldechse.replayframework.api.failure.ReplayFailureCode;
+import dev.voldechse.replayframework.api.replay.ReplayStateException;
+import dev.voldechse.replayframework.storage.identity.StoreId;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CompletionStage;
+import net.kyori.adventure.key.Key;
 
 /**
- * Internal asynchronous persistence port for replay catalog rows.
+ * Internal persistence port for replay catalog rows.
  *
  * <p>This interface is an implementation boundary between core orchestration and a database
  * adapter. It is not part of the public framework API.</p>
@@ -22,19 +24,32 @@ import java.util.concurrent.CompletionStage;
 public interface ReplayRepository {
 
     /** Creates a replay in {@link RecordingStatus#INITIALIZING}. */
-    CompletionStage<ReplayRow> create(ReplayCreate command);
+    ReplayRow create(ReplayCreate command);
 
-    /** Loads one replay row without exposing its Hibernate entity. */
-    CompletionStage<Optional<ReplayRow>> find(ReplayId replayId);
+    /** Loads one replay row. */
+    Optional<ReplayRow> find(ReplayId replayId);
 
     /** Executes the supported catalog query and returns an immutable page. */
-    CompletionStage<ReplayPage<ReplayRow>> page(ReplayQuery query);
+    ReplayPage<ReplayRow> page(ReplayQuery query);
+
+    /** Different text values of a metadata key among available replays, sorted. */
+    List<String> metadataValues(Key key, int limit);
 
     /** Applies one compare-and-transition lifecycle operation atomically. */
-    CompletionStage<ReplayRow> transition(ReplayTransition command);
+    ReplayRow transition(ReplayTransition command);
+
+    /**
+     * Records the store that receives the artifacts, before the first of them
+     * is written. A replay stays in the store it was placed in.
+     *
+     * @throws ReplayStateException when the replay is
+     *     not {@link RecordingStatus#FINALIZING}
+     * @throws IllegalStateException when the replay was placed in another store
+     */
+    ReplayRow place(ReplayId replayId, StoreId store);
 
     /** Deletes catalog data after the replay has entered {@link RecordingStatus#DELETING}. */
-    CompletionStage<Void> delete(ReplayId replayId);
+    void delete(ReplayId replayId);
 
     /** Immutable input for creating a replay catalog row. */
     record ReplayCreate(
@@ -43,11 +58,10 @@ public interface ReplayRepository {
             String description,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
-            ReplayStorageBackend storageBackend,
-            String storageKey,
+            int formatVersion,
+            int payloadVersion,
             Instant createdAt,
-            JsonObject metadata) {
+            Document metadata) {
 
         /** Validates values that must never reach a database constraint as a surprise. */
         public ReplayCreate {
@@ -58,19 +72,14 @@ public interface ReplayRepository {
             if (protocolVersion < 0) {
                 throw new IllegalArgumentException("protocolVersion must not be negative");
             }
-            if (formatRevision < 0) {
-                throw new IllegalArgumentException("formatRevision must not be negative");
+            if (formatVersion < 1) {
+                throw new IllegalArgumentException("formatVersion must be positive");
             }
-            Objects.requireNonNull(storageBackend, "storageBackend");
-            requireNonBlank(storageKey, "storageKey");
+            if (payloadVersion < 0) {
+                throw new IllegalArgumentException("payloadVersion must not be negative");
+            }
             Objects.requireNonNull(createdAt, "createdAt");
-            metadata = copyObject(metadata, "metadata");
-        }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
+            Objects.requireNonNull(metadata, "metadata");
         }
     }
 
@@ -80,10 +89,12 @@ public interface ReplayRepository {
             long totalBytes,
             long packetCount,
             long segmentCount,
-            long checkpointCount) {
+            long checkpointCount,
+            String manifestSha256) {
 
-        /** Rejects negative counters before a transaction is opened. */
+        /** Rejects negative counters and a malformed digest before a transaction is opened. */
         public ReplayMetrics {
+            requireSha256(manifestSha256, "manifestSha256");
             requireNonNegative(durationNanos, "durationNanos");
             requireNonNegative(totalBytes, "totalBytes");
             requireNonNegative(packetCount, "packetCount");
@@ -157,12 +168,17 @@ public interface ReplayRepository {
                 case FINALIZING -> nextStatus == RecordingStatus.AVAILABLE
                         || nextStatus == RecordingStatus.FAILED;
                 case AVAILABLE -> nextStatus == RecordingStatus.DELETING;
-                case FAILED, DELETING -> false;
+                case FAILED -> nextStatus == RecordingStatus.DELETING;
+                case DELETING -> false;
             };
         }
     }
 
-    /** Immutable replay catalog read model. */
+    /**
+     * Immutable replay catalog read model.
+     *
+     * @param store the store that holds the artifacts, empty as long as none was written
+     */
     record ReplayRow(
             ReplayId replayId,
             String title,
@@ -173,20 +189,20 @@ public interface ReplayRepository {
             Optional<String> failureDescription,
             String adapterId,
             int protocolVersion,
-            int formatRevision,
-            ReplayStorageBackend storageBackend,
-            String storageKey,
+            int formatVersion,
+            int payloadVersion,
+            Optional<StoreId> store,
             long durationNanos,
             long totalBytes,
             long packetCount,
             long segmentCount,
             long checkpointCount,
+            Optional<String> manifestSha256,
             Instant createdAt,
             Optional<Instant> startedAt,
             Optional<Instant> completedAt,
-            JsonObject metadata,
-            long metadataRevision,
-            long entityVersion) {
+            Document metadata,
+            long metadataRevision) {
 
         /** Validates and copies database values before returning them to core. */
         public ReplayRow {
@@ -198,60 +214,36 @@ public interface ReplayRepository {
             Objects.requireNonNull(failureCode, "failureCode");
             Objects.requireNonNull(failureDescription, "failureDescription");
             requireNonBlank(adapterId, "adapterId");
-            if (protocolVersion < 0 || formatRevision < 0) {
+            if (protocolVersion < 0 || formatVersion < 1 || payloadVersion < 0) {
                 throw new IllegalArgumentException("version values must not be negative");
             }
-            Objects.requireNonNull(storageBackend, "storageBackend");
-            requireNonBlank(storageKey, "storageKey");
+            Objects.requireNonNull(store, "store");
             requireNonNegative(durationNanos, "durationNanos");
             requireNonNegative(totalBytes, "totalBytes");
             requireNonNegative(packetCount, "packetCount");
             requireNonNegative(segmentCount, "segmentCount");
             requireNonNegative(checkpointCount, "checkpointCount");
+            Objects.requireNonNull(manifestSha256, "manifestSha256");
+            manifestSha256.ifPresent(digest -> requireSha256(digest, "manifestSha256"));
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(completedAt, "completedAt");
-            metadata = copyObject(metadata, "metadata");
+            Objects.requireNonNull(metadata, "metadata");
             requireNonNegative(metadataRevision, "metadataRevision");
-            requireNonNegative(entityVersion, "entityVersion");
         }
-
-        /** Returns a defensive copy of the mutable Gson tree. */
-        @Override
-        public JsonObject metadata() {
-            return metadata.deepCopy();
-        }
-    }
-
-    /** Indicates that the requested replay does not exist. */
-    final class ReplayNotFoundException extends RuntimeException {
-        public ReplayNotFoundException(ReplayId replayId) {
-            super("replay not found: " + replayId);
-        }
-    }
-
-    /** Indicates that the expected status no longer matches the persisted status. */
-    final class StatusTransitionConflictException extends RuntimeException {
-        public StatusTransitionConflictException(ReplayId replayId, RecordingStatus expected) {
-            super("replay status transition conflict for " + replayId + "; expected " + expected);
-        }
-    }
-
-    /** Indicates that a query contains metadata criteria not supported by this compiler. */
-    final class MetadataQueryUnavailableException extends RuntimeException {
-        public MetadataQueryUnavailableException() {
-            super("custom metadata query compilation is not available in this persistence stage");
-        }
-    }
-
-    private static JsonObject copyObject(JsonObject value, String name) {
-        return Objects.requireNonNull(value, name).deepCopy();
     }
 
     private static void requireNonBlank(String value, String name) {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) {
             throw new IllegalArgumentException(name + " must not be blank");
+        }
+    }
+
+    private static void requireSha256(String value, String name) {
+        Objects.requireNonNull(value, name);
+        if (value.length() != 64 || !value.chars().allMatch(c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+            throw new IllegalArgumentException(name + " must be a lowercase hex SHA-256");
         }
     }
 

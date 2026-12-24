@@ -1,8 +1,11 @@
 package dev.voldechse.replayframework.core.capture;
 
-import dev.voldechse.replayframework.adapter.CaptureBridge;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
-import dev.voldechse.replayframework.adapter.PacketRegistry;
+import dev.voldechse.replayframework.adapter.capture.CaptureBridge;
+import dev.voldechse.replayframework.adapter.capture.CaptureEvent;
+import dev.voldechse.replayframework.adapter.capture.CapturedPacket;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.packet.PacketRegistry;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
 import dev.voldechse.replayframework.format.PacketPhase;
 import java.util.ArrayList;
@@ -33,6 +36,8 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
             new AtomicReference<>(List.of());
     private final AtomicBoolean adapterFailureReported = new AtomicBoolean();
     private final Object registrationLock = new Object();
+    private volatile Consumer<Throwable> abortObserver = cause -> {
+    };
 
     /**
      * Creates an open router with required failure channels.
@@ -50,6 +55,11 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
                 adapterFailureHandler, "adapterFailureHandler");
         this.sinkFailureHandler = Objects.requireNonNull(
                 sinkFailureHandler, "sinkFailureHandler");
+    }
+
+    /** Reports every packet error that fails the active recordings. Set once while the runtime is assembled. */
+    public void observeAborts(Consumer<Throwable> observer) {
+        this.abortObserver = Objects.requireNonNull(observer, "observer");
     }
 
     /** Registers one unique session sink while the router is open. */
@@ -71,7 +81,7 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
         }
     }
 
-    /** Removes a sink by session identity; repeated removal is safe. */
+    /** Removes a sink by session identity. Repeated removal is safe. */
     public boolean unregister(RecordingSessionId sessionId) {
         Objects.requireNonNull(sessionId, "sessionId");
         synchronized (registrationLock) {
@@ -99,31 +109,37 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
      * @param packet adapter-owned defensive capture event
      */
     @Override
-    public void accept(CaptureBridge.CapturePacket packet) {
+    public void accept(CaptureEvent packet) {
         if (closed()) {
             return;
         }
         Objects.requireNonNull(packet, "packet");
 
+        if (packet instanceof CapturedPacket captured && !recordable(captured)) {
+            return;
+        }
+        routeToSinks(packet);
+    }
+
+    /**
+     * Whether a packet can be replay data at all. Which packets are taken from
+     * network traffic is decided where they are taken. State an adapter reads
+     * itself is built from packet types no traffic source takes, so only what
+     * can never be replay data is refused here.
+     */
+    private boolean recordable(CapturedPacket packet) {
         Optional<PacketDescriptor> descriptor = registry.find(
-                packet.phase(), CLIENTBOUND, packet.packetId());
+                PacketPhase.PLAY, CLIENTBOUND, packet.packetId());
         if (descriptor.isEmpty()) {
             reportAdapterFailure(new IllegalStateException(
-                    "capture packet is not registered: " + packet.phase() + ":" + packet.packetId()));
-            return;
+                    "capture packet is not registered: " + packet.packetId()));
+            return false;
         }
-        if (!registry.captureAllowed(packet.phase(), CLIENTBOUND, packet.packetId())) {
-            return;
-        }
+        PacketDisposition disposition = descriptor.get().disposition();
+        return disposition != PacketDisposition.CONTROL && disposition != PacketDisposition.UNSUPPORTED;
+    }
 
-        final CapturedPacket captured;
-        try {
-            captured = CapturedPacket.from(packet);
-        } catch (Throwable failure) {
-            reportAdapterFailure(failure);
-            return;
-        }
-
+    private void routeToSinks(CaptureEvent captured) {
         for (CaptureSink sink : sinks.get()) {
             try {
                 if (sink.accepts(captured)) {
@@ -139,6 +155,16 @@ public final class CaptureRouter implements CaptureBridge.PacketSink, AutoClosea
     @Override
     public boolean hasActiveSinks() {
         return !closed() && !sinks.get().isEmpty();
+    }
+
+    @Override
+    public void abortActive(Throwable cause) {
+        Objects.requireNonNull(cause, "cause");
+        abortObserver.accept(cause);
+        for (CaptureSink sink : sinks.get()) {
+            removeSinkInstance(sink);
+            reportSinkFailure(sink, cause);
+        }
     }
 
     /**

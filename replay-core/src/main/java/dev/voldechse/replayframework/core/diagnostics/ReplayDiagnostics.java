@@ -1,24 +1,28 @@
 package dev.voldechse.replayframework.core.diagnostics;
 
+import dev.voldechse.replayframework.api.diagnostics.RecordingIncidents;
 import dev.voldechse.replayframework.api.id.PlaybackSessionId;
 import dev.voldechse.replayframework.api.id.RecordingSessionId;
+import dev.voldechse.replayframework.api.id.ReplayId;
 import dev.voldechse.replayframework.api.playback.PlaybackSession;
 import dev.voldechse.replayframework.api.playback.PlaybackSnapshot;
 import dev.voldechse.replayframework.api.playback.PlaybackStatus;
 import dev.voldechse.replayframework.api.recording.RecordingSession;
 import dev.voldechse.replayframework.api.recording.RecordingStatus;
+import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Thread-safe, passive runtime diagnostics collector.
@@ -38,6 +42,36 @@ public final class ReplayDiagnostics implements AutoCloseable {
     private final AtomicLong pendingUploadBytes = new AtomicLong();
     private final AtomicReference<Duration> lastStorageLatency = new AtomicReference<>();
     private final AtomicReference<RateWindow> previousRateWindow = new AtomicReference<>();
+    private final Map<RecordingIncidents.Kind, LongAdder> incidents = Arrays.stream(RecordingIncidents.Kind.values())
+            .collect(Collectors.toUnmodifiableMap(Function.identity(), kind -> new LongAdder()));
+    private final AtomicReference<RecordingIncidents.Incident> lastIncident = new AtomicReference<>();
+
+    /**
+     * Counts one retry or isolated error of recording. Only the class of the
+     * cause is kept: its message can name players or paths.
+     *
+     * @param replayId the replay concerned, or {@code null} when none or several are
+     */
+    public void recordingIncident(RecordingIncidents.Kind kind, ReplayId replayId, Throwable cause) {
+        if (phase.get() == Phase.CLOSED) {
+            return;
+        }
+        incidents.get(kind).increment();
+        lastIncident.set(new RecordingIncidents.Incident(
+                Instant.now(),
+                kind,
+                (replayId == null ? "" : "replay " + replayId + ": ") + cause.getClass().getSimpleName()));
+    }
+
+    /** @return the incidents counted so far */
+    public RecordingIncidents recordingIncidents() {
+        return new RecordingIncidents(
+                incidents.get(RecordingIncidents.Kind.LEASE_RENEWAL_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.MARKER_WRITE_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.PUBLICATION_RETRY).sum(),
+                incidents.get(RecordingIncidents.Kind.CAPTURE_FAILURE).sum(),
+                Optional.ofNullable(lastIncident.get()));
+    }
 
     /** Registers or refreshes one recording observation. */
     public void recordingStarted(RecordingSession session) {
@@ -46,14 +80,18 @@ public final class ReplayDiagnostics implements AutoCloseable {
         }
     }
 
-    /** Refreshes one recording observation, including its current queue size. */
+    /**
+     * Refreshes one recording observation, including its current queue size.
+     * Terminal recordings are ignored. Removing them is the job of
+     * {@link #recordingFinished(RecordingSessionId)}.
+     */
     public void recordingUpdated(RecordingSession session, long queuedBytes) {
-        if (queuedBytes < 0L) {
+        if (session == null || queuedBytes < 0L || isTerminal(session.status())) {
             return;
         }
         if (acceptsRegistrations()) {
             putRecording(session, queuedBytes);
-        } else if (session != null) {
+        } else {
             RecordingEntry existing = recordings.get(session.id());
             if (existing != null) {
                 existing.queuedBytes.set(queuedBytes);
@@ -66,6 +104,16 @@ public final class ReplayDiagnostics implements AutoCloseable {
         if (sessionId != null) {
             recordings.remove(sessionId);
         }
+    }
+
+    /**
+     * Returns the number of retained recording entries, including terminal
+     * entries that a late update may have left behind. Intended for tests.
+     *
+     * @return retained recording entry count
+     */
+    public int retainedRecordingCount() {
+        return recordings.size();
     }
 
     /** Registers one playback observation. */
@@ -114,18 +162,27 @@ public final class ReplayDiagnostics implements AutoCloseable {
     }
 
     /**
-     * Starts measuring one storage operation. The returned handle is safe to
-     * complete more than once; only its first terminal call is observed.
+     * Runs a storage operation and measures it.
+     *
+     * @param pendingBytes how many bytes it uploads
+     * @param work the operation
+     * @return its result
      */
-    public StorageOperation beginStorageOperation(long pendingBytes) {
+    public <T> T measureStorage(long pendingBytes, StorageWork<T> work) throws IOException {
         if (pendingBytes < 0L) {
             throw new IllegalArgumentException("pendingBytes must not be negative");
         }
         if (phase.get() != Phase.ACTIVE) {
-            return StorageOperation.NOOP;
+            return work.run();
         }
-        addSaturated(this.pendingUploadBytes, pendingBytes);
-        return new Operation(pendingBytes, System.nanoTime());
+        addSaturated(pendingUploadBytes, pendingBytes);
+        long started = System.nanoTime();
+        try {
+            return work.run();
+        } finally {
+            subtractSaturated(pendingUploadBytes, pendingBytes);
+            lastStorageLatency.set(Duration.ofNanos(Math.max(0L, System.nanoTime() - started)));
+        }
     }
 
     /** Stops accepting new session registrations while retaining the snapshot. */
@@ -133,7 +190,7 @@ public final class ReplayDiagnostics implements AutoCloseable {
         phase.compareAndSet(Phase.ACTIVE, Phase.QUIESCING);
     }
 
-    /** Stops all new observations; existing storage handles remain closable. */
+    /** Stops all new observations. */
     @Override
     public void close() {
         phase.set(Phase.CLOSED);
@@ -197,19 +254,29 @@ public final class ReplayDiagnostics implements AutoCloseable {
     }
 
     private void putRecording(RecordingSession session, long queuedBytes) {
-        if (session != null) {
-            recordings.compute(session.id(), (ignored, existing) -> {
-                if (existing == null || existing.session != session) {
-                    return new RecordingEntry(session, queuedBytes);
-                }
-                existing.queuedBytes.set(queuedBytes);
-                return existing;
-            });
+        if (session == null) {
+            return;
         }
+        recordings.compute(session.id(), (ignored, existing) -> {
+            if (isTerminal(session.status())) {
+                return existing;
+            }
+            if (existing == null || existing.session != session) {
+                return new RecordingEntry(session, queuedBytes);
+            }
+            existing.queuedBytes.set(queuedBytes);
+            return existing;
+        });
     }
 
     private boolean acceptsRegistrations() {
         return phase.get() == Phase.ACTIVE;
+    }
+
+    private static boolean isTerminal(RecordingStatus status) {
+        return status == RecordingStatus.AVAILABLE
+                || status == RecordingStatus.FAILED
+                || status == RecordingStatus.DELETING;
     }
 
     private long packetsPerSecond() {
@@ -228,12 +295,6 @@ public final class ReplayDiagnostics implements AutoCloseable {
             return Long.MAX_VALUE;
         }
         return Math.min(Long.MAX_VALUE, (delta * 1_000_000_000L) / elapsed);
-    }
-
-    private void finishStorageOperation(long bytes, long startedNanos) {
-        subtractSaturated(pendingUploadBytes, bytes);
-        long elapsed = Math.max(0L, System.nanoTime() - startedNanos);
-        lastStorageLatency.set(Duration.ofNanos(elapsed));
     }
 
     private static long addSaturated(AtomicLong target, long amount) {
@@ -260,51 +321,10 @@ public final class ReplayDiagnostics implements AutoCloseable {
         }
     }
 
-    /** One-shot measurement handle for an asynchronous storage operation. */
-    public interface StorageOperation extends AutoCloseable {
-        StorageOperation NOOP = new StorageOperation() {
-            @Override public void complete() { }
-            @Override public void fail() { }
-        };
-
-        /** Marks the operation successful. */
-        void complete();
-
-        /** Marks the operation failed. */
-        void fail();
-
-        /** Treats close as a successful terminal measurement. */
-        @Override
-        default void close() {
-            complete();
-        }
-    }
-
-    private final class Operation implements StorageOperation {
-        private final long pendingBytes;
-        private final long startedNanos;
-        private final AtomicBoolean completed = new AtomicBoolean();
-
-        private Operation(long pendingBytes, long startedNanos) {
-            this.pendingBytes = pendingBytes;
-            this.startedNanos = startedNanos;
-        }
-
-        @Override
-        public void complete() {
-            finish();
-        }
-
-        @Override
-        public void fail() {
-            finish();
-        }
-
-        private void finish() {
-            if (completed.compareAndSet(false, true)) {
-                finishStorageOperation(pendingBytes, startedNanos);
-            }
-        }
+    /** A storage operation that blocks. */
+    @FunctionalInterface
+    public interface StorageWork<T> {
+        T run() throws IOException;
     }
 
     private record RecordingEntry(RecordingSession session, AtomicLong queuedBytes) {

@@ -1,9 +1,21 @@
 package dev.voldechse.replayframework.adapter.paper.packet.clientbound;
 
 import dev.voldechse.replayframework.adapter.IncompatibleAdapterException;
-import dev.voldechse.replayframework.adapter.CaptureContext;
-import dev.voldechse.replayframework.adapter.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.capture.CaptureContext;
+import dev.voldechse.replayframework.adapter.codec.MissingEntryException;
 import dev.voldechse.replayframework.adapter.codec.PacketCodec;
+import dev.voldechse.replayframework.adapter.packet.PacketDescriptor;
+import dev.voldechse.replayframework.adapter.packet.PacketDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.CaptureDisposition;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketCaptureState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.PacketDistribution;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneMembership;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.capture.SceneTrack;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.CheckpointRestore;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.checkpoint.PacketCheckpointFamily;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientCopies;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.recipient.RecipientState;
+import dev.voldechse.replayframework.adapter.paper.packet.clientbound.rewrite.PacketRewriteResult;
 import dev.voldechse.replayframework.format.PacketPhase;
 import dev.voldechse.replayframework.format.RawPacketFrame;
 import java.util.Objects;
@@ -11,8 +23,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * One explicit packet implementation. The definition owns descriptor policy
- * and the decoded rewrite hook; the catalog owns lookup and uniqueness.
+ * What the framework does with one packet. The definition owns descriptor
+ * policy and the decoded rewrite hook. The catalog owns lookup and uniqueness.
+ *
+ * <p>A definition knows its packet by name only. The numeric ID belongs to the
+ * running server and is read from its registry
+ * ({@link dev.voldechse.replayframework.adapter.paper.protocol.PaperPacketRegistry}).</p>
  *
  * @param <C> playback-session context type
  */
@@ -20,29 +36,25 @@ public abstract class ClientboundPacketDefinition<C> {
 
     private static final String TYPE_PREFIX = "play.clientbound.";
 
-    private final int packetId;
+    private final String identifier;
     private final String typeName;
     private final PacketClassification classification;
 
     protected ClientboundPacketDefinition(
-            int packetId,
             String identifier,
             PacketClassification classification) {
-        if (packetId < 0) {
-            throw new IllegalArgumentException("packetId must not be negative");
-        }
         Objects.requireNonNull(identifier, "identifier");
         if (!identifier.startsWith("minecraft:") || identifier.length() == "minecraft:".length()) {
             throw new IllegalArgumentException("identifier must be a Minecraft packet identifier");
         }
-        this.packetId = packetId;
+        this.identifier = identifier;
         this.typeName = TYPE_PREFIX + identifier;
         this.classification = Objects.requireNonNull(classification, "classification");
     }
 
-    /** Returns the expected numeric ID in this version's PLAY clientbound registry. */
-    public final int packetId() {
-        return packetId;
+    /** Returns the version-independent Minecraft identifier of this packet. */
+    public final String identifier() {
+        return identifier;
     }
 
     public final String typeName() {
@@ -53,23 +65,28 @@ public abstract class ClientboundPacketDefinition<C> {
         return classification;
     }
 
+    /** Whether a snapshot generator writes this packet into a checkpoint. */
+    public final CheckpointRestore checkpointRestore() {
+        return classification.checkpointRestore();
+    }
+
     /** Returns this packet's checkpoint family when it contributes snapshot state. */
     public Optional<PacketCheckpointFamily> checkpointFamily() {
         return Optional.empty();
     }
 
-    /** How the server distributes this packet; decides whether and how observers deliver it. */
+    /** How the server distributes this packet. Decides whether and how observers deliver it. */
     public PacketDistribution distribution() {
         return PacketDistribution.PLAYER_ONLY;
     }
 
     /**
-     * Whether the packet concerns its whole world instead of a place in it,
-     * such as a tab-list entry or public chat. A recording of a region in
-     * that world then accepts it wherever its recipient stands.
+     * The scene track this packet belongs to. A recording of a region accepts
+     * a packet of the {@link SceneTrack#GLOBAL} track wherever its recipient
+     * stands.
      */
-    public boolean worldWide() {
-        return false;
+    public SceneTrack sceneTrack() {
+        return SceneTrack.WORLD;
     }
 
     /**
@@ -84,7 +101,7 @@ public abstract class ClientboundPacketDefinition<C> {
     /**
      * How copies of this packet that several players received are recognized.
      * Every definition of a {@link #recordedFromPlayers() packet recorded from
-     * player connections} must declare it; the catalog rejects it otherwise.
+     * player connections} must declare it. The catalog rejects it otherwise.
      */
     public RecipientCopies recipientCopies() {
         return RecipientCopies.undeclared();
@@ -100,6 +117,34 @@ public abstract class ClientboundPacketDefinition<C> {
     }
 
     /**
+     * What capture does with this packet.
+     *
+     * <p>Connection control, unsupported data and viewer-local packets that
+     * describe neither their recipient nor user-configurable data are
+     * discarded. A recipient-state packet is captured only when
+     * {@link #recipientState()} matches the concrete packet. Otherwise the
+     * bridge discards it as well. Configurable packets stay subject to the
+     * recording's {@code CapturePolicy}.</p>
+     */
+    public CaptureDisposition captureDisposition() {
+        if (classification.disposition() == PacketDisposition.CONTROL
+                || classification.disposition() == PacketDisposition.UNSUPPORTED) {
+            return CaptureDisposition.DISCARD;
+        }
+        if (recipientState() != RecipientState.none()) {
+            return CaptureDisposition.RECIPIENT_STATE;
+        }
+        if (classification.disposition() == PacketDisposition.CONFIGURABLE) {
+            return CaptureDisposition.CONFIGURABLE;
+        }
+        if (classification.playbackScope() == PacketDescriptor.PlaybackScope.VIEWER_LOCAL
+                || distribution() == PacketDistribution.VIEW_LOCAL) {
+            return CaptureDisposition.DISCARD;
+        }
+        return CaptureDisposition.SCENE;
+    }
+
+    /**
      * Whether recordings take this packet from player connections into the
      * scene: only listed players receive it, and playback replays it to the
      * viewer.
@@ -107,8 +152,7 @@ public abstract class ClientboundPacketDefinition<C> {
     public final boolean recordedFromPlayers() {
         return distribution() == PacketDistribution.PLAYER_ONLY
                 && classification.replayable()
-                && classification.playbackScope()
-                        != dev.voldechse.replayframework.adapter.PacketDescriptor.PlaybackScope.VIEWER_LOCAL;
+                && classification.playbackScope() != PacketDescriptor.PlaybackScope.VIEWER_LOCAL;
     }
 
     /**
@@ -133,11 +177,15 @@ public abstract class ClientboundPacketDefinition<C> {
     /**
      * Suppresses an observation that must not become part of the scene, for
      * example a chat message addressed to one player.
+     *
+     * @param recipientWorld the world of the connection that received the packet,
+     *                       may be {@code null} when it is not known yet
      */
     public boolean suppressesRecipientState(
             Object decodedPacket,
             PacketCaptureState state,
-            long serverTick) {
+            long serverTick,
+            String recipientWorld) {
         Objects.requireNonNull(decodedPacket, "decodedPacket");
         Objects.requireNonNull(state, "state");
         if (serverTick < 0L) {
@@ -156,7 +204,7 @@ public abstract class ClientboundPacketDefinition<C> {
         validateDescriptor(descriptor);
         Objects.requireNonNull(codec, "codec");
         Objects.requireNonNull(context, "context");
-        if (frame.phase() != descriptor.phase() || frame.packetId() != descriptor.packetId()) {
+        if (frame.packetId() != descriptor.packetId()) {
             throw new IncompatibleAdapterException(
                     "replay frame does not match descriptor for " + typeName);
         }
@@ -165,8 +213,15 @@ public abstract class ClientboundPacketDefinition<C> {
                     "recorded connection state does not belong to the observer");
             case UNSAFE -> PacketRewriteResult.fail(
                     "unsafe replay packet reached the rewrite boundary");
-            case SAFE, REWRITE_IDENTITIES -> rewriteDecoded(
-                    Objects.requireNonNull(decode(frame, codec), "decode returned null"), context);
+            case SAFE, REWRITE_IDENTITIES -> {
+                Object decoded;
+                try {
+                    decoded = decode(frame, codec);
+                } catch (MissingEntryException missing) {
+                    yield PacketRewriteResult.drop(missing.getMessage());
+                }
+                yield rewriteDecoded(Objects.requireNonNull(decoded, "decode returned null"), context);
+            }
         };
     }
 
@@ -235,11 +290,6 @@ public abstract class ClientboundPacketDefinition<C> {
                     "packet definition " + typeName
                             + " does not match descriptor " + descriptor.typeName());
         }
-        if (packetId != descriptor.packetId()) {
-            throw new IncompatibleAdapterException(
-                    "packet definition " + typeName + " expects ID " + packetId
-                            + " but descriptor uses " + descriptor.packetId());
-        }
         if (descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND
                 || !descriptor.replayable()) {
@@ -255,7 +305,6 @@ public abstract class ClientboundPacketDefinition<C> {
     private void validateCaptureDescriptor(PacketDescriptor descriptor) {
         Objects.requireNonNull(descriptor, "descriptor");
         if (!typeName.equals(descriptor.typeName())
-                || packetId != descriptor.packetId()
                 || descriptor.phase() != PacketPhase.PLAY
                 || descriptor.direction() != PacketDescriptor.Direction.CLIENTBOUND) {
             throw new IncompatibleAdapterException(

@@ -8,7 +8,7 @@ import java.util.Objects;
  * Immutable, version-neutral view of a server's clientbound protocol registries.
  *
  * <p>A version adapter reads its live registries and hands the result to
- * {@link PaperPacketRegistry}; no Minecraft object is retained.</p>
+ * {@link PaperPacketRegistry}. No Minecraft object is retained.</p>
  *
  * @param minecraftVersion the server's Minecraft version name
  * @param protocolVersion the server's protocol version

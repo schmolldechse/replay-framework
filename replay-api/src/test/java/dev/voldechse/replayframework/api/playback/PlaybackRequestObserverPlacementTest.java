@@ -1,15 +1,23 @@
 package dev.voldechse.replayframework.api.playback;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voldechse.replayframework.api.ReplayDefaults;
 import dev.voldechse.replayframework.api.id.ReplayId;
+import dev.voldechse.replayframework.api.recording.RecordingOptions;
+import dev.voldechse.replayframework.api.recording.ReplayBudget;
 import java.lang.reflect.Proxy;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 class PlaybackRequestObserverPlacementTest {
+
+    private static final ReplayDefaults DEFAULTS = new ReplayDefaults(
+            ReplayBudget.builder().maxSegmentBytes(64L).build(),
+            RecordingOptions.defaults(),
+            PlaybackBufferOptions.builder().build());
 
     @Test
     void preservesExplicitAutomaticPlacement() {
@@ -17,7 +25,7 @@ class PlaybackRequestObserverPlacementTest {
         Player viewer = proxy(Player.class);
         ObserverPlacement placement = ObserverPlacement.automatic(world);
 
-        PlaybackRequest request = PlaybackRequest.builder()
+        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
                 .replay(ReplayId.random())
                 .viewer(viewer)
                 .observerPlacement(placement)
@@ -27,12 +35,13 @@ class PlaybackRequestObserverPlacementTest {
     }
 
     @Test
-    void compatibilityConstructorUsesRuntimeAutomaticPlacement() {
-        PlaybackRequest request = new PlaybackRequest(
-                ReplayId.random(),
-                proxy(Player.class),
-                PlaybackBufferOptions.builder().build());
+    void takesItsBufferOptionsFromTheDefaultsAndPlacesAutomatically() {
+        PlaybackRequest request = PlaybackRequest.builder(DEFAULTS)
+                .replay(ReplayId.random())
+                .viewer(proxy(Player.class))
+                .build();
 
+        assertSame(DEFAULTS.playbackBufferOptions(), request.bufferOptions());
         assertTrue(request.observerPlacement().isEmpty());
     }
 

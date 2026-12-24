@@ -2,13 +2,12 @@ package dev.voldechse.replayframework.runtime;
 
 import dev.voldechse.replayframework.core.diagnostics.ReplayDiagnosticsSnapshot;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import org.junit.jupiter.api.AfterEach;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,104 +16,86 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReplayShutdownCoordinatorTest {
-    private ScheduledExecutorService scheduler;
-
-    @AfterEach
-    void closeScheduler() {
-        if (scheduler != null) {
-            scheduler.shutdownNow();
-        }
-    }
 
     @Test
     void shutdownIsIdempotentAndClosesResourcesAfterSuccessfulPhases() {
-        scheduler = Executors.newSingleThreadScheduledExecutor();
-        List<String> calls = new ArrayList<>();
-        ReplayShutdownCoordinator.ShutdownActions actions = new ReplayShutdownCoordinator.ShutdownActions() {
-            @Override
-            public CompletableFuture<Void> beginRecordingShutdown() {
-                calls.add("recording");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public CompletableFuture<Void> failOutstandingRecordings() {
-                calls.add("fail");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public CompletableFuture<Void> closePlaybacks() {
-                calls.add("playback");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public CompletableFuture<Void> releaseLeases() {
-                calls.add("leases");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public void closeSharedResources() {
-                calls.add("resources");
-            }
-        };
+        Steps steps = new Steps();
         ReplayShutdownCoordinator coordinator = new ReplayShutdownCoordinator(
-                Duration.ofSeconds(1), scheduler, actions, ReplayShutdownCoordinatorTest::snapshot);
+                Duration.ofSeconds(10), steps, ReplayShutdownCoordinatorTest::snapshot);
 
         CompletableFuture<ReplayShutdownCoordinator.ShutdownResult> first =
                 coordinator.shutdown().toCompletableFuture();
         assertSame(first, coordinator.shutdown().toCompletableFuture());
-        ReplayShutdownCoordinator.ShutdownResult result = first.join();
+        ReplayShutdownCoordinator.ShutdownResult result = coordinator.await().orElseThrow();
 
         assertTrue(result.completedWithinTimeout());
-        assertEquals(List.of("recording", "playback", "leases", "resources"), calls);
+        assertEquals(Set.of("recording", "playback"), Set.copyOf(steps.calls.subList(0, 2)));
+        assertEquals(List.of("leases", "resources"), steps.calls.subList(2, steps.calls.size()));
     }
 
     @Test
     void timeoutFailsOutstandingRecordingsBeforeSharedResourcesClose() {
-        scheduler = Executors.newSingleThreadScheduledExecutor();
-        List<String> calls = new ArrayList<>();
-        CompletableFuture<Void> recording = new CompletableFuture<>();
-        ReplayShutdownCoordinator.ShutdownActions actions = new ReplayShutdownCoordinator.ShutdownActions() {
+        Steps steps = new Steps() {
             @Override
-            public CompletableFuture<Void> beginRecordingShutdown() {
-                calls.add("recording");
-                return recording;
-            }
-
-            @Override
-            public CompletableFuture<Void> failOutstandingRecordings() {
-                calls.add("fail");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public CompletableFuture<Void> closePlaybacks() {
-                calls.add("playback");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public CompletableFuture<Void> releaseLeases() {
-                calls.add("leases");
-                return CompletableFuture.completedFuture(null);
-            }
-
-            @Override
-            public void closeSharedResources() {
-                calls.add("resources");
+            public void endRecordings() throws InterruptedException {
+                super.endRecordings();
+                new CountDownLatch(1).await();
             }
         };
         ReplayShutdownCoordinator coordinator = new ReplayShutdownCoordinator(
-                Duration.ofMillis(20), scheduler, actions, ReplayShutdownCoordinatorTest::snapshot);
+                Duration.ofMillis(20), steps, ReplayShutdownCoordinatorTest::snapshot);
 
-        ReplayShutdownCoordinator.ShutdownResult result = coordinator.await(Duration.ofSeconds(1));
+        ReplayShutdownCoordinator.ShutdownResult result = coordinator.await().orElseThrow();
 
         assertFalse(result.completedWithinTimeout());
-        assertTrue(calls.indexOf("fail") < calls.indexOf("resources"));
-        assertEquals("resources", calls.get(calls.size() - 1));
+        assertEquals(Set.of("recording", "playback"), Set.copyOf(steps.calls.subList(0, 2)));
+        assertEquals(List.of("fail", "leases", "resources"), steps.calls.subList(2, steps.calls.size()));
+    }
+
+    @Test
+    void aFailedStepDoesNotKeepTheNextOnesFromRunning() {
+        Steps steps = new Steps() {
+            @Override
+            public void releaseLeases() {
+                super.releaseLeases();
+                throw new IllegalStateException("the database is away");
+            }
+        };
+
+        new ReplayShutdownCoordinator(Duration.ofSeconds(10), steps, ReplayShutdownCoordinatorTest::snapshot)
+                .await().orElseThrow();
+
+        assertEquals("resources", steps.calls.getLast());
+    }
+
+    /** Writes down which steps ran. */
+    private static class Steps implements ReplayShutdownCoordinator.ShutdownActions {
+        final List<String> calls = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void endRecordings() throws InterruptedException {
+            calls.add("recording");
+        }
+
+        @Override
+        public void failOutstandingRecordings() {
+            calls.add("fail");
+        }
+
+        @Override
+        public void endPlaybacks() {
+            calls.add("playback");
+        }
+
+        @Override
+        public void releaseLeases() {
+            calls.add("leases");
+        }
+
+        @Override
+        public void closeSharedResources() {
+            calls.add("resources");
+        }
     }
 
     private static ReplayDiagnosticsSnapshot snapshot() {

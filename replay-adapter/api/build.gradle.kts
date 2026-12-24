@@ -3,8 +3,6 @@ plugins {
     `java-test-fixtures`
 }
 
-group = "dev.voldechse.replayframework.adapter"
-
 dependencies {
     api(project(":replay-api"))
     api(project(":replay-format"))
@@ -13,8 +11,4 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.paper.api)
     testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.test {
-    useJUnitPlatform()
 }

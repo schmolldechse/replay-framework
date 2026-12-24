@@ -1,19 +1,25 @@
 package dev.voldechse.replayframework.api.recording;
 
+import dev.voldechse.replayframework.api.ReplayDefaults;
+import org.jspecify.annotations.Nullable;
 import java.util.Collection;
+import org.jspecify.annotations.Nullable;
 import java.util.LinkedHashSet;
+import org.jspecify.annotations.Nullable;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import java.util.UUID;
 
 /**
  * Immutable request used to start one recording session.
  *
- * <p>An empty participant set has the domain meaning that all players
- * captured by the resolved scope are selected participants. A non-empty set
- * selects the listed UUIDs while packet capture for the resolved scope may
- * still contain other players and entities. The recording is not bound to a
- * viewer or to the connection that started it.</p>
+ * <p>In a scope that follows players, the participants are the players it
+ * follows. An empty set follows all of them. Other players and entities near
+ * them are recorded too. In a scope of regions only, participants change
+ * nothing. The recording is not bound to a viewer or to the connection that
+ * started it.</p>
  */
 public final class RecordingRequest {
     private final String title;
@@ -35,12 +41,19 @@ public final class RecordingRequest {
     }
 
     /**
-     * Creates a new request builder.
+     * Creates a request builder with the budget and options of the server and
+     * the default capture policy.
      *
+     * @param defaults {@link dev.voldechse.replayframework.api.ReplayFramework#defaults()}
      * @return a new request builder
+     * @since 1.0
      */
-    public static Builder builder() {
-        return new Builder();
+    public static Builder builder(ReplayDefaults defaults) {
+        Objects.requireNonNull(defaults, "defaults");
+        return new Builder()
+                .budget(defaults.recordingBudget())
+                .options(defaults.recordingOptions())
+                .capturePolicy(CapturePolicy.builder().build());
     }
 
     /**
@@ -98,9 +111,9 @@ public final class RecordingRequest {
     }
 
     /**
-     * Returns the UUIDs selected as participants for this recording.
+     * Returns the UUIDs of the players the recording follows.
      *
-     * @return immutable UUID set; empty means all captured players are selected
+     * @return immutable UUID set, empty means every player in the scope
      */
     public Set<UUID> participants() {
         return participants;
@@ -108,12 +121,12 @@ public final class RecordingRequest {
 
     /** Builder for an immutable {@link RecordingRequest}. */
     public static final class Builder {
-        private String title;
-        private String description;
-        private RecordingScope scope;
-        private CapturePolicy capturePolicy;
-        private ReplayBudget budget;
-        private RecordingOptions options = RecordingOptions.defaults();
+        private @Nullable String title;
+        private String description = "";
+        private @Nullable RecordingScope scope;
+        private @Nullable CapturePolicy capturePolicy;
+        private @Nullable ReplayBudget budget;
+        private @Nullable RecordingOptions options;
         private Set<UUID> participants = new LinkedHashSet<>();
 
         private Builder() {
@@ -174,7 +187,12 @@ public final class RecordingRequest {
             return this;
         }
 
-        /** Sets the immutable non-budget recording options. */
+        /**
+         * Sets the immutable non-budget recording options.
+         *
+         * @param options the options
+         * @return this builder
+         */
         public Builder options(RecordingOptions options) {
             this.options = Objects.requireNonNull(options, "options");
             return this;
@@ -183,7 +201,7 @@ public final class RecordingRequest {
         /**
          * Replaces the selected participant set with a defensive copy.
          *
-         * @param participants player UUIDs; an empty collection selects all captured players
+         * @param participants player UUIDs, an empty collection selects all captured players
          * @return this builder
          */
         public Builder participants(Collection<UUID> participants) {

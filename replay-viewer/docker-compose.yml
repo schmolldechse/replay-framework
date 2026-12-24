@@ -1,0 +1,49 @@
+# The viewer, with the relay of the packet inspector and the metadata editor in
+# it, and a bytebin store for reports.
+#
+# The viewer listens on 127.0.0.1:8080 over plain http. Browsers decrypt only on
+# https and localhost, so for other machines put your proxy with a certificate in
+# front (docs/installation.md). The Minecraft server needs two addresses in its
+# config.json, and the token in a file beside it:
+#
+#   "viewerUrl": "https://replay-viewer.example.org",
+#   "relay": { "token": { "file": "secrets/relay-token" } },
+#   "diagnostics": {
+#     "publisher": "BYTEBIN",
+#     "bytebinUrl": "https://replay-store.example.org"
+#   }
+#
+# The store holds encrypted reports only. Anyone who can reach it can upload
+# to it, so limit who reaches it if that matters to you. Block /metrics and
+# /admin at the proxy of the store: bytebin serves its metrics without
+# authentication, and the reports need neither route.
+services:
+  viewer:
+    image: ghcr.io/schmolldechse/replay-viewer:1.0.0-SNAPSHOT # x-release-please-version
+    restart: unless-stopped
+    environment:
+      BYTEBIN_URL: http://bytebin:8080
+      # A random secret of at least 16 characters, the same as the Minecraft server's relay.token.
+      # Without it there are reports, but no inspector and no editor.
+      RELAY_TOKEN: ${RELAY_TOKEN:-}
+    ports:
+      - "${HTTP_BIND:-127.0.0.1:8080}:3000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [bytebin]
+
+  bytebin:
+    image: ghcr.io/lucko/bytebin
+    restart: unless-stopped
+    environment:
+      BYTEBIN_CONTENT_MAXSIZE: 20
+    volumes:
+      - bytebin-content:/opt/bytebin/content
+      - bytebin-db:/opt/bytebin/db
+    ports:
+      - "127.0.0.1:${STORE_PORT:-8081}:8080"
+
+volumes:
+  bytebin-content:
+  bytebin-db:
